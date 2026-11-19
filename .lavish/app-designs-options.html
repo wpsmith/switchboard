@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent inbox: three layouts</title>
+<title>Switchboard: three layouts</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; }
   :root {
@@ -150,7 +150,7 @@
 <body>
 <main class="page">
 
-  <h1>Agent inbox: pick a layout</h1>
+  <h1>Switchboard: pick a layout</h1>
   <p class="lede">Three ways to lay out the same idea, using made-up messages from the seven sessions running on your Mac right now. In every option, a message where an agent is waiting on you gets a waiting clock. Its ring fills and turns from amber to red the longer the agent waits. That clock is the one loud thing on screen. Everything else stays quiet.</p>
 
   <!-- ================= A: INBOX ================= -->
@@ -161,7 +161,7 @@
     </div>
     <div class="scroll-x">
     <div class="win">
-      <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="title">Agent Inbox</span><div class="search">Search messages and answers</div></div>
+      <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="title">Switchboard</span><div class="search">Search messages and answers</div></div>
       <div class="body" style="grid-template-columns: 340px minmax(0,1fr);">
         <div class="col side">
           <div class="grp">Waiting on you (3)</div>
@@ -225,7 +225,7 @@
     </div>
     <div class="scroll-x">
     <div class="win">
-      <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="title">Agent Inbox</span><div class="search">Search messages and answers</div></div>
+      <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="title">Switchboard</span><div class="search">Search messages and answers</div></div>
       <div class="body" style="grid-template-columns: 250px minmax(0,1fr);">
         <div class="col side">
           <div class="grp">Running</div>
@@ -277,7 +277,7 @@
     </div>
     <div class="scroll-x">
     <div class="win">
-      <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="title">Agent Inbox</span><div class="search">Search messages and answers</div></div>
+      <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="title">Switchboard</span><div class="search">Search messages and answers</div></div>
       <div class="wall">
         <div class="tile hotter">
           <div class="top"><span class="dot busy"></span><span class="name">claymore-b8</span><span class="clock l" style="--p:85">2h 10m</span></div>
@@ -332,7 +332,7 @@
           <div class="row"><div class="top"><span class="name">claymore-b8</span><span class="clock l" style="--p:85;margin-left:auto">2h 10m</span></div><div class="snip">Which SMTP port should Mailpit use locally, 1025 or 2525?</div></div>
           <div class="row"><div class="top"><span class="name">stretch-3f</span><span class="clock w" style="--p:40;margin-left:auto">47m</span></div><div class="snip">Should the permit export include cancelled works?</div></div>
           <div class="row"><div class="top"><span class="name">product-cutlass-dashboard</span><span class="clock w" style="--p:12;margin-left:auto">6m</span></div><div class="snip">I need the Jira project key for the epic links.</div></div>
-          <div class="foot"><span>Open Agent Inbox</span><span>4 updates</span></div>
+          <div class="foot"><span>Open Switchboard</span><span>4 updates</span></div>
         </div>
       </div>
       <div class="win saved">
@@ -346,7 +346,7 @@
   </section>
 
   <!-- ================= CHOICE ================= -->
-  <form class="choose" data-lavish-question="layout" onsubmit="event.preventDefault(); const f = new FormData(event.currentTarget); const layout = f.get('layout'); const keep = f.getAll('keep'); const notes = (f.get('notes')||'').trim(); if (!layout) { this.querySelector('.status').textContent = 'Pick a layout first.'; return; } const text = 'Layout: ' + layout + (keep.length ? '. Keep: ' + keep.join(', ') : '') + (notes ? '. Notes: ' + notes : ''); window.lavish?.queuePrompt('Agent inbox layout choice. ' + text, { tag: 'choice', text, element: event.currentTarget, data: { question: 'layout', layout, keep, notes } }); this.querySelector('.status').textContent = 'Queued. Press Send to Agent when you are ready.';">
+  <form class="choose" data-lavish-question="layout" onsubmit="event.preventDefault(); const f = new FormData(event.currentTarget); const layout = f.get('layout'); const keep = f.getAll('keep'); const notes = (f.get('notes')||'').trim(); if (!layout) { this.querySelector('.status').textContent = 'Pick a layout first.'; return; } const text = 'Layout: ' + layout + (keep.length ? '. Keep: ' + keep.join(', ') : '') + (notes ? '. Notes: ' + notes : ''); window.lavish?.queuePrompt('Switchboard layout choice. ' + text, { tag: 'choice', text, element: event.currentTarget, data: { question: 'layout', layout, keep, notes } }); this.querySelector('.status').textContent = 'Queued. Press Send to Agent when you are ready.';">
     <fieldset>
       <legend>Which layout fits how you work?</legend>
       <label class="opt-l"><input type="radio" name="layout" value="A: triage inbox"> <b>A: Triage inbox</b> <span>one list, oldest wait first</span></label>

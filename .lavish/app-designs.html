@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent inbox: A + B prototype</title>
+<title>Switchboard: A + B prototype</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; }
   :root {
@@ -346,7 +346,7 @@
 </head>
 <body>
 <main class="page">
-  <h1>Agent inbox: A + B, clickable</h1>
+  <h1>Switchboard: A + B, clickable</h1>
   <p class="lede">A's "Waiting on you" queue sits at the top of B's sidebar of session channels. Lavish reviews open in a tab inside the app, next to the thread of the session that made them. Sessions are grouped by machine: this Mac, plus your EC2 hosts reached over SSH. The queue answers "what's blocking an agent right now, oldest first". The channels below keep each session's full story, so an update you asked for stays there after it scrolls past. The messages are made up; only the session names are real.</p>
   <ul class="try">
     <li>Click an ask in "Waiting on you" to jump to its session, where the ask is pinned at the top.</li>
@@ -378,7 +378,7 @@
       <div class="pop" id="pop" hidden></div>
     </div>
     <div class="win">
-      <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand" viewBox="0 0 76 12" xmlns="http://www.w3.org/2000/svg"> <path fill="currentColor" d="M0 0h76v12H0z" fill="#FFF" fill-rule="evenodd" /> </svg><span class="bdiv" aria-hidden="true"></span><span class="title">Agent Inbox</span></span></div>
+      <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand" viewBox="0 0 76 12" xmlns="http://www.w3.org/2000/svg"> <path fill="currentColor" d="M0 0h76v12H0z" fill="#FFF" fill-rule="evenodd" /> </svg><span class="bdiv" aria-hidden="true"></span><span class="title">Switchboard</span></span></div>
       <div class="body">
         <nav class="side" id="side" aria-label="Asks and sessions"></nav>
         <section class="main" id="main" aria-live="polite"></section>
@@ -953,7 +953,7 @@ function renderBanners() {
     if (b.sent) acts = `<div class="sent">${esc(b.sent)}</div>`;
     else if (b.replying) acts = `<form class="nform" data-nid="${b.id}"><input aria-label="Reply to ${esc(s.id)}" placeholder="Reply to ${esc(s.id)}…"><button class="chip pri" type="submit">Send</button></form>`;
     else acts = `<div class="acts">${can ? a.opts.slice(0, 2).map(o => `<button class="chip" data-nans="${b.id}" data-text="${esc(o)}">${esc(o)}</button>`).join('') + `<button class="chip" data-nreply="${b.id}">Reply</button>` : ''}${b.agent ? `<button class="chip" data-nagent="${b.id}">Open agent</button>` : ''}<button class="chip ghost" data-nopen="${b.id}">Open</button></div>`;
-    return `<div class="ntf" role="status"><span class="ic">${APPICON}</span><div class="top"><span>Agent Inbox</span><span>now${b.sound ? ', with sound' : ''}</span><button type="button" class="icon-x x" data-nclose="${b.id}" aria-label="Dismiss notification">×</button></div><div class="tt">${esc(b.title)}</div><div class="bd">${esc(b.body)}</div>${acts}</div>`;
+    return `<div class="ntf" role="status"><span class="ic">${APPICON}</span><div class="top"><span>Switchboard</span><span>now${b.sound ? ', with sound' : ''}</span><button type="button" class="icon-x x" data-nclose="${b.id}" aria-label="Dismiss notification">×</button></div><div class="tt">${esc(b.title)}</div><div class="bd">${esc(b.body)}</div>${acts}</div>`;
   }).join('');
   nstack.querySelector('.nform input')?.focus();
 }

@@ -1,4 +1,4 @@
-# Agent Inbox v1 Implementation Plan
+# Switchboard v1 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. This plan is meant to run as a **dynamic workflow** (see "Execution" below): tasks in the same wave run in parallel, each in its own git worktree, and each passes a spec review and a code review before it merges.
 
@@ -17,23 +17,23 @@
 - Commit messages must **not** contain `Co-Authored-By` or any other AI attribution. Use conventional commit prefixes. Work on branch `v1`, never on `main`.
 - Never read `~/.ssh` key files or AWS credential files. Reading `~/.ssh/config` is allowed (the user said so). SSH and AWS CLI calls use the user's own config.
 - Tests must never touch the user's real state:
-  - tmux tests use a private server (`tmux -L agent-inbox-test-<random>`);
+  - tmux tests use a private server (`tmux -L switchboard-test-<random>`);
   - file tests use temp dirs;
   - the hook installer is tested on copies.
 
   The real `~/.claude/settings.json` is edited only by the running app, after the user confirms (spec 6.9).
 - Integration tests use Testcontainers with real tmux and sshd. The only stand-ins are `claude` and `lavish-axi` scripts inside the container (spec 7). Every mock must be named as a mock in its test file's header comment.
 - Launch flags are exactly `--dangerously-skip-permissions --verbose --chrome`.
-- App data folder: `~/Library/Application Support/Agent Inbox/` (SQLite file `inbox.db`, hook socket `hook.sock`, SSH control sockets `ssh/`).
+- App data folder: `~/Library/Application Support/Switchboard/` (SQLite file `inbox.db`, hook socket `hook.sock`, SSH control sockets `ssh/`).
 - Ask-classifier model: Claude Haiku 5.5. On Bedrock that's `anthropic.claude-haiku-5-5` through `AnthropicBedrockMantle`; on the Anthropic API or a gateway it's `claude-haiku-5-5`. Before writing code that calls the model, read the `claude-api` skill's `typescript/claude-api/README.md`.
 - UI copy follows the prototype. Use sentence case, and no "→" in buttons.
 - **Test-only overrides** (read in `appPaths()`, T18; ignored when unset):
-  - `AGENT_INBOX_DATA_DIR`
-  - `AGENT_INBOX_PROJECTS_DIR` (default `~/.claude/projects`)
-  - `AGENT_INBOX_TMUX_ARGS` (for example `-L agent-inbox-accept-1`; put in front of every tmux call)
-  - `AGENT_INBOX_SSH_CONFIG` (passed to ssh as `-F`)
-  - `AGENT_INBOX_CLAUDE_SETTINGS` (the `settings.json` the hook installer edits)
-  - `AGENT_INBOX_FAKE` (a FakeCore snapshot, for e2e tests)
+  - `SWITCHBOARD_DATA_DIR`
+  - `SWITCHBOARD_PROJECTS_DIR` (default `~/.claude/projects`)
+  - `SWITCHBOARD_TMUX_ARGS` (for example `-L switchboard-accept-1`; put in front of every tmux call)
+  - `SWITCHBOARD_SSH_CONFIG` (passed to ssh as `-F`)
+  - `SWITCHBOARD_CLAUDE_SETTINGS` (the `settings.json` the hook installer edits)
+  - `SWITCHBOARD_FAKE` (a FakeCore snapshot, for e2e tests)
   
   Stubs are put on the front of `PATH`.
 - **Test-first at two levels.** Each stage starts with an acceptance task (A1–A4) that turns the stage's spec success criteria into end-to-end tests. Those tests stay red until the stage's last task turns them green. Inside each stage, every task starts with its own failing unit or integration tests.
@@ -111,7 +111,7 @@
 - [ ] **Step 2:** Show the user this install list and wait for his approval:
   - dev dependencies: `electron electron-vite vite typescript vitest @playwright/test playwright testcontainers electron-builder @types/node`
   - dependencies: `@anthropic-ai/sdk @anthropic-ai/bedrock-sdk`
-- [ ] **Step 3:** Install, then write the configs. The window title is `Agent Inbox`, and the window is 1180×760.
+- [ ] **Step 3:** Install, then write the configs. The window title is `Switchboard`, and the window is 1180×760.
 - [ ] **Step 4: Write the failing tests.**
 
 ```ts
@@ -122,10 +122,10 @@ test('node:sqlite is available to main-process code', () => {
   expect(db.prepare('select 1 as x').get()).toEqual({ x: 1 });
 });
 // tests/e2e/launch.spec.ts
-test('app opens a window titled Agent Inbox', async () => {
+test('app opens a window titled Switchboard', async () => {
   const app = await electron.launch({ args: ['out/main/index.js'] });
   const win = await app.firstWindow();
-  expect(await win.title()).toBe('Agent Inbox');
+  expect(await win.title()).toBe('Switchboard');
   await app.close();
 });
 ```
@@ -305,7 +305,7 @@ test('defaults match spec 6.9 and 6.6', () => {
     - writes a user transcript line for it to `$STUB_TRANSCRIPT`.
 - **`harness.ts`:** `launchAccept(opts?: { remote?: boolean }): Promise<Accept>`. It:
   - builds a temp root;
-  - starts a private tmux server (`-L agent-inbox-accept-<rand>`);
+  - starts a private tmux server (`-L switchboard-accept-<rand>`);
   - sets every override listed in Global Constraints;
   - puts `tests/stubs` first on `PATH`;
   - launches the built app with Playwright's Electron support.
@@ -369,7 +369,7 @@ test('a new session starts in tmux with the three flags', async () => {
 - `launchCommandString(form: LaunchForm): string`: a single-line shell command. Remote forms are wrapped as `ssh <host> "<cmd>"`.
 - `launchPreview(form: LaunchForm): string`: what the form shows; for local tmux, the multi-line form.
 - `resumeCommandString(name: string, dir: string, uuid: string): string`
-- `tmuxPasteSteps(pane: string, text: string): { argv: string[]; input?: string }[]`: three steps: `load-buffer -b agent-inbox -` with the text on stdin, `paste-buffer -p -d -b agent-inbox -t <pane>`, and `send-keys -t <pane> Enter`.
+- `tmuxPasteSteps(pane: string, text: string): { argv: string[]; input?: string }[]`: three steps: `load-buffer -b switchboard -` with the text on stdin, `paste-buffer -p -d -b switchboard -t <pane>`, and `send-keys -t <pane> Enter`.
 - `herdrPromptArgv(pane: string, text: string): string[]`: uses the syntax recorded in the findings (Task 3).
 
 - [ ] **Step 1: Write the failing tests** with these exact expectations (they come from the prototype's verified outputs):
@@ -390,8 +390,8 @@ expect(launchArgv({ ...local, prompt: "fix it's bug" })).toEqual(['tmux', 'new-s
 expect(resumeCommandString('demo-agents-506', '~/Projects/agents/demo-agents', '30efa232-db81-49e5-85fe-8e0605e18b8c'))
   .toBe("tmux new-session -d -s demo-agents-506 -c ~/'Projects/agents/demo-agents' claude --dangerously-skip-permissions --verbose --chrome --resume 30efa232-db81-49e5-85fe-8e0605e18b8c");
 expect(tmuxPasteSteps('%4', 'line1\nline2')).toEqual([
-  { argv: ['tmux', 'load-buffer', '-b', 'agent-inbox', '-'], input: 'line1\nline2' },
-  { argv: ['tmux', 'paste-buffer', '-p', '-d', '-b', 'agent-inbox', '-t', '%4'] },
+  { argv: ['tmux', 'load-buffer', '-b', 'switchboard', '-'], input: 'line1\nline2' },
+  { argv: ['tmux', 'paste-buffer', '-p', '-d', '-b', 'switchboard', '-t', '%4'] },
   { argv: ['tmux', 'send-keys', '-t', '%4', 'Enter'] }]);
 ```
 
@@ -699,7 +699,7 @@ export async function startHarness(): Promise<{ host: string; configFile: string
   - With an idle or busy screen, the runner receives exactly `tmuxPasteSteps(pane, text)`, in order. The receipt is `Typed into tmux pane pa-fx-tmux:0.0 at 09:18` with `now` fixed at 09:18.
   - `pickOption` with an `ask-menu` screen sends `optionKeys(1)` and never pastes.
 - [ ] **Step 2: Write the failing integration test**, against a private local tmux server. tmux is a real dependency already on the Mac; this doesn't need a container.
-  - Start `tmux -L agent-inbox-test-<rand>` running `tests/stubs/claude` (from A1).
+  - Start `tmux -L switchboard-test-<rand>` running `tests/stubs/claude` (from A1).
   - **Review Focus 1:** send `` It's "quoted" $HOME `x`; rm -rf / && echo hi\nsecond line 🚀 `` and assert `received.log` contains it byte for byte, with exactly one submit.
 - [ ] **Step 3:** Run `npx vitest run tests/unit/send/sender.test.ts`, then `npm run test:int -- send-local`. Expected: FAIL.
 - [ ] **Step 4:** Implement.
@@ -756,7 +756,7 @@ export function markHandled(ask: Ask): Ask; export function reopen(ask: Ask): As
 
 **Files:**
 - Create: `src/main/asks/classifier.ts`
-- Test: `tests/unit/asks/classifier.test.ts`, plus `tests/integration/classifier.live.test.ts`, which only runs when `AGENT_INBOX_LIVE_MODEL=1` is set
+- Test: `tests/unit/asks/classifier.test.ts`, plus `tests/integration/classifier.live.test.ts`, which only runs when `SWITCHBOARD_LIVE_MODEL=1` is set
 
 **Interfaces (produces):**
 - `ClassifyFn` comes from `src/shared/types.ts` (T2).
@@ -818,7 +818,7 @@ export function markHandled(ask: Ask): Ask; export function reopen(ask: Ask): As
 **Spec:** 6.9 (replacing notify.sh), 4 (existing hooks)
 
 **Files:**
-- Create: `src/hook/agent-inbox-hook.ts` (bundled to `out/hook/agent-inbox-hook.js`), `src/main/notify/hook-server.ts`, `src/main/hooks/settings-edit.ts`
+- Create: `src/hook/switchboard-hook.ts` (bundled to `out/hook/switchboard-hook.js`), `src/main/notify/hook-server.ts`, `src/main/hooks/settings-edit.ts`
 - Test: `tests/unit/hooks/settings-edit.test.ts`, `tests/unit/notify/hook-server.test.ts`, `tests/fixtures/settings-hooks.json` (a copy of the real hooks block, with Stop and Notification entries calling `notify.sh` and a SessionStart herdr entry)
 
 **Interfaces (produces):**
@@ -833,7 +833,7 @@ export function markHandled(ask: Ask): Ask; export function reopen(ask: Ask): As
     - adds 2 (`<hookCmd> stop` and `<hookCmd> notification`, each with `timeout: 5`);
     - leaves the SessionStart herdr entry deep-equal to the original;
     - produces the same result when run a second time (`removed: 0, added: 0`).
-  - `applyHookEdit` writes `settings.json.agent-inbox-backup-20261119T091800` with the original bytes.
+  - `applyHookEdit` writes `settings.json.switchboard-backup-20261119T091800` with the original bytes.
   - **The hook script**, run as a child process:
     - with `CLAUDE_CODE_ENTRYPOINT=sdk-cli`, it exits 0 without connecting;
     - with no socket, it exits 0 within 300 ms;
@@ -856,11 +856,11 @@ export function markHandled(ask: Ask): Ask; export function reopen(ask: Ask): As
 - Produces:
   - `trayTitle(s: Snapshot): string`: the count of open asks plus signed-out machines, or `''` when that's zero.
   - Preload exposes `window.inbox: InboxApi`, using `contextBridge` and `CHANNELS`.
-  - With env `AGENT_INBOX_FAKE=<fixture.json>`, main uses a `FakeCore` seeded from that snapshot, for e2e tests.
+  - With env `SWITCHBOARD_FAKE=<fixture.json>`, main uses a `FakeCore` seeded from that snapshot, for e2e tests.
   - `appPaths()` gives `{ dataDir, dbPath, hookSock, sshDir, projectsDir, tmuxArgs, sshConfig, claudeSettings }`. It honours every test-only override in Global Constraints. Test: with each override set, `appPaths()` returns it; unset, it returns the real defaults.
 - [ ] **Step 1: Write the failing tests.**
   - `trayTitle` is `'7'` for 6 open asks and 1 signed-out machine, and `''` for none.
-  - E2E with `AGENT_INBOX_FAKE`: `await window.inbox.getSnapshot()` returns the fixture.
+  - E2E with `SWITCHBOARD_FAKE`: `await window.inbox.getSnapshot()` returns the fixture.
   - Closing the window leaves the app running: `app.windows()` is empty and the process is still alive.
   - The tray menu has a "Mute sounds" checkbox that changes `settings.notify.soundsOn`.
 - [ ] **Step 2:** Run `npx vitest run tests/unit/tray.test.ts && npm run test:e2e -- ipc`. Expected: FAIL.
@@ -868,7 +868,7 @@ export function markHandled(ask: Ask): Ask; export function reopen(ask: Ask): As
   - single-instance lock;
   - `app.setLoginItemSettings({ openAtLogin: settings.launchAtLogin })`;
   - the tray title updates on every snapshot;
-  - the tray menu holds the open asks, then Open Agent Inbox, Mute sounds and Quit.
+  - the tray menu holds the open asks, then Open Switchboard, Mute sounds and Quit.
 - [ ] **Step 4:** Run the same commands. Expected: PASS.
 - [ ] **Step 5:** Commit with `feat: main wiring, typed IPC bridge and menu bar item`.
 
@@ -1178,7 +1178,7 @@ test('a review whose session has ended can relaunch it', async () => {
 
 **Files:**
 - Create: `tests/acceptance/stage4.accept.spec.ts`
-- Modify: `tests/acceptance/harness.ts`. `launchAccept({ remote: true })` starts the T11 Docker harness and writes an ssh config for it to `AGENT_INBOX_SSH_CONFIG` (host alias `testbox`). `addSession(name, { machine: 'testbox' })` runs the stub on the container.
+- Modify: `tests/acceptance/harness.ts`. `launchAccept({ remote: true })` starts the T11 Docker harness and writes an ssh config for it to `SWITCHBOARD_SSH_CONFIG` (host alias `testbox`). `addSession(name, { machine: 'testbox' })` runs the stub on the container.
 
 - [ ] **Step 1: Write the tests.**
 
@@ -1287,7 +1287,7 @@ test('nothing was installed on the remote', async () => { /* after the run, the 
 
 - [ ] **Step 1:** Run `npm run typecheck && npm test && npm run test:int && npm run test:e2e && npm run test:accept`. Expected: all PASS, including all four stage acceptance suites.
 - [ ] **Step 2:** Fill in the traceability table in `v1-acceptance.md`, giving each spec section the test file that proves it. Every row must name at least one passing test.
-- [ ] **Step 3:** Run `npm run pack`. It's unsigned, with `--mac dir` and the app name `Agent Inbox`. Then the user copies it to `/Applications` and opens it with right-click then Open the first time.
+- [ ] **Step 3:** Run `npm run pack`. It's unsigned, with `--mac dir` and the app name `Switchboard`. Then the user copies it to `/Applications` and opens it with right-click then Open the first time.
 - [ ] **Step 4:** First run on the real machine, with the user:
   - the import runs and its progress is shown;
   - the `settings.json` change is shown and confirmed, and the backup exists;

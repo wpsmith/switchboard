@@ -1,1 +1,1 @@
-console.log('Agent Inbox renderer loaded');
+console.log('Switchboard renderer loaded');

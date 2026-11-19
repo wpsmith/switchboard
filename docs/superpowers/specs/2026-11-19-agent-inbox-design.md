@@ -1,4 +1,4 @@
-# Agent Inbox: design
+# Switchboard: design
 
 Date: 2026-11-19
 Status: draft, for review
@@ -100,7 +100,7 @@ An Electron app with three parts:
 
 - **Main process (Node, TypeScript):** all the work. Finding sessions, reading transcripts, detecting asks, sending text, Lavish, SSH, the store, notifications and the menu bar item.
 - **Renderer:** the UI, ported from the prototype's HTML, CSS and render functions. It talks to the main process over IPC and holds no state that matters.
-- **Store:** SQLite in `~/Library/Application Support/Agent Inbox/`.
+- **Store:** SQLite in `~/Library/Application Support/Switchboard/`.
 
 The app keeps running with its window closed, so the menu bar item and notifications keep working. It starts at login (a setting, on by default; my call).
 
@@ -290,6 +290,7 @@ Port the prototype, with the Brand logo from the iX brand theme in the title bar
 4. **AWS sign-in:** always ask first, either to run the command or to have the user run it (6.8).
 5. **notify.sh:** replaced entirely by the app (4, 6.9).
 6. **The `claude` shell function:** in place, in `~/.dotfiles/.autoload/.functions` (4).
+7. **Name:** Switchboard (the user, 2026-11-19). The app, window, data folder (`~/Library/Application Support/Switchboard/`), hook and test settings all use it. The doc and plan file names keep their original `agent-inbox` names.
 
 ## 10. Left to the builder
 
