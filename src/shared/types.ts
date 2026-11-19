@@ -1,0 +1,174 @@
+// Domain types for Switchboard
+
+export type MachineId = string; // 'local' or an ssh Host alias
+export type MachineState = 'connected' | 'connecting' | 'signed-out' | 'unreachable';
+
+export interface Machine {
+  id: MachineId;
+  label: string;
+  state: MachineState;
+  since: number;
+  enabled: boolean;
+}
+
+export type ReplyTarget =
+  | { kind: 'tmux'; machine: MachineId; pane: string; label: string } // pane = '%12', label = 'claymore:1'
+  | { kind: 'herdr'; machine: MachineId; pane: string; label: string }
+  | { kind: 'none' };
+
+export type SessionStatus = 'busy' | 'idle' | 'ended';
+
+export interface Session {
+  id: string;
+  machine: MachineId;
+  name: string;
+  cwd: string;
+  transcriptPath: string;
+  pid: number | null;
+  status: SessionStatus;
+  target: ReplyTarget;
+  muted: boolean;
+  lastActivity: number;
+}
+
+export type ThreadItemKind = 'agent' | 'user' | 'tools' | 'receipt' | 'review' | 'gap';
+
+export interface ThreadItem {
+  id: string;
+  sessionId: string;
+  kind: ThreadItemKind;
+  ts: number;
+  text: string;
+  source?: 'app' | 'terminal';
+  askId?: string;
+  reviewId?: string;
+}
+
+export type AskKind = 'question-prompt' | 'text' | 'permission' | 'trust' | 'review' | 'machine';
+export type AskState = 'open' | 'answered' | 'answered-in-terminal' | 'handled';
+
+export interface Ask {
+  id: string;
+  sessionId: string | null;
+  machine: MachineId;
+  kind: AskKind;
+  itemId: string | null;
+  question: string;
+  context: string;
+  options: string[];
+  blocked: boolean;
+  since: number;
+  state: AskState;
+  answerItemId: string | null;
+}
+
+export interface Todo {
+  itemId: string;
+  sessionId: string;
+  done: boolean;
+  createdAt: number;
+}
+
+export interface SavedAnswer {
+  id: string;
+  askId: string;
+  question: string;
+  answer: string;
+  sessionName: string;
+  savedAt: number;
+}
+
+export interface Review {
+  id: string;
+  machine: MachineId;
+  file: string;
+  url: string;
+  status: string;
+  pendingNotes: number;
+  listening: boolean;
+  sessionId: string | null;
+  lastSessionUuid: string | null;
+}
+
+export type NotifyEvent =
+  | 'blocked'
+  | 'went-ahead'
+  | 'update'
+  | 'reminder'
+  | 'failed'
+  | 'machine'
+  | 'turn-finished';
+
+export type Delivery = 'panel+sound' | 'panel' | 'badge' | 'off';
+
+export interface Settings {
+  notify: {
+    delivery: Record<NotifyEvent, Delivery>;
+    reminderEveryMin: 15 | 30 | 60;
+    reminderMax: 1 | 3 | 5;
+    quiet: { on: boolean; from: string; to: string };
+    soundsOn: boolean;
+  };
+  retentionDays: number;
+  classifier: {
+    provider: 'bedrock' | 'gateway' | 'anthropic' | 'off';
+    region?: string;
+    profile?: string;
+    baseUrl?: string;
+  };
+  hosts: Record<MachineId, boolean>;
+  launchAtLogin: boolean;
+}
+
+export interface Snapshot {
+  machines: Machine[];
+  sessions: Session[];
+  asks: Ask[];
+  todos: Todo[];
+  reviews: Review[];
+  settings: Settings;
+  classifierStatus: 'model' | 'rules-only';
+}
+
+export interface LaunchForm {
+  machine: MachineId;
+  dir: string;
+  name: string;
+  prompt: string;
+  where: 'tmux' | 'herdr';
+}
+
+export type HeldReason =
+  | 'menu-showing'
+  | 'pane-gone'
+  | 'wrong-process'
+  | 'machine-offline'
+  | 'read-only'
+  | 'error';
+
+export type SendResult =
+  | { ok: true; receipt: string }
+  | { ok: false; held: HeldReason; detail: string };
+
+// Interfaces shared across wave W2, so parallel tasks compile against the same shapes:
+export interface RunResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+export interface CommandRunner {
+  readonly machine: MachineId;
+  run(argv: string[], opts?: { input?: string; timeoutMs?: number }): Promise<RunResult>;
+  stream(argv: string[], onData: (chunk: string) => void): { stop(): void; done: Promise<RunResult> };
+}
+
+export type ClassifyFn = (
+  text: string
+) => Promise<{ isAsk: boolean; blocked: boolean; options: string[] } | null>;
+
+export type DeepPartial<T> = T extends object
+  ? {
+      [P in keyof T]?: DeepPartial<T[P]>;
+    }
+  : T;
