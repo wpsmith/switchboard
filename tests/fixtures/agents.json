@@ -1,0 +1,31 @@
+[
+  {
+    "pid": 99051,
+    "cwd": "/private/tmp/pa-fx",
+    "kind": "interactive",
+    "startedAt": 1795131828892,
+    "sessionId": "f9a80099-97b4-495e-8794-ab1e506e1351",
+    "name": "pa-fx-tmux",
+    "status": "busy"
+  },
+  {
+    "pid": 99053,
+    "cwd": "/private/tmp/pa-fx-perm",
+    "kind": "interactive",
+    "startedAt": 1795131829276,
+    "sessionId": "a32b97fd-4c9f-4c1c-bb90-e9ad9867abb6",
+    "name": "pa-fx-perm",
+    "status": "idle"
+  },
+  {
+    "pid": 82753,
+    "id": "ca53e292",
+    "cwd": "/private/tmp/pa-fx",
+    "kind": "background",
+    "startedAt": 1795132203877,
+    "sessionId": "ca53e292-ab48-485c-ae1d-506b13c9e31f",
+    "name": "pa-fx-bg",
+    "status": "idle",
+    "state": "done"
+  }
+]
