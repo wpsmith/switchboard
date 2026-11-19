@@ -1,0 +1,39 @@
+     37
+     38
+     39
+     40
+     41
+     42
+     43
+     44
+     45
+     46
+     47
+     48
+     49
+     50
+  ⎿  (timeout 1m 30s)
+
+⏺ I counted from 1 to 50 in a Bash loop, sleeping 1 second between numbers, so it took about 50 seconds.
+
+✻ Worked for 1m 5s · done 6:45 PM
+
+❯ Use AskUserQuestion to ask me to pick red, green or blue
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ☐ Color
+
+Which color do you pick: red, green or blue?
+
+❯ 1. Red
+     Pick red
+  2. Green
+     Pick green
+  3. Blue
+     Pick blue
+  4. Type something.
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · Esc to cancel
+─────────────────────────────────────────────────────────────────────────────────────────────────────────── pa-fx-tmux ─
+

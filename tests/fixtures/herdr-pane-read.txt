@@ -1,0 +1,27 @@
+/private/tmp/pa-fx                                                                                          Node system
+❯ claude --name pa-fx-herdr
+ ▐▛███▛█   Claude Code v2.1.329
+▝▜██████▀  Opus 5.5 with high effort · Amazon Bedrock
+ ▝▝   ▝▝   /private/tmp/pa-fx
+
+
+❯ Reply with the single word pong. Quote test: "a" $HOME x ; done
+
+⏺ pong
+
+✻ Brewed for 4s · done 6:52 PM
+
+❯ Use AskUserQuestion to ask me to pick red, green or blue
+
+⏺ Answered Claude's questions:
+  ⎿  · Which color do you pick: red, green, or blue? → Green
+
+⏺ You picked green.
+
+✻ Crunched for 5s · done 6:52 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────── pa-fx-herdr ─
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    [Opus 5.5 · high] ░░░░░░░░░░ 5% | 54.6k/7 | $0.225 | pa-fx                                            54605 tokens
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

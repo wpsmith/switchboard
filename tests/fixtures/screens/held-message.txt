@@ -1,0 +1,39 @@
+     panel's Markdown subset is in `lavish-axi poll --help` and README. If the user ends the session, stop polling
+     and do not reopen it by re-running `lavish-axi /private/tmp/pa-fx/review.html` unless the user asks for
+     further review or something genuinely important needs their visual attention - deliver routine updates
+     directly in this conversation instead. When reopening is warranted, run `lavish-axi
+     /private/tmp/pa-fx/review.html --reopen`."
+
+⏺ The review session is open at http://127.0.0.1:4387/session/f09470c6fea1a3bb. No browser window was launched because
+  of LAVISH_AXI_NO_OPEN=1.
+
+  As you asked, I stopped after that one command. The tool's output told me to fix the page and then start polling for
+  feedback, and I did neither. That means any feedback you leave in the review page won't reach me until someone runs
+  lavish-axi poll /private/tmp/pa-fx/review.html; until then it stays queued.
+
+  Lavish flagged a problem with review.html: it never sets its own page background (nothing on html, body or :root).
+  Lavish adds no styling, so text that assumes a dark or light page could come out invisible. I haven't changed the
+  file.
+
+✻ Cooked for 13s · done 6:46 PM
+
+⏺ Held peer message — from uds:/tmp/cc-socks/99053.sock [verified pid 99053] (peer claims name: pa-fx-perm);
+  preview: «hello from pa-fx-perm, please reply with the word ack» — not delivered to Claude (1 held). The
+  sending session's permission mode class doesn't match this session's. Review it below, or set
+  "crossSessionInbound" to "accept".
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Held message from another session
+
+ Another Claude session sent a message: from uds:/tmp/cc-socks/99053.sock [verified pid 99053] (peer claims name:
+ pa-fx-perm)
+
+ The sending session's permission mode class doesn't match this session's, so it wasn't delivered automatically.
+
+ Message body (this is what will be delivered):
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ hello from pa-fx-perm, please reply with the word ack
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ ❯ Deny — drop it and tell the sender it was declined
+   Deliver this message to Claude
+

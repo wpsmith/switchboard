@@ -1,0 +1,39 @@
+ ▐▛███▛█   Claude Code v2.1.329
+▝▜██████▀  Opus 5.5 with high effort · Amazon Bedrock
+ ▝▝   ▝▝   /private/tmp/pa-fx
+
+
+❯ count to 50 slowly using Bash sleep
+
+⏺ Bash(for i in $(seq 1 50); do echo $i; sleep 1; done)
+  ⎿  1
+     2
+     3
+     4
+     5
+     6
+     7
+     8
+     9
+     (9s · timeout 1m 30s)
+     (ctrl+b ctrl+b (twice) to run in background)
+
+✳ Kneading… (18s · ↓ 292 tokens)
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────── pa-fx-tmux ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    [Opus 5.5 · high] ░░░░░░░░░░ 5% | 54.0k/292 | $0.214 | pa-fx                                          54285 tokens
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,79 @@
+Host *
+  AddKeysToAgent yes
+  #  UseKeychain yes
+
+Host stretch-dev
+  HostName i-00c44ae1300e1c2f2
+  User ubuntu
+  ProxyCommand aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile qa-dev --region us-west-2
+  # ProxyCommand aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile qa-dev --region us-west-2
+
+Host claymore
+  HostName i-010016691dd4b7f43
+  User ubuntu
+  IdentitiesOnly yes
+  ProxyCommand sh -c "aws ssm start-session --profile qa-dev --region us-west-2 --target %h --document-name AWS-StartSSHSession --parameters 'portNumber=%p'"
+
+# Host cutlass
+#   HostName i-06276101815c36b0d
+#   User ubuntu
+#   ProxyCommand sh -c "aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile qa-dev --region us-west-2" LocalForward 8443 localhost:8443          # DCV desktop at https://localhost:8443 while connected ServerAliveInterval 60
+  
+Host bitbucket.org
+  HostName ssh.bitbucket.org
+  # User someone
+
+Host dev.azure.com
+  User someone
+  PreferredAuthentications "password"
+
+Host code.example.com
+  AddKeysToAgent yes
+
+# Default GitHub
+Host github.com
+  HostName github.com
+  User git
+  PreferredAuthentications publickey
+  Port 22
+
+Host someone.github.com
+  HostName github.com
+  User someone
+  PreferredAuthentications publickey
+  IdentitiesOnly yes
+
+Host work.github.com
+  HostName github.com
+  User wpsmith
+  PreferredAuthentications publickey
+  IdentitiesOnly yes
+
+Host personal.github.com
+  HostName github.com
+  User wpsmith
+  PreferredAuthentications publickey
+  IdentitiesOnly yes
+
+Host ftp.example.net
+  Hostname 104.193.111.12
+  User root
+  IdentitiesOnly yes
+
+Host git.example.org
+  User someone
+
+
+Host cutlass
+  HostName i-06276101815c36b0d
+  User ubuntu
+  IdentitiesOnly yes
+  ProxyCommand sh -c "aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile qa-dev --region us-west-2"
+  LocalForward 8443 localhost:8443
+  ServerAliveInterval 60
+
+Host stretch-ws
+  HostName i-0c4f0862efa1c8cf7
+  User ubuntu
+  IdentitiesOnly yes
+  ProxyCommand sh -c "aws ssm start-session --profile qa-dev --region us-west-2 --target %h --document-name AWS-StartSSHSession --parameters 'portNumber=%p'"

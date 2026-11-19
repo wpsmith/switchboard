@@ -1,0 +1,16 @@
+    1     0 /sbin/launchd
+ 4931 99051 /bin/zsh
+82739     1 /Users/fixture/.local/bin/claude
+82750 82739 claude bg-pty-host
+98675     1 tmux
+ 4313 99051 caffeinate
+ 4393 99051 node
+ 5139 99051 npm exec chrome-devtools-mcp@latest --no-usage-statistics
+99051 98675 claude
+ 4466 99053 node
+ 5140 99053 npm exec chrome-devtools-mcp@latest --no-usage-statistics
+99053 98675 claude
+99055 98675 zsh
+82753 82750 claude bg-spare
+83020 82753 node
+83253 82753 npm exec chrome-devtools-mcp@latest --no-usage-statistics
