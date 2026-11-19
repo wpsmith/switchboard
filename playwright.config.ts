@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests',
@@ -19,9 +19,6 @@ export default defineConfig({
       name: 'accept',
       testMatch: /tests\/acceptance\/.*\.accept\.spec\.ts/,
       timeout: 180000,
-      use: {
-        ...devices['Desktop Chrome'],
-      },
       workers: 1,
     },
   ],
