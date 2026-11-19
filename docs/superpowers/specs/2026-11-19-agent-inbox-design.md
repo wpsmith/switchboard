@@ -1,0 +1,301 @@
+# Agent Inbox: design
+
+Date: 2026-11-19
+Status: draft, for review
+Clickable prototype: `.lavish/app-designs.html` (open it in a browser). Its "How the prototype works" section describes every component in detail and is part of this spec. Where this document and the prototype disagree, this document wins.
+
+## 1. Why
+
+The user runs many Claude Code sessions at once, on this Mac and on EC2 machines, inside tmux or herdr. Two things keep going wrong:
+
+1. He asks a session for an update. It replies and carries on, and the reply scrolls out of view before he sees it.
+2. A session says it needs something from him, then keeps working. He misses the request, can't answer in time, and the agent asks again and again.
+
+He wants one desktop app that collects these messages, lets him reply in a threaded view, and keeps a record of his answers. It is a communication tool and a way to see into all running sessions. It is for him only. Agents never read from it.
+
+Success: no ask goes unseen, an update he asked for is always findable, and he can answer any session without hunting for its terminal.
+
+## 2. Scope
+
+Version 1 is stages 1 to 4. The user said all four are needed before the app is usable.
+
+| Stage | Contents | Prototype markers |
+|---|---|---|
+| 1. Core | Find local sessions; thread per session built from transcripts; detect asks; "Waiting on you" queue; reply by typing into tmux or herdr; menu bar count; notifications; start a new local session | 1–5, 7, 11–13, 15, 16, 20, 26–28 |
+| 2. Keeping things | The app's own message store (thread text only); to-dos; saved answers; links between asks and replies; retention setting | 6, 10, 13, 14 |
+| 3. Lavish reviews | Reviews in their session's thread and in "Waiting on you"; open inside the app; relay unsent notes; relaunch the session that made a review | 9, 17–19 |
+| 4. Remote machines | EC2 hosts over SSH, tmux and herdr there; machine status and catch-up; remote Lavish through a tunnel; start sessions remotely | 8, plus the remote parts of 7, 11, 20 |
+
+Later, not in version 1: stage 5, workflows and agents (prototype markers 21–25). The prototype's design for them stays the reference.
+
+## 3. Goals, non-goals, anti-goals
+
+**Goals**
+- Every ask from every session reaches one queue, oldest first, with how long it has waited.
+- Every session has a thread that keeps its agent messages and the user's messages, including updates.
+- The user can reply to any session from the app (or from a notification), and the agent treats it exactly as typed input.
+- Answers can be saved and searched. Anything can be put on a to-do list.
+- Works the same for local and remote sessions, in tmux or herdr.
+
+**Non-goals for version 1**
+- Workflow and agent views (stage 5).
+- Agents reading the app's data, such as an answer bank they consult.
+- Phone or web access, other users, sync between machines.
+- Agents other than Claude Code (herdr can run others; ignore them).
+- A terminal emulator inside the app. The app sends text and reads transcripts; the user still uses his terminals.
+- Claude Code's session-to-session message sockets (ruled out, see section 5).
+
+**Anti-goals (it fails even if it works)**
+- An ask is missed. A false alarm is better than a missed ask.
+- Text is typed into the wrong pane, or into a pane that isn't at Claude's input prompt.
+- It is noisy: a notification every time a session finishes a turn.
+- It copies the bulk of the transcripts (1.9 GB today) into its own store.
+- It needs anything installed on the remote machines.
+
+## 4. Constraints and facts found
+
+- **Platform:** macOS only. Node 26.13.1 via Homebrew. The user's own machine.
+- **Transcripts:** `~/.claude/projects/<encoded folder>/<session-uuid>.jsonl`, one JSON object per line, each with a stable `uuid`, `parentUuid`, `type`, `timestamp`, `cwd` and `sessionId`. The format is not a published API and may change. A session that works in a worktree can log under the parent project's folder; the `cwd` field on each line is the reliable location.
+- **Sessions:** `claude agents --json` lists active sessions (interactive and background) with name, folder, status and, for tmux, the pane. `~/.claude/sessions/<pid>.json` holds similar data per process.
+- **Retention:** Claude Code deletes transcripts after `cleanupPeriodDays` (default 30; the user has not changed it; his oldest transcript is from Oct 20).
+- **Sending:** tested on 2026-11-19 with a scratch session.
+  - `tmux send-keys` arrives as an ordinary user turn, and the agent treats it as the user's instruction.
+  - A Claude session-to-session socket message was held for approval in the target terminal, because the sessions' permission modes differed. Once released, the agent treated it as a request from another session, not from the user.
+  - herdr has `herdr agent prompt` to submit a prompt to an agent pane, and `herdr --machine <name> <command>` for saved remote machines.
+- **Starting sessions:** the user wants every interactive `claude` launch to run inside tmux or herdr with `--dangerously-skip-permissions --verbose --chrome`, using the zsh `claude` function in `~/.dotfiles/.autoload/.functions`. It's in place, and `.zshrc` loads it in normal terminals. It isn't loaded inside Claude Code's own shells (where `CLAUDECODE` is set), which is the intended behaviour. Sessions started outside tmux or herdr are read-only in the app. 5 of 8 live sessions were in that state on 2026-11-19.
+- **Model access:** Claude Code here runs on Amazon Bedrock (its status line says so). There's also a LiteLLM gateway configuration (`~/.claude/settings.litellm.json`).
+- **Remote machines:** from `~/.ssh/config`: `cutlass`, `claymore`, `stretch-dev`, `stretch-ws`. All are EC2 instances reached through an AWS SSM `ProxyCommand` with profile `qa-dev`. AWS sign-in expires; instances can be stopped. Git hosts in the config (github.com, bitbucket.org and others) and `ftp.example.net` are not agent machines.
+- **Lavish:** `lavish-axi` (a Node CLI) lists review sessions with `file`, `status`, `url`, `pending_prompts` and `listener`. The URL is a local server, `http://127.0.0.1:4387/session/<id>`. On 2026-11-19, 4 reviews had queued notes that no agent had received (for example 8 on issue 506 and 5 on issue 588), and none had an agent listening.
+- **Existing hooks:** `~/.claude/hooks/notify.sh` runs on Stop and Notification. **The app replaces it entirely** (the user, 2026-11-19), so the app must cover everything it does today:
+  - a sound and a floating panel bottom-right that doesn't take focus (Glass for Stop, Sosumi for Notification);
+  - panels that stack;
+  - Stop panels that close after 15 seconds with a countdown;
+  - a click on a panel that focuses the session's terminal (tmux pane, iTerm session, or Terminal.app tab);
+  - a mute switch (`notify.sh beep off`);
+  - skipping headless runs (`CLAUDE_CODE_ENTRYPOINT` starting with `sdk`);
+  - a workflow phase line (stage 5).
+- **Code signing:** none. This is a locally installed app, with no Apple Developer ID.
+- **Testing rule (the user's global instructions):** use Testcontainers for integration tests with real dependencies. Fall back to mocks only when no container is possible, and say so.
+- **Git rule:** commit messages must not include AI attribution lines.
+
+## 5. Approaches considered
+
+| Decision | Options | Chosen | Why |
+|---|---|---|---|
+| How messages are captured | (A) read transcripts; (B) hooks only; (C) the app runs agents through the Agent SDK | **A** | Hooks miss text an agent writes mid-turn, which is exactly the "says it needs X and carries on" case. C would mean giving up the terminal workflow. |
+| How replies are sent | Type into the pane (tmux or herdr); Claude's session sockets | **Type into the pane** | Tested: socket messages are held for approval and carry another session's authority, not the user's. |
+| Platform | Electron with TypeScript; native Swift; Tauri; local web server in a browser; extending herdr web UI | **Electron with TypeScript** | Reuses the prototype UI, supports macOS notification actions and inline reply, and works well with Testcontainers. Swift would mean rebuilding the UI and has no official Testcontainers. Tauri's desktop notification actions are weak. A web page has no menu bar item. herdr web UI covers herdr only. |
+| Layout | (A) triage inbox; (B) session channels; (C) session wall | **A and B merged** | The queue answers "what's blocked on me"; channels keep each session's story. |
+| What the app stores | Thread text only; nothing (links only); everything | **Thread text only** | About 1% of transcript size. Threads, to-dos and saved answers survive Claude's cleanup. |
+| Remote machines | Plain SSH with nothing installed; a helper on each remote; herdr's remote machines only | **Plain SSH** | Nothing to install or update on remotes. herdr's machines only cover herdr panes. |
+| Spotting asks in text | Word-matching rules; a fast model; both | **Both** (the user) | Rules catch the clear cases for free. The model catches oddly worded asks, and a missed ask is the failure that matters most. |
+| How notifications are shown | macOS notifications; the app's own floating panels | **The app's own panels** | With no Developer ID, macOS notification buttons and reply can't be relied on. Panels are also what the user is used to from `notify.sh`, which the app replaces. |
+| Calling the model | The Anthropic TypeScript SDK; running `claude -p` for each message | **The SDK** | `claude -p` starts the whole CLI for every message, which takes seconds and runs hooks and plugins. It also writes transcripts, which the app would then pick up as sessions. |
+
+## 6. Design
+
+### 6.1 Shape of the app
+
+An Electron app with three parts:
+
+- **Main process (Node, TypeScript):** all the work. Finding sessions, reading transcripts, detecting asks, sending text, Lavish, SSH, the store, notifications and the menu bar item.
+- **Renderer:** the UI, ported from the prototype's HTML, CSS and render functions. It talks to the main process over IPC and holds no state that matters.
+- **Store:** SQLite in `~/Library/Application Support/Agent Inbox/`.
+
+The app keeps running with its window closed, so the menu bar item and notifications keep working. It starts at login (a setting, on by default; my call).
+
+### 6.2 Machines and sessions
+
+- A machine is "This Mac" or a remote host. Each machine has a state: connected, connecting, signed out, or unreachable.
+- Sessions are found with `claude agents --json`, run locally or over SSH, every few seconds (the interval is the builder's call).
+- Each session is matched to the place replies go:
+  - a tmux pane, from `claude agents --json` or by matching the Claude process to `tmux list-panes`;
+  - a herdr pane, from `herdr agent list`;
+  - or neither, which makes it read-only.
+- **First launch:** the app imports the thread text of every transcript still on disk, which is history back to about Oct 20. Asks from the last 48 hours come in open. Older ones come in closed, so "Waiting on you" isn't flooded with stale questions. *(My call. The import is about 1% of the 1.9 GB, a one-off bulk read before the normal file following starts.)*
+- A session that has ended stays in the app with its thread (from the store), shown as ended. Whether ended sessions are hidden after some days is the builder's call, with a setting.
+
+### 6.3 Reading transcripts
+
+- **Local:** watch each active session's transcript file and read new bytes from the last stored offset.
+- **Remote:** over the machine's SSH connection, read new bytes from the stored offset (for example `tail -c +<offset+1> -F <file>`).
+- Byte offsets per file are stored, so a restart or reconnect continues where it left off. That is the catch-up after a machine was offline. A "Caught up on N messages" line marks the gap in the thread.
+- The parser turns transcript lines into thread items:
+  - the agent's text messages;
+  - The user's messages;
+  - one summary line per run of tool calls ("Ran 6 tools: Edit ×3, Bash ×2, Read");
+  - `AskUserQuestion` calls, with their questions and options;
+  - `lavish-axi` commands, to link reviews to sessions.
+  
+  Unknown line types are skipped, never fatal. The parser lives in one module, tested against fixtures copied from real transcripts, so a format change is fixed in one place.
+
+### 6.4 Asks
+
+An ask is anything that is waiting on the user. The kinds:
+
+| Kind | Detected from | Quick answers |
+|---|---|---|
+| Question prompt | an `AskUserQuestion` call | its options |
+| Question or request in text | **any** agent text message, not just the last in a turn, that asks the user something or needs something from him. That covers questions ("should I", "which", "do you want", ending in "?") and requests that aren't questions ("I need the staging URL; using the default for now", "let me know", "waiting for you to"). Detected by rules first, then by the model for messages the rules don't flag (see 6.4.1). | "X or Y" choices in the text, if clear |
+| Permission or trust prompt | reading the pane's screen (`tmux capture-pane`, or `herdr pane read`), locally and on remotes. These prompts never reach the transcript. On this Mac, the app's own Notification hook (see 6.9) also gives an instant signal. *(My call: reading the screen works everywhere without installing anything on remotes.)* | Yes / No, when the screen shows them |
+| Review | a Lavish review whose `listener` is active for this session | none; open the review |
+| Machine sign-in | a remote machine in the signed-out state | Sign in to AWS |
+
+**Blocked vs. went ahead** (the user agreed; it drives notifications). An ask is **blocked** if the session went idle right after asking: the agent stopped and is waiting. Wording like "waiting for you", "I'll wait" or "let me know before I continue" also counts as blocked; the user notes agents often say "waiting". An ask **went ahead** if the session kept working after asking, as with "I'm going with 1025 for now and carrying on". Question prompts, permission prompts, reviews with a listener and machine sign-ins are always blocked. On this Mac, the Stop hook event marks the moment a session goes idle. Elsewhere, the session's status from `claude agents --json` does.
+
+#### 6.4.1 Rules, then a model
+
+1. **Rules** run on every agent text message: question patterns, request patterns ("I need", "can you", "let me know", "waiting for"), and "X or Y" options. A match is an ask, and the model is skipped.
+2. **The model** checks agent messages the rules didn't flag, apart from very short ones (the builder sets the cut-off).
+   - **Model:** Claude Haiku 5.5. The user chose the fast-model option. If accuracy turns out poor, Claude Opus 5.5 is the step up.
+   - **How it's called:** the Anthropic TypeScript SDK. On Bedrock that's the `AnthropicBedrockMantle` client from `@anthropic-ai/bedrock-sdk` with model `anthropic.claude-haiku-5-5`, using the AWS profile and region Claude Code uses.
+   - **What it returns:** structured output (`output_config.format`) with `is_ask`, `blocked` and `options`. It runs at low effort with a small `max_tokens`.
+3. **Settings:** the provider (Bedrock by default, an Anthropic-compatible gateway such as the LiteLLM one, or the Anthropic API), its credentials, and an off switch.
+4. **Privacy:** the text of agent messages is sent to that provider. The user's own messages and tool output are never sent.
+5. **If the model can't be reached** or returns an error, the rules' answer stands, and the app shows "Ask detection: rules only". Nothing is held back while waiting for the model; a model "yes" can raise an ask a moment later.
+
+**An ask closes** when:
+- The user answers it from the app or a notification. The app links the reply to that ask.
+- The user types a message into the session's terminal after the ask. This closes **only the most recent open ask**, marked "answered in terminal", and one click reopens it. Older open asks stay open. *(My call: guessing wrong should leave an ask open, not close it.)*
+- He marks it handled.
+- For reviews, the notes are sent. For machines, the machine reconnects.
+
+The app records which message answered which ask, because transcripts don't record that.
+
+A false alarm costs one click ("Mark handled"). A missed ask is the failure this app exists to prevent, so detection should lean towards flagging.
+
+### 6.5 Sending replies
+
+- **tmux:** paste the text as a bracketed paste (`tmux load-buffer` and `paste-buffer -p`), then press Enter, so multi-line text arrives as one message. Remote: the same commands over SSH.
+- **herdr:** `herdr agent prompt`. Remote: over SSH, or `herdr --machine` if the machine is saved in herdr.
+- **Check before typing.** Confirm the pane still runs this session's Claude process and shows Claude's main input box. For tmux, use `tmux capture-pane` and the pane's process. For herdr, use `herdr pane read` and `herdr agent get` / `pane process-info`.
+  - A **busy** session counts as ready. Claude Code queues typed input while it works, and "went ahead" asks come from busy sessions. *(My call.)*
+  - If Claude is showing a menu, such as a permission prompt, a question prompt or the trust prompt, don't type free text. The message isn't sent. It stays in the composer, or in the notification's reply, with the reason. It is **never sent later on its own**, because by then the context may have changed. The user resends it when he's ready. *(My call.)*
+- **Answering a question prompt.** The terminal shows a question prompt as a menu, so its answer is a key press (the option's number, or arrows and Enter), not typed text. Quick answers for question prompts must send the right keys. This needs a short spike against a real session before it's built (see section 8).
+- **Receipts.** Every sent message gets a receipt in the thread ("Typed into tmux pane claymore:1 at 09:18"). If the send fails, the message stays in the composer with the reason.
+
+### 6.6 The app's store and retention
+
+- The store keeps: machines, sessions, thread items (text only, with the transcript `uuid`), asks and their links to answers, to-dos, saved answers, Lavish reviews, file offsets and settings.
+- Tool call details are not stored. They stay in Claude's transcripts.
+- The retention setting defaults to 1 year (my call), based on last activity. Saved answers and to-dos are kept until the user deletes them.
+- Separately, the app may suggest raising Claude's `cleanupPeriodDays`. It doesn't change Claude's settings itself.
+
+### 6.7 Lavish reviews
+
+- Reviews are listed by running `lavish-axi` locally, and over SSH on remotes. Polling is fine.
+- **Matching a review to a session:** search transcripts for the session that ran `lavish-axi` on the review's file, and take the latest. The file's folder alone isn't enough, because of worktrees.
+- **In the thread:** a review card where the agent opened the review. A review tab per review opens the review URL in an Electron web view. Remote reviews go through an SSH tunnel to that machine's Lavish port, and the tunnel's local port is the builder's call.
+- **Notes nobody received:** for a review with queued notes but no listener, the app can collect the notes by acting as the listener (`lavish-axi poll`, with `--takeover` if it has to), then type them into the session as one message. This uses up the notes, which is fine, because their original listener is gone. The app asks the user before doing it.
+- **Relaunching the session:** for a review whose session isn't running, run `claude <flags> --resume <session-uuid>` in a new tmux session in that session's folder. Then the notes can be sent to it.
+
+### 6.8 Remote machines
+
+- One SSH connection per machine, shared using ControlMaster and ControlPersist, with its control socket in the app's data folder. It goes through the user's own `~/.ssh/config`, so SSM, users and keys work as they do in Terminal. The app never reads key files.
+- The machine list comes from `~/.ssh/config`, leaving out git hosts. Settings let the user turn hosts on or off; `ftp.example.net` is off by default (my call).
+- **States:**
+  - **Signed out:** the SSH or SSM error says the AWS token or SSO session has expired.
+  - **Unreachable:** a timeout, or the target isn't connected (for example, the instance is stopped).
+  - **Connecting:** while reconnecting.
+
+  The app retries with backoff. A signed-out machine becomes an ask.
+- **Signing in again** (the user's rule: ask first). "Sign in to AWS" opens a confirmation with the exact command, `aws sso login --profile qa-dev`, and two choices:
+  - **Run it:** the app runs it, and the browser sign-in opens.
+  - **I'll run it myself:** the app copies the command.
+
+  It never runs on its own.
+- **Remote sessions** work like local ones: list sessions, read transcripts, send to panes, start sessions, run `lavish-axi`. Everything goes over the shared connection.
+
+### 6.9 Notifications (the app's own panels; they replace notify.sh)
+
+- **How they're shown:** the app's own floating panels, not macOS notifications. They sit bottom-right on the main display and stack, newest on top, like `notify.sh` today.
+  - They don't take focus, and they show on every Space and over full-screen apps. In Electron: a frameless, transparent window of type `panel`, always on top, visible on all workspaces.
+  - Each panel shows the session, what happened, up to two quick answers, Reply (which focuses the panel so you can type), Open (the ask in the app), and Show in terminal (focus the session's terminal, as `notify.sh`'s click does).
+  - The prototype draws them top-right inside its mock window. The real app puts them bottom-right.
+- **Sounds:** the same macOS system sounds as now: Sosumi for blocked asks and failures, Glass for updates and finished turns. A mute switch in the menu bar item turns sounds off, replacing `notify.sh beep off`.
+- **How long they stay:** blocked asks and failures stay until the user acts or dismisses them. Everything else closes after about 9 seconds with a countdown bar; finished turns close after 15 seconds, as now. The menu bar count still holds everything.
+- **Event types and defaults** (from the prototype's settings screen):
+
+  | Event | Default |
+  |---|---|
+  | Blocked on you | panel and sound |
+  | Asked and went ahead | panel |
+  | Update you asked for arrived, and you've moved on | panel |
+  | Reminder | panel, every 30 minutes, up to 3 times |
+  | Agent or workflow failed | panel and sound; stage 5 adds workflow failures |
+  | Machine problem | panel |
+  | Session finished its turn | badge only; this replaces the Stop panels |
+
+  Each type can be set to panel and sound, panel, badge only, or off. A muted session is badge only. Quiet hours make everything badge only.
+- **macOS Focus** doesn't apply to the app's own panels. "Follow macOS Focus" stays in the design only if the builder finds a dependable way to read whether Focus is on (see risk 3). Otherwise it's dropped, and quiet hours remain.
+- **Detecting an update you asked for:** the user sent a message that asks for status ("update", "status", "where are you" and similar), and the next agent text reply arrives while he isn't looking at that session's thread. My call; easy to tune.
+- **Replacing notify.sh** (approved by the user):
+  - On first run, the app shows the planned change to `~/.claude/settings.json`, then makes it once he confirms, keeping a backup. It removes the `notify.sh` Stop and Notification entries and adds the app's own small hook command for both events.
+  - The hook passes each event to the running app, for example over a local socket. The event carries the session ID, the hook event name, its message, the environment variables that locate the terminal (`TMUX_PANE`, `ITERM_SESSION_ID`, `__CFBundleIdentifier`) and the controlling tty.
+  - It skips headless runs, and it exits at once and silently if the app isn't running. Asks in transcripts are still caught when the app starts, and prompts on screen are found again.
+  - `notify.sh` itself is left on disk, unused.
+
+### 6.10 Starting sessions
+
+As in the prototype's New session form:
+- machine;
+- folder, with a browser of the machine's folders;
+- session name, made into a slug from the folder name;
+- optional first message;
+- tmux or herdr;
+- a live preview of the exact command, with the three flags.
+
+Commands are built with proper shell quoting. A leading `~` is left unquoted so it expands. Remote commands are wrapped as `ssh <host> "<command>"`. If Claude shows its "trust this folder?" prompt, which never reaches the transcript, the app spots it with `tmux capture-pane` and shows it as a blocked ask with Yes and No.
+
+### 6.11 UI
+
+Port the prototype, with the Brand logo from the iX brand theme in the title bar. Version 1 includes prototype markers 1–20 and 26–28. Markers 21–25 (workflows and agents) are hidden until stage 5. Everything else, including the waiting clock, the to-do icon, pinned asks, receipts, read-only states and the notification settings screen, behaves as the prototype and its annotations describe.
+
+## 7. Testing
+
+- **Unit tests:**
+  - transcript parser, against fixtures copied from real transcripts with content scrubbed;
+  - ask detection and blocked vs. went ahead;
+  - command builders, especially quoting for tmux, herdr and SSH;
+  - slugs;
+  - matching reviews to sessions;
+  - retention.
+- **Integration tests with Testcontainers:** a container with an SSH server, tmux, and a stand-in `claude` script. The script writes transcript lines and records what's typed into its pane. Tests cover:
+  - finding sessions over SSH;
+  - reading new transcript lines and catching up after a dropped connection;
+  - a send round trip, including multi-line text;
+  - the check before typing;
+  - starting a session remotely;
+  - the unreachable state.
+  
+  The real `claude` and `lavish-axi` can't run in a container without accounts, so both are stand-ins there (the builder confirms whether `lavish-axi` can run in a container). This is the one place mocks are used, for that reason.
+- **App tests:** Playwright's Electron support for the main UI flows the prototype shows.
+- **Smoke test by hand:** before release, against the user's real sessions and one EC2 machine.
+
+## 8. Risks to check early
+
+1. **Answering a question prompt with keys.** How Claude's terminal UI takes an option choice, and how to tell from the screen that it's showing one. Spike against a real session.
+2. **Seeing whether Claude is at its input prompt** from `tmux capture-pane` output. This is what keeps text out of the wrong place.
+3. **The floating panels:**
+   - A window that doesn't take focus but can still take typing once Reply is clicked.
+   - Showing on every Space and over full-screen apps.
+   - Whether macOS Focus state can be read at all.
+4. **`lavish-axi poll --takeover`** to collect unsent notes. Confirm it returns the queued notes as expected.
+
+## 9. Decisions from the user (2026-11-19)
+
+1. **Spotting asks:** both rules and a model (6.4.1).
+2. **No Apple Developer ID.** It's a locally installed app only, so notifications are the app's own panels (6.9).
+3. **Blocked vs. went ahead:** yes, and "waiting" wording counts as blocked (6.4).
+4. **AWS sign-in:** always ask first, either to run the command or to have the user run it (6.8).
+5. **notify.sh:** replaced entirely by the app (4, 6.9).
+6. **The `claude` shell function:** in place, in `~/.dotfiles/.autoload/.functions` (4).
+
+## 10. Left to the builder
+
+- How the renderer is structured: plain TypeScript render functions like the prototype, or a small framework.
+- The IPC shape and the database schema details.
+- Polling intervals, backoff timings, and the local port used for remote Lavish tunnels.
+- Packaging and local code signing.
+- How the app detects "the app is running" for `notify.sh`, for example a pid file or a socket.
+- Copy, beyond what the prototype already uses.

@@ -1,0 +1,1367 @@
+<!doctype html>
+<html lang="en" data-lavish-annotate="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent inbox: A + B prototype</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #8A929C;
+    --win: #FFFFFF; --side: #EEEFF2; --line: #E3E5E8;
+    --teal: #0E7C74; --teal-soft: #E1F2F0;
+    --wait: #B87503; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
+    --late: #C2410C; --late-soft: #FFE7DA; --late-line: #F6C9B0;
+    --ui: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  html { background: var(--page); color: var(--ink); }
+  body { margin: 0; font: 15px/1.55 var(--ui); -webkit-font-smoothing: antialiased; }
+  .page { max-width: 1180px; margin: 0 auto; padding: 48px 28px 80px; }
+  h1 { font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; margin: 0 0 10px; }
+  .lede { max-width: 72ch; color: var(--ink-2); margin: 0 0 8px; }
+  .try { max-width: 72ch; color: var(--ink-2); margin: 0 0 22px; padding-left: 20px; }
+  .try li { margin: 2px 0; }
+  .demo { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .demo button { font: inherit; font-size: 13px; border: 1px solid rgba(0,0,0,.18); background: #fff; border-radius: 7px; padding: 5px 11px; cursor: pointer; }
+  .demo span { font-size: 13px; color: var(--ink-3); }
+
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid #7CC4BD; outline-offset: 1px; }
+
+  /* menu bar */
+  .menubar { position: relative; background: rgba(246,246,248,.95); height: 28px; border-radius: 10px 10px 0 0; display: flex; justify-content: flex-end; align-items: center; gap: 16px; padding: 0 12px; font: 12.5px/1 var(--ui); }
+  .mb-btn { font: inherit; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; border: 0; background: rgba(0,0,0,.08); border-radius: 5px; padding: 3px 7px; color: var(--ink); }
+  .mb-btn .n { background: var(--late); color: #fff; border-radius: 999px; font-size: 10.5px; padding: 1px 5px; }
+  .mb-btn .n.zero { background: #9AA1AA; }
+  .pop { position: absolute; right: 8px; top: 30px; width: 340px; background: #fff; border-radius: 10px; z-index: 5; font: 13px/1.42 var(--ui);
+    box-shadow: 0 18px 40px -12px rgba(20,30,45,.45), 0 0 0 .5px rgba(0,0,0,.2); overflow: hidden; }
+  .pop[hidden] { display: none; }
+  .pop .empty { padding: 14px; color: var(--ink-3); }
+
+  /* window */
+  .win { background: var(--win); border-radius: 0 0 12px 12px; overflow: hidden; font: 13px/1.42 var(--ui);
+    box-shadow: 0 0 0 .5px rgba(0,0,0,.2), 0 24px 60px -18px rgba(20,30,45,.45); }
+  .bar { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--side); border-bottom: 1px solid var(--line); }
+  .lights { display: flex; gap: 8px; margin-right: 10px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1){background:#FF5F57}.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .brand { color: #009999; display: block; }
+  .bdiv { width: 1px; height: 16px; background: #C9CED4; }
+  .bar .title { font-weight: 600; color: var(--ink-2); }
+  .body { display: grid; grid-template-columns: 300px minmax(0,1fr); height: 640px; }
+  .side { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; }
+  .grp { font-size: 11px; font-weight: 600; color: var(--ink-3); padding: 14px 14px 6px; display: flex; justify-content: space-between; }
+  .mono { font-family: var(--mono); font-size: 11.5px; }
+
+  .clock { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 8px 2px 4px; white-space: nowrap; }
+  .clock::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(currentColor calc(var(--p) * 1%), rgba(0,0,0,.12) 0); }
+  .clock.w { color: var(--wait); background: var(--wait-soft); }
+  .clock.l { color: var(--late); background: var(--late-soft); }
+
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .dot.busy { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+  .dot.idle { background: #B6BCC4; }
+
+  .item { display: grid; gap: 3px; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+  .item:hover { background: rgba(0,0,0,.035); }
+  .item.sel { background: var(--teal-soft); box-shadow: inset 3px 0 0 var(--teal); }
+  .item.compact { border-bottom: 0; padding: 7px 14px; }
+  .item .top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .item .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .name.dim { font-weight: 500; }
+  .item .end { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .item .when { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+  .item .snip { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .unread { background: var(--teal); color: #fff; border-radius: 999px; font-size: 10.5px; font-weight: 700; padding: 0 6px; }
+  .side .none { padding: 6px 14px 10px; color: var(--ink-3); }
+
+  /* main */
+  .main { display: grid; grid-template-rows: auto auto auto minmax(0,1fr) auto; min-width: 0; height: 640px; }
+  .head { padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .head .ttl { display: grid; min-width: 0; line-height: 1.3; }
+  .head .dot { align-self: flex-start; margin-top: 5px; }
+  .head .name { font-weight: 700; font-size: 14px; white-space: nowrap; }
+  .head .path { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .via { margin-left: auto; font-size: 11.5px; color: var(--ink-2); background: rgba(0,0,0,.05); border-radius: 5px; padding: 2px 7px; white-space: nowrap; }
+  .via.off { color: var(--late); background: var(--late-soft); }
+  .pins { max-height: 230px; overflow-y: auto; }
+  .ask { padding: 10px 18px; background: var(--wait-soft); border-bottom: 1px solid var(--wait-line); }
+  .ask.l { background: var(--late-soft); border-bottom-color: var(--late-line); }
+  .ask.flash { animation: flash .9s ease-out 1; }
+  @keyframes flash { from { box-shadow: inset 0 0 0 3px var(--teal); } to { box-shadow: inset 0 0 0 0 transparent; } }
+  .m.flash, .rvcard.flash { animation: flash .9s ease-out 1; border-radius: 8px; }
+  @media (prefers-reduced-motion: reduce) { .ask.flash, .m.flash, .rvcard.flash { animation: none; } }
+  .tdbtn { border: 0; background: none; padding: 2px; border-radius: 5px; color: var(--ink-3); display: inline-grid; place-items: center; vertical-align: middle; line-height: 0; }
+  .tdbtn:hover { color: var(--teal); background: var(--teal-soft); }
+  .tdbtn.on { color: var(--teal); }
+  .tdbtn.on svg { animation: tdpop .25s ease-out 1; }
+  @keyframes tdpop { from { transform: scale(.6); } to { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .tdbtn.on svg { animation: none; } }
+  .ask .acts .tdbtn { align-self: center; margin-left: 2px; }
+  .tag.todo { color: var(--ink); background: #E6E8EE; }
+  .todo-row { display: flex; align-items: flex-start; padding-left: 14px; }
+  .todo-row input { margin: 10px 0 0; flex: none; accent-color: var(--teal); }
+  .todo-row .item { padding-left: 8px; }
+  .todo-row.done .name, .todo-row.done .snip { text-decoration: line-through; color: var(--ink-3); }
+  .ask .lbl { display: flex; gap: 8px; align-items: center; margin-bottom: 3px; font-size: 12px; font-weight: 700; color: var(--wait); }
+  .ask.l .lbl { color: var(--late); }
+  .ask .q { font-weight: 600; }
+  .ask .ctx { color: var(--ink-2); }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { font: inherit; font-size: 12px; border: 1px solid rgba(0,0,0,.14); background: #fff; border-radius: 6px; padding: 3px 9px; color: var(--ink); }
+  .chip.pri { background: var(--teal); color: #fff; border-color: var(--teal); }
+  .chip.ghost { background: transparent; color: var(--ink-2); }
+  .chip:disabled { opacity: .45; cursor: not-allowed; }
+
+  .msgs { padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; }
+  .m { max-width: 88%; }
+  .m .meta { font-size: 11.5px; color: var(--ink-3); margin-bottom: 2px; display: flex; gap: 8px; align-items: center; }
+  .m.me { align-self: flex-end; }
+  .m.me .meta { justify-content: flex-end; }
+  .m.me .txt { background: var(--ink); color: #fff; border-radius: 12px 12px 4px 12px; padding: 7px 11px; white-space: pre-wrap; }
+  .m.asked .txt { border-left: 3px solid var(--wait); padding-left: 9px; }
+  .m.asked.done .txt { border-left-color: var(--line); }
+  .tag { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 5px; }
+  .tag.open { color: var(--wait); background: var(--wait-soft); }
+  .tag.done { color: var(--teal); background: var(--teal-soft); }
+  .tools { font-size: 11.5px; color: var(--ink-3); border-left: 2px solid var(--line); padding-left: 9px; }
+  .receipt { font-size: 11.5px; color: var(--teal); text-align: right; }
+  .linkbtn { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--teal); padding: 0; text-decoration: underline; }
+  .typing { font-size: 12px; color: var(--ink-3); font-style: italic; }
+
+  .compose { border-top: 1px solid var(--line); padding: 10px 14px; display: grid; gap: 6px; }
+  .replying { font-size: 12px; color: var(--ink-2); display: flex; gap: 6px; align-items: center; min-width: 0; }
+  .replying b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .crow { display: flex; gap: 8px; }
+  .crow input { flex: 1; min-width: 0; font: inherit; height: 32px; border-radius: 8px; border: 1px solid #D5D8DD; padding: 0 10px; }
+  .crow input:disabled { background: #F5F6F7; }
+  .send { font: inherit; font-weight: 600; font-size: 12.5px; background: var(--teal); color: #fff; border: 0; border-radius: 7px; padding: 0 14px; }
+  .send:disabled { background: #A9B0B8; cursor: not-allowed; }
+  .readonly { font-size: 12px; color: var(--late); }
+
+  /* tabs + Lavish reviews */
+  .tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); background: #FAFAFB; overflow-x: auto; }
+  .tabs:empty { height: 0; padding: 0; border: 0; } /* keep the grid row so thread and composer stay in place */
+  .tab { font: inherit; font-size: 12.5px; border: 0; background: none; padding: 8px 10px; color: var(--ink-2); border-bottom: 2px solid transparent; white-space: nowrap; display: flex; gap: 6px; align-items: center; }
+  .tab.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--teal); }
+  .tab .pip { width: 7px; height: 7px; border-radius: 50%; background: var(--wait); }
+  .rvcard { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; gap: 12px; align-items: center; max-width: 88%; background: #FCFCFD; }
+  .rvcard .thumb { flex: none; width: 56px; height: 40px; border-radius: 6px; background: #EEF0F2; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 6px; }
+  .rvcard .thumb i { background: #D9DDE2; border-radius: 2px; }
+  .rvcard .info { min-width: 0; flex: 1; }
+  .rvcard .info .mono { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .rvcard .st { font-size: 12px; color: var(--ink-2); }
+  .rvcard .st.w { color: var(--wait); font-weight: 600; }
+  .rv { grid-row: 3 / -1; display: grid; grid-template-rows: auto minmax(0,1fr) auto; min-height: 0; }
+  .rv-bar { display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-2); min-width: 0; }
+  .rv-bar .mono { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--ink-3); }
+  .rv-bar .end { margin-left: auto; white-space: nowrap; }
+  .rv-page { overflow: auto; background: #F4F5F7; padding: 18px 22px; }
+  .rv-page .cap { font-size: 12px; color: var(--ink-3); text-align: center; margin-bottom: 10px; }
+  .rv-page .doc { background: #fff; border-radius: 8px; padding: 20px 22px; max-width: 640px; margin: 0 auto; box-shadow: 0 0 0 1px var(--line); }
+  .rv-page .doc h4 { margin: 0 0 6px; font-size: 16px; }
+  .rv-page .blk { height: 9px; background: #E6E8EB; border-radius: 3px; margin: 7px 0; }
+  .rv-page .cards { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-top: 16px; }
+  .rv-page .cards div { height: 96px; border-radius: 6px; background: #EEF0F2; position: relative; }
+  .pinnote { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; border-radius: 50%; background: var(--wait); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+  .rv-foot { border-top: 1px solid var(--line); padding: 10px 14px; display: flex; gap: 10px; align-items: center; font-size: 12.5px; color: var(--ink-2); flex-wrap: wrap; }
+  .rv-foot .end { margin-left: auto; display: flex; gap: 8px; }
+
+  .newbtn { font: inherit; font-size: 12.5px; font-weight: 600; margin: 12px 14px 0; width: calc(100% - 28px); border: 1px dashed #B9C0C8; background: #fff; border-radius: 8px; padding: 7px; color: var(--ink); }
+  .newbtn:hover { border-color: var(--teal); color: var(--teal); }
+  .ns { grid-row: 2 / -1; overflow-y: auto; padding: 18px 22px; display: grid; gap: 14px; align-content: start; max-width: 640px; }
+  .ns label { display: grid; gap: 4px; font-weight: 600; font-size: 12.5px; }
+  .ns input[type=text], .ns textarea { font: inherit; font-weight: 400; border: 1px solid #D5D8DD; border-radius: 8px; padding: 7px 10px; }
+  .ns textarea { min-height: 70px; resize: vertical; }
+  .ns .where { display: flex; gap: 16px; font-weight: 400; }
+  .ns .where label { display: flex; gap: 6px; font-weight: 400; align-items: center; }
+  .ns pre { margin: 0; background: #1D2228; color: #E6E8EB; border-radius: 8px; padding: 10px 12px; font: 11.5px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; }
+  .ns .hint { font-size: 12px; color: var(--ink-2); font-weight: 400; }
+
+  .fld { display: grid; gap: 4px; }
+  .fld > label { font-weight: 600; font-size: 12.5px; }
+  .fpick { position: relative; }
+  .fpick input { width: 100%; padding-right: 40px !important; }
+  .ficon { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--ink-2); padding: 5px 7px; border-radius: 6px; display: grid; place-items: center; }
+  .ficon:hover, .ficon[aria-expanded="true"] { background: rgba(0,0,0,.06); color: var(--teal); }
+  .fnav { border: 1px solid #D5D8DD; border-radius: 8px; background: #fff; box-shadow: 0 10px 24px -14px rgba(20,30,45,.4); overflow: hidden; }
+  .fnav[hidden] { display: none; }
+  .fn-crumbs { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--line); background: #FAFAFB; }
+  .crumb { font: inherit; font-size: 12.5px; border: 0; background: none; padding: 2px 4px; border-radius: 4px; color: var(--teal); }
+  .crumb.here { color: var(--ink); font-weight: 600; }
+  .sep { color: var(--ink-3); }
+  .fn-list { max-height: 200px; overflow-y: auto; padding: 4px; }
+  .fn-item { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; font: inherit; font-size: 13px; border: 0; background: none; padding: 6px 8px; border-radius: 6px; color: var(--ink); }
+  .fn-item svg { color: #6E93C2; flex: none; }
+  .fn-item:hover { background: var(--teal-soft); }
+  .fn-item .chev { margin-left: auto; color: var(--ink-3); }
+  .fn-empty { padding: 10px; color: var(--ink-3); font-size: 12.5px; }
+  .fn-foot { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 10px; border-top: 1px solid var(--line); min-width: 0; }
+  .fn-foot .mono { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--ink-2); }
+  .fn-foot .send { height: 28px; flex: none; }
+  .rv-foot pre { flex-basis: 100%; margin: 0; background: #1D2228; color: #E6E8EB; border-radius: 8px; padding: 8px 10px; font: 11px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; }
+
+  .mlabel { font-size: 10.5px; font-weight: 500; color: var(--ink-2); background: rgba(0,0,0,.06); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  .mst { font-weight: 500; }
+  .mst.ok { color: var(--teal); }
+  .mst.bad { color: var(--late); }
+  .mprob { margin: 0 14px 6px; padding: 8px 10px; border-radius: 8px; background: var(--late-soft); font-size: 12px; display: grid; gap: 6px; justify-items: start; }
+  .mprob.conn { background: #E9ECEF; color: var(--ink-2); }
+  .dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px #A3AAB3; }
+  .mrow { cursor: default; }
+  .mrow:hover { background: none; }
+  .ns select { font: inherit; font-weight: 400; border: 1px solid #D5D8DD; border-radius: 8px; padding: 6px 8px; background: #fff; }
+
+  /* annotations */
+  .frame { position: relative; }
+  .anno-layer { position: absolute; inset: 0; pointer-events: none; z-index: 8; }
+  .anno-pin { position: absolute; pointer-events: auto; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: #fff; font: 700 11px/20px var(--ui); text-align: center; text-decoration: none; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0,0,0,.25); }
+  .anno-pin:hover, .anno-pin:focus-visible { background: var(--teal); outline: none; }
+  .anno-hit { outline: 3px solid var(--teal) !important; outline-offset: 2px; border-radius: 6px; }
+  .demo label { font-size: 13px; color: var(--ink-2); display: flex; gap: 6px; align-items: center; margin-left: auto; }
+  #annos { margin-top: 64px; }
+  #annos h2 { font-size: 24px; letter-spacing: -0.01em; margin: 0 0 6px; }
+  #annos > p { color: var(--ink-2); max-width: 72ch; margin: 0 0 8px; }
+  #annos h3 { font-size: 15px; margin: 34px 0 4px; color: var(--ink-2); }
+  .an { display: grid; grid-template-columns: 34px minmax(0,1fr); gap: 4px 12px; padding: 16px 0; border-top: 1px solid #C9CFD6; }
+  .an .num { width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: #fff; font-weight: 700; font-size: 12.5px; display: grid; place-items: center; margin-top: 1px; }
+  .an .hd { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .an h4 { margin: 0; font-size: 16px; }
+  .an .show { font: inherit; font-size: 13px; border: 1px solid rgba(0,0,0,.18); background: #fff; border-radius: 7px; padding: 3px 10px; cursor: pointer; }
+  .an .show:hover { border-color: var(--teal); color: var(--teal); }
+  .an .bd { grid-column: 2; max-width: 76ch; font-size: 14.5px; }
+  .an .bd p { margin: 4px 0; }
+  .an .bd ul { margin: 4px 0; padding-left: 18px; }
+  .an .bd li { margin: 2px 0; }
+  .an .bd code { font: 12.5px var(--mono); background: rgba(0,0,0,.06); border-radius: 4px; padding: 0 4px; }
+  .an .src { color: var(--ink-2); font-size: 13.5px; }
+  .an .src b { color: var(--ink); }
+  .an .miss { color: var(--late); font-size: 13px; }
+
+  /* agents + workflows */
+  .wfcard { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; max-width: 92%; background: #FCFCFD; display: grid; gap: 8px; }
+  .wfcard.flash { animation: flash .9s ease-out 1; }
+  .wfcard .hd { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .wfcard .hd .end { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .steps { display: flex; gap: 4px; flex-wrap: wrap; }
+  .step { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: #EEF0F2; color: var(--ink-3); }
+  .step.done { background: var(--teal-soft); color: var(--teal); }
+  .step.now { background: var(--ink); color: #fff; font-weight: 600; }
+  .wfmeta { font-size: 12px; color: var(--ink-2); display: flex; gap: 14px; flex-wrap: wrap; }
+  .wfmeta .bad { color: var(--late); font-weight: 600; }
+  .st-chip { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 6px; white-space: nowrap; }
+  .st-running { color: var(--teal); background: var(--teal-soft); }
+  .st-done { color: var(--ink-2); background: #EEF0F2; }
+  .st-failed, .st-killed { color: var(--late); background: var(--late-soft); }
+  .st-queued { color: var(--ink-3); box-shadow: inset 0 0 0 1px #D5D8DD; }
+  .agl { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 12.5px; }
+  .agl li { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .agv { grid-row: 3 / -1; display: grid; grid-template-columns: minmax(0,1fr); min-height: 0; }
+  .agv.withpanel { grid-template-columns: minmax(0,1fr) 330px; }
+  .agmain { overflow: auto; padding: 14px 16px; display: grid; gap: 20px; align-content: start; min-width: 0; }
+  .wfhead { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
+  .wfhead h4 { margin: 0; font: 600 13.5px var(--mono); }
+  .board { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); gap: 10px; overflow-x: auto; }
+  .col4 { background: #F3F4F6; border-radius: 10px; padding: 8px; display: grid; gap: 6px; align-content: start; min-height: 120px; min-width: 0; }
+  .col4 .ct { font-size: 12px; font-weight: 700; display: flex; justify-content: space-between; color: var(--ink-3); padding: 0 2px 2px; }
+  .col4.now { background: #E9F3F2; }
+  .col4.now .ct { color: var(--ink); }
+  .col4 .empty { font-size: 12px; color: var(--ink-3); padding: 4px 2px; }
+  .acard { font: inherit; text-align: left; border: 0; background: #fff; border-radius: 8px; padding: 7px 9px; box-shadow: 0 0 0 1px var(--line); display: grid; gap: 3px; min-width: 0; color: var(--ink); }
+  .acard:hover { box-shadow: 0 0 0 1px var(--teal); }
+  .acard.sel { box-shadow: 0 0 0 2px var(--teal); }
+  .acard.failed { box-shadow: 0 0 0 1px var(--late-line); background: #FFF8F4; }
+  .acard.new { animation: flash .9s ease-out 2; }
+  .acard .lb { font: 600 11.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acard .mt { font-size: 11px; color: var(--ink-3); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .tree { display: grid; gap: 2px; }
+  .trow { font: inherit; text-align: left; border: 0; background: none; border-radius: 6px; padding: 5px 8px; display: flex; gap: 8px; align-items: center; color: var(--ink); min-width: 0; width: 100%; }
+  .trow:hover { background: rgba(0,0,0,.04); }
+  .trow.sel { background: var(--teal-soft); }
+  .trow .lb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .trow .ty { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .trow .end { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .apanel { border-left: 1px solid var(--line); display: grid; grid-template-rows: auto minmax(0,1fr) auto; min-height: 0; background: #FCFCFD; min-width: 0; }
+  .apanel .ph { padding: 10px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 3px; }
+  .apanel .ph .row1 { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .apanel .ph b { font: 600 12.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .apanel .ph .x { margin-left: auto; }
+  .apanel .sub { font-size: 11.5px; color: var(--ink-3); }
+  .apanel .pm { overflow-y: auto; padding: 10px 12px; display: grid; gap: 9px; align-content: start; font-size: 12.5px; }
+  .apanel .pm .who { font-size: 11px; color: var(--ink-3); }
+  .apanel .pc { border-top: 1px solid var(--line); padding: 8px 10px; display: grid; gap: 5px; }
+  .apanel .hint { font-size: 11.5px; color: var(--ink-2); }
+  .agtoggle { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--ink-2); padding: 0 14px 5px 29px; text-align: left; width: 100%; }
+  .agtoggle:hover { color: var(--teal); }
+  .agtoggle .bad { color: var(--late); font-weight: 600; }
+  .agtree { padding: 0 8px 6px 22px; display: grid; gap: 1px; }
+  .agtree .trow { font-size: 12px; padding: 3px 6px; }
+  .icon-x { font: inherit; border: 0; background: none; color: var(--ink-3); font-size: 15px; line-height: 1; padding: 2px 6px; border-radius: 5px; }
+  .icon-x:hover { background: rgba(0,0,0,.06); color: var(--ink); }
+
+  /* notifications */
+  .nstack { position: absolute; top: 34px; right: 12px; width: 340px; display: grid; gap: 8px; z-index: 9; }
+  .ntf { background: rgba(250,250,251,.97); border-radius: 14px; padding: 10px 12px; box-shadow: 0 0 0 .5px rgba(0,0,0,.2), 0 14px 30px -10px rgba(20,30,45,.45); display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 2px 10px; font: 13px/1.38 var(--ui); animation: nin .28s ease-out 1; }
+  @keyframes nin { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .ntf, .acard.new { animation: none; } }
+  .ntf .ic { width: 32px; height: 32px; border-radius: 8px; background: #009999; display: grid; place-items: center; grid-row: span 3; }
+  .ntf .top { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--ink-3); }
+  .ntf .top .x { margin-left: auto; }
+  .ntf .tt { font-weight: 700; }
+  .ntf .bd { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .ntf .acts { grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .ntf .acts .chip { font-size: 11.5px; padding: 2px 8px; }
+  .ntf form { grid-column: 2; display: flex; gap: 6px; margin-top: 6px; }
+  .ntf form input { flex: 1; min-width: 0; font: inherit; font-size: 12.5px; border: 1px solid #D5D8DD; border-radius: 7px; padding: 4px 8px; }
+  .ntf .sent { grid-column: 2; font-size: 12px; color: var(--teal); margin-top: 4px; }
+  .bell { border: 0; background: none; color: var(--ink-3); padding: 3px; border-radius: 6px; display: grid; place-items: center; line-height: 0; margin-left: 6px; }
+  .bell:hover { background: rgba(0,0,0,.06); color: var(--ink); }
+  .bell.muted { color: var(--late); }
+  .nset { grid-row: 2 / -1; overflow-y: auto; padding: 16px 20px; display: grid; gap: 18px; align-content: start; }
+  .nset table { border-collapse: collapse; width: 100%; max-width: 720px; }
+  .nset td { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .nset td:last-child { text-align: right; white-space: nowrap; }
+  .nset .hint { display: block; font-size: 12px; color: var(--ink-2); font-weight: 400; }
+  .nset select, .nset input[type=time] { font: inherit; font-size: 12.5px; border: 1px solid #D5D8DD; border-radius: 7px; padding: 4px 6px; background: #fff; }
+  .nset h4 { margin: 0 0 6px; font-size: 13.5px; }
+  .nset .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; margin: 4px 0; }
+
+  /* saved answers view */
+  .saved-head { padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: center; }
+  .saved-head input { font: inherit; height: 30px; border-radius: 8px; border: 1px solid #D5D8DD; padding: 0 10px; width: 280px; margin-left: auto; }
+  .sv { padding: 11px 18px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 14px; }
+  .sv .q { color: var(--ink-2); }
+  .sv .a { font-weight: 600; }
+  .sv .src { color: var(--ink-3); font-size: 11.5px; grid-row: span 2; align-self: center; text-align: right; }
+  .sv-empty { padding: 18px; color: var(--ink-3); }
+
+  .notes { margin-top: 26px; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; }
+  .notes div { background: rgba(255,255,255,.6); border-radius: 10px; padding: 14px 16px; font-size: 14px; }
+  .notes b { display: block; margin-bottom: 4px; }
+  .notes ul { margin: 0; padding-left: 18px; color: var(--ink-2); }
+  @media (max-width: 900px) { .scroll-x { overflow-x: auto; } .scroll-x > .frame { min-width: 920px; } .notes { grid-template-columns: minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<main class="page">
+  <h1>Agent inbox: A + B, clickable</h1>
+  <p class="lede">A's "Waiting on you" queue sits at the top of B's sidebar of session channels. Lavish reviews open in a tab inside the app, next to the thread of the session that made them. Sessions are grouped by machine: this Mac, plus your EC2 hosts reached over SSH. The queue answers "what's blocking an agent right now, oldest first". The channels below keep each session's full story, so an update you asked for stays there after it scrolls past. The messages are made up; only the session names are real.</p>
+  <ul class="try">
+    <li>Click an ask in "Waiting on you" to jump to its session, where the ask is pinned at the top.</li>
+    <li>Answer with a quick button, or click "Answer in thread" and type your own reply.</li>
+    <li>Type "update" in any session to see an update land in its channel.</li>
+    <li>Click the to-do icon (a square with a plus) on any agent message, ask or review. It fills in with a check and the item joins your to-do list in the sidebar. Click it again to take it off, or tick it in the sidebar when it's done.</li>
+    <li>cutlass is waiting on a Lavish review. Open it from the queue, then send your notes from the review tab.</li>
+    <li>"Issue 506" under "Reviews with no session" has 8 notes nobody is listening for. Relaunch the session that made it, then send it the notes.</li>
+    <li>stretch-dev is signed out of AWS. Sign in from "Waiting on you" and watch its session catch up on what it missed. stretch-ws is unreachable; "Try again" does the same.</li>
+    <li>Click "New session" to start an agent in tmux or herdr. The exact command it runs is shown before you start it.</li>
+    <li>cb-build is running a workflow. Open its Agents tab to watch the phase board fill in. About 25 seconds after the page loads, an agent runs out of tries: a notification appears and the failure joins "Waiting on you".</li>
+    <li>stretch-3f started 3 agents, one nested inside another. Expand them in the sidebar or open its Agents tab. Click any agent to read its thread.</li>
+    <li>Type "update" in a session, then switch to another session within 6 seconds. The update arrives as a notification.</li>
+    <li>"Notification settings" at the bottom of the sidebar control what reaches you. The bell in a session's header mutes it.</li>
+    <li>Use "Simulate an incoming ask" while you're in another session, then watch the menu bar count change.</li>
+  </ul>
+  <div class="demo">
+    <button type="button" id="sim">Simulate an incoming ask</button>
+    <button type="button" id="remind">Simulate a reminder</button>
+    <span>Demo only. Waiting clocks tick in real time.</span>
+    <label><input type="checkbox" id="anno-toggle" checked> Show numbered markers (explained below the prototype)</label>
+  </div>
+
+  <div class="scroll-x">
+  <div class="frame">
+    <div class="menubar">
+      <span id="mb-time"></span>
+      <button class="mb-btn" id="mb" type="button" aria-haspopup="true" aria-expanded="false">Inbox <span class="n" id="mb-n">0</span></button>
+      <div class="pop" id="pop" hidden></div>
+    </div>
+    <div class="win">
+      <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand" viewBox="0 0 76 12" xmlns="http://www.w3.org/2000/svg"> <path fill="currentColor" d="M0 0h76v12H0z" fill="#FFF" fill-rule="evenodd" /> </svg><span class="bdiv" aria-hidden="true"></span><span class="title">Agent Inbox</span></span></div>
+      <div class="body">
+        <nav class="side" id="side" aria-label="Asks and sessions"></nav>
+        <section class="main" id="main" aria-live="polite"></section>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <div class="notes">
+    <div><b>What the merge keeps</b><ul>
+      <li>From A: one queue sorted by longest wait, across all sessions</li>
+      <li>From B: a channel per session, open asks pinned, history kept</li>
+      <li>Answered asks stay in the thread, marked answered, so the history makes sense</li>
+      <li>A review the agent is waiting on counts as an ask, with its own waiting clock</li>
+    </ul></div>
+    <div><b>Worth reacting to</b><ul>
+      <li>A session that isn't in tmux or herdr is read-only (see stretch-81)</li>
+      <li>Should "Save answer" be on by default for answers to asks?</li>
+      <li>Notes queued in a review whose agent stopped listening can be sent to the session as a message instead (stretch-3f's review)</li>
+      <li>Idle sessions older than a few days could fold away automatically</li>
+      <li>"Sign in to AWS" would run aws sso login --profile qa-dev for you. Or should the app only tell you?</li>
+    </ul></div>
+  </div>
+  <section id="annos" aria-labelledby="annos-h">
+    <h2 id="annos-h">How the prototype works</h2>
+    <p>Each number matches a marker on the prototype. A marker shows only when its part is on screen. "Show in prototype" switches the prototype to the right view, scrolls to that part and highlights it. Each entry also says where the real app gets its data.</p>
+    <div id="anno-list"></div>
+  </section>
+</main>
+
+<script>
+const side = document.getElementById('side'), main = document.getElementById('main'), pop = document.getElementById('pop'), mb = document.getElementById('mb');
+const LOAD = Date.now(), MIN = 60000;
+const nowMin = () => (Date.now() - LOAD) / MIN;
+const hhmm = t => new Date(LOAD + t * MIN).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ago = m => m < 1 ? 'now' : m < 60 ? Math.floor(m) + 'm' : m < 1440 ? Math.floor(m / 60) + 'h ' + Math.floor(m % 60) + 'm' : Math.floor(m / 1440) + 'd';
+const agoShort = m => m < 60 ? ago(m) : m < 1440 ? Math.floor(m / 60) + 'h' : ago(m);
+
+// via: how replies get typed into the session; null = not in tmux/herdr, read-only.
+const S = [
+  { id: 'claymore-b8', path: '~/Projects/security/Claymore', busy: true, via: 'tmux pane claymore:1', unread: 0,
+    status: 'Mail tests pass on 1025. I am on the upload size limit now: the limit is in place and I am writing the rejection tests.',
+    msgs: [
+      { who: 'claude', t: -142, text: 'Storage layer is wired to MinIO through the generic container. Moving on to the mail tests.' },
+      { who: 'tools', t: -141, text: 'Ran 6 tools: Edit ×3, Bash ×2, Read' },
+      { who: 'claude', t: -130, ask: 'a1', text: "Mailpit is up. Which SMTP port should it use locally, 1025 or 2525? I'm going with 1025 for now and carrying on." },
+      { who: 'tools', t: -129, text: 'Ran 14 tools' },
+      { who: 'claude', t: -3, text: 'Mail tests pass on 1025. Next is the upload size limit.' } ],
+    asks: [{ id: 'a1', since: -130, q: 'Which SMTP port should Mailpit use locally, 1025 or 2525?', ctx: "I'm going with 1025 for now and carrying on.", opts: ['1025 is right', 'Use 2525'], ack: 'Got it. Keeping the setup and tests as they are.' }] },
+  { id: 'stretch-3f', path: '~/Projects/work/stretch', busy: true, via: 'tmux pane sw-dispatch:0', unread: 0,
+    status: 'All 3 passes of the permit export are done. The full export against the staging snapshot produced 4,812 rows in 41 seconds. I am checking the totals against last month now.',
+    msgs: [
+      { who: 'me', t: -52, text: 'Give me an update on the permit export.' },
+      { who: 'receipt', t: -52, text: 'Typed into tmux pane sw-dispatch:0 at ' + hhmm(-52) },
+      { who: 'claude', t: -51, text: 'The export builds the CSV in 3 passes. Pass 1 (works) and pass 2 (sites) are done and tested. Pass 3 (contacts) still needs dedupe. I expect it to be done in about 20 minutes.' },
+      { who: 'claude', t: -47, ask: 'a2', text: "Should the permit export include cancelled works? I'm excluding them until you say otherwise." },
+      { who: 'tools', t: -46, text: 'Ran 9 tools: Edit ×4, Bash ×5' },
+      { who: 'claude', t: -18, text: 'Contact dedupe is done. Running the full export against the staging snapshot.' },
+      { who: 'review', t: -200, rv: 'r2' } ],
+    asks: [{ id: 'a2', since: -47, q: 'Should the permit export include cancelled works?', ctx: "I'm excluding them until you say otherwise.", opts: ['Exclude them', 'Include them'], ack: 'Understood. Updating the export filter and re-running it.' }] },
+  { id: 'product-cutlass-dashboard', path: '~/Projects/product/Product-Cutlass-Dashboard', busy: true, via: 'tmux pane pcd:0', unread: 1,
+    status: 'Epic links are in for 9 of 12 features. The other 3 have no epic in Jira yet; I listed them in the README.',
+    msgs: [
+      { who: 'claude', t: -20, text: 'Feature cards now read from the roadmap JSON. Linking each one to its Jira epic next.' },
+      { who: 'claude', t: -6, ask: 'a3', text: 'I need the Jira project key for the epic links. The ones I can see are CUT and PCD. Which one?' } ],
+    asks: [{ id: 'a3', since: -6, q: 'Which Jira project key should the epic links use, CUT or PCD?', ctx: 'Linking is paused until I know.', opts: ['CUT', 'PCD'], ack: 'Thanks. Linking the epics now.' }] },
+  { id: 'cutlass', path: '~/Projects/product/cutlass', busy: true, via: 'herdr pane 2', unread: 2,
+    status: '16 of 22 tiles are on the new grid. The filters panel is half done: the date range works and the owner filter is next.',
+    msgs: [
+      { who: 'claude', t: -35, text: 'Grid component is in. Migrating the dashboard tiles one at a time and running the visual tests after each.' },
+      { who: 'tools', t: -34, text: 'Ran 22 tools' },
+      { who: 'claude', t: -15, text: '14 of 22 dashboard tiles are on the new grid. Tests pass. Before I build the filters panel, I put three layouts in a review for you.' },
+      { who: 'review', t: -14, rv: 'r1' } ],
+    asks: [{ id: 'a4', since: -14, review: 'r1', q: 'Review the filters panel layouts in Lavish', ctx: 'Waiting on your notes before building it.', opts: [], ack: 'Got your review notes. Building the filters panel with layout B and your two changes.' }] },
+  { id: 'song-7e', path: '~/Projects/personal/song', busy: false, via: 'tmux pane song:0', unread: 0,
+    status: 'Nothing new since the bridge chords. I am waiting for your next step.',
+    msgs: [{ who: 'claude', t: -4320, text: 'Bridge chords are done in the chart file. That finishes the list. What next?' }], asks: [] },
+  { id: 'ae-d2', path: '~/Projects/ae', busy: false, via: 'tmux pane ae:0', unread: 0,
+    status: 'PR #412 is still open. CI passed and it is waiting for review.',
+    msgs: [{ who: 'claude', t: -7200, text: 'PR #412 is open with the asset import fix. CI passed.' }], asks: [] },
+  { id: 'stretch-81', path: '~/Projects/work/stretch-new', busy: false, via: null, unread: 0, status: '',
+    msgs: [{ who: 'claude', t: -8640, text: 'Done. Waiting for the next instruction.' }], asks: [] },
+];
+// Machines: this Mac plus the EC2 hosts in your ~/.ssh/config (git hosts left out). All are reached through AWS SSM with profile qa-dev.
+const MACHINES = [
+  { id: 'local', label: 'This Mac', state: 'online' },
+  { id: 'cutlass', label: 'cutlass', state: 'online' },
+  { id: 'claymore', label: 'claymore', state: 'online' },
+  { id: 'stretch-dev', label: 'stretch-dev', state: 'signedout', since: -35 },
+  { id: 'stretch-ws', label: 'stretch-ws', state: 'unreachable', since: -125 },
+];
+const mById = id => MACHINES.find(m => m.id === (id || 'local'));
+const isRemote = s => (s.machine || 'local') !== 'local';
+const online = s => mById(s.machine).state === 'online';
+const stateWord = m => ({ online: 'connected', signedout: 'signed out', unreachable: 'unreachable', connecting: 'connecting' })[m.state];
+// Remote sessions are made up. `behind` = messages written while the machine was offline; they appear when it reconnects.
+S.push(
+  { id: 'cutlass-api', machine: 'cutlass', path: '~/cutlass/api', busy: true, via: 'herdr pane 1 on cutlass', unread: 1,
+    status: 'The v2 routes are in behind a flag. v1 still serves traffic. I am writing the contract tests now.',
+    msgs: [
+      { who: 'claude', t: -40, text: 'Started moving the API to the new auth middleware.' },
+      { who: 'tools', t: -39, text: 'Ran 11 tools' },
+      { who: 'claude', t: -22, ask: 'a5', text: "Should the API keep the v1 routes during the migration, or cut over now? I'm keeping v1 for now." } ],
+    asks: [{ id: 'a5', since: -22, q: 'Keep the v1 API routes during the migration, or cut over now?', ctx: "I'm keeping v1 for now.", opts: ['Keep v1 for now', 'Cut over now'], ack: 'Keeping v1. Adding a deprecation header to it.' }] },
+  { id: 'cb-worker', machine: 'claymore', path: '~/Claymore', busy: true, via: 'tmux pane worker:0 on claymore', unread: 0,
+    status: 'The retry policy is waiting on your review. Everything else in the worker is done.',
+    msgs: [
+      { who: 'claude', t: -30, text: 'The queue worker processes contract uploads end to end. Before I harden retries, I put the retry policy in a review.' },
+      { who: 'review', t: -28, rv: 'r4' } ],
+    asks: [{ id: 'a6', since: -28, review: 'r4', q: 'Review the worker retry policy in Lavish', ctx: 'Waiting on your notes before changing retries.', opts: [], ack: 'Got your notes. Switching to exponential backoff with a 5-try cap.' }] },
+  { id: 'sw-migrate', machine: 'stretch-dev', path: '~/stretch', busy: true, via: 'tmux pane migrate:0 on stretch-dev', unread: 0,
+    status: 'Migration 14 of 19 is done. Running the data checks on 15 now.',
+    msgs: [{ who: 'claude', t: -50, text: 'Running the schema migrations against the dev database, one at a time with checks in between.' }],
+    behind: [{ who: 'claude', t: -30, text: 'Migrations 1 to 12 are done and checked.' },
+             { who: 'claude', t: -12, text: 'Migration 13 renames the permit_status column. Nothing else reads it, so I am going ahead.' }], asks: [] },
+  { id: 'sw-ws-build', machine: 'stretch-ws', path: '~/stretch-ws', busy: false, via: 'tmux pane build:0 on stretch-ws', unread: 0,
+    status: 'The build finished. Nothing new since.',
+    msgs: [{ who: 'claude', t: -130, text: 'Started a full build and test run. It takes about 40 minutes.' }],
+    behind: [{ who: 'claude', t: -90, text: 'Build and tests passed: 1,214 tests, no failures.' }], asks: [] },
+);
+// Lavish reviews, as `lavish-axi` lists them: file, status, notes queued but unsent, and whether an agent is polling for feedback.
+const R = [
+  { id: 'r1', session: 'cutlass', file: '.lavish/filters-panel-options.html', title: 'Filters panel: three layouts', notes: 0, listening: true },
+  { id: 'r2', session: 'stretch-3f', file: 'planning/ux/review/index.html', title: 'Permit export: column review', notes: 2, listening: false,
+    noteText: '1. Put the permit reference column first.\n2. Drop the internal ID column from the export.', relayReply: 'Thanks. Reordering the columns and dropping the internal ID.' },
+  // lastSession: found by searching transcripts for the one that ran `lavish-axi` on this file. Real values for this review.
+  { id: 'r3', session: null, file: '~/Projects/agents/demo-agents/.claude/worktrees/ghi-506/.lavish/issue-506-a11y-wcag-aa.html', title: 'Issue 506: WCAG AA fixes', notes: 8, listening: false,
+    lastSession: { uuid: '30efa232-db81-49e5-85fe-8e0605e18b8c', dir: '~/Projects/agents/demo-agents', name: 'demo-agents-506', ended: -11520 } },
+  // A review on a remote machine: its Lavish server runs there, so the app reaches it through an SSH tunnel.
+  { id: 'r4', session: 'cb-worker', file: '~/Claymore/.lavish/worker-retry-policy.html', title: 'Worker retry policy', notes: 0, listening: true, tunnel: 'claymore' },
+];
+const saved = [
+  { q: 'What port should the Vite dev server run on?', a: '5174. 5173 is taken by the dashboard.', src: 'cutlass', t: -10080 },
+  { q: 'Postgres port for Testcontainers, or fixed?', a: 'Let Testcontainers choose it. Never hard-code it.', src: 'ae-d2', t: -21600 },
+];
+
+let view = { kind: 'session', id: 'claymore-b8' }, replyTo = null, flashAsk = null, flashMsg = null, search = '';
+// To-dos point at a message in a session's thread (key = "<session>:<index>"). Done ones stay visible, struck through, until the next reload.
+const todos = [{ key: 'ae-d2:0', done: false }];
+const todoOf = key => todos.find(t => t.key === key);
+const msgAt = key => { const [sid, i] = key.split(':'); return [byId(sid), byId(sid).msgs[+i]]; };
+const todoText = key => { const [s, m] = msgAt(key);
+  return m.who === 'review' ? 'Review: ' + rvById(m.rv).title : m.who === 'workflow' ? 'Workflow: ' + WF.find(w => w.id === m.wf).name : m.who === 'agents' ? 'Agents started by ' + s.id : m.text; };
+const TODO_OFF = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5.4v5.2M5.4 8h5.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+const TODO_ON = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="3" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.8-4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const todoBtn = key => { const on = !!(todoOf(key) && !todoOf(key).done);
+  return `<button type="button" class="tdbtn ${on ? 'on' : ''}" data-todo="${key}" aria-pressed="${on}" aria-label="${on ? 'On your to-do list. Click to remove' : 'Add to your to-do list'}" title="${on ? 'On your to-do list. Click to remove' : 'Add to your to-do list'}">${on ? TODO_ON : TODO_OFF}</button>`; };
+const byId = id => S.find(s => s.id === id);
+const open = s => s.asks.filter(a => !a.answer);
+const allOpen = () => S.flatMap(s => open(s).map(a => ({ s, a }))).sort((x, y) => x.a.since - y.a.since);
+const lastT = s => s.msgs.length ? s.msgs[s.msgs.length - 1].t : -1e9;
+
+const rvById = id => R.find(r => r.id === id);
+const askAttrs = (s, a) => `data-go="${s.id}" data-ask="${a.id}"${a.review ? ` data-rv="${a.review}"` : ''}`;
+const rvState = r => r.listening ? ['w', (r.session || 'An agent') + ' is waiting for your notes'] : r.notes ? ['', r.notes + ' notes queued, not sent. No agent is listening.'] : ['', r.sent ? 'Notes sent' : 'Open, no notes yet'];
+
+// ---------- agents + workflows (mock, shaped like <session>/workflows/wf_*.json and subagents/*.meta.json) ----------
+const mk = (label, phase, state, o = {}) => ({ id: label, label, phase, state, attempt: 1, mins: 0, tokens: 0, lastTool: '', ...o });
+const WF = [{ id: 'w1', session: 'cb-build', name: 'claymore-build-waves', phases: ['Build', 'Verify', 'Fix', 'Integrate'], started: -34, status: 'running', tokens: 1840000,
+  agents: [
+    ...[1, 2, 3, 4, 5, 6].map(i => mk(`build:S-R0-0${i}`, 0, 'done', { mins: 9 + i, tokens: 150000 + i * 7000, worktree: true })),
+    ...[1, 2, 4].map(i => mk(`verify:S-R0-0${i}`, 1, 'done', { mins: 3 + i % 3, tokens: 40000 + i * 2000 })),
+    mk('verify:S-R0-03', 1, 'done', { mins: 4, tokens: 38000, flag: 'Sent to Fix', result: '2 tests fail in the obligations parser. Sent to Fix.' }),
+    mk('verify:S-R0-05', 1, 'running', { mins: 2, tokens: 21000, lastTool: 'Bash: npm test' }),
+    mk('verify:S-R0-06', 1, 'queued'),
+    mk('fix:S-R0-03', 2, 'running', { attempt: 2, mins: 6, tokens: 64000, lastTool: 'Edit: parser/obligations.ts', worktree: true, msgs: [
+      { who: 'prompt', text: 'Fix what failed verification in slice S-R0-03: 2 tests fail in the obligations parser.' },
+      { who: 'tools', text: 'Ran 31 tools' },
+      { who: 'agent', text: 'First try: the fix broke the date parsing test, so verification failed again.' },
+      { who: 'tools', text: 'Ran 12 tools' },
+      { who: 'agent', text: 'Second try in progress. Last step: Edit parser/obligations.ts.' } ] }),
+  ] }];
+const SUB = [
+  { id: 'ag-1', session: 'stretch-3f', label: 'Find every caller of the permit export', type: 'Explore', state: 'done', depth: 1, mins: 3, tokens: 41000, result: 'Found 4 callers: the nightly job, the admin page and two report scripts.' },
+  { id: 'ag-2', session: 'stretch-3f', label: 'Dedupe contacts in pass 3', type: 'general-purpose', state: 'running', depth: 1, mins: 12, tokens: 96000, lastTool: 'Bash: pytest tests/export' },
+  { id: 'ag-3', session: 'stretch-3f', parent: 'ag-2', label: 'Check how the contacts table is used', type: 'Explore', state: 'done', depth: 2, mins: 2, tokens: 23000, result: 'Contacts are keyed by email. There are 312 duplicates in staging.' },
+];
+S.push({ id: 'cb-build', path: '~/Projects/security/Claymore', busy: true, via: 'tmux pane cb-build:0', unread: 0,
+  status: 'The workflow is in Verify. One fix is on its second try.',
+  msgs: [
+    { who: 'me', t: -36, text: 'Run the build waves workflow for the release 1 slices.' },
+    { who: 'receipt', t: -36, text: 'Typed into tmux pane cb-build:0 at ' + hhmm(-36) },
+    { who: 'claude', t: -35, text: 'Starting claymore-build-waves: four phases, one agent per slice, each build in its own worktree.' },
+    { who: 'workflow', t: -34, wf: 'w1' } ],
+  asks: [] });
+S.find(x => x.id === 'stretch-3f').msgs.splice(4, 0, { who: 'agents', t: -45 });
+function findAgent(id) {
+  for (const w of WF) { const a = w.agents.find(x => x.id === id); if (a) return { a, w }; }
+  const a = SUB.find(x => x.id === id); return a ? { a, w: null } : null;
+}
+const agentsOf = sid => [...WF.filter(w => w.session === sid).flatMap(w => w.agents), ...SUB.filter(x => x.session === sid)];
+const STCHIP = st => `<span class="st-chip st-${st}">${st}</span>`;
+const mins = m => m >= 60 ? Math.floor(m / 60) + 'h ' + Math.round(m % 60) + 'm' : Math.max(1, Math.round(m)) + 'm';
+const ktok = t => t >= 1e6 ? (t / 1e6).toFixed(1) + 'M tokens' : Math.round(t / 1000) + 'k tokens';
+function wfPhaseIdx(w) { for (let i = 0; i < w.phases.length; i++) if (w.agents.some(a => a.phase === i && a.state !== 'done')) return i; return w.phases.length - 1; }
+function wfSummary(w) {
+  const c = { done: 0, running: 0, failed: 0, queued: 0 }; w.agents.forEach(a => c[a.state]++);
+  return [c.done + ' done', c.running + ' running', c.queued ? c.queued + ' queued' : '', c.failed ? `<span class="bad">${c.failed} failed</span>` : ''].filter(Boolean).join(', ');
+}
+// Asks where the agent has stopped (vs. picked a default and kept going). Used by notifications.
+const BLOCKED = new Set(['a3', 'a4', 'a6']);
+const isBlocked = a => !!(a.review || a.alert || BLOCKED.has(a.id));
+
+function clock(a) {
+  const m = nowMin() - a.since;
+  return `<span class="clock ${m >= 60 ? 'l' : 'w'}" style="--p:${Math.min(100, m / 120 * 100).toFixed(0)}">${ago(m)}</span>`;
+}
+
+function renderSide() {
+  const q = allOpen();
+  const mp = MACHINES.filter(m => m.state === 'signedout');
+  let h = `<button class="newbtn" data-new="1">New session</button><div class="grp"><span>Waiting on you (${q.length + mp.length})</span></div>`;
+  h += mp.map(m => `<div class="item mrow"><span class="top"><span class="name">${esc(m.label)}</span><span class="mlabel">machine</span><span class="end">${clock({ since: m.since })}</span></span>
+      <span class="snip">AWS sign-in expired. Sign in so the app can read and reply to sessions there again.</span>
+      <button class="chip" data-reconnect="${m.id}" style="justify-self:start;margin-top:4px">Sign in to AWS</button></div>`).join('');
+  h += q.length ? q.map(({ s, a }) => `
+    <button class="item" ${askAttrs(s, a)}>
+      <span class="top"><span class="dot ${online(s) ? (s.busy ? 'busy' : 'idle') : 'off'}"></span><span class="name">${esc(s.id)}</span>${isRemote(s) ? `<span class="mlabel">${esc(s.machine)}</span>` : ''}<span class="end">${clock(a)}</span></span>
+      <span class="snip">${esc(a.q)}</span>
+    </button>`).join('') : (mp.length ? '' : `<div class="none">Nothing is waiting on you.</div>`);
+  const td = todos.filter(t => byId(t.key.split(':')[0]));
+  if (td.length) {
+    h += `<div class="grp"><span>To do (${td.filter(t => !t.done).length})</span></div>`;
+    h += td.map(t => { const sid = t.key.split(':')[0]; return `<div class="todo-row ${t.done ? 'done' : ''}">
+      <input type="checkbox" data-done="${t.key}" ${t.done ? 'checked' : ''} aria-label="Mark done: ${esc(todoText(t.key))}">
+      <button class="item" style="border:0" data-go="${sid}" data-msg="${t.key}"><span class="top"><span class="name">${esc(sid)}</span></span><span class="snip">${esc(todoText(t.key))}</span></button></div>`; }).join('');
+  }
+  for (const M of MACHINES) {
+    const list = S.filter(s => (s.machine || 'local') === M.id).sort((x, y) => (y.busy - x.busy) || (lastT(y) - lastT(x)));
+    if (!list.length) continue;
+    const bad = M.state === 'signedout' || M.state === 'unreachable';
+    h += `<div class="grp"><span>${esc(M.label)}</span>${M.id === 'local' ? '' : `<span class="mst ${bad ? 'bad' : M.state === 'online' ? 'ok' : ''}">${stateWord(M)}</span>`}</div>`;
+    if (M.state === 'connecting') h += `<div class="mprob conn">Connecting through AWS SSM…</div>`;
+    else if (M.state === 'unreachable') h += `<div class="mprob">No answer for ${ago(nowMin() - M.since)}. The instance may be stopped. What its sessions write meanwhile shows up when it's back.<button class="chip" data-reconnect="${M.id}">Try again</button></div>`;
+    else if (M.state === 'signedout') h += `<div class="mprob">AWS sign-in for profile qa-dev expired ${ago(nowMin() - M.since)} ago.<button class="chip" data-reconnect="${M.id}">Sign in to AWS</button></div>`;
+    h += list.map(s => {
+      const oa = open(s), sel = view.kind === 'session' && view.id === s.id;
+      const end = oa.length ? clock(oa.sort((x, y) => x.since - y.since)[0]) : s.unread ? `<span class="unread">${s.unread}</span>` : `<span class="when">${agoShort(nowMin() - lastT(s))}</span>`;
+      return `<button class="item compact ${sel ? 'sel' : ''}" data-go="${s.id}">
+        <span class="top"><span class="dot ${online(s) ? (s.busy ? 'busy' : 'idle') : 'off'}"></span><span class="name ${s.unread || oa.length ? '' : 'dim'}">${esc(s.id)}</span><span class="end">${end}</span></span>
+      </button>` + agentTreeFor(s);
+    }).join('');
+  }
+  const orphans = R.filter(r => !r.session);
+  if (orphans.length) {
+    h += `<div class="grp"><span>Reviews with no session</span></div>`;
+    h += orphans.map(r => `<button class="item compact ${view.kind === 'review' && view.id === r.id ? 'sel' : ''}" data-orv="${r.id}">
+      <span class="top"><span class="name dim">${esc(r.title)}</span><span class="end">${r.notes ? `<span class="unread" style="background:var(--wait)">${r.notes}</span>` : ''}</span></span></button>`).join('');
+  }
+  h += `<div class="grp"><span>Saved answers</span></div>
+    <button class="item compact ${view.kind === 'saved' ? 'sel' : ''}" data-saved="1"><span class="top"><span class="name dim">${saved.length} saved answers</span></span></button>`;
+  h += `<div class="grp"><span>Settings</span></div>
+    <button class="item compact ${view.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>`;
+  side.innerHTML = h;
+}
+function agentTreeFor(s) {
+  const ags = agentsOf(s.id); if (!ags.length) return '';
+  const run = ags.filter(a => a.state === 'running').length, bad = ags.filter(a => a.state === 'failed').length;
+  let h = `<button class="agtoggle" data-expand="${s.id}" aria-expanded="${!!s.expanded}">${s.expanded ? '▾' : '▸'} ${run} of ${ags.length} agents running${bad ? `, <span class="bad">${bad} failed</span>` : ''}</button>`;
+  if (!s.expanded) return h;
+  h += '<div class="agtree">';
+  for (const w of WF.filter(w => w.session === s.id)) {
+    h += `<button class="trow" data-agentsof="${s.id}"><span class="lb mono">${esc(w.name)}</span><span class="end"><span class="ty">${esc(w.phases[wfPhaseIdx(w)])}</span></span></button>`;
+    h += w.agents.filter(a => a.state === 'running' || a.state === 'failed').map(a => `<button class="trow" data-agent="${esc(a.id)}" style="padding-left:20px">${STCHIP(a.state)}<span class="lb mono" style="font-size:11.5px">${esc(a.label)}</span></button>`).join('');
+  }
+  h += SUB.filter(x => x.session === s.id).map(a => `<button class="trow" data-agent="${a.id}" style="padding-left:${6 + (a.depth - 1) * 14}px">${STCHIP(a.state)}<span class="lb">${esc(a.label)}</span></button>`).join('');
+  return h + '</div>';
+}
+
+function reviewFrame(r) {
+  const s = r.session && byId(r.session), [cls, st] = rvState(r);
+  const ask = s && s.asks.find(a => a.review === r.id && !a.answer);
+  const pins = [0, 1, 2].map(i => `<div>${i < Math.min(r.notes, 3) ? `<span class="pinnote">${i + 1}</span>` : ''}</div>`).join('');
+  let foot = `<span class="${cls ? 'st w' : ''}">${esc(st)}</span><span class="end">`;
+  if (ask) foot += `<button class="chip pri" data-sendrv="${r.id}">Send notes to ${esc(s.id)}</button>`;
+  else if (r.notes && s && s.via) foot += `<button class="chip pri" data-relay="${r.id}">Send the ${r.notes} notes to ${esc(s.id)} as a message</button>`;
+  if (!s && r.lastSession) foot += `<button class="chip pri" data-relaunch="${r.id}">Relaunch the session that made it</button>`;
+  if (!s) foot += `<button class="chip ghost" data-endrv="${r.id}">End review</button>`;
+  foot += `</span>`;
+  if (!s && r.lastSession) {
+    const L = r.lastSession;
+    foot += `<span style="flex-basis:100%">Made by session ${esc(L.uuid.slice(0, 8))} in <span class="mono">${esc(L.dir)}</span>, last active ${ago(-L.ended)} ago. Relaunching resumes that conversation in tmux:</span><pre>${esc(resumeCmd(L))}</pre>`;
+  }
+  return `<div class="rv">
+    <div class="rv-bar"><b>${esc(r.title)}</b><span class="mono">${esc(r.file)}</span><span class="end"><button class="linkbtn" type="button">Open in browser</button></span></div>
+    <div class="rv-page"><div class="cap">${r.tunnel ? `This review's Lavish server runs on ${esc(r.tunnel)}. The app reaches it through an SSH tunnel (port 4387 there, forwarded to this Mac) and shows it in a built-in web view.` : "In the real app, this pane shows the live Lavish page in a built-in web view, with Lavish's own note and annotation tools."}</div>
+      <div class="doc"><h4>${esc(r.title)}</h4><div class="blk" style="width:90%"></div><div class="blk" style="width:70%"></div><div class="cards">${pins}</div><div class="blk" style="width:60%;margin-top:16px"></div></div></div>
+    <div class="rv-foot">${foot}</div></div>`;
+}
+
+const FLAGS = '--dangerously-skip-permissions --verbose --chrome';
+const shq = v => { v = String(v); if (v.startsWith('~/')) return '~/' + shq(v.slice(2)); return "'" + v.replace(/'/g, "'\\''") + "'"; }; // leave ~ unquoted so the shell expands it
+const dq = v => '"' + String(v).replace(/[\\"$`]/g, '\\$&') + '"'; // for the remote command string ssh sends
+function launchCmd(f) {
+  const prompt = f.prompt.trim() ? ' ' + shq(f.prompt.trim()) : '', nm = slug(f.name).replace(/-+$/, '') || 'session';
+  const remote = f.machine && f.machine !== 'local';
+  if (f.where === 'herdr') {
+    const split = `herdr pane split --direction right --cwd ${shq(f.dir)}`, start = `herdr agent start ${nm} --kind claude --pane "$pane" -- ${FLAGS}${prompt}`;
+    return remote ? `ssh ${f.machine} ${dq(`pane=$(${split}) && ${start}`)}` : `pane=$(${split})   # new pane, prints its id\n${start}`;
+  }
+  return remote ? `ssh ${f.machine} ${dq(`tmux new-session -d -s ${nm} -c ${shq(f.dir)} claude ${FLAGS}${prompt}`)}`
+                : `tmux new-session -d -s ${nm} -c ${shq(f.dir)} \\\n  claude ${FLAGS}${prompt}`;
+}
+const slug = v => String(v).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/-{2,}/g, '-').replace(/^-/, '');
+const base = p => String(p).replace(/\/+$/, '').split('/').pop();
+const resumeCmd = L => `tmux new-session -d -s ${L.name} -c ${shq(L.dir)} \\\n  claude ${FLAGS} --resume ${L.uuid}`;
+const FOLDER_SVG = '<svg viewBox="0 0 20 16" width="17" height="14" aria-hidden="true"><path d="M1 3a2 2 0 0 1 2-2h4.2l2 2H17a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="currentColor"/></svg>';
+// Folders under ~/Projects, taken from your Mac (two levels deep). The real app reads the disk.
+const TREE = { Projects: {
+  agents: ['announcements', 'demo-agents', 'bx', 'claude-cli-workflow', 'claude-research', 'claude-skills', 'context-viewer', 'litellm'],
+  ai: ['ai-pm-interview', 'ai-smart-scheduling', 'ms365-skills', 'org', 'sparkai'],
+  'cb-scratch': ['assistant-redesign', 'cutlass-design', 'cutlass-impl', 'customer-csv'],
+  confirm: ['assetmaintenance', 'assetregister', 'conditionsurvey', 'confirm-ai-agents'],
+  core: ['ae', 'assetic', 'origin', 'predictor'],
+  experiments: ['openwork', 'qrc', 'slack-teams-sync', 'symphony'],
+  personal: ['assistant', 'Breadcrumbs', 'Inkstack', 'RegalRecovery', 'RR', 'song'],
+  product: ['Product-Cutlass-Dashboard'],
+  security: ['Claymore', 'Claymore-fix01', 'Claymore-rebuild', 'Claymore-sec02'],
+  workspace: ['bi', 'claude-config', 'digital-twin', 'people', 'strategy'],
+} };
+// Remote folders are made up; the real app lists them over SSH.
+const RTREE = { cutlass: { cutlass: ['api', 'web', 'infra'], scratch: [] }, claymore: { Claymore: ['api', 'worker', 'web'], notes: [] },
+  'stretch-dev': { stretch: ['db', 'api'] }, 'stretch-ws': { 'stretch-ws': [] } };
+const DEFDIR = { local: '~/Projects/personal/assistant', cutlass: '~/cutlass', claymore: '~/Claymore', 'stretch-dev': '~/stretch', 'stretch-ws': '~/stretch-ws' };
+const startPath = m => m === 'local' ? ['Projects', 'personal'] : [];
+let nsForm = { machine: 'local', dir: DEFDIR.local, name: 'assistant', nameEdited: false, prompt: '', where: 'tmux' };
+let navOpen = false, navPath = startPath('local');
+const nodeAt = p => p.reduce((n, k) => !n ? null : Array.isArray(n) ? (n.includes(k) ? [] : null) : n[k], nsForm.machine === 'local' ? TREE : RTREE[nsForm.machine]);
+const kids = n => !n ? [] : Array.isArray(n) ? n : Object.keys(n);
+
+function setDir(dir) {
+  nsForm.dir = dir;
+  if (!nsForm.nameEdited) nsForm.name = slug(base(dir));
+  const f = document.getElementById('nsf'); if (!f) return;
+  f.elements.namedItem('dir').value = nsForm.dir; f.elements.namedItem('name').value = nsForm.name; // not f.dir/f.name: those are form properties
+  document.getElementById('nscmd').textContent = launchCmd(nsForm);
+}
+function renderNav() {
+  const el = document.getElementById('fnav'), btn = document.getElementById('fbtn'); if (!el) return;
+  el.hidden = !navOpen; btn.setAttribute('aria-expanded', String(navOpen)); if (!navOpen) return;
+  const segs = ['~', ...navPath];
+  const crumbs = segs.map((seg, i) => `<button type="button" class="crumb ${i === segs.length - 1 ? 'here' : ''}" data-nav="${i}">${esc(seg)}</button>`).join('<span class="sep">/</span>');
+  const list = kids(nodeAt(navPath));
+  el.innerHTML = `<div class="fn-crumbs">${crumbs}</div>
+    ${nsForm.machine === 'local' ? '' : `<div class="fn-empty">Folders on ${esc(nsForm.machine)}. Made up here; the real app lists them over SSH.</div>`}
+    <div class="fn-list">${list.length ? list.map(k => `<button type="button" class="fn-item" data-into="${esc(k)}">${FOLDER_SVG}<span>${esc(k)}</span>${kids(nodeAt([...navPath, k])).length ? '<span class="chev">›</span>' : ''}</button>`).join('') : '<div class="fn-empty">No folders inside this one.</div>'}</div>
+    <div class="fn-foot"><span class="mono">~/${esc(navPath.join('/'))}</span><button type="button" class="send" data-pick="1">Use this folder</button></div>`;
+}
+function renderNew() {
+  const f = nsForm;
+  main.innerHTML = `<div class="head"><div class="ttl"><span class="name">New session</span><span class="path">Starts Claude in tmux or herdr, on this Mac or over SSH, so the app can read it and reply to it</span></div></div>
+    <form class="ns" id="nsf">
+      <label>Machine<select name="machine">${MACHINES.map(m => `<option value="${m.id}" ${m.id === f.machine ? 'selected' : ''} ${m.state === 'online' ? '' : 'disabled'}>${esc(m.label)}${m.state === 'online' ? '' : ' (' + stateWord(m) + ')'}</option>`).join('')}</select>
+        <span class="hint">This Mac, or a host from your ~/.ssh/config. Git hosts are left out.</span></label>
+      <div class="fld"><label for="nsdir">Folder</label>
+        <div class="fpick"><input type="text" id="nsdir" name="dir" value="${esc(f.dir)}" required>
+          <button type="button" class="ficon" id="fbtn" data-fnav="1" aria-label="Browse folders" aria-expanded="false" aria-controls="fnav">${FOLDER_SVG}</button></div>
+        <div class="fnav" id="fnav" hidden></div></div>
+      <label>Session name<input type="text" name="name" value="${esc(f.name)}" required><span class="hint">Filled in from the folder name. Whatever you type becomes a slug: lowercase letters, numbers, - and _. It's also the tmux session name.</span></label>
+      <label>First message (optional)<textarea name="prompt" placeholder="What should it start on?">${esc(f.prompt)}</textarea></label>
+      <div><b style="font-size:12.5px">Run in</b><div class="where">
+        <label><input type="radio" name="where" value="tmux" ${f.where === 'tmux' ? 'checked' : ''}> tmux</label>
+        <label><input type="radio" name="where" value="herdr" ${f.where === 'herdr' ? 'checked' : ''}> herdr</label></div></div>
+      <div><b style="font-size:12.5px">What it runs</b><pre id="nscmd">${esc(launchCmd(f))}</pre>
+        <span class="hint">If Claude hasn't been run in this folder before, it asks whether to trust the folder. The app shows that question here as an ask.</span></div>
+      <div><button class="send" type="submit" style="height:32px">Start session</button></div>
+    </form>`;
+  const form = document.getElementById('nsf');
+  form.oninput = e => {
+    if (e.target.name === 'machine') {
+      nsForm.machine = e.target.value; navPath = startPath(nsForm.machine); navOpen = false;
+      setDir(DEFDIR[nsForm.machine] || '~'); renderNav(); return;
+    }
+    if (e.target.name === 'name') {
+      const pos = e.target.selectionStart, before = e.target.value, v = slug(before);
+      if (v !== before) { e.target.value = v; const p2 = Math.max(0, pos - (before.length - v.length)); e.target.setSelectionRange(p2, p2); }
+      nsForm.nameEdited = v.length > 0;
+    }
+    const d = new FormData(form);
+    nsForm = { ...nsForm, machine: d.get('machine'), dir: d.get('dir'), name: d.get('name'), prompt: d.get('prompt'), where: d.get('where') };
+    if (e.target.name === 'dir' && !nsForm.nameEdited) { nsForm.name = slug(base(nsForm.dir)); form.elements.namedItem('name').value = nsForm.name; }
+    document.getElementById('nscmd').textContent = launchCmd(nsForm);
+  };
+  renderNav();
+}
+
+function renderMain() {
+  if (view.kind === 'saved') return renderSaved();
+  if (view.kind === 'new') return renderNew();
+  if (view.kind === 'notif') return renderNotif();
+  if (view.kind === 'review') {
+    const r = rvById(view.id);
+    main.innerHTML = `<div class="head"><div class="ttl"><span class="name">Review</span><span class="path mono">${esc(r.file)}</span></div><span class="via off">${r.lastSession ? "Its session isn't running" : 'No session found for this review'}</span></div><div class="tabs"></div>${reviewFrame(r)}`;
+    return;
+  }
+  const s = byId(view.id), oa = open(s).sort((x, y) => x.since - y.since);
+  const rvs = R.filter(r => r.session === s.id);
+  const tab = view.tab || 'thread';
+  const ags = agentsOf(s.id), agBad = ags.some(a => a.state === 'failed');
+  const tabs = rvs.length || ags.length ? `<button class="tab ${tab === 'thread' ? 'on' : ''}" data-tab="thread">Thread</button>` +
+    (ags.length ? `<button class="tab ${tab === 'agents' ? 'on' : ''}" data-tab="agents">${agBad ? '<span class="pip" style="background:var(--late)"></span>' : ''}Agents (${ags.filter(a => a.state === 'running').length} running)</button>` : '') +
+    rvs.map(r => `<button class="tab ${tab === r.id ? 'on' : ''}" data-tab="${r.id}">${r.listening ? '<span class="pip"></span>' : ''}Review: ${esc(r.title)}</button>`).join('') : '';
+  const head = `<div class="head"><span class="dot ${s.busy ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.id)}</span><span class="path mono">${esc(s.path)}</span></div>
+      <span class="via ${s.via && online(s) ? '' : 'off'}">${!online(s) ? esc(s.machine) + ' is ' + stateWord(mById(s.machine)) : s.via ? 'Replies go to ' + esc(s.via) + (isRemote(s) ? ', over SSH' : '') : 'Not in tmux or herdr'}</span>
+      <button class="bell ${s.muted ? 'muted' : ''}" data-mute="${s.id}" aria-pressed="${!!s.muted}" aria-label="${s.muted ? 'Notifications muted for this session. Click to unmute' : 'Mute notifications for this session'}" title="${s.muted ? 'Muted: badge only. Click to unmute' : 'Mute notifications for this session'}">${s.muted ? BELL_OFF : BELL}</button></div><div class="tabs">${tabs}</div>`;
+  if (tab === 'agents') { main.innerHTML = head + agentsView(s); return; }
+  if (tab !== 'thread') { main.innerHTML = head + reviewFrame(rvById(tab)); return; }
+  const pins = oa.map(a => {
+    const late = nowMin() - a.since >= 60;
+    return `<div class="ask ${late ? 'l' : ''} ${flashAsk === a.id ? 'flash' : ''}" id="pin-${a.id}">
+      <div class="lbl">${a.alert ? 'An agent failed' : 'Waiting on you'} ${clock(a)}</div>
+      <div><span class="q">${esc(a.q)}</span> <span class="ctx">${esc(a.ctx)}</span></div>
+      <div class="acts">${a.review ? `<button class="chip pri" data-openrv="${a.review}">Open review</button>` : ''}${a.alert ? `<button class="chip pri" data-agent="${esc(a.agent)}">Open agent</button><button class="chip" data-answer="${a.id}" data-text="Retry ${esc(a.agent)} once more." ${s.via && online(s) ? '' : 'disabled'}>Retry it</button><button class="chip" data-answer="${a.id}" data-text="Skip ${esc(a.agent)} for now and carry on." ${s.via && online(s) ? '' : 'disabled'}>Skip it</button>` : ''}
+        ${a.opts.map((o, i) => `<button class="chip ${i === 0 ? 'pri' : ''}" data-answer="${a.id}" data-text="${esc(o)}" ${s.via && online(s) ? '' : 'disabled'}>${esc(o)}</button>`).join('')}
+        ${a.review ? '' : `<button class="chip ghost" data-replyto="${a.id}" ${s.via && online(s) ? '' : 'disabled'}>Answer in thread</button>`}
+        <button class="chip ghost" data-dismiss="${a.id}">Mark handled</button>
+        ${todoBtn(s.id + ':' + s.msgs.findIndex(m => m.ask === a.id))}
+      </div></div>`;
+  }).join('');
+  const msgs = s.msgs.map((m, i) => {
+    const key = s.id + ':' + i, fl = flashMsg === key ? 'flash' : '';
+    if (m.who === 'workflow') return wfCard(WF.find(w => w.id === m.wf), key, fl);
+    if (m.who === 'agents') return agCard(s, key, fl);
+    if (m.who === 'tools') return `<div class="tools">${esc(m.text)}</div>`;
+    if (m.who === 'review') {
+      const r = rvById(m.rv), [cls, st] = rvState(r);
+      return `<div class="rvcard ${fl}" id="msg-${key}"><div class="thumb"><i></i><i></i><i></i></div><div class="info"><b>Opened a review: ${esc(r.title)}</b><span class="mono">${esc(r.file)}</span><span class="st ${cls}">${esc(st)}</span> ${todoBtn(key)}</div><button class="chip ${r.listening ? 'pri' : ''}" data-openrv="${r.id}">Open review</button></div>`;
+    }
+    if (m.who === 'receipt') return `<div class="receipt">${esc(m.text)}</div>`;
+    if (m.who === 'typing') return `<div class="typing">${esc(s.id)} is replying…</div>`;
+    if (m.who === 'me') {
+      const a = m.answers && s.asks.find(x => x.id === m.answers);
+      const save = a ? (a.saved ? `<span class="tag done">Saved</span>` : `<button class="linkbtn" data-save="${a.id}">Save answer</button>`) : '';
+      return `<div class="m me"><div class="meta">${save}<span>You, ${hhmm(m.t)}</span></div><div class="txt">${esc(m.text)}</div></div>`;
+    }
+    const a = m.ask && s.asks.find(x => x.id === m.ask);
+    const tag = a ? (a.answer ? `<span class="tag done">${a.answer === true ? 'Handled' : 'Answered'}</span>` : `<span class="tag open">Waiting on you</span>`) : '';
+    return `<div class="m ${a ? 'asked' : ''} ${a && a.answer ? 'done' : ''} ${fl}" id="msg-${key}"><div class="meta"><span>Claude, ${hhmm(m.t)}</span>${tag}${todoBtn(key)}</div><div class="txt">${esc(m.text)}</div></div>`;
+  }).join('');
+  const ra = replyTo && s.asks.find(a => a.id === replyTo && !a.answer);
+  const M = mById(s.machine);
+  const compose = !online(s)
+    ? `<div class="readonly">${esc(M.label)} is ${stateWord(M)}. You can read what came in before it went offline. Replies are off until it reconnects.</div>
+       <form class="crow"><input disabled placeholder="Can't send while ${esc(M.label)} is offline"><button class="send" disabled>Send</button></form>`
+    : s.via
+    ? `${ra ? `<div class="replying">Replying to: <b>${esc(ra.q)}</b><button class="linkbtn" data-cancel="1">Cancel</button></div>` : ''}
+       <form class="crow" id="cform"><input id="cin" autocomplete="off" placeholder="${ra ? 'Your answer…' : 'Message ' + esc(s.id) + '…'}" aria-label="Message ${esc(s.id)}"><button class="send" type="submit">Send</button></form>`
+    : `<div class="readonly">Read-only. This session isn't running in tmux or herdr, so the app can't type into it. Restart it with your claude function to reply from here.</div>
+       <form class="crow"><input disabled placeholder="Can't send to this session"><button class="send" disabled>Send</button></form>`;
+  main.innerHTML = head + `
+    <div class="pins">${pins}</div>
+    <div class="msgs" id="msgs">${msgs}</div>
+    <div class="compose">${compose}</div>`;
+  const box = document.getElementById('msgs'); box.scrollTop = box.scrollHeight;
+  if (flashAsk) { document.getElementById('pin-' + flashAsk)?.scrollIntoView({ block: 'nearest' }); flashAsk = null; }
+  if (flashMsg) { document.getElementById('msg-' + flashMsg)?.scrollIntoView({ block: 'center' }); flashMsg = null; }
+  if (ra) document.getElementById('cin')?.focus();
+}
+
+const BELL = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2.2a3.6 3.6 0 0 0-3.6 3.6v2.3l-1.2 2.3h9.6l-1.2-2.3V5.8A3.6 3.6 0 0 0 8 2.2zM6.6 12.2a1.4 1.4 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+const BELL_OFF = BELL.replace('</svg>', '<path d="M2.6 2.6l10.8 10.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>');
+const APPICON = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 11l2-6h10l2 6v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 11h4l1 2h4l1-2h4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+
+function wfCard(w, key, fl) {
+  const cur = wfPhaseIdx(w);
+  return `<div class="wfcard ${fl}" id="msg-${key}"><div class="hd"><b>Workflow: <span class="mono">${esc(w.name)}</span></b>${STCHIP(w.status)}<span class="end">${todoBtn(key)}<button class="chip pri" data-tab="agents">Open workflow</button></span></div>
+    <div class="steps">${w.phases.map((p, i) => `<span class="step ${i < cur ? 'done' : i === cur ? 'now' : ''}">${esc(p)}</span>`).join('')}</div>
+    <div class="wfmeta"><span>${wfSummary(w)}</span><span>Running for ${mins(nowMin() - w.started)}</span><span>${ktok(w.tokens)}</span></div></div>`;
+}
+function agCard(s, key, fl) {
+  const list = SUB.filter(x => x.session === s.id);
+  return `<div class="wfcard ${fl}" id="msg-${key}"><div class="hd"><b>Started ${list.filter(a => !a.parent).length} agents</b><span class="end">${todoBtn(key)}<button class="chip" data-tab="agents">Open agents</button></span></div>
+    <ul class="agl">${list.map(a => `<li style="padding-left:${(a.depth - 1) * 18}px">${a.parent ? '<span aria-hidden="true" style="color:var(--ink-3)">↳</span>' : ''}${STCHIP(a.state)}<span>${esc(a.label)}</span><span style="color:var(--ink-3);font-size:11px">${esc(a.type)}</span></li>`).join('')}</ul></div>`;
+}
+function aCard(a) {
+  return `<button class="acard ${a.state === 'failed' ? 'failed' : ''} ${view.agent === a.id ? 'sel' : ''} ${a.fresh ? 'new' : ''}" data-agent="${esc(a.id)}"><span class="lb">${esc(a.label)}</span>
+    <span class="mt">${STCHIP(a.state)}${a.attempt > 1 ? `<span>try ${a.attempt}</span>` : ''}${a.mins ? `<span>${mins(a.mins)}</span>` : ''}${a.tokens ? `<span>${ktok(a.tokens).replace(' tokens', ' tok')}</span>` : ''}</span>
+    ${a.flag ? `<span class="mt">${esc(a.flag)}</span>` : a.state === 'running' && a.lastTool ? `<span class="mt">${esc(a.lastTool)}</span>` : ''}</button>`;
+}
+function agentMsgs(a, w) {
+  if (a.msgs) return a.msgs;
+  const slice = a.label.split(':')[1] || '';
+  const prompt = !w ? a.label + '.' : a.label.startsWith('build') ? `Implement slice ${slice} of Claymore.` : a.label.startsWith('verify') ? `Verify slice ${slice}: run its tests and review the diff.` : `Fix what failed verification in slice ${slice}.`;
+  const out = [{ who: 'prompt', text: prompt }];
+  if (a.state !== 'queued') out.push({ who: 'tools', text: `Ran ${Math.max(3, Math.round(a.tokens / 1800))} tools` });
+  out.push({ who: 'agent', text: a.state === 'queued' ? 'Queued. It starts when a slot frees up.' : a.state === 'running' ? `Working. Last step: ${a.lastTool}.` : a.result || (w ? `Slice ${slice} is done. Tests pass.` : 'Done.') });
+  return out;
+}
+let agentNote = '';
+function agentPanel(s, a, w) {
+  const can = s.via && online(s);
+  const ms = agentMsgs(a, w).map(m => m.who === 'tools' ? `<div class="tools">${esc(m.text)}</div>`
+    : `<div><div class="who">${m.who === 'prompt' ? 'Prompt from ' + esc(s.id) : esc(a.label)}</div><div ${m.who === 'prompt' ? 'style="color:var(--ink-2)"' : ''}>${esc(m.text)}</div></div>`).join('');
+  return `<aside class="apanel" aria-label="Agent ${esc(a.label)}">
+    <div class="ph"><div class="row1"><b>${esc(a.label)}</b>${STCHIP(a.state)}<button type="button" class="icon-x x" data-agent-close="1" aria-label="Close agent panel">×</button></div>
+      <span class="sub">${w ? `Workflow ${esc(w.name)}, ${esc(w.phases[a.phase])} phase` : esc(a.type) + ' agent' + (a.parent ? ', started by another agent' : '')}${a.attempt > 1 ? ', try ' + a.attempt : ''}${a.worktree ? ', in its own worktree' : ''}</span>
+      <span class="sub">Read-only. You can't type into an agent, so messages go to ${esc(s.id)}, the session that runs it.</span></div>
+    <div class="pm">${ms}</div>
+    <div class="pc">${agentNote ? `<div class="hint" style="color:var(--teal)">${esc(agentNote)}</div>` : ''}
+      <form class="crow" id="aform"><input id="ain" autocomplete="off" placeholder="Message ${esc(s.id)} about this agent…" aria-label="Message ${esc(s.id)} about ${esc(a.label)}" ${can ? '' : 'disabled'}><button class="send" type="submit" ${can ? '' : 'disabled'}>Send</button></form>
+      <span class="hint">Sent to ${esc(s.id)} as "About ${esc(a.label)}: …". Its reply shows in the Thread tab.</span></div></aside>`;
+}
+function agentsView(s) {
+  const wfs = WF.filter(w => w.session === s.id), subs = SUB.filter(x => x.session === s.id);
+  const sel = view.agent && findAgent(view.agent);
+  let h = '';
+  for (const w of wfs) {
+    const cur = wfPhaseIdx(w);
+    h += `<div><div class="wfhead"><h4>${esc(w.name)}</h4>${STCHIP(w.status)}<span class="wfmeta"><span>Phase ${cur + 1} of ${w.phases.length}: ${esc(w.phases[cur])}</span><span>${wfSummary(w)}</span><span>Running for ${mins(nowMin() - w.started)}</span><span>${ktok(w.tokens)}</span></span></div>
+      <div class="board">${w.phases.map((p, i) => {
+        const as = w.agents.filter(a => a.phase === i), dn = as.filter(a => a.state === 'done').length;
+        return `<div class="col4 ${i === cur ? 'now' : ''}"><div class="ct"><span>${esc(p)}</span><span>${as.length ? dn + ' of ' + as.length + ' done' : ''}</span></div>${as.length ? as.map(aCard).join('') : `<div class="empty">${i > cur ? 'Starts when ' + esc(w.phases[i - 1]) + ' is done' : 'No agents'}</div>`}</div>`;
+      }).join('')}</div></div>`;
+  }
+  if (subs.length) h += `<div><div class="wfhead"><h4 style="font-family:var(--ui)">${wfs.length ? 'Other agents' : 'Agents'}</h4><span class="wfmeta"><span>Indented agents were started by the agent above them</span></span></div><div class="tree">${subs.map(a =>
+    `<button class="trow ${view.agent === a.id ? 'sel' : ''}" data-agent="${a.id}" style="padding-left:${8 + (a.depth - 1) * 22}px">${a.parent ? '<span aria-hidden="true" style="color:var(--ink-3)">↳</span>' : ''}${STCHIP(a.state)}<span class="lb">${esc(a.label)}</span><span class="ty">${esc(a.type)}</span><span class="end"><span class="ty">${mins(a.mins)}, ${ktok(a.tokens)}</span></span></button>`).join('')}</div></div>`;
+  return `<div class="agv ${sel ? 'withpanel' : ''}"><div class="agmain">${h}</div>${sel ? agentPanel(s, sel.a, sel.w) : ''}</div>`;
+}
+
+// ---------- notifications ----------
+const NTYPES = [
+  { id: 'blocked', label: 'An agent is blocked on you', hint: 'It has stopped until you answer: question prompts, permission prompts, reviews it is waiting on. Stays on screen until you act.' },
+  { id: 'ask', label: 'An agent asked and went ahead', hint: 'It picked a default and kept working. Your answer confirms or changes it.' },
+  { id: 'update', label: 'An update you asked for arrived', hint: 'The reply to a message like "give me an update", if you have moved on to something else.' },
+  { id: 'remind', label: 'Reminders for unanswered asks', hint: 'Repeats while an ask waits. See Reminders below.' },
+  { id: 'fail', label: 'A workflow or agent failed', hint: 'Including an agent that ran out of retries. Stays on screen until you act.' },
+  { id: 'wfdone', label: 'A workflow finished', hint: '' },
+  { id: 'machine', label: 'A machine went offline or needs sign-in', hint: '' },
+  { id: 'turn', label: 'A session finished its turn', hint: 'What your notify.sh pop-up panels show today. Noisy, so badge only by default.' },
+];
+const NDEL = { sound: 'Banner and sound', banner: 'Banner', badge: 'Badge only', off: 'Off' };
+const nset = { blocked: 'sound', ask: 'banner', update: 'banner', remind: 'banner', fail: 'sound', wfdone: 'banner', machine: 'banner', turn: 'badge',
+  every: 30, max: 3, quiet: false, qFrom: '19:00', qTo: '08:00', focus: true, panels: true };
+let banners = [], bannerSeq = 0;
+function inQuiet() {
+  if (!nset.quiet) return false;
+  const now = new Date(), m = now.getHours() * 60 + now.getMinutes(), [fh, fm] = nset.qFrom.split(':').map(Number), [th, tm] = nset.qTo.split(':').map(Number);
+  const f = fh * 60 + fm, t = th * 60 + tm; return f <= t ? m >= f && m < t : m >= f || m < t;
+}
+function notify(type, n) {
+  const s = n.sid && byId(n.sid);
+  let d = nset[type];
+  if (d !== 'off' && ((s && s.muted) || inQuiet())) d = 'badge';
+  if (d === 'off' || d === 'badge') return;
+  const b = { id: ++bannerSeq, type, sound: d === 'sound', sticky: type === 'blocked' || type === 'fail', ...n };
+  banners.unshift(b); banners = banners.slice(0, 3); renderBanners();
+  if (!b.sticky) setTimeout(() => dropBanner(b.id), 9000);
+}
+function dropBanner(id) { banners = banners.filter(x => x.id !== id); renderBanners(); }
+function renderNotif() {
+  const rows = NTYPES.map(t => `<tr><td><b>${t.label}</b>${t.hint ? `<span class="hint">${t.hint}</span>` : ''}</td><td><select data-nset="${t.id}" aria-label="${t.label}">${Object.entries(NDEL).map(([k, v]) => `<option value="${k}" ${nset[t.id] === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td></tr>`).join('');
+  const muted = S.filter(x => x.muted);
+  main.innerHTML = `<div class="head"><div class="ttl"><span class="name">Notification settings</span><span class="path">What reaches you when the app isn't in front. The menu bar count always updates.</span></div></div>
+    <div class="nset">
+      <table><tbody>${rows}</tbody></table>
+      <div><h4>Reminders</h4><div class="line">Remind me every <select data-nnum="every" aria-label="Reminder interval">${[15, 30, 60].map(v => `<option value="${v}" ${nset.every === v ? 'selected' : ''}>${v} minutes</option>`).join('')}</select> while an ask waits, up to <select data-nnum="max" aria-label="Most reminders per ask">${[1, 3, 5].map(v => `<option value="${v}" ${nset.max === v ? 'selected' : ''}>${v} ${v === 1 ? 'time' : 'times'}</option>`).join('')}</select></div></div>
+      <div><h4>Quiet hours</h4>
+        <label class="line"><input type="checkbox" data-nbool="quiet" ${nset.quiet ? 'checked' : ''}> Badge only between <input type="time" data-ntime="qFrom" value="${nset.qFrom}" aria-label="Quiet from"> and <input type="time" data-ntime="qTo" value="${nset.qTo}" aria-label="Quiet until"></label>
+        <label class="line"><input type="checkbox" data-nbool="focus" ${nset.focus ? 'checked' : ''}> Follow macOS Focus</label></div>
+      <div><h4>Your current pop-up panels</h4>
+        <label class="line"><input type="checkbox" data-nbool="panels" ${nset.panels ? 'checked' : ''}> Replace the pop-up panels from my notify.sh hook while the app is running</label>
+        <span class="hint">Your Stop and Notification hooks show their own panels today. With this on, the hook checks whether the app is running and skips its panel, so you don't get both.</span></div>
+      <div><h4>Muted sessions</h4>${muted.length ? muted.map(x => `<div class="line">${esc(x.id)} <button class="chip ghost" data-mute="${x.id}">Unmute</button></div>`).join('') : `<div class="line" style="color:var(--ink-3)">None. Use the bell in a session's header to mute it. A muted session's notifications become badge only.</div>`}</div>
+      <div><h4>Try it</h4><div class="line"><button class="chip" id="ntest">Send a test notification</button></div></div>
+    </div>`;
+}
+function renderBanners() {
+  nstack.innerHTML = banners.map(b => {
+    const s = b.sid && byId(b.sid), a = s && b.askId && s.asks.find(x => x.id === b.askId), can = s && s.via && online(s) && a && !a.answer;
+    let acts;
+    if (b.sent) acts = `<div class="sent">${esc(b.sent)}</div>`;
+    else if (b.replying) acts = `<form class="nform" data-nid="${b.id}"><input aria-label="Reply to ${esc(s.id)}" placeholder="Reply to ${esc(s.id)}…"><button class="chip pri" type="submit">Send</button></form>`;
+    else acts = `<div class="acts">${can ? a.opts.slice(0, 2).map(o => `<button class="chip" data-nans="${b.id}" data-text="${esc(o)}">${esc(o)}</button>`).join('') + `<button class="chip" data-nreply="${b.id}">Reply</button>` : ''}${b.agent ? `<button class="chip" data-nagent="${b.id}">Open agent</button>` : ''}<button class="chip ghost" data-nopen="${b.id}">Open</button></div>`;
+    return `<div class="ntf" role="status"><span class="ic">${APPICON}</span><div class="top"><span>Agent Inbox</span><span>now${b.sound ? ', with sound' : ''}</span><button type="button" class="icon-x x" data-nclose="${b.id}" aria-label="Dismiss notification">×</button></div><div class="tt">${esc(b.title)}</div><div class="bd">${esc(b.body)}</div>${acts}</div>`;
+  }).join('');
+  nstack.querySelector('.nform input')?.focus();
+}
+function bannerSend(bn, text) {
+  const s = byId(bn.sid); send(s, text, bn.askId); bn.sent = `Sent "${text}" to ${s.id}`; bn.replying = false; renderBanners();
+  setTimeout(() => dropBanner(bn.id), 2500);
+}
+function remind() {
+  const all = allOpen().filter(x => !x.a.alert); if (!all.length) return;
+  const { s, a } = all[0];
+  notify('remind', { sid: s.id, askId: a.id, title: `Still waiting ${ago(nowMin() - a.since)}: ${s.id}`, body: a.q });
+}
+
+function renderSaved() {
+  const q = search.toLowerCase();
+  const list = saved.filter(x => !q || (x.q + ' ' + x.a + ' ' + x.src).toLowerCase().includes(q)).sort((a, b) => b.t - a.t);
+  main.innerHTML = `
+    <div class="saved-head"><b style="font-size:14px">Saved answers</b><input id="sq" type="search" placeholder="Search questions and answers" value="${esc(search)}" aria-label="Search saved answers"></div>
+    <div style="grid-row: 2 / -1; overflow-y:auto">${list.length ? list.map(x => `
+      <div class="sv"><div class="q">${esc(x.q)}</div><div class="src">${esc(x.src)}<br>${x.t > -1440 ? 'today' : ago(-x.t) + ' ago'}</div><div class="a">${esc(x.a)}</div></div>`).join('')
+      : `<div class="sv-empty">${saved.length ? 'No saved answers match.' : 'No saved answers yet. Click "Save answer" under any reply you send to an ask.'}</div>`}</div>`;
+  const sq = document.getElementById('sq');
+  sq.oninput = () => { search = sq.value; const pos = sq.selectionStart; renderSaved(); const n = document.getElementById('sq'); n.focus(); n.setSelectionRange(pos, pos); };
+}
+
+function renderMenu() {
+  const q = allOpen();
+  const total = q.length + MACHINES.filter(m => m.state === 'signedout').length;
+  const n = document.getElementById('mb-n'); n.textContent = total; n.className = 'n' + (total ? '' : ' zero');
+  document.getElementById('mb-time').textContent = new Date().toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  if (!pop.hidden) pop.innerHTML = q.length ? q.map(({ s, a }) => `
+    <button class="item" ${askAttrs(s, a)}>
+      <span class="top"><span class="name">${esc(s.id)}</span><span class="end">${clock(a)}</span></span><span class="snip">${esc(a.q)}</span>
+    </button>`).join('') : `<div class="empty">Nothing is waiting on you.</div>`;
+}
+
+function render() { renderSide(); renderMain(); renderMenu(); }
+function renderQuiet() { // refresh clocks without wiping a half-typed reply or the search box
+  renderSide(); renderMenu();
+  const cin = document.getElementById('cin');
+  const ain = document.getElementById('ain');
+  if (view.kind === 'session' && !(cin && (cin.value || document.activeElement === cin)) && !(ain && (ain.value || document.activeElement === ain))) {
+    const top = document.getElementById('msgs')?.scrollTop; renderMain();
+    if (top != null) document.getElementById('msgs').scrollTop = top;
+  }
+}
+
+function post(s, msg) {
+  s.msgs.push(msg);
+  if (!(view.kind === 'session' && view.id === s.id) && msg.who === 'claude') s.unread++;
+}
+function send(s, text, askId, o = {}) {
+  const t = nowMin();
+  s.msgs.push({ who: 'me', t, text, answers: askId || undefined });
+  s.msgs.push({ who: 'receipt', t, text: (o.receipt || 'Typed into ' + s.via) + ' at ' + hhmm(t) });
+  let reply = o.reply;
+  if (askId) { const a = s.asks.find(x => x.id === askId); a.answer = text; reply = reply || a.ack; }
+  const isUpd = !askId && !reply && /update|status|where are you/i.test(text) && !!s.status;
+  if (!askId) reply = reply || (isUpd ? s.status : 'On it.');
+  replyTo = null;
+  s.msgs.push({ who: 'typing' });
+  setTimeout(() => {
+    s.msgs = s.msgs.filter(m => m.who !== 'typing'); post(s, { who: 'claude', t: nowMin(), text: reply }); s.busy = true;
+    const looking = view.kind === 'session' && view.id === s.id && (view.tab || 'thread') === 'thread';
+    if (isUpd && !looking) notify('update', { sid: s.id, title: `${s.id} sent the update you asked for`, body: reply });
+    render();
+  }, isUpd ? 6000 : 1800);
+  render();
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) { if (!e.target.closest('#pop')) closePop(); return; }
+  if (b.id === 'mb') { pop.hidden = !pop.hidden; b.setAttribute('aria-expanded', String(!pop.hidden)); renderMenu(); return; }
+  if (b.id === 'sim') return simulate();
+  if (b.id === 'remind') return remind();
+  if (b.id === 'ntest') return notify('blocked', { title: 'Test notification', body: 'This is how a notification for an agent that is blocked on you looks.' });
+  const bn = id => banners.find(x => x.id === +id);
+  if (b.dataset.nclose) return dropBanner(+b.dataset.nclose);
+  if (b.dataset.nreply) { bn(b.dataset.nreply).replying = true; return renderBanners(); }
+  if (b.dataset.nans) return bannerSend(bn(b.dataset.nans), b.dataset.text);
+  if (b.dataset.nopen || b.dataset.nagent) {
+    const x = bn(b.dataset.nopen || b.dataset.nagent); dropBanner(x.id);
+    if (b.dataset.nagent) { view = { kind: 'session', id: x.sid, tab: 'agents', agent: x.agent }; return render(); }
+    if (x.sid) { view = { kind: 'session', id: x.sid, tab: 'thread' }; byId(x.sid).unread = 0; flashAsk = x.askId || null; return render(); }
+    return;
+  }
+  if (b.dataset.agent) { const f = findAgent(b.dataset.agent); view = { kind: 'session', id: f.w ? f.w.session : f.a.session, tab: 'agents', agent: b.dataset.agent }; agentNote = ''; return render(); }
+  if (b.dataset.agentClose) { view.agent = null; return renderMain(); }
+  if (b.dataset.agentsof) { view = { kind: 'session', id: b.dataset.agentsof, tab: 'agents' }; return render(); }
+  if (b.dataset.expand) { const x = byId(b.dataset.expand); x.expanded = !x.expanded; return renderSide(); }
+  if (b.dataset.mute) { const x = byId(b.dataset.mute); x.muted = !x.muted; return render(); }
+  if (b.dataset.notif) { view = { kind: 'notif' }; return render(); }
+  if (b.dataset.go) { view = { kind: 'session', id: b.dataset.go, tab: b.dataset.rv || 'thread' }; byId(b.dataset.go).unread = 0; flashAsk = b.dataset.ask || null; flashMsg = b.dataset.msg || null; replyTo = null; closePop(); return render(); }
+  if (b.dataset.todo) { // toggle: on list -> remove; done or absent -> (back) on the list
+    const t = todoOf(b.dataset.todo);
+    if (t && !t.done) todos.splice(todos.indexOf(t), 1); else if (t) t.done = false; else todos.push({ key: b.dataset.todo, done: false });
+    return render();
+  }
+  if (b.dataset.relaunch) {
+    const r = rvById(b.dataset.relaunch), L = r.lastSession, t = nowMin(), id = L.name;
+    S.unshift({ id, path: L.dir, busy: true, via: `tmux pane ${id}:0`, unread: 0, status: 'Back on the WCAG AA fixes for issue 506.', asks: [],
+      msgs: [{ who: 'receipt', t, text: `Resumed session ${L.uuid.slice(0, 8)} with claude --resume in tmux pane ${id}:0 at ${hhmm(t)}` },
+             { who: 'claude', t, text: 'Resumed. I still have the context from the WCAG AA work on issue 506. Send me your review notes when you are ready.' },
+             { who: 'review', t, rv: r.id }] });
+    r.session = id; view = { kind: 'session', id, tab: r.id }; return render();
+  }
+  if (b.dataset.reconnect) {
+    const M = mById(b.dataset.reconnect); M.state = 'connecting'; render();
+    setTimeout(() => {
+      M.state = 'online';
+      for (const x of S.filter(x => x.machine === M.id && x.behind)) {
+        const n = x.behind.length;
+        x.msgs.push({ who: 'receipt', t: nowMin(), text: `Reconnected to ${M.label}. Caught up on ${n} message${n > 1 ? 's' : ''} from while it was offline.` });
+        x.msgs.push(...x.behind); x.behind = null;
+        if (!(view.kind === 'session' && view.id === x.id)) x.unread += n;
+      }
+      render();
+    }, 1600);
+    return;
+  }
+  if (b.dataset.fnav) { navOpen = !navOpen; return renderNav(); }
+  if (b.dataset.nav) { navPath = navPath.slice(0, +b.dataset.nav); return renderNav(); }
+  if (b.dataset.into) { navPath.push(b.dataset.into); return renderNav(); }
+  if (b.dataset.pick) { setDir('~/' + navPath.join('/')); navOpen = false; return renderNav(); }
+  if (b.dataset.new) { view = { kind: 'new' }; return render(); }
+  if (b.dataset.orv) { view = { kind: 'review', id: b.dataset.orv }; return render(); }
+  if (b.dataset.endrv) { R.splice(R.findIndex(r => r.id === b.dataset.endrv), 1); view = { kind: 'session', id: S[0].id }; return render(); }
+  if (b.dataset.saved) { view = { kind: 'saved' }; return render(); }
+  const s = view.kind === 'session' && byId(view.id);
+  if (b.dataset.tab) { view.tab = b.dataset.tab; return renderMain(); }
+  if (b.dataset.openrv) { view.tab = b.dataset.openrv; return renderMain(); }
+  if (b.dataset.sendrv) {
+    const r = rvById(b.dataset.sendrv), a = s.asks.find(x => x.review === r.id && !x.answer);
+    r.listening = false; r.sent = true; view.tab = 'thread';
+    return send(s, 'Sent my review notes on ' + r.title + ' from Lavish.', a.id, { receipt: 'Sent through Lavish' });
+  }
+  if (b.dataset.relay) {
+    const r = rvById(b.dataset.relay), n = r.notes; r.notes = 0; r.sent = true; view.tab = 'thread';
+    return send(s, `My ${n} notes on the review "${r.title}":\n` + (r.noteText || `(the ${n} notes, copied from Lavish)`), null, { reply: r.relayReply || 'Thanks. Working through your notes now.' });
+  }
+  if (b.dataset.answer) return send(s, b.dataset.text, b.dataset.answer);
+  if (b.dataset.replyto) { replyTo = b.dataset.replyto; return renderMain(); }
+  if (b.dataset.cancel) { replyTo = null; return renderMain(); }
+  if (b.dataset.dismiss) { s.asks.find(a => a.id === b.dataset.dismiss).answer = true; return render(); }
+  if (b.dataset.save) {
+    const a = s.asks.find(x => x.id === b.dataset.save); a.saved = true;
+    saved.push({ q: a.q, a: a.answer, src: s.id, t: nowMin() }); return render();
+  }
+});
+document.addEventListener('submit', e => {
+  if (e.target.id === 'nsf') {
+    e.preventDefault();
+    const f = nsForm, nm = slug(f.name).replace(/-+$/, '') || 'session', id = byId(nm) ? nm + '-2' : nm, t = nowMin();
+    const on = f.machine && f.machine !== 'local' ? ' on ' + f.machine : '';
+    const s = { id, machine: f.machine, path: f.dir, busy: true, via: (f.where === 'herdr' ? 'herdr pane 3' : `tmux pane ${id}:0`) + on, unread: 0, status: 'Just started. I have read the project and I am planning the first step.', asks: [],
+      msgs: [{ who: 'receipt', t, text: `Started${on}${on ? ' over SSH' : ''} with ${f.where === 'herdr' ? 'herdr agent start' : 'tmux new-session'} at ${hhmm(t)}` }] };
+    S.unshift(s); view = { kind: 'session', id, tab: 'thread' };
+    if (f.prompt.trim()) send(s, f.prompt.trim(), null, { receipt: 'Sent as the first message', reply: 'Starting on it. I will post an update when I have a plan.' });
+    else { s.msgs.push({ who: 'claude', t, text: 'Ready. What should I work on?' }); render(); }
+    nsForm = { machine: f.machine, dir: f.dir, name: slug(base(f.dir)), nameEdited: false, prompt: '', where: f.where }; navOpen = false;
+    return;
+  }
+  if (e.target.classList.contains('nform')) {
+    e.preventDefault(); const v = e.target.querySelector('input').value.trim(); if (!v) return;
+    return bannerSend(banners.find(x => x.id === +e.target.dataset.nid), v);
+  }
+  if (e.target.id === 'aform') {
+    e.preventDefault(); const v = document.getElementById('ain').value.trim(); if (!v) return;
+    const s = byId(view.id), f = findAgent(view.agent);
+    agentNote = `Sent to ${s.id} at ${hhmm(nowMin())}.`;
+    return send(s, `About ${f.a.label}: ${v}`, null, { reply: `Looking at ${f.a.label} now.` });
+  }
+  if (e.target.id !== 'cform') return;
+  e.preventDefault();
+  const v = document.getElementById('cin').value.trim(); if (!v) return;
+  send(byId(view.id), v, replyTo);
+});
+document.addEventListener('change', e => {
+  const d = e.target.dataset || {};
+  if (d.nset) { nset[d.nset] = e.target.value; return; }
+  if (d.nnum) { nset[d.nnum] = +e.target.value; return; }
+  if (d.nbool) { nset[d.nbool] = e.target.checked; return; }
+  if (d.ntime) { nset[d.ntime] = e.target.value; return; }
+  const k = d.done; if (!k) return;
+  todoOf(k).done = e.target.checked; render();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
+function closePop() { if (!pop.hidden) { pop.hidden = true; mb.setAttribute('aria-expanded', 'false'); } }
+
+let simCount = 0;
+const SIMS = [
+  { s: 'cutlass', q: 'Should the filters panel keep the old date picker or switch to the native date input?', ctx: "I'm keeping the old one for now.", opts: ['Switch to native', 'Keep the old one'], ack: 'Switching to the native date input.' },
+  { s: 'song-7e', q: 'Do you want a key change for the final chorus?', ctx: "I'll leave it in G until you say.", opts: ['Up a whole step', 'Stay in G'], ack: 'Noted. Updating the chart.' },
+];
+function simulate() {
+  const d = SIMS[simCount++ % SIMS.length], s = byId(d.s), id = 'sim' + simCount, t = nowMin();
+  s.asks.push({ id, since: t, q: d.q, ctx: d.ctx, opts: d.opts, ack: d.ack });
+  post(s, { who: 'claude', t, ask: id, text: d.q + ' ' + d.ctx });
+  s.busy = true;
+  if (view.kind === 'session' && view.id === s.id) render(); else renderQuiet();
+  notify('ask', { sid: s.id, askId: id, title: `${s.id} asked and went ahead`, body: d.q + ' ' + d.ctx });
+}
+
+// ---------- live workflow demo: one step every 12 seconds ----------
+const setA = (id, o) => Object.assign(findAgent(id).a, o);
+const STEPS = [
+  () => { setA('verify:S-R0-05', { state: 'done', mins: 4, tokens: 36000 }); setA('verify:S-R0-06', { state: 'running', mins: 1, tokens: 9000, lastTool: 'Bash: npm test' }); },
+  () => {
+    const f = findAgent('fix:S-R0-03').a; f.state = 'failed'; f.mins = 11; f.tokens = 98000;
+    f.msgs[f.msgs.length - 1] = { who: 'agent', text: 'Second try failed: the parser fix still breaks 1 date test. Out of tries.' };
+    const s = byId('cb-build'), id = 'al1', t = nowMin();
+    s.asks.push({ id, since: t, alert: true, agent: 'fix:S-R0-03', q: 'fix:S-R0-03 failed after 2 tries', ctx: 'The workflow keeps going, but Integrate waits on this slice.', opts: [], ack: 'Understood. Acting on fix:S-R0-03 now.' });
+    post(s, { who: 'claude', t, ask: id, text: 'fix:S-R0-03 failed after 2 tries. The parser fix still breaks 1 date test, and Integrate is waiting on this slice. Should I retry it, or skip it for now?' });
+    notify('fail', { sid: 'cb-build', askId: id, agent: 'fix:S-R0-03', title: 'cb-build: an agent failed', body: 'fix:S-R0-03 failed after 2 tries. Integrate is waiting on this slice.' });
+  },
+  () => { setA('verify:S-R0-06', { state: 'done', mins: 3, tokens: 30000, flag: 'Sent to Fix', result: '1 lint error in api/routes.ts. Sent to Fix.' });
+          WF[0].agents.push(mk('fix:S-R0-06', 2, 'running', { mins: 1, tokens: 8000, lastTool: 'Read: api/routes.ts', fresh: true, worktree: true })); },
+  () => { setA('fix:S-R0-06', { state: 'done', mins: 5, tokens: 52000, fresh: false }); },
+];
+let stepI = 0;
+setInterval(() => { if (stepI >= STEPS.length) return; STEPS[stepI++](); WF[0].tokens += 90000; renderQuiet(); }, 12000);
+
+// ---------- annotations ----------
+const grpBy = txt => [...side.querySelectorAll('.grp')].find(g => g.textContent.trim().startsWith(txt));
+const C = t => '<code>' + t + '</code>';
+const ANNO = [
+  { n: 1, at: 'b', area: 'Everywhere', title: 'Menu bar count', el: () => document.getElementById('mb'),
+    body: `<p>A menu bar item, so you see how much is waiting on you without switching to the app. The number counts every open ask plus every machine that needs you to sign in again. It turns grey at zero.</p>
+      <ul><li>Click it for a dropdown of open asks, oldest first. Picking one opens the app on that ask.</li><li>Esc or clicking elsewhere closes the dropdown.</li></ul>
+      <p class="src"><b>Real app:</b> a macOS menu bar item that updates as transcripts change. It runs even when the main window is closed.</p>` },
+  { n: 2, at: 'r', area: 'Everywhere', title: 'Title bar and Brand logo', el: () => document.querySelector('.bar .brand'),
+    body: `<p>The Brand logo, then the app name. The logo is the official SVG from the iX brand theme (${C('ix-brand-theme/packages/theme')}), in Brand petrol #009999.</p>` },
+  { n: 3, area: 'Sidebar', title: 'New session', el: () => document.querySelector('.newbtn'),
+    body: `<p>Opens the form for starting a new agent (marker 20). It's at the top of the sidebar because starting work is the other thing you do here, besides answering.</p>` },
+  { n: 4, area: 'Sidebar', title: 'Waiting on you', el: () => grpBy('Waiting on you'),
+    body: `<p>One list of everything waiting on you, across every session and machine, with the longest wait first. It answers "what is blocked on me right now?"</p>
+      <ul><li><b>What counts as an ask:</b> a question an agent asks in its text, a question prompt (${C('AskUserQuestion')}), a Notification event (permission prompts), a Lavish review an agent is waiting on, and a machine whose AWS sign-in has expired.</li>
+      <li><b>Each row:</b> the session's status dot, its name, a machine label if it's remote, the waiting clock (marker 5) and the question.</li>
+      <li><b>Click a row</b> to open that session with the ask pinned and briefly highlighted. Clicking a review ask opens the review tab directly.</li>
+      <li><b>A row leaves the list</b> when you answer it, mark it handled, or send a review's notes.</li></ul>
+      <p>This list is separate from the machine groups (marker 7). The same session can appear in both: here for the question it asked earlier, and there for what it's doing now.</p>
+      <p class="src"><b>Real app:</b> asks are detected from transcripts as they're written. Lavish asks come from ${C('lavish-axi')}'s session list, where "listener" means an agent is waiting for feedback.</p>` },
+  { n: 5, at: 'l', area: 'Sidebar', title: 'Waiting clock', el: () => side.querySelector('.clock'),
+    body: `<p>How long the agent has been waiting on you, counted from when it asked, not from when you saw it. The ring fills over two hours. The clock is amber for the first hour, then turns red. It's the one loud colour in the app, so the oldest asks stand out.</p>
+      <p>The same clock appears on the ask in the queue, on the session's row and on the pinned ask, so you can match them at a glance.</p>` },
+  { n: 6, area: 'Sidebar', title: 'To do', el: () => grpBy('To do'),
+    body: `<p>Things you've marked to come back to, using the to-do icon (marker 14). Each row shows the session and the message.</p>
+      <ul><li>Click a row to jump to that message in its thread. It scrolls into view and is briefly highlighted.</li>
+      <li>Tick the box when you're done. The row is struck through.</li>
+      <li>An ask you mark as a to-do also stays in "Waiting on you", because the agent is still blocked on it.</li></ul>
+      <p class="src"><b>Real app:</b> to-dos are kept in the app's own database, so they survive Claude's transcript cleanup.</p>` },
+  { n: 7, area: 'Sidebar', title: 'Machine groups and session rows', el: () => side.querySelector('.item.compact[data-go]'),
+    body: `<p>Every session, grouped by the machine it runs on: <b>This Mac</b> first, then each remote host. This is where each agent is now, whether or not it's waiting on you.</p>
+      <ul><li><b>Dot:</b> teal with a ring means busy, grey means idle, hollow means its machine is offline.</li>
+      <li><b>Right side:</b> the clock of its oldest open ask if it has one, otherwise a count of unread messages, otherwise the time since its last message.</li>
+      <li><b>Bold name:</b> something new or waiting. Quiet sessions are dimmed.</li>
+      <li><b>Order:</b> busy sessions first, then the most recently active.</li>
+      <li><b>Machine heading:</b> shows connected, signed out, unreachable or connecting (marker 8).</li></ul>
+      <p class="src"><b>Real app:</b> ${C('claude agents --json')} lists the sessions on each machine, run locally or over SSH, and gives each one's tmux pane. herdr panes come from ${C('herdr agent list')}.</p>` },
+  { n: 8, area: 'Sidebar', title: 'Machine problems', el: () => side.querySelector('.mprob'),
+    body: `<p>When a remote machine can't be reached, a short notice under its heading says why, with a button to fix it.</p>
+      <ul><li><b>Signed out:</b> the AWS sign-in for profile ${C('qa-dev')} has expired. "Sign in to AWS" would run ${C('aws sso login --profile qa-dev')}. Whether the app should run that for you or only tell you is still open. A signed-out machine also appears in "Waiting on you".</li>
+      <li><b>Unreachable:</b> no answer from the machine, usually because the EC2 instance is stopped. "Try again" reconnects.</li>
+      <li><b>Catching up:</b> after reconnecting, each session gets a "Caught up on N messages" line followed by what it wrote while the machine was offline. Nothing is lost, because the transcripts stay on the remote disk.</li></ul>
+      <p>Sessions on an offline machine stay readable, but replies and quick answers are switched off until it's back.</p>
+      <p class="src"><b>Real app:</b> one shared SSH connection per machine through AWS SSM, using your ${C('~/.ssh/config')}. Nothing is installed on the remote.</p>` },
+  { n: 9, area: 'Sidebar', title: 'Reviews with no session', el: () => grpBy('Reviews with no session'),
+    body: `<p>Lavish reviews whose agent session isn't running anymore. The badge counts notes you queued that never reached an agent.</p>
+      <ul><li>Open one to see where it came from, then choose <b>Relaunch the session that made it</b> or <b>End review</b>.</li>
+      <li>Relaunching resumes that conversation in tmux with ${C('claude --resume')}. The review then moves under that session, and you can send it the notes as a message.</li></ul>
+      <p class="src"><b>Real app:</b> the session is found by searching transcripts for the one that ran ${C('lavish-axi')} on the review's file. The folder alone isn't enough, because a review can sit in a worktree with no transcript folder of its own.</p>` },
+  { n: 10, area: 'Sidebar', title: 'Saved answers', el: () => side.querySelector('[data-saved]'), go: { view: 'saved' },
+    body: `<p>Answers you chose to keep: the question, your answer, which session asked, and when. Search matches the question, the answer and the session name.</p>
+      <p>To save one, answer an ask, then click "Save answer" above your reply in the thread. Saved answers are for you to look back on. Agents never read them.</p>` },
+  { n: 11, area: 'Session pane', title: 'Session header', el: () => main.querySelector('.head'), go: { session: 'claymore-b8' },
+    body: `<p>The session's name, with its folder on the line below. On the right it says where your replies go: a tmux pane, a herdr pane, and "over SSH" for a remote. If you can't reply, it says why: not in tmux or herdr, or its machine is offline.</p>` },
+  { n: 12, area: 'Session pane', title: 'Pinned asks', el: () => main.querySelector('.pins .ask'), go: { session: 'claymore-b8' },
+    body: `<p>This session's open asks stay pinned above the thread, so they don't scroll away as the agent keeps working. Each pinned ask shows its waiting clock and turns red after an hour.</p>
+      <ul><li><b>Quick answers:</b> one button per option when the question has clear choices, such as the options of a question prompt, or "1025 or 2525" in the text. Clicking one sends it straight away.</li>
+      <li><b>Answer in thread:</b> sets the composer to reply to this ask, with a "Replying to" line above it.</li>
+      <li><b>Mark handled:</b> closes the ask without sending anything, for when you dealt with it another way.</li>
+      <li><b>To-do icon:</b> see marker 14.</li>
+      <li><b>Review asks</b> show "Open review" in place of quick answers.</li></ul>` },
+  { n: 13, area: 'Session pane', title: 'Thread', el: () => main.querySelector('#msgs'), go: { session: 'claymore-b8' },
+    body: `<p>The session's conversation as a chat: the agent's text messages and your messages, in order. This is where an update you asked for lands and stays, even after it has scrolled past in the terminal.</p>
+      <ul><li><b>Tool activity</b> is folded into one line, such as "Ran 6 tools: Edit ×3, Bash ×2, Read".</li>
+      <li><b>Asks</b> are marked "Waiting on you", then "Answered" or "Handled", so the history still makes sense afterwards.</li>
+      <li><b>Receipts</b> under your messages say how each one reached the session, for example "Typed into tmux pane claymore:1 at 09:18".</li>
+      <li><b>Save answer</b> appears above any reply you sent to an ask.</li>
+      <li><b>Review cards</b>: see marker 19.</li></ul>
+      <p class="src"><b>Real app:</b> read live from the session's transcript. <b>Decided:</b> the app copies only the thread text into its own database (messages, asks, your replies and the links between them), about 1% of transcript size, with its own retention setting. Tool details stay in Claude's transcripts. That way threads, to-dos and saved answers survive Claude's 30-day cleanup. Which reply answered which ask is recorded by the app, because transcripts don't record it.</p>` },
+  { n: 14, at: 'r', area: 'Session pane', title: 'To-do icon', el: () => main.querySelector('.tdbtn'), go: { session: 'claymore-b8' },
+    body: `<p>On every agent message, pinned ask and review card. An outline square with a plus means it's not on your list. Click it and it fills in teal with a check, and the item joins your To do list (marker 6). Click it again to take it off.</p>` },
+  { n: 15, area: 'Session pane', title: 'Composer', el: () => main.querySelector('.compose'), go: { session: 'claymore-b8' },
+    body: `<p>Type a message to the session and press Enter or Send. It's typed into the session's terminal, so the agent treats it exactly as if you'd typed it yourself.</p>
+      <ul><li>Asking for an update (for example "give me an update") gets the reply in this thread, where it stays.</li>
+      <li>When you're answering an ask, a "Replying to" line shows which one. Cancel turns it back into a plain message.</li></ul>
+      <p class="src"><b>Real app:</b> ${C('tmux send-keys')} or ${C('herdr agent prompt')}, over SSH for remotes. Claude's session-to-session messages were ruled out in testing: they're held for approval in the target terminal, and the agent treats them as coming from another session, not from you.</p>` },
+  { n: 16, area: 'Session pane', title: 'Read-only sessions', el: () => main.querySelector('.readonly'), go: { session: 'stretch-81' },
+    body: `<p>Shown when the app can read a session but can't type into it. Either the session isn't running in tmux or herdr (for example stretch-81, started before your ${C('claude')} shell function), or its machine is offline. The thread stays readable, and the composer explains what to do.</p>` },
+  { n: 17, area: 'Reviews', title: 'Tabs', el: () => main.querySelector('.tabs:not(:empty)'), go: { session: 'cutlass', tab: 'thread' },
+    body: `<p>Only shown for sessions that opened Lavish reviews: a Thread tab, plus one tab per review. An amber dot on a tab means the agent is waiting for your notes on that review.</p>` },
+  { n: 18, area: 'Reviews', title: 'Review tab', el: () => main.querySelector('.rv'), go: { session: 'cutlass', tab: 'r1' },
+    body: `<p>The Lavish review, open inside the app next to the thread it came from. In the prototype the page is a grey placeholder.</p>
+      <ul><li><b>Top bar:</b> the review's title and file, and "Open in browser".</li>
+      <li><b>Bottom bar:</b> the review's status and the next step. "Send notes to cutlass" appears when an agent is waiting. "Send the N notes as a message" appears when notes are queued but no agent is listening; it types them into the session. Reviews with no session get relaunch and end options instead.</li></ul>
+      <p class="src"><b>Real app:</b> a built-in web view on the review's live Lavish page, with Lavish's own note and annotation tools. A review on a remote machine is opened through an SSH tunnel to that machine's Lavish server. Still to check: Lavish's own "Send to Agent" may make the app's "Send notes" button unnecessary.</p>` },
+  { n: 19, area: 'Reviews', title: 'Review card in the thread', el: () => main.querySelector('.rvcard'), go: { session: 'cutlass', tab: 'thread' },
+    body: `<p>Marks the point in the thread where the agent opened a review. It shows the review's title, its file and its status, such as "waiting for your notes" or "2 notes queued, not sent". It has an Open review button and the to-do icon.</p>` },
+  { n: 20, area: 'Starting sessions', title: 'New session form', el: () => main.querySelector('#nsf'), go: { view: 'new' },
+    body: `<p>Starts a new agent the app can read and reply to from the first message.</p>
+      <ul><li><b>Machine:</b> This Mac, or a host from your ${C('~/.ssh/config')}, leaving out git hosts. Unreachable machines are greyed out.</li>
+      <li><b>Folder:</b> type a path, or use the folder button at the right end of the field to browse. Remote folders in the prototype are made up.</li>
+      <li><b>Session name:</b> filled in from the folder name. Anything you type becomes a slug: lowercase letters, numbers, - and _. Once you've typed a name yourself, picking another folder won't replace it.</li>
+      <li><b>First message:</b> optional. It's sent as soon as Claude is ready.</li>
+      <li><b>Run in:</b> tmux or herdr.</li>
+      <li><b>What it runs:</b> the exact command, updated as you type, with your three flags. For a remote it's wrapped in ${C('ssh <host> "…"')}.</li></ul>
+      <p>If Claude hasn't run in that folder before, it asks whether to trust the folder. That prompt never reaches the transcript, so the app reads it from the terminal screen and shows it as an ask.</p>` },
+  { n: 21, area: 'Agents and workflows', title: 'Workflow card', el: () => main.querySelector('.wfcard'), go: { session: 'cb-build' },
+    body: `<p>Marks the point in the thread where the session started a workflow. It shows the workflow's name and status, and its phases as steps: done ones in teal, the current one dark, later ones grey. Below that are agent counts (done, running, queued, failed), how long it has run, and tokens used. "Open workflow" opens the Agents tab (marker 22).</p>
+      <p>A session that starts agents without a workflow gets a smaller "Started 3 agents" card instead, with each agent's status. Agents started by another agent are indented under it. See stretch-3f.</p>
+      <p class="src"><b>Real app:</b> read from ${C('&lt;session&gt;/workflows/wf_*.json')}, which records the name, status, phases, agent count, run time and tokens, plus progress for each agent.</p>` },
+  { n: 22, area: 'Agents and workflows', title: 'Agents tab and phase board', el: () => main.querySelector('.board'), go: { session: 'cb-build', tab: 'agents' },
+    body: `<p>A tab for any session that has agents. The tab's label shows how many are running, and a red dot means one failed. A workflow is drawn as a phase board: one column per phase, one card per agent. The current phase's column is tinted, and its heading counts finished agents, such as "4 of 6 done".</p>
+      <ul><li><b>Agent card:</b> label, state, try number when it's been retried, run time, tokens, and its last step while running. A verify agent that found problems says "Sent to Fix".</li>
+      <li><b>Dynamic workflows:</b> cards appear as the workflow starts agents. In the demo, a Fix agent appears for S-R0-06 after its check finds an issue.</li>
+      <li><b>Later phases</b> say what they're waiting for, for example "Starts when Fix is done".</li>
+      <li><b>Agents outside a workflow</b> are listed below the board as a tree, using each agent's parent to indent the ones another agent started.</li></ul>
+      <p class="src"><b>Real app:</b> each agent's label, phase, state, attempt number, worktree, last tool, tokens and run time come from the workflow file. Agents outside a workflow come from ${C('subagents/*.meta.json')}, where ${C('parentAgentId')} and ${C('spawnDepth')} give the tree.</p>` },
+  { n: 23, area: 'Agents and workflows', title: 'Agent panel', el: () => main.querySelector('.apanel'), go: { session: 'cb-build', tab: 'agents', agent: 'fix:S-R0-03' },
+    body: `<p>Click any agent card or tree row to open its thread beside the board: the prompt it was given, its messages, and tool activity folded the same way as in session threads. The header says which workflow and phase it belongs to, which try it's on, and whether it has its own worktree.</p>
+      <p>It's read-only, because you can't type into an agent. The box at the bottom sends your message to the parent session as "About fix:S-R0-03: …". The session's reply shows in its Thread tab.</p>
+      <p class="src"><b>Real app:</b> each agent's transcript is ${C('subagents/agent-&lt;id&gt;.jsonl')}, and the workflow file links each agent to its ID.</p>` },
+  { n: 24, area: 'Agents and workflows', title: 'Agents in the sidebar', el: () => side.querySelector('.agtoggle'),
+    body: `<p>Under any session that has agents, a line such as "▸ 4 of 13 agents running, 1 failed". Click it to expand a tree. For a workflow, the tree shows its name and current phase, then only the agents that are running or failed, to keep the sidebar short. Agents outside a workflow are all listed, with nested ones indented. Click any row to open that agent's panel.</p>` },
+  { n: 25, area: 'Agents and workflows', title: 'Agent failures', el: () => main.querySelector('#pin-al1'), go: { session: 'cb-build' }, miss: 'The failure hasn\'t happened yet. It comes about 25 seconds after the page loads.',
+    body: `<p>Agents never ask you questions directly: background agents can't, so their questions reach you through the parent session as ordinary asks. What the app does flag is trouble. When an agent runs out of retries, or a workflow is killed, it joins "Waiting on you" and is pinned in the session as "An agent failed".</p>
+      <ul><li><b>Open agent</b> opens its panel so you can see what went wrong.</li>
+      <li><b>Retry it</b> and <b>Skip it</b> send that instruction to the parent session.</li>
+      <li>It also sends a "workflow or agent failed" notification (marker 26).</li></ul>` },
+  { n: 26, area: 'Notifications', title: 'Notification banners', el: () => nstack.querySelector('.ntf'), miss: 'No notification is showing right now. Use "Simulate an incoming ask" or "Simulate a reminder" above the prototype.',
+    body: `<p>macOS notifications, shown here in the top-right corner of the prototype. Each says which session and what happened, and lets you act without opening the app:</p>
+      <ul><li><b>Quick answers</b> (up to two) and <b>Reply</b>, which opens a text box in the notification. Your answer is typed into the session, and the notification confirms what was sent.</li>
+      <li><b>Open agent</b> on failures, and <b>Open</b> to jump to the ask in the app.</li>
+      <li><b>Asks where the agent is blocked, and failures,</b> stay on screen until you act. Everything else goes away on its own after a few seconds; the menu bar count still holds it.</li></ul>
+      <p><b>What triggers one</b> (each can be changed, see marker 27): an agent blocked on you; an agent that asked and went ahead; an update you asked for arriving after you moved on; reminders while an ask waits; failures; finished workflows; machine problems. Sessions finishing their turn, which is what your pop-up panels show today, are badge only by default because they're noisy.</p>
+      <p class="src"><b>Real app:</b> macOS user notifications with action buttons and a text reply field. On macOS, the buttons appear when you hover over the notification or open its Options menu. Notifications for one session are grouped together.</p>` },
+  { n: 27, area: 'Notifications', title: 'Notification settings', el: () => main.querySelector('.nset'), go: { view: 'notif' },
+    body: `<p>At the bottom of the sidebar. For each kind of event, choose banner and sound, banner, badge only, or off. The defaults are tuned so only things that need you make a sound.</p>
+      <ul><li><b>Reminders:</b> how often to remind you while an ask waits (15, 30 or 60 minutes), and the most times per ask.</li>
+      <li><b>Quiet hours:</b> badge only between two times. "Follow macOS Focus" does the same while a Focus mode is on.</li>
+      <li><b>Your current pop-up panels:</b> while the app is running, your ${C('notify.sh')} hook skips its own panel, so you don't get both.</li>
+      <li><b>Muted sessions:</b> lists them, with Unmute.</li>
+      <li><b>Send a test notification</b> shows what a blocked-agent notification looks like.</li></ul>
+      <p>The split between "blocked on you" and "asked and went ahead" decides what gets a sound and stays on screen. Blocked means the agent has stopped. Went ahead means it picked a default and kept working, so your answer confirms or corrects it.</p>` },
+  { n: 28, area: 'Notifications', title: 'Session mute', el: () => main.querySelector('.bell'), go: { session: 'claymore-b8' },
+    body: `<p>The bell at the right of every session header. Click it to mute that session: the bell turns red with a slash, and the session's notifications become badge only. Its asks still appear in "Waiting on you" and in the menu bar count. Click it again to unmute, or unmute from Notification settings.</p>` },
+];
+function renderAnnoList() {
+  let h = '', area = '';
+  for (const a of ANNO) {
+    if (a.area !== area) { area = a.area; h += `<h3>${area}</h3>`; }
+    h += `<div class="an" id="anno-${a.n}"><span class="num" aria-hidden="true">${a.n}</span>
+      <div class="hd"><h4>${a.n}. ${a.title}</h4><button type="button" class="show" data-show="${a.n}">Show in prototype</button><span class="miss" id="miss-${a.n}" role="status"></span></div>
+      <div class="bd">${a.body}</div></div>`;
+  }
+  document.getElementById('anno-list').innerHTML = h;
+}
+const frame = document.querySelector('.frame'), layer = document.createElement('div');
+layer.className = 'anno-layer'; frame.appendChild(layer);
+const nstack = document.createElement('div'); nstack.className = 'nstack'; nstack.setAttribute('aria-label', 'Notifications'); frame.appendChild(nstack);
+new MutationObserver(() => schedule()).observe(nstack, { childList: true });
+let annoOn = true, placing = false;
+function placeMarkers() {
+  placing = false;
+  if (!annoOn) { layer.innerHTML = ''; return; }
+  const fr = frame.getBoundingClientRect();
+  layer.innerHTML = ANNO.map(a => {
+    const el = a.el(); if (!el) return '';
+    const r = el.getBoundingClientRect(); if (!r.width && !r.height) return '';
+    const clip = el.closest('.side, .msgs, .pins, .pop');
+    if (clip) { const c = clip.getBoundingClientRect(); if (r.top < c.top - 4 || r.top > c.bottom - 12) return ''; }
+    // default: on the element's top-left corner; 'l' / 'r': beside it, so it doesn't cover a logo or icon
+    const x = Math.max(2, (a.at === 'l' ? r.left - 24 : a.at === 'r' ? r.right + 4 : a.at === 'b' ? r.left + r.width / 2 - 10 : r.left - 10) - fr.left);
+    const y = Math.max(2, (a.at === 'b' ? r.bottom + 4 : a.at ? r.top + r.height / 2 - 10 : r.top - 10) - fr.top);
+    return `<a class="anno-pin" href="#anno-${a.n}" style="left:${x}px;top:${y}px" title="${a.n}. ${a.title}" aria-label="Annotation ${a.n}: ${a.title}">${a.n}</a>`;
+  }).join('');
+}
+const schedule = () => { if (!placing) { placing = true; requestAnimationFrame(placeMarkers); } };
+new MutationObserver(schedule).observe(document.querySelector('.win'), { childList: true, subtree: true });
+new MutationObserver(schedule).observe(document.querySelector('.menubar'), { childList: true, subtree: true, attributes: true });
+document.addEventListener('scroll', schedule, true);
+window.addEventListener('resize', schedule);
+document.getElementById('anno-toggle').addEventListener('change', e => { annoOn = e.target.checked; placeMarkers(); });
+document.getElementById('anno-list').addEventListener('click', e => {
+  const b = e.target.closest('[data-show]'); if (!b) return;
+  const a = ANNO.find(x => x.n === +b.dataset.show), go = a.go;
+  if (go) { view = go.view ? { kind: go.view } : { kind: 'session', id: go.session, tab: go.tab || 'thread', agent: go.agent || null }; if (go.session) byId(go.session).unread = 0; render(); }
+  const el = a.el(), miss = document.getElementById('miss-' + a.n);
+  if (!el) { miss.textContent = a.miss || "That part isn't on screen in the prototype's current state."; return; }
+  miss.textContent = '';
+  el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  el.classList.add('anno-hit'); setTimeout(() => el.classList.remove('anno-hit'), 1800);
+});
+
+renderAnnoList();
+render();
+setInterval(renderQuiet, 15000);
+</script>
+</body>
+</html>
