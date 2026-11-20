@@ -1,0 +1,34 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "command": "bash \"$HOME/.claude/hooks/notify.sh\" stop",
+        "timeout": 5
+      }
+    ],
+    "Notification": [
+      {
+        "command": "bash \"$HOME/.claude/hooks/notify.sh\" notification",
+        "timeout": 5
+      }
+    ],
+    "SessionStart": [
+      {
+        "command": "bash '/Users/someone/.claude/hooks/herdr-agent-state.sh' session",
+        "timeout": 5
+      },
+      {
+        "command": "gh-axi",
+        "timeout": 5
+      },
+      {
+        "command": "chrome-devtools-axi",
+        "timeout": 5
+      },
+      {
+        "command": "lavish-axi",
+        "timeout": 5
+      }
+    ]
+  }
+}

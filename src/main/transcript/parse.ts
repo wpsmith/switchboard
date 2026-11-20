@@ -19,6 +19,7 @@ export interface TranscriptEntry {
   isToolResult: boolean;
   isSidechain: boolean;
   isCrossSession: boolean;
+  isSystemOrigin: boolean;
 }
 
 export function parseLine(line: string): TranscriptEntry | null {
@@ -67,6 +68,7 @@ export function parseLine(line: string): TranscriptEntry | null {
   let toolUses: ToolUse[] = [];
   let isToolResult = false;
   let isCrossSession = false;
+  let isSystemOrigin = false;
 
   if (type === 'assistant') {
     // Assistant messages have message.content array
@@ -85,6 +87,11 @@ export function parseLine(line: string): TranscriptEntry | null {
       }
     }
   } else if (type === 'user') {
+    // Check if this is a system-originated message
+    if (obj.turnOrigin === 'system') {
+      isSystemOrigin = true;
+    }
+
     // Check if this is a tool result
     const content = obj.message?.content;
     if (Array.isArray(content)) {
@@ -140,6 +147,7 @@ export function parseLine(line: string): TranscriptEntry | null {
     isToolResult,
     isSidechain,
     isCrossSession,
+    isSystemOrigin,
   };
 }
 
@@ -197,6 +205,11 @@ export function toThreadItems(entries: TranscriptEntry[], sessionId: string): Th
 
     // Handle user messages
     if (entry.type === 'user' && !entry.isToolResult) {
+      // Skip system-originated user lines
+      if (entry.isSystemOrigin) {
+        continue;
+      }
+
       flushTools();
 
       let text = entry.text;

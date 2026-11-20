@@ -172,3 +172,16 @@ export type DeepPartial<T> = T extends object
       [P in keyof T]?: DeepPartial<T[P]>;
     }
   : T;
+
+export interface HookMessage {
+  event: 'stop' | 'notification';
+  sessionId: string;
+  message: string;
+  cwd: string;
+  env: {
+    TMUX_PANE?: string;
+    ITERM_SESSION_ID?: string;
+    __CFBundleIdentifier?: string;
+  };
+  tty: string | null;
+}

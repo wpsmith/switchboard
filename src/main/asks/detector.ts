@@ -1,0 +1,145 @@
+import type { Ask, ClassifyFn, MachineId, SessionStatus, ThreadItem } from '../../shared/types';
+import { askUserQuestions, type TranscriptEntry } from '../transcript/parse';
+import { detectByRules } from './rules';
+import { promptOptions, type ScreenState } from '../send/screen';
+
+export type DetectorEvent =
+  | { type: 'entry'; sessionId: string; machine: MachineId; entry: TranscriptEntry; item: ThreadItem | null }
+  | { type: 'status'; sessionId: string; status: SessionStatus; at: number } // from Stop hook or agents --json
+  | { type: 'screen'; sessionId: string; machine: MachineId; state: ScreenState; text: string; at: number };
+
+const SCREEN_QUESTION = {
+  permission: 'Do you want to proceed?',
+  trust: 'Is this a project you created or one you trust?'
+} as const;
+
+/**
+ * Turns transcript entries, session status changes and screen reads into asks (spec 6.4).
+ * Blocked vs. went ahead: a text ask without a blocked cue starts as went-ahead and
+ * flips to blocked if the session goes idle before any further agent, tool or user entry.
+ */
+export class AskDetector {
+  /** Last went-ahead text ask per session, while nothing has come after it. */
+  private pending = new Map<string, Ask>();
+  /** Last permission/trust screen per session, so a repeated read adds no second ask. */
+  private screens = new Map<string, string>();
+  private machines = new Map<string, MachineId>();
+
+  constructor(private deps: { classify: ClassifyFn | null; minModelChars: number; idGen: () => string }) {}
+
+  async handle(ev: DetectorEvent): Promise<Ask[]> {
+    if (ev.type === 'status') return this.onStatus(ev.sessionId, ev.status);
+    this.machines.set(ev.sessionId, ev.machine);
+    if (ev.type === 'screen') return this.onScreen(ev);
+    return this.onEntry(ev.sessionId, ev.machine, ev.entry, ev.item);
+  }
+
+  /** Asks the model about an agent message the rules didn't flag. */
+  async modelYes(sessionId: string, item: ThreadItem): Promise<Ask | null> {
+    const { classify, minModelChars } = this.deps;
+    if (!classify || item.kind !== 'agent' || item.text.length < minModelChars) return null;
+    let res: Awaited<ReturnType<ClassifyFn>>;
+    try {
+      res = await classify(item.text);
+    } catch {
+      return null; // the rules' answer (no ask) stands
+    }
+    if (!res?.isAsk) return null;
+    return this.make(sessionId, this.machines.get(sessionId) ?? 'local', {
+      kind: 'text',
+      itemId: item.id,
+      question: item.text,
+      context: '',
+      options: res.options,
+      blocked: res.blocked,
+      since: item.ts
+    });
+  }
+
+  private async onEntry(
+    sessionId: string,
+    machine: MachineId,
+    entry: TranscriptEntry,
+    item: ThreadItem | null
+  ): Promise<Ask[]> {
+    // Anything the agent (or the user) does after a went-ahead ask means it didn't stop on it.
+    if (entry.type === 'assistant' || entry.type === 'user') this.pending.delete(sessionId);
+    if (entry.isSidechain || entry.type !== 'assistant') return [];
+
+    const itemId = item?.id ?? entry.uuid;
+    const asks = askUserQuestions(entry).map((q) =>
+      this.make(sessionId, machine, {
+        kind: 'question-prompt',
+        itemId,
+        question: q.question,
+        context: '',
+        options: q.options,
+        blocked: true,
+        since: entry.ts
+      })
+    );
+
+    if (entry.text) {
+      const r = detectByRules(entry.text);
+      const ask = r.isAsk
+        ? this.make(sessionId, machine, {
+            kind: 'text',
+            itemId,
+            ...splitQuestion(entry.text, r.question),
+            options: r.options,
+            blocked: r.blockedCue,
+            since: entry.ts
+          })
+        : await this.modelYes(sessionId, item ?? { id: itemId, sessionId, kind: 'agent', ts: entry.ts, text: entry.text });
+      if (ask) {
+        asks.push(ask);
+        // Tool calls in the same message mean it already carried on.
+        if (!ask.blocked && entry.toolUses.length === 0) this.pending.set(sessionId, ask);
+      }
+    }
+    return asks;
+  }
+
+  private onStatus(sessionId: string, status: SessionStatus): Ask[] {
+    if (status === 'busy') return [];
+    const ask = this.pending.get(sessionId);
+    this.pending.delete(sessionId);
+    if (status === 'ended') this.screens.delete(sessionId);
+    return status === 'idle' && ask ? [{ ...ask, blocked: true }] : [];
+  }
+
+  private onScreen(ev: Extract<DetectorEvent, { type: 'screen' }>): Ask[] {
+    if (ev.state !== 'permission' && ev.state !== 'trust') {
+      this.screens.delete(ev.sessionId);
+      return [];
+    }
+    const key = `${ev.state}\n${ev.text}`;
+    if (this.screens.get(ev.sessionId) === key) return [];
+    this.screens.set(ev.sessionId, key);
+    return [
+      this.make(ev.sessionId, ev.machine, {
+        kind: ev.state,
+        itemId: null,
+        question: SCREEN_QUESTION[ev.state],
+        context: '',
+        options: promptOptions(ev.text),
+        blocked: true,
+        since: ev.at
+      })
+    ];
+  }
+
+  private make(
+    sessionId: string,
+    machine: MachineId,
+    a: Pick<Ask, 'kind' | 'itemId' | 'question' | 'context' | 'options' | 'blocked' | 'since'>
+  ): Ask {
+    return { id: this.deps.idGen(), sessionId, machine, ...a, state: 'open', answerItemId: null };
+  }
+}
+
+/** The question sentence, and the rest of the message as context (as the prototype shows them). */
+function splitQuestion(text: string, question: string): { question: string; context: string } {
+  if (!question) return { question: text, context: '' };
+  return { question, context: text.replace(question, '').replace(/\s+/g, ' ').trim() };
+}

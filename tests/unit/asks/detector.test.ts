@@ -1,0 +1,208 @@
+// Mocks: `classify` is a mock ClassifyFn (vi.fn) standing in for the T15 model classifier.
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { ClassifyFn, ThreadItem } from '../../../src/shared/types';
+import { parseLine, askUserQuestions, type TranscriptEntry } from '../../../src/main/transcript/parse';
+import { AskDetector, type DetectorEvent } from '../../../src/main/asks/detector';
+
+const fixtures = join(__dirname, '../../fixtures');
+const screen = (name: string) => readFileSync(join(fixtures, 'screens', `${name}.txt`), 'utf-8');
+
+const MAILPIT =
+  "Mailpit is up. Which SMTP port should it use locally, 1025 or 2525? I'm going with 1025 for now and carrying on.";
+
+let n = 0;
+function entry(over: Partial<TranscriptEntry> = {}): TranscriptEntry {
+  n++;
+  return {
+    uuid: `u${n}`,
+    parentUuid: null,
+    type: 'assistant',
+    ts: 1000 + n,
+    sessionId: 's1',
+    cwd: '/tmp',
+    text: '',
+    toolUses: [],
+    isToolResult: false,
+    isSidechain: false,
+    isCrossSession: false,
+    ...over
+  };
+}
+
+function agent(text: string, sessionId = 's1'): DetectorEvent {
+  const e = entry({ text, sessionId });
+  const item: ThreadItem = { id: e.uuid, sessionId, kind: 'agent', ts: e.ts, text };
+  return { type: 'entry', sessionId, machine: 'local', entry: e, item };
+}
+
+function tool(sessionId = 's1'): DetectorEvent {
+  const e = entry({ sessionId, toolUses: [{ name: 'Bash', input: { command: 'ls' }, id: 't1' }] });
+  return { type: 'entry', sessionId, machine: 'local', entry: e, item: null };
+}
+
+const idle = (sessionId = 's1'): DetectorEvent => ({ type: 'status', sessionId, status: 'idle', at: 5000 });
+
+function detector(classify: ClassifyFn | null = null, minModelChars = 40) {
+  let id = 0;
+  return new AskDetector({ classify, minModelChars, idGen: () => `ask${++id}` });
+}
+
+describe('AskDetector: text asks', () => {
+  it('raises a went-ahead text ask with options from the Mailpit text', async () => {
+    const asks = await detector().handle(agent(MAILPIT));
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatchObject({
+      kind: 'text',
+      blocked: false,
+      options: ['1025', '2525'],
+      state: 'open',
+      sessionId: 's1',
+      machine: 'local',
+      question: 'Which SMTP port should it use locally, 1025 or 2525?',
+      answerItemId: null
+    });
+  });
+
+  it('flips to blocked when the session goes idle with nothing in between', async () => {
+    const d = detector();
+    const [ask] = await d.handle(agent(MAILPIT));
+    const updated = await d.handle(idle());
+    expect(updated).toEqual([{ ...ask, blocked: true }]);
+  });
+
+  it('stays went-ahead if another agent entry arrives before idle', async () => {
+    const d = detector();
+    await d.handle(agent(MAILPIT));
+    await d.handle(agent('Mail tests pass on 1025. Next is the upload size limit.'));
+    expect(await d.handle(idle())).toEqual([]);
+  });
+
+  it('stays went-ahead if a tool entry arrives before idle', async () => {
+    const d = detector();
+    await d.handle(agent(MAILPIT));
+    await d.handle(tool());
+    expect(await d.handle(idle())).toEqual([]);
+  });
+
+  it('only flips asks of the session that went idle', async () => {
+    const d = detector();
+    await d.handle(agent(MAILPIT, 's1'));
+    expect(await d.handle(idle('s2'))).toEqual([]);
+  });
+
+  it('is blocked at once on a blocked cue', async () => {
+    const [ask] = await detector().handle(agent('Waiting for you to confirm the schema before I continue.'));
+    expect(ask).toMatchObject({ kind: 'text', blocked: true });
+  });
+
+  it('raises nothing for plain status text', async () => {
+    expect(await detector().handle(agent('Mail tests pass on 1025. Next is the upload size limit.'))).toEqual([]);
+  });
+});
+
+describe('AskDetector: question prompts', () => {
+  it('raises a blocked question-prompt ask from AskUserQuestion with the fixture options', async () => {
+    const entries = readFileSync(join(fixtures, 'transcript-askuserquestion.jsonl'), 'utf-8')
+      .split('\n')
+      .map(parseLine)
+      .filter((e): e is TranscriptEntry => e !== null);
+    const auq = entries.find((e) => askUserQuestions(e).length > 0)!;
+    const asks = await detector().handle({ type: 'entry', sessionId: auq.sessionId, machine: 'local', entry: auq, item: null });
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatchObject({
+      kind: 'question-prompt',
+      blocked: true,
+      question: 'Which color do you pick: red, green or blue?',
+      options: ['Red', 'Green', 'Blue'],
+      itemId: auq.uuid
+    });
+  });
+});
+
+describe('AskDetector: screens', () => {
+  const ev = (state: 'permission' | 'trust' | 'input', text: string): DetectorEvent => ({
+    type: 'screen',
+    sessionId: 's1',
+    machine: 'local',
+    state,
+    text,
+    at: 9000
+  });
+
+  it('raises a blocked permission ask with the prompt options', async () => {
+    const [ask] = await detector().handle(ev('permission', screen('permission')));
+    expect(ask).toMatchObject({
+      kind: 'permission',
+      blocked: true,
+      options: [
+        'Yes',
+        'Yes, and always allow access to /private/tmp/pa-fx-perm from this project',
+        'Yes, and switch to auto mode · auto mode handles these prompts for you',
+        'No'
+      ],
+      since: 9000,
+      itemId: null
+    });
+  });
+
+  it('raises a blocked trust ask with the prompt options', async () => {
+    const [ask] = await detector().handle(ev('trust', screen('trust')));
+    expect(ask).toMatchObject({ kind: 'trust', blocked: true, options: ['No, exit', 'Yes, I trust this folder'] });
+  });
+
+  it('does not add a second ask for a repeated identical screen', async () => {
+    const d = detector();
+    expect(await d.handle(ev('permission', screen('permission')))).toHaveLength(1);
+    expect(await d.handle(ev('permission', screen('permission')))).toEqual([]);
+  });
+
+  it('raises again once the prompt left the screen and came back', async () => {
+    const d = detector();
+    await d.handle(ev('permission', screen('permission')));
+    expect(await d.handle(ev('input', screen('idle')))).toEqual([]);
+    expect(await d.handle(ev('permission', screen('permission')))).toHaveLength(1);
+  });
+});
+
+describe('AskDetector: model fallback', () => {
+  const LONG = 'The staging deploy needs a database URL that is not in the repo anywhere.';
+
+  it('does not call the model when the rules match', async () => {
+    const classify = vi.fn<ClassifyFn>();
+    await detector(classify).handle(agent(MAILPIT));
+    expect(classify).not.toHaveBeenCalled();
+  });
+
+  it('does not call the model for text shorter than minModelChars', async () => {
+    const classify = vi.fn<ClassifyFn>();
+    await detector(classify, 40).handle(agent('All done here.'));
+    expect(classify).not.toHaveBeenCalled();
+  });
+
+  it('raises an ask on a model yes', async () => {
+    const classify = vi.fn<ClassifyFn>().mockResolvedValue({ isAsk: true, blocked: true, options: [] });
+    const asks = await detector(classify, 40).handle(agent(LONG));
+    expect(classify).toHaveBeenCalledWith(LONG);
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatchObject({ kind: 'text', blocked: true, question: LONG });
+  });
+
+  it('raises nothing on a model null', async () => {
+    const classify = vi.fn<ClassifyFn>().mockResolvedValue(null);
+    expect(await detector(classify, 40).handle(agent(LONG))).toEqual([]);
+  });
+
+  it('raises nothing when the model throws', async () => {
+    const classify = vi.fn<ClassifyFn>().mockRejectedValue(new Error('offline'));
+    expect(await detector(classify, 40).handle(agent(LONG))).toEqual([]);
+  });
+
+  it('a went-ahead model ask flips to blocked on idle', async () => {
+    const classify = vi.fn<ClassifyFn>().mockResolvedValue({ isAsk: true, blocked: false, options: [] });
+    const d = detector(classify, 40);
+    await d.handle(agent(LONG));
+    expect(await d.handle(idle())).toMatchObject([{ blocked: true }]);
+  });
+});
