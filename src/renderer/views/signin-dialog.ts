@@ -9,6 +9,7 @@ import type { View } from '../router';
 registerView('signin', (root, v: View) => {
   if (v.kind !== 'signin') return;
 
+  if (root.querySelector('#run-signin')) return; // drawn once per visit, so a Snapshot redraw keeps the status line
   const machine = v.machine;
   const command = 'aws sso login --profile qa-dev';
 
@@ -25,13 +26,23 @@ registerView('signin', (root, v: View) => {
         <button class="send" id="run-signin">Run it</button>
         <button id="copy-signin">I'll run it myself</button>
       </div>
+      <p id="signin-status" role="status"></p>
     </div>`;
 
-  root.querySelector('#run-signin')!.addEventListener('click', () => {
-    void window.inbox.signIn(machine, 'run');
-  });
+  const say = (text: string): void => {
+    const el = root.querySelector('#signin-status');
+    if (el) el.textContent = text;
+  };
+  const act = async (mode: 'run' | 'copy'): Promise<void> => {
+    say(mode === 'run' ? 'Running it. Finish signing in in your browser.' : '');
+    try {
+      await window.inbox.signIn(machine, mode);
+      say(mode === 'run' ? 'aws sso login finished.' : "Copied. Run it in Terminal, then click I've signed in.");
+    } catch (err) {
+      say(String(err));
+    }
+  };
 
-  root.querySelector('#copy-signin')!.addEventListener('click', () => {
-    void window.inbox.signIn(machine, 'copy');
-  });
+  root.querySelector('#run-signin')!.addEventListener('click', () => void act('run'));
+  root.querySelector('#copy-signin')!.addEventListener('click', () => void act('copy'));
 });

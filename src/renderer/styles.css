@@ -197,8 +197,9 @@ dialog.confirm .acts { display: flex; gap: 8px; justify-content: flex-end; }
 .mprob { margin: 0 14px 6px; padding: 8px 10px; border-radius: 8px; background: var(--late-soft); font-size: 12px; display: grid; gap: 6px; justify-items: start; }
 .mprob.conn { background: #E9ECEF; color: var(--ink-2); }
 .dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px #A3AAB3; }
-.mrow { cursor: default; }
-.mrow:hover { background: none; }
+.mrow { cursor: pointer; } /* the signed-out ask opens the sign-in confirmation (spec 6.8) */
+.macts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.still { font-size: 12px; font-weight: 600; color: var(--late); }
 .ns select { font: inherit; font-weight: 400; border: 1px solid #D5D8DD; border-radius: 8px; padding: 6px 8px; background: #fff; }
 
 /* agents + workflows */

@@ -30,7 +30,8 @@ let drawn = ''; // what the pane was last drawn from: a redraw would close an op
 registerView('notif', (root) => {
   const snap = snapshot(), n = snap.settings.notify;
   const muted = snap.sessions.filter((s) => s.muted);
-  const key = JSON.stringify([n, muted.map((s) => [s.id, s.name])]);
+  const hosts = snap.machines.filter((m) => m.id !== 'local');
+  const key = JSON.stringify([n, muted.map((s) => [s.id, s.name]), hosts.map((m) => [m.id, m.enabled])]);
   if (key === drawn && root.querySelector('.nset')) return;
   drawn = key;
   const rows = TYPES.map(
@@ -49,6 +50,11 @@ registerView('notif', (root) => {
           ? muted.map((s) => `<div class="line">${esc(s.name)} <button class="chip ghost" data-unmute="${esc(s.id)}">Unmute</button></div>`).join('')
           : `<div class="line" style="color:var(--ink-3)">None. Use the bell in a session's header to mute it. A muted session's notifications become badge only.</div>`
       }</div>
+      <div><h4>Machines</h4>${
+        hosts.length
+          ? hosts.map((m) => `<label class="line"><input type="checkbox" data-host="${esc(m.id)}" ${m.enabled ? 'checked' : ''}> ${esc(m.label)}</label>`).join('')
+          : `<div class="line" style="color:var(--ink-3)">No hosts in your ~/.ssh/config.</div>`
+      }<span class="hint">Hosts from your ~/.ssh/config, leaving out git hosts. The app doesn't connect to one that's off.</span></div>
       <div><h4>Claude Code hook</h4><div class="line">Switchboard's hook replaces notify.sh in Claude's settings.json. <button class="chip" data-hooksetup="1">Replace notify.sh…</button></div></div>
     </div>`;
 });
@@ -58,8 +64,9 @@ const save = (notify: DeepPartial<Settings['notify']>) => void window.inbox.upda
 document.addEventListener('change', (e) => {
   const el = (e.target as Element).closest<HTMLInputElement | HTMLSelectElement>('.nset select, .nset input');
   if (!el) return;
-  const { event, num, quiet } = el.dataset;
-  if (event) save({ delivery: { [event]: el.value as Delivery } });
+  const { event, num, quiet, host } = el.dataset;
+  if (host) void window.inbox.updateSettings({ hosts: { [host]: (el as HTMLInputElement).checked } }).catch(console.error); // spec 6.8
+  else if (event) save({ delivery: { [event]: el.value as Delivery } });
   else if (num) save({ [num]: Number(el.value) });
   else if (quiet === 'on') save({ quiet: { on: (el as HTMLInputElement).checked } });
   else if ((quiet === 'from' || quiet === 'to') && el.value) save({ quiet: { [quiet]: el.value } });
