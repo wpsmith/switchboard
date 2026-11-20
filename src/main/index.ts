@@ -32,6 +32,15 @@ fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 }); // holds thread t
 // Electron's own files and the single-instance lock follow the data folder, so test runs stay apart.
 app.setPath('userData', paths.dataDir);
 
+// Test runs set SWITCHBOARD_BACKGROUND=1: no Dock icon, windows open without becoming active, and nothing
+// calls focus — so automated runs never take the keyboard from whatever app the user is using.
+const BACKGROUND = process.env.SWITCHBOARD_BACKGROUND === '1';
+// As early as possible: macOS activates a freshly launched app unless it is an accessory before it finishes launching.
+if (BACKGROUND && process.platform === 'darwin') {
+  app.setActivationPolicy('accessory');
+  app.dock?.hide();
+}
+
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let stop: () => Promise<void> = async () => {};
@@ -40,11 +49,15 @@ let coreApi: CoreApi | null = null;
 /** `hash` picks the first view of a new window ('hook-setup'). */
 function showWindow(hash?: string): BrowserWindow {
   if (mainWindow) {
-    mainWindow.show();
-    mainWindow.focus();
+    if (BACKGROUND) mainWindow.showInactive();
+    else {
+      mainWindow.show();
+      mainWindow.focus();
+    }
     return mainWindow;
   }
   mainWindow = new BrowserWindow({
+    show: !BACKGROUND,
     width: 1180,
     height: 760,
     title: 'Switchboard',
@@ -60,6 +73,7 @@ function showWindow(hash?: string): BrowserWindow {
   });
   if (process.env.VITE_DEV_SERVER_URL) void mainWindow.loadURL(`${process.env.VITE_DEV_SERVER_URL}${hash ? `#${hash}` : ''}`);
   else void mainWindow.loadFile(join(__dirname, '../renderer/index.html'), { hash });
+  if (BACKGROUND) mainWindow.showInactive();
   mainWindow.on('closed', () => {
     mainWindow = null;
     void coreApi?.setViewing(null).catch(report); // no window, so no thread on screen
@@ -138,12 +152,12 @@ function registerPanelIpc(api: CoreApi): void {
       case 'reply':
         panels.hold(id);
         win?.setFocusable(true);
-        win?.focus();
+        if (!BACKGROUND) win?.focus();
         return;
       case 'open': {
         panels.dismiss(id);
         const main = showWindow();
-        app.focus({ steal: true });
+        if (!BACKGROUND) app.focus({ steal: true });
         if (n.sessionId) navigateTo(main, { sessionId: n.sessionId, askId: n.askId ?? undefined });
         return;
       }
@@ -284,6 +298,7 @@ if (!app.requestSingleInstanceLock()) {
   void app
     .whenReady()
     .then(async () => {
+      if (BACKGROUND && process.platform === 'darwin') app.setActivationPolicy('accessory');
       const { api, started } = await startCore();
       started.catch(fail);
       coreApi = api;
