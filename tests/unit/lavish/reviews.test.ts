@@ -252,6 +252,18 @@ describe('Reviews on a remote machine (spec 6.7)', () => {
     expect(opened).toEqual([4387, 4387]);
   });
 
+  test('concurrent urlFor calls after a drop share one new tunnel, and close() closes every tunnel opened', async () => {
+    await remote.poll();
+    const dead = Number(new URL(await remote.urlFor(ID)).port);
+    ends[0]!.close();
+    await new Promise((r) => setTimeout(r, 20));
+    const urls = await Promise.all([remote.urlFor(ID), remote.urlFor(ID), remote.urlFor(ID)]);
+    expect(new Set(urls).size).toBe(1);
+    expect(opened).toEqual([4387, 4387]);
+    await remote.close();
+    expect(closed.sort()).toEqual([dead, Number(new URL(urls[0]!).port)].sort());
+  });
+
   test("transcripts are searched in the remote machine's own ~/.claude/projects", async () => {
     const [r] = await remote.poll();
     const grep = calls.find((c) => c[2]?.startsWith('grep '))!;

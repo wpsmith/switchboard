@@ -159,8 +159,13 @@ export class Reviews {
     let t = this.tunnels.get(port);
     // A dropped connection takes the forward's local listener with it; open a new one.
     if (t && !(await t.then((x) => reachable(x.localPort), () => false))) {
-      void t.then((x) => x.close()).catch(() => {});
-      t = undefined;
+      // Concurrent calls all see the same dead tunnel: only the first to get here closes and drops it,
+      // the rest take whatever is in the map now (the first one's new tunnel), so none is opened and lost.
+      if (this.tunnels.get(port) === t) {
+        this.tunnels.delete(port);
+        void t.then((x) => x.close()).catch(() => {});
+      }
+      t = this.tunnels.get(port);
     }
     if (!t) {
       t = tunnel(port);
