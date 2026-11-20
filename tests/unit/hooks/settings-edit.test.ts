@@ -4,61 +4,90 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 import { planHookEdit, applyHookEdit } from '../../../src/main/hooks/settings-edit.js';
 
-describe('planHookEdit', () => {
+describe('planHookEdit with real nested shape', () => {
   const fixtureContent = readFileSync(
     new URL('../../fixtures/settings-hooks.json', import.meta.url),
     'utf-8'
   );
   const hookCmd = '/usr/local/bin/switchboard-hook';
 
-  it('removes notify.sh entries and adds switchboard-hook entries', () => {
+  it('removes notify.sh entries and adds switchboard-hook entries in nested groups', () => {
     const result = planHookEdit(fixtureContent, hookCmd);
 
     expect(result.removed).toBe(2);
     expect(result.added).toBe(2);
 
     const parsed = JSON.parse(result.after);
+
+    // Stop should have one group with the switchboard-hook
     expect(parsed.hooks.Stop).toHaveLength(1);
     expect(parsed.hooks.Stop[0]).toEqual({
-      command: `${hookCmd} stop`,
-      timeout: 5
+      hooks: [{
+        type: 'command',
+        command: `${hookCmd} stop`,
+        timeout: 5
+      }]
     });
 
+    // Notification should have one group with the switchboard-hook
     expect(parsed.hooks.Notification).toHaveLength(1);
     expect(parsed.hooks.Notification[0]).toEqual({
-      command: `${hookCmd} notification`,
-      timeout: 5
+      hooks: [{
+        type: 'command',
+        command: `${hookCmd} notification`,
+        timeout: 5
+      }]
     });
   });
 
-  it('leaves SessionStart herdr entry unchanged', () => {
+  it('leaves all SessionStart entries unchanged (deep equal)', () => {
     const result = planHookEdit(fixtureContent, hookCmd);
+    const original = JSON.parse(fixtureContent);
     const parsed = JSON.parse(result.after);
 
-    const herdrEntry = parsed.hooks.SessionStart.find((h: any) =>
-      h.command.includes('herdr-agent-state.sh')
-    );
-    expect(herdrEntry).toEqual({
-      command: "bash '/Users/someone/.claude/hooks/herdr-agent-state.sh' session",
-      timeout: 5
-    });
+    expect(parsed.hooks.SessionStart).toEqual(original.hooks.SessionStart);
   });
 
-  it('leaves other SessionStart entries unchanged', () => {
+  it('leaves statusLine unchanged (deep equal)', () => {
     const result = planHookEdit(fixtureContent, hookCmd);
+    const original = JSON.parse(fixtureContent);
     const parsed = JSON.parse(result.after);
 
-    expect(parsed.hooks.SessionStart).toHaveLength(4);
-    const ghEntry = parsed.hooks.SessionStart.find((h: any) => h.command === 'gh-axi');
-    expect(ghEntry).toBeDefined();
-    const chromeEntry = parsed.hooks.SessionStart.find((h: any) =>
-      h.command === 'chrome-devtools-axi'
-    );
-    expect(chromeEntry).toBeDefined();
-    const lavishEntry = parsed.hooks.SessionStart.find((h: any) =>
-      h.command === 'lavish-axi'
-    );
-    expect(lavishEntry).toBeDefined();
+    expect(parsed.statusLine).toEqual(original.statusLine);
+  });
+
+  it('preserves non-notify.sh hooks in a Stop group that also contains notify.sh', () => {
+    const mixedContent = JSON.stringify({
+      hooks: {
+        Stop: [
+          {
+            hooks: [
+              { type: 'command', command: 'bash "$HOME/.claude/hooks/notify.sh" stop', timeout: 10 },
+              { type: 'command', command: 'other-hook', timeout: 5 }
+            ]
+          }
+        ],
+        Notification: [
+          { hooks: [{ type: 'command', command: 'bash "$HOME/.claude/hooks/notify.sh" notification', timeout: 10 }] }
+        ]
+      }
+    }, null, 2);
+
+    const result = planHookEdit(mixedContent, hookCmd);
+    const parsed = JSON.parse(result.after);
+
+    expect(result.removed).toBe(2);
+    expect(result.added).toBe(2);
+
+    // Stop should have one group with both other-hook and switchboard-hook
+    expect(parsed.hooks.Stop).toHaveLength(1);
+    expect(parsed.hooks.Stop[0].hooks).toHaveLength(2);
+
+    const otherHook = parsed.hooks.Stop[0].hooks.find((h: any) => h.command === 'other-hook');
+    expect(otherHook).toBeDefined();
+
+    const switchboardHook = parsed.hooks.Stop[0].hooks.find((h: any) => h.command.includes('switchboard-hook'));
+    expect(switchboardHook).toBeDefined();
   });
 
   it('is idempotent when run a second time', () => {
@@ -68,6 +97,29 @@ describe('planHookEdit', () => {
     expect(second.removed).toBe(0);
     expect(second.added).toBe(0);
     expect(second.after).toBe(first.after);
+  });
+
+  it('creates hooks.Stop if it does not exist', () => {
+    const noStopContent = JSON.stringify({
+      hooks: {
+        Notification: [
+          { hooks: [{ type: 'command', command: 'bash "$HOME/.claude/hooks/notify.sh" notification', timeout: 10 }] }
+        ]
+      }
+    }, null, 2);
+
+    const result = planHookEdit(noStopContent, hookCmd);
+    const parsed = JSON.parse(result.after);
+
+    expect(parsed.hooks.Stop).toBeDefined();
+    expect(parsed.hooks.Stop).toHaveLength(1);
+    expect(parsed.hooks.Stop[0]).toEqual({
+      hooks: [{
+        type: 'command',
+        command: `${hookCmd} stop`,
+        timeout: 5
+      }]
+    });
   });
 
   it('includes a diff', () => {
@@ -102,7 +154,7 @@ describe('applyHookEdit', () => {
 
     const updatedContent = readFileSync(settingsPath, 'utf-8');
     const parsed = JSON.parse(updatedContent);
-    expect(parsed.hooks.Stop[0].command).toContain('switchboard-hook');
+    expect(parsed.hooks.Stop[0].hooks[0].command).toContain('switchboard-hook');
 
     rmSync(tmpDir, { recursive: true });
   });

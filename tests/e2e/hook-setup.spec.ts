@@ -49,7 +49,7 @@ test('first run shows the planned change, and Replace notify.sh makes it with a 
   await expect(setup(f).getByRole('status')).toContainText(path.join(dir, backups[0]));
   const after = fs.readFileSync(settings, 'utf8');
   expect(after).not.toContain('notify.sh');
-  expect(JSON.parse(after).hooks.Stop[0].command).toMatch(/^ELECTRON_RUN_AS_NODE=1 ".+" ".+switchboard-hook\.js" stop$/);
+  expect(JSON.parse(after).hooks.Stop[0].hooks[0].command).toMatch(/^ELECTRON_RUN_AS_NODE=1 ".+" ".+switchboard-hook\.js" stop$/);
   await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ hooksOffered: true }] });
   await f.close();
 
