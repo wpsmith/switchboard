@@ -1,190 +1,105 @@
-import { watch, FSWatcher, openSync, readSync, closeSync } from 'fs';
+import fs from 'node:fs';
+import { StringDecoder } from 'node:string_decoder';
 import type { CommandRunner } from '../../shared/types';
 
+type OnLines = (lines: string[], newOffset: number) => void;
+
+/** Splits decoded text into complete lines; whatever follows the last '\n' waits for more. */
 export class LineBuffer {
-  private textBuffer = '';
+  private rest = '';
 
   push(chunk: string): string[] {
-    this.textBuffer += chunk;
-
-    const lines: string[] = [];
-    let start = 0;
-
-    while (true) {
-      const newlineIndex = this.textBuffer.indexOf('\n', start);
-      if (newlineIndex === -1) break;
-
-      lines.push(this.textBuffer.slice(start, newlineIndex));
-      start = newlineIndex + 1;
-    }
-
-    if (start > 0) {
-      this.textBuffer = this.textBuffer.slice(start);
-    }
-
-    return lines;
+    const parts = (this.rest + chunk).split('\n');
+    this.rest = parts.pop()!;
+    return parts;
   }
 
   get pendingBytes(): number {
-    return Buffer.from(this.textBuffer, 'utf8').length;
+    return Buffer.byteLength(this.rest, 'utf8');
   }
 }
 
-// Internal helper for byte-level line extraction
-class ByteLineExtractor {
-  private buffer = Buffer.alloc(0);
+/** Shared by both followers: the offset moves only past complete lines (each line's bytes plus its '\n'). */
+class OffsetLines {
+  private buf = new LineBuffer();
+  constructor(private offset: number, private onLines: OnLines) {}
 
-  push(bytes: Buffer): string[] {
-    this.buffer = Buffer.concat([this.buffer, bytes]);
-
-    const lines: string[] = [];
-    let searchStart = 0;
-
-    while (true) {
-      const newlineIndex = this.buffer.indexOf(0x0a, searchStart);
-      if (newlineIndex === -1) break;
-
-      const lineBuffer = this.buffer.slice(searchStart, newlineIndex);
-      lines.push(lineBuffer.toString('utf8'));
-      searchStart = newlineIndex + 1;
-    }
-
-    if (searchStart > 0) {
-      this.buffer = this.buffer.slice(searchStart);
-    }
-
-    return lines;
-  }
-
-  get pendingBytes(): number {
-    return this.buffer.length;
+  push(text: string): void {
+    const lines = this.buf.push(text);
+    if (lines.length === 0) return;
+    for (const l of lines) this.offset += Buffer.byteLength(l, 'utf8') + 1;
+    this.onLines(lines, this.offset);
   }
 }
 
 export class LocalFollower {
-  private watcher: FSWatcher | null = null;
-  private pollInterval: NodeJS.Timeout | null = null;
-  private extractor = new ByteLineExtractor();
-  private currentOffset: number;
-  private readonly usePolling: boolean;
+  private watcher: fs.FSWatcher | null = null;
+  private readPos: number; // next byte to read; runs ahead of the emitted offset by the pending partial line
+  private decoder = new StringDecoder('utf8'); // holds a multi-byte character split across reads
+  private out: OffsetLines;
 
-  constructor(
-    private path: string,
-    private startOffset: number,
-    private onLines: (lines: string[], newOffset: number) => void,
-    options?: { usePolling?: boolean }
-  ) {
-    this.currentOffset = startOffset;
-    this.usePolling = options?.usePolling ?? false;
+  constructor(private path: string, startOffset: number, onLines: OnLines) {
+    this.readPos = startOffset;
+    this.out = new OffsetLines(startOffset, onLines);
   }
 
   start(): void {
-    if (this.watcher || this.pollInterval) return;
-
-    // Read any content already present
-    this.readNewContent();
-
-    if (this.usePolling) {
-      // Polling mode for tests (more reliable in test environments)
-      this.pollInterval = setInterval(() => {
-        this.readNewContent();
-      }, 50);
-    } else {
-      // fs.watch mode for production (efficient)
-      this.watcher = watch(this.path, () => {
-        this.readNewContent();
-      });
-    }
+    if (this.watcher) return;
+    this.watcher = fs.watch(this.path, () => this.read());
+    this.watcher.on('error', () => this.stop()); // file deleted: stop rather than crash the main process
+    this.read();
+    // On macOS a file watch is a kqueue event that libuv registers only at the next poll phase, so a
+    // write landing before then fires no event. Two check phases always have a poll between them, so
+    // reading once more after the second hop catches that write; later writes fire events.
+    setImmediate(() => setImmediate(() => this.read()));
   }
 
   stop(): void {
-    if (this.watcher) {
-      this.watcher.close();
-      this.watcher = null;
-    }
-    if (this.pollInterval) {
-      clearInterval(this.pollInterval);
-      this.pollInterval = null;
-    }
+    this.watcher?.close();
+    this.watcher = null;
   }
 
-  private readNewContent(): void {
-    let fd: number | null = null;
+  // ponytail: sync reads, so watch events can't overlap and nothing is in flight after stop().
+  // Chunked, so memory stays bounded; the main thread blocks while catching up on a big file.
+  private read(): void {
+    if (!this.watcher) return;
+    let fd: number;
     try {
-      fd = openSync(this.path, 'r');
-      const buffer = Buffer.alloc(64 * 1024); // 64KB chunks
-
-      while (true) {
-        const bytesRead = readSync(fd, buffer, 0, buffer.length, this.currentOffset);
-        if (bytesRead === 0) break;
-
-        const bytesChunk = buffer.slice(0, bytesRead);
-        const beforePending = this.extractor.pendingBytes;
-        const lines = this.extractor.push(bytesChunk);
-
-        // Advance offset by the bytes consumed (including newlines)
-        const afterPending = this.extractor.pendingBytes;
-        const consumed = bytesRead - (afterPending - beforePending);
-        this.currentOffset += consumed;
-
-        if (lines.length > 0) {
-          this.onLines(lines, this.currentOffset);
-        }
+      fd = fs.openSync(this.path, 'r');
+    } catch {
+      return; // gone or unreadable right now; the next event retries
+    }
+    try {
+      const chunk = Buffer.alloc(64 * 1024);
+      let n: number;
+      while (this.watcher && (n = fs.readSync(fd, chunk, 0, chunk.length, this.readPos)) > 0) {
+        this.readPos += n;
+        this.out.push(this.decoder.write(chunk.subarray(0, n)));
       }
-    } catch (err) {
-      // File might not exist yet or be temporarily unavailable
     } finally {
-      if (fd !== null) {
-        closeSync(fd);
-      }
+      fs.closeSync(fd);
     }
   }
 }
 
 export class RemoteFollower {
-  private handle: { stop(): void; done: Promise<any> } | null = null;
-  private extractor = new ByteLineExtractor();
-  private currentOffset: number;
+  private handle: { stop(): void } | null = null;
+  private out: OffsetLines;
 
-  constructor(
-    private runner: CommandRunner,
-    private path: string,
-    private startOffset: number,
-    private onLines: (lines: string[], newOffset: number) => void
-  ) {
-    this.currentOffset = startOffset;
+  constructor(private runner: CommandRunner, private path: string, private startOffset: number, onLines: OnLines) {
+    this.out = new OffsetLines(startOffset, onLines);
   }
 
   start(): void {
     if (this.handle) return;
-
-    // tail -c +N is 1-indexed, so offset 0 means +1, offset 100 means +101
-    const tailOffset = this.startOffset + 1;
-
-    this.handle = this.runner.stream(
-      ['tail', '-c', `+${tailOffset}`, '-F', this.path],
-      (chunk: string) => {
-        // Treat string as binary data to preserve raw bytes
-        // This handles partial UTF-8 sequences that come from stream chunks
-        const bytes = Buffer.from(chunk, 'binary');
-        const beforePending = this.extractor.pendingBytes;
-        const lines = this.extractor.push(bytes);
-
-        const afterPending = this.extractor.pendingBytes;
-        const consumed = bytes.length - (afterPending - beforePending);
-        this.currentOffset += consumed;
-
-        if (lines.length > 0) {
-          this.onLines(lines, this.currentOffset);
-        }
-      }
-    );
+    // tail -c +N is 1-based. The runner decodes stdout as UTF-8 and keeps split characters whole.
+    this.handle = this.runner.stream(['tail', '-c', `+${this.startOffset + 1}`, '-F', this.path], (text) => {
+      if (this.handle) this.out.push(text);
+    });
   }
 
   stop(): void {
-    if (this.handle) {
-      this.handle.stop();
-      this.handle = null;
-    }
+    this.handle?.stop();
+    this.handle = null;
   }
 }

@@ -1,369 +1,132 @@
-import { describe, it, expect, vi } from 'vitest';
-import { mkdtempSync, writeFileSync, appendFileSync, rmSync } from 'fs';
-import { join } from 'path';
-import { tmpdir } from 'os';
-import type { CommandRunner, RunResult } from '../../../src/shared/types';
+// Transcript follower unit tests. No mocks: LocalFollower watches a real temp file, and
+// RemoteFollower runs real `tail` through LocalRunner (the same CommandRunner SshRunner wraps).
+import { afterEach, describe, expect, test } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { LocalRunner } from '../../../src/main/exec/runner';
 import { LineBuffer, LocalFollower, RemoteFollower } from '../../../src/main/transcript/follow';
 
+const bytes = (s: string): number => Buffer.byteLength(s, 'utf8');
+
+async function waitFor(cond: () => boolean, ms = 2000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error('timed out waiting');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  while (cleanups.length) cleanups.pop()!();
+});
+
+function tempFile(initial = ''): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'follow-test-'));
+  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 't.jsonl');
+  fs.writeFileSync(file, initial);
+  return file;
+}
+
 describe('LineBuffer', () => {
-  it('returns complete lines and holds incomplete data', () => {
+  test('returns complete lines and holds the rest', () => {
     const buf = new LineBuffer();
-    expect(buf.push('hello\nworld')).toEqual(['hello']);
-    expect(buf.pendingBytes).toBe(5); // 'world'
-    expect(buf.push('\ngood')).toEqual(['world']);
-    expect(buf.pendingBytes).toBe(4); // 'good'
-    expect(buf.push('bye\n')).toEqual(['goodbye']);
+    expect(buf.push('{"a":1}\n{"b":')).toEqual(['{"a":1}']);
+    expect(buf.pendingBytes).toBe(5);
+    expect(buf.push('2}\n')).toEqual(['{"b":2}']);
     expect(buf.pendingBytes).toBe(0);
   });
 
-  it('handles multi-byte UTF-8 characters correctly', () => {
+  test('counts pending multi-byte text in bytes', () => {
     const buf = new LineBuffer();
-    // × is 2 bytes (U+00D7 = C3 97 in UTF-8)
-    // 😀 is 4 bytes (U+1F600 = F0 9F 98 80 in UTF-8)
-    const text = '×😀\n';
-    const bytes = Buffer.from(text, 'utf8').length;
-    expect(bytes).toBe(7); // 2 + 4 + 1
-
-    expect(buf.push(text)).toEqual(['×😀']);
-    expect(buf.pendingBytes).toBe(0);
+    expect(buf.push('×😀')).toEqual([]);
+    expect(buf.pendingBytes).toBe(6);
   });
 
-  it('handles chunk split mid-UTF-8 character', () => {
-    // LineBuffer works with UTF-8 strings, so UTF-8 decoding is already handled
-    // Byte-level UTF-8 splitting is tested in LocalFollower and RemoteFollower
+  test('a push split across a multi-byte character still yields correct text', () => {
     const buf = new LineBuffer();
-    expect(buf.push('hello\n')).toEqual(['hello']);
-    expect(buf.push('world\n')).toEqual(['world']);
-  });
-
-  it('returns empty array when no complete lines', () => {
-    const buf = new LineBuffer();
-    expect(buf.push('partial')).toEqual([]);
-    expect(buf.pendingBytes).toBe(7);
+    const s = 'a😀b\n';
+    expect(buf.push(s.slice(0, 2))).toEqual([]); // ends on the emoji's high surrogate
+    expect(buf.push(s.slice(2))).toEqual(['a😀b']);
   });
 });
 
-describe('LocalFollower', () => {
-  it('emits two full lines with correct byte offset', async () => {
-    const tmpDir = mkdtempSync(join(tmpdir(), 'follow-test-'));
-    const file = join(tmpDir, 'test.jsonl');
-    writeFileSync(file, '');
+type Emit = { lines: string[]; offset: number };
 
-    const lines: string[] = [];
-    let finalOffset = 0;
-    const onLines = vi.fn((newLines: string[], offset: number) => {
-      lines.push(...newLines);
-      finalOffset = offset;
-    });
+type Follower = { start(): void; stop(): void };
+const kinds: [string, (file: string, offset: number, on: (l: string[], o: number) => void) => Follower][] = [
+  ['LocalFollower', (f, o, on) => new LocalFollower(f, o, on)],
+  ['RemoteFollower', (f, o, on) => new RemoteFollower(new LocalRunner(), f, o, on)],
+];
 
-    const follower = new LocalFollower(file, 0, onLines, { usePolling: true });
-    follower.start();
+describe.each(kinds)('%s', (_name, make) => {
+  function follow(file: string, offset: number): { got: string[]; last: () => Emit | undefined } {
+    const emits: Emit[] = [];
+    const f = make(file, offset, (lines, o) => emits.push({ lines, offset: o }));
+    f.start();
+    cleanups.push(() => f.stop());
+    return { get got() { return emits.flatMap((e) => e.lines); }, last: () => emits.at(-1) };
+  }
 
-    // Append two complete lines
-    appendFileSync(file, '{"a":1}\n{"b":2}\n');
-
-    // Wait for polling to detect changes
-    await new Promise((resolve) => setTimeout(resolve, 150));
-
-    follower.stop();
-
-    expect(lines).toEqual(['{"a":1}', '{"b":2}']);
-    expect(finalOffset).toBe(Buffer.from('{"a":1}\n{"b":2}\n', 'utf8').length);
-
-    rmSync(tmpDir, { recursive: true, force: true });
+  test('two full lines with multi-byte text: newOffset is the file size in bytes', async () => {
+    const file = tempFile();
+    const r = follow(file, 0);
+    const text = '{"t":"3×4"}\n{"t":"😀"}\n';
+    fs.appendFileSync(file, text);
+    await waitFor(() => r.got.length === 2);
+    expect(r.got).toEqual(['{"t":"3×4"}', '{"t":"😀"}']);
+    expect(r.last()!.offset).toBe(bytes(text));
+    expect(r.last()!.offset).toBe(fs.statSync(file).size);
   });
 
-  it('handles multi-byte UTF-8 with correct byte counting', async () => {
-    const tmpDir = mkdtempSync(join(tmpdir(), 'follow-test-'));
-    const file = join(tmpDir, 'test.jsonl');
-    writeFileSync(file, '');
-
-    let finalOffset = 0;
-    const onLines = vi.fn((newLines: string[], offset: number) => {
-      finalOffset = offset;
-    });
-
-    const follower = new LocalFollower(file, 0, onLines, { usePolling: true });
-    follower.start();
-
-    const content = '×😀\n';
-    appendFileSync(file, content);
-
-    await new Promise((resolve) => setTimeout(resolve, 150));
-
-    follower.stop();
-
-    expect(finalOffset).toBe(Buffer.from(content, 'utf8').length);
-
-    rmSync(tmpDir, { recursive: true, force: true });
+  test('a line still being written is held; the offset stops at the last newline', async () => {
+    const file = tempFile();
+    const r = follow(file, 0);
+    fs.appendFileSync(file, '{"a":1}\n{"b":');
+    await waitFor(() => r.got.length === 1);
+    expect(r.got).toEqual(['{"a":1}']);
+    expect(r.last()!.offset).toBe(bytes('{"a":1}\n'));
+    fs.appendFileSync(file, '2}\n');
+    await waitFor(() => r.got.length === 2);
+    expect(r.got).toEqual(['{"a":1}', '{"b":2}']);
+    expect(r.last()!.offset).toBe(bytes('{"a":1}\n{"b":2}\n'));
   });
 
-  it('emits only complete lines, holding partial line', async () => {
-    const tmpDir = mkdtempSync(join(tmpdir(), 'follow-test-'));
-    const file = join(tmpDir, 'test.jsonl');
-    writeFileSync(file, '');
-
-    const lines: string[] = [];
-    let finalOffset = 0;
-    const onLines = vi.fn((newLines: string[], offset: number) => {
-      lines.push(...newLines);
-      finalOffset = offset;
-    });
-
-    const follower = new LocalFollower(file, 0, onLines, { usePolling: true });
-    follower.start();
-
-    // First write: one complete line, one partial
-    appendFileSync(file, '{"a":1}\n{"b":');
-    await new Promise((resolve) => setTimeout(resolve, 150));
-
-    expect(lines).toEqual(['{"a":1}']);
-    expect(finalOffset).toBe(Buffer.from('{"a":1}\n', 'utf8').length);
-
-    // Second write: complete the partial line
-    appendFileSync(file, '2}\n');
-    await new Promise((resolve) => setTimeout(resolve, 150));
-
-    follower.stop();
-
-    expect(lines).toEqual(['{"a":1}', '{"b":2}']);
-    expect(finalOffset).toBe(Buffer.from('{"a":1}\n{"b":2}\n', 'utf8').length);
-
-    rmSync(tmpDir, { recursive: true, force: true });
+  test('a write that splits a multi-byte character still yields correct text', async () => {
+    const file = tempFile();
+    const r = follow(file, 0);
+    const all = Buffer.from('{"t":"😀"}\n', 'utf8');
+    fs.appendFileSync(file, all.subarray(0, 8)); // ends two bytes into the emoji
+    await new Promise((res) => setTimeout(res, 50));
+    fs.appendFileSync(file, all.subarray(8));
+    await waitFor(() => r.got.length === 1);
+    expect(r.got).toEqual(['{"t":"😀"}']);
+    expect(r.last()!.offset).toBe(all.length);
   });
 
-  it('never emits lines before startOffset', async () => {
-    const tmpDir = mkdtempSync(join(tmpdir(), 'follow-test-'));
-    const file = join(tmpDir, 'test.jsonl');
-    const initial = '{"x":0}\n{"y":1}\n';
-    writeFileSync(file, initial);
-
-    const lines: string[] = [];
-    const onLines = vi.fn((newLines: string[]) => {
-      lines.push(...newLines);
-    });
-
-    const startOffset = Buffer.from(initial, 'utf8').length;
-    const follower = new LocalFollower(file, startOffset, onLines, { usePolling: true });
-    follower.start();
-
-    // Append new content
-    appendFileSync(file, '{"z":2}\n');
-    await new Promise((resolve) => setTimeout(resolve, 150));
-
-    follower.stop();
-
-    expect(lines).toEqual(['{"z":2}']);
-    expect(lines).not.toContain('{"x":0}');
-    expect(lines).not.toContain('{"y":1}');
-
-    rmSync(tmpDir, { recursive: true, force: true });
+  test('started at a non-zero offset, it never emits earlier lines', async () => {
+    const before = '{"x":"×"}\n{"y":1}\n';
+    const file = tempFile(before);
+    const r = follow(file, bytes(before));
+    fs.appendFileSync(file, '{"z":2}\n');
+    await waitFor(() => r.got.length >= 1);
+    await new Promise((res) => setTimeout(res, 50));
+    expect(r.got).toEqual(['{"z":2}']);
+    expect(r.last()!.offset).toBe(bytes(before + '{"z":2}\n'));
   });
 
-  it('can be stopped and restarted', async () => {
-    const tmpDir = mkdtempSync(join(tmpdir(), 'follow-test-'));
-    const file = join(tmpDir, 'test.jsonl');
-    writeFileSync(file, '');
-
-    const lines: string[] = [];
-    const onLines = vi.fn((newLines: string[]) => {
-      lines.push(...newLines);
-    });
-
-    const follower = new LocalFollower(file, 0, onLines, { usePolling: true });
-    follower.start();
-
-    appendFileSync(file, 'first\n');
-    await new Promise((resolve) => setTimeout(resolve, 150));
-
-    follower.stop();
-
-    // Should not receive this line
-    appendFileSync(file, 'second\n');
-    await new Promise((resolve) => setTimeout(resolve, 150));
-
-    expect(lines).toEqual(['first']);
-
-    rmSync(tmpDir, { recursive: true, force: true });
-  });
-});
-
-describe('RemoteFollower', () => {
-  it('emits lines from streamed chunks', async () => {
-    const lines: string[] = [];
-    let finalOffset = 0;
-    const onLines = vi.fn((newLines: string[], offset: number) => {
-      lines.push(...newLines);
-      finalOffset = offset;
-    });
-
-    let dataHandler: ((chunk: string) => void) | null = null;
-    let stopped = false;
-
-    const fakeRunner: CommandRunner = {
-      machine: 'test-machine',
-      run: vi.fn(),
-      stream: vi.fn((argv, onData) => {
-        dataHandler = onData;
-        return {
-          stop: () => { stopped = true; },
-          done: new Promise<RunResult>((resolve) => {
-            // Will complete when chunks are sent
-          }),
-        };
-      }),
-    };
-
-    const follower = new RemoteFollower(fakeRunner, '/remote/file.jsonl', 0, onLines);
-    follower.start();
-
-    expect(fakeRunner.stream).toHaveBeenCalledWith(
-      ['tail', '-c', '+1', '-F', '/remote/file.jsonl'],
-      expect.any(Function)
-    );
-
-    // Simulate streaming chunks
-    dataHandler!('{"a":1}\n{"b":2}\n');
-
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    expect(lines).toEqual(['{"a":1}', '{"b":2}']);
-    expect(finalOffset).toBe(Buffer.from('{"a":1}\n{"b":2}\n', 'utf8').length);
-
-    follower.stop();
-    expect(stopped).toBe(true);
-  });
-
-  it('handles chunk split mid-line', async () => {
-    const lines: string[] = [];
-    const onLines = vi.fn((newLines: string[]) => {
-      lines.push(...newLines);
-    });
-
-    let dataHandler: ((chunk: string) => void) | null = null;
-
-    const fakeRunner: CommandRunner = {
-      machine: 'test-machine',
-      run: vi.fn(),
-      stream: vi.fn((argv, onData) => {
-        dataHandler = onData;
-        return {
-          stop: () => {},
-          done: Promise.resolve({ code: 0, stdout: '', stderr: '' }),
-        };
-      }),
-    };
-
-    const follower = new RemoteFollower(fakeRunner, '/remote/file.jsonl', 0, onLines);
-    follower.start();
-
-    // Send line in two chunks
-    dataHandler!('{"a":1}\n{"b":');
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    expect(lines).toEqual(['{"a":1}']);
-
-    dataHandler!('2}\n');
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    expect(lines).toEqual(['{"a":1}', '{"b":2}']);
-
-    follower.stop();
-  });
-
-  it('handles chunk split mid-UTF-8 character', async () => {
-    const lines: string[] = [];
-    const onLines = vi.fn((newLines: string[]) => {
-      lines.push(...newLines);
-    });
-
-    let dataHandler: ((chunk: string) => void) | null = null;
-
-    const fakeRunner: CommandRunner = {
-      machine: 'test-machine',
-      run: vi.fn(),
-      stream: vi.fn((argv, onData) => {
-        dataHandler = onData;
-        return {
-          stop: () => {},
-          done: Promise.resolve({ code: 0, stdout: '', stderr: '' }),
-        };
-      }),
-    };
-
-    const follower = new RemoteFollower(fakeRunner, '/remote/file.jsonl', 0, onLines);
-    follower.start();
-
-    // Split emoji 😀 (4 bytes: F0 9F 98 80) in the middle
-    // Use binary encoding to preserve byte values
-    const emoji = '😀';
-    const fullBytes = Buffer.from(emoji + '\n', 'utf8');
-    const chunk1 = fullBytes.slice(0, 2).toString('binary'); // preserve bytes
-    const chunk2 = fullBytes.slice(2).toString('binary');
-
-    dataHandler!(chunk1);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    expect(lines).toEqual([]);
-
-    dataHandler!(chunk2);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    expect(lines).toEqual(['😀']);
-
-    follower.stop();
-  });
-
-  it('uses correct tail offset (offset+1)', async () => {
-    const onLines = vi.fn();
-
-    const fakeRunner: CommandRunner = {
-      machine: 'test-machine',
-      run: vi.fn(),
-      stream: vi.fn(),
-    };
-
-    const follower = new RemoteFollower(fakeRunner, '/remote/file.jsonl', 100, onLines);
-    follower.start();
-
-    expect(fakeRunner.stream).toHaveBeenCalledWith(
-      ['tail', '-c', '+101', '-F', '/remote/file.jsonl'],
-      expect.any(Function)
-    );
-
-    follower.stop();
-  });
-
-  it('never emits lines before startOffset', async () => {
-    const lines: string[] = [];
-    const onLines = vi.fn((newLines: string[]) => {
-      lines.push(...newLines);
-    });
-
-    let dataHandler: ((chunk: string) => void) | null = null;
-
-    const fakeRunner: CommandRunner = {
-      machine: 'test-machine',
-      run: vi.fn(),
-      stream: vi.fn((argv, onData) => {
-        dataHandler = onData;
-        return {
-          stop: () => {},
-          done: Promise.resolve({ code: 0, stdout: '', stderr: '' }),
-        };
-      }),
-    };
-
-    // Start at offset 16 (after '{"x":0}\n{"y":1}\n')
-    const follower = new RemoteFollower(fakeRunner, '/remote/file.jsonl', 16, onLines);
-    follower.start();
-
-    // Simulate tail starting from offset 17 (byte position, 1-indexed)
-    dataHandler!('{"z":2}\n');
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    expect(lines).toEqual(['{"z":2}']);
-
-    follower.stop();
+  test('emits nothing after stop()', async () => {
+    const file = tempFile();
+    const emits: string[] = [];
+    const f = make(file, 0, (lines) => emits.push(...lines));
+    f.start();
+    fs.appendFileSync(file, 'one\n');
+    await waitFor(() => emits.length === 1);
+    f.stop();
+    fs.appendFileSync(file, 'two\n');
+    await new Promise((res) => setTimeout(res, 100));
+    expect(emits).toEqual(['one']);
   });
 });
