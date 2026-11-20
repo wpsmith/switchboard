@@ -168,6 +168,10 @@ export class Repo {
     return inserted;
   }
 
+  item(id: string): ThreadItem | null {
+    return this.items('SELECT * FROM items WHERE id = ?', id)[0] ?? null;
+  }
+
   thread(sessionId: string, limit = 500): ThreadItem[] {
     return this.items('SELECT * FROM items WHERE session_id = ? ORDER BY ts ASC LIMIT ?', sessionId, limit);
   }
@@ -325,18 +329,22 @@ export class Repo {
   }
 
   todos(): Todo[] {
-    const rows = this.db.prepare('SELECT * FROM todos').all() as Array<{
+    const rows = this.db
+      .prepare('SELECT t.*, i.text FROM todos t LEFT JOIN items i ON i.id = t.item_id ORDER BY t.created_at')
+      .all() as Array<{
       item_id: string;
       session_id: string;
       done: number;
       created_at: number;
+      text: string | null;
     }>;
 
     return rows.map(r => ({
       itemId: r.item_id,
       sessionId: r.session_id,
       done: r.done === 1,
-      createdAt: r.created_at
+      createdAt: r.created_at,
+      text: r.text ?? ''
     }));
   }
 
