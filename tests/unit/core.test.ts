@@ -446,4 +446,133 @@ describe('Core', () => {
       expect(w.notes.filter((n) => n.sessionId === sid).map((n) => n.askId)).toEqual([fresh.id]);
     });
   });
+
+  describe('core navigation (T21b)', () => {
+    test('after launching a session, Core remembers it for 30s and emits navigate when discovery finds it', async () => {
+      const navigations: { sessionId: string }[] = [];
+      w.core.on('navigate', (n) => navigations.push(n));
+
+      // Launch a session
+      const form = { machine: 'local' as const, where: 'tmux' as const, name: 'my-new-session', dir: '~/test', prompt: null };
+      const result = await w.core.api.launch(form);
+      expect(result).toMatchObject({ ok: true });
+
+      // Discovery finds it within 30s
+      const sid = randomUUID();
+      fs.writeFileSync(w.transcriptOf(sid), line('user', 'start', { sid }));
+      w.agents.push({ ...AGENT, sessionId: sid, name: 'my-new-session', pid: 5000 });
+
+      // Wait for navigation event
+      await until(() => navigations.length > 0);
+      expect(navigations[0]).toEqual({ sessionId: sid });
+    });
+
+    test('after 30 seconds, expired launches do not trigger navigation', async () => {
+      const navigations: { sessionId: string }[] = [];
+      w.core.on('navigate', (n) => navigations.push(n));
+
+      // Launch a session
+      const form = { machine: 'local' as const, where: 'tmux' as const, name: 'expired-session', dir: '~/test', prompt: null };
+      await w.core.api.launch(form);
+
+      // Advance clock past 30s
+      w.clock.t += 31_000;
+
+      // Discovery finds the session after expiry
+      const sid = randomUUID();
+      fs.writeFileSync(w.transcriptOf(sid), line('user', 'start', { sid }));
+      w.agents.push({ ...AGENT, sessionId: sid, name: 'expired-session', pid: 5001 });
+
+      // Wait for session to be discovered
+      await until(() => w.core.snapshot().sessions.find((s) => s.id === sid));
+
+      // No navigation should have occurred
+      await new Promise((r) => setTimeout(r, 100));
+      expect(navigations).toEqual([]);
+    });
+
+    test('cleanup removes expired launches from the map', async () => {
+      const navigations: { sessionId: string }[] = [];
+      w.core.on('navigate', (n) => navigations.push(n));
+
+      // Launch two sessions
+      const form1 = { machine: 'local' as const, where: 'tmux' as const, name: 'session-one', dir: '~/test', prompt: null };
+      const form2 = { machine: 'local' as const, where: 'tmux' as const, name: 'session-two', dir: '~/test', prompt: null };
+      await w.core.api.launch(form1);
+
+      // Advance clock 15s
+      w.clock.t += 15_000;
+      await w.core.api.launch(form2);
+
+      // Advance clock another 20s (session-one is now expired at 35s, session-two at 20s)
+      w.clock.t += 20_000;
+
+      // Discovery finds session-two (still valid)
+      const sid2 = randomUUID();
+      fs.writeFileSync(w.transcriptOf(sid2), line('user', 'start', { sid: sid2 }));
+      w.agents.push({ ...AGENT, sessionId: sid2, name: 'session-two', pid: 5002 });
+
+      // Navigation should occur for session-two
+      await until(() => navigations.length > 0);
+      expect(navigations[0]).toEqual({ sessionId: sid2 });
+
+      // Now discovery finds session-one (expired)
+      const sid1 = randomUUID();
+      fs.writeFileSync(w.transcriptOf(sid1), line('user', 'start', { sid: sid1 }));
+      w.agents.push({ ...AGENT, sessionId: sid1, name: 'session-one', pid: 5003 });
+
+      // Wait for session to be discovered
+      await until(() => w.core.snapshot().sessions.find((s) => s.id === sid1));
+
+      // No additional navigation should occur
+      await new Promise((r) => setTimeout(r, 100));
+      expect(navigations).toHaveLength(1);
+    });
+
+    test('each launched session is tracked independently by machine and name', async () => {
+      const navigations: { sessionId: string }[] = [];
+      w.core.on('navigate', (n) => navigations.push(n));
+
+      // Launch a session
+      const form = { machine: 'local' as const, where: 'tmux' as const, name: 'unique-name', dir: '~/test', prompt: null };
+      await w.core.api.launch(form);
+
+      // Discovery finds a different session with same name
+      const sid1 = randomUUID();
+      fs.writeFileSync(w.transcriptOf(sid1), line('user', 'start', { sid: sid1 }));
+      w.agents.push({ ...AGENT, sessionId: sid1, name: 'unique-name', pid: 5004 });
+
+      // Navigation should occur once
+      await until(() => navigations.length > 0);
+      expect(navigations[0]).toEqual({ sessionId: sid1 });
+
+      // Discovery finds another session with the same name
+      const sid2 = randomUUID();
+      fs.writeFileSync(w.transcriptOf(sid2), line('user', 'start', { sid: sid2 }));
+      w.agents.push({ ...AGENT, sessionId: sid2, name: 'unique-name', pid: 5005 });
+
+      // No additional navigation (launch was consumed)
+      await until(() => w.core.snapshot().sessions.find((s) => s.id === sid2));
+      await new Promise((r) => setTimeout(r, 100));
+      expect(navigations).toHaveLength(1);
+    });
+
+    test('slug is applied to session name when checking for matches', async () => {
+      const navigations: { sessionId: string }[] = [];
+      w.core.on('navigate', (n) => navigations.push(n));
+
+      // Launch with a name that will be slugified
+      const form = { machine: 'local' as const, where: 'tmux' as const, name: 'My Test Session!!', dir: '~/test', prompt: null };
+      await w.core.api.launch(form);
+
+      // Discovery finds it with the finalSlug name (trailing dashes removed)
+      const sid = randomUUID();
+      fs.writeFileSync(w.transcriptOf(sid), line('user', 'start', { sid }));
+      w.agents.push({ ...AGENT, sessionId: sid, name: 'my-test-session', pid: 5006 });
+
+      // Navigation should occur
+      await until(() => navigations.length > 0);
+      expect(navigations[0]).toEqual({ sessionId: sid });
+    });
+  });
 });
