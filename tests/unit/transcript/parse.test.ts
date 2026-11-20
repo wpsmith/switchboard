@@ -38,6 +38,14 @@ describe('parseLine', () => {
     expect(parseLine('')).toBeNull();
     expect(parseLine('  ')).toBeNull();
   });
+
+  it('detects system-originated user lines', () => {
+    // Real line from transcript-basic.jsonl (a delivery notice)
+    const line = '{"parentUuid":"e6d764a7-e949-4ce9-a360-915df46a2ec6","isSidechain":false,"promptId":"9a66f82d-e76b-432d-944e-7afb711b215b","type":"user","message":{"role":"user","content":"[Cross-session delivery notice] Your message to another session was held by that session (recipient: uds:/tmp/cc-socks/99053.sock; msg_id: 86037b37-69b7-4797-b67b-374b23dc08a1). NOT delivered: its Claude has not seen it. Do not report it as delivered, do not wait for a reply, and do not resend while held. The usual cause is that the two sessions run in different permission modes: a terminal session then asks its user to approve, but a Claude Desktop or non-interactive session cannot ask, so there the hold expires undelivered unless the modes come to match. A session can also be set to hold every message. Another notice follows on release, denial or expiry. Tell your user what is held and why, or choose another approach."},"isMeta":true,"uuid":"55c7240c-90db-4b41-9258-4faf443262d9","timestamp":"2026-11-19T23:48:41.789Z","permissionMode":"bypassPermissions","promptSource":"system","queueSkipSlashCommands":true,"turnOrigin":"system","turnPosition":{"promptIndex":4,"turnIndex":6},"queuePriority":"later","userType":"external","entrypoint":"cli","cwd":"/private/tmp/pa-fx","sessionId":"f9a80099-97b4-495e-8794-ab1e506e1351","version":"2.1.329","gitBranch":"HEAD"}';
+    const entry = parseLine(line);
+    expect(entry).not.toBeNull();
+    expect(entry!.isSystemOrigin).toBe(true);
+  });
 });
 
 describe('summarizeTools', () => {
@@ -128,6 +136,7 @@ describe('toThreadItems', () => {
       isToolResult: false,
       isSidechain: true,
       isCrossSession: false,
+      isSystemOrigin: false,
     };
     const entriesWithSidechain = [...entries, syntheticSidechain];
     const items = toThreadItems(entriesWithSidechain, sessionId);
@@ -144,6 +153,16 @@ describe('toThreadItems', () => {
     expect(crossSessionItem).toBeDefined();
     expect(crossSessionItem!.kind).toBe('user');
     expect(crossSessionItem!.text).toContain('hello from pa-fx-perm');
+  });
+
+  it('skips system-originated user lines', () => {
+    const entries = parseFixture('transcript-basic.jsonl');
+    const items = toThreadItems(entries, sessionId);
+    // Delivery notices (system-originated) should not appear as user items
+    const deliveryNotice = items.find((i) =>
+      i.text.includes('[Cross-session delivery notice]')
+    );
+    expect(deliveryNotice).toBeUndefined();
   });
 });
 
