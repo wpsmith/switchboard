@@ -57,6 +57,7 @@ interface World {
   transcriptOf(sid: string): string;
   clock: { t: number };
   model: { status: 'model' | 'rules-only'; classify: ClassifyFn };
+  asksOf(sid: string): { id: string; state: string; since: number }[];
 }
 
 let w: World;
@@ -94,7 +95,8 @@ function makeWorld(): World {
 
   const model = { status: 'model' as 'model' | 'rules-only', classify: (async () => null) as ClassifyFn };
   const classify: ClassifyFn = (t) => model.classify(t);
-  const repo = new Repo(openDb(':memory:'));
+  const db = openDb(':memory:');
+  const repo = new Repo(db);
   const clock = { t: Date.now() };
   let n = 0;
   const core = new Core({
@@ -111,10 +113,24 @@ function makeWorld(): World {
   core.on('notify', (x) => notes.push(x));
   return {
     core, repo, notes, agents, calls, timeouts, clock, model, transcriptOf,
+    asksOf: (sid) => db.prepare('SELECT id, state, since FROM asks WHERE session_id = ? ORDER BY since').all(sid) as never,
     setScreen: (name) => (screenText = screen(name)),
     say: (text, ts) => fs.appendFileSync(transcriptOf(SID), line('assistant', text, { ts })),
     type: (text, ts) => fs.appendFileSync(transcriptOf(SID), line('user', text, { ts }))
   };
+}
+
+// The AskUserQuestion call and its tool_result, as Claude Code 2.1.329 wrote them, moved to this session.
+const FX_ASK = fx('transcript-askuserquestion.jsonl').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+function prompt(ts = Date.now()): { ask: string; result: string; toolUseId: string } {
+  const a = structuredClone(FX_ASK.find((e) => e.type === 'assistant' && e.message.content.some((b: { name?: string }) => b.name === 'AskUserQuestion')));
+  const r = structuredClone(FX_ASK.find((e) => e.type === 'user' && Array.isArray(e.message.content) && e.message.content[0]?.type === 'tool_result'));
+  const toolUseId = `toolu_${randomUUID()}`;
+  Object.assign(a, { uuid: randomUUID(), sessionId: SID, session_id: SID, timestamp: new Date(ts).toISOString() });
+  a.message.content[0].id = toolUseId;
+  Object.assign(r, { uuid: randomUUID(), parentUuid: a.uuid, sourceToolAssistantUUID: a.uuid, sessionId: SID, session_id: SID, timestamp: new Date(ts + 1000).toISOString() });
+  r.message.content[0].tool_use_id = toolUseId;
+  return { ask: JSON.stringify(a) + '\n', result: JSON.stringify(r) + '\n', toolUseId };
 }
 
 const openAsks = () => w.core.snapshot().asks;
@@ -310,5 +326,68 @@ describe('Core', () => {
     w.agents.length = 0;
     await until(() => session()?.status === 'ended');
     expect(w.repo.listSessions().find((s) => s.id === SID)?.status).toBe('ended');
+  });
+
+  describe('closing question prompts (Ruling 20)', () => {
+    test('the tool_result for an AskUserQuestion closes its question-prompt ask as answered-in-terminal', async () => {
+      const p = prompt();
+      fs.appendFileSync(w.transcriptOf(SID), p.ask);
+      const ask = await until(() => openAsks().find((a) => a.kind === 'question-prompt'));
+      expect(ask).toMatchObject({ question: 'Which color do you pick: red, green or blue?', options: ['Red', 'Green', 'Blue'], blocked: true });
+      fs.appendFileSync(w.transcriptOf(SID), p.result);
+      await until(() => w.repo.ask(ask.id)?.state === 'answered-in-terminal');
+      expect(openAsks()).toEqual([]);
+    });
+
+    test('a tool_result for some other tool use leaves the prompt open', async () => {
+      const p = prompt();
+      fs.appendFileSync(w.transcriptOf(SID), p.ask);
+      const ask = await until(() => openAsks().find((a) => a.kind === 'question-prompt'));
+      fs.appendFileSync(w.transcriptOf(SID), p.result.replace(p.toolUseId, 'toolu_other') + line('assistant', 'Still here.'));
+      await until(() => thread().some((i) => i.text === 'Still here.'));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(w.repo.ask(ask.id)).toMatchObject({ state: 'open' });
+    });
+
+    test('a prompt answered from the app stays answered when its tool_result arrives', async () => {
+      const p = prompt();
+      fs.appendFileSync(w.transcriptOf(SID), p.ask);
+      const ask = await until(() => openAsks().find((a) => a.kind === 'question-prompt'));
+      w.setScreen('ask-menu');
+      const r = await w.core.api.answerOption(ask.id, 1);
+      expect(r).toMatchObject({ ok: true });
+      expect(w.repo.ask(ask.id)).toMatchObject({ state: 'answered' });
+      fs.appendFileSync(w.transcriptOf(SID), p.result + line('assistant', 'You picked green.'));
+      await until(() => thread().some((i) => i.text === 'You picked green.'));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(w.repo.ask(ask.id)).toMatchObject({ state: 'answered' });
+    });
+  });
+
+  describe('catch-up reads (Ruling 21)', () => {
+    test('a session found at runtime: asks over 48 h old come in handled, catch-up asks never notify, new ones do', async () => {
+      const sid = randomUUID();
+      const t = w.clock.t;
+      const HOUR = 3_600_000;
+      fs.writeFileSync(
+        w.transcriptOf(sid),
+        line('user', 'set up the uploads', { sid, ts: t - 73 * HOUR }) +
+          line('assistant', 'Should the upload size limit be 10 MB or 25 MB?', { sid, ts: t - 72 * HOUR }) +
+          line('assistant', 'Which SMTP port should it use locally, 1025 or 2525?', { sid, ts: t - HOUR })
+      );
+      w.agents.push({ ...AGENT, sessionId: sid, name: 'old-news', pid: 4545 });
+      const [old, recent] = await until(() => (w.asksOf(sid).length === 2 ? w.asksOf(sid) : null));
+      expect(old).toMatchObject({ since: t - 72 * HOUR, state: 'handled' });
+      expect(recent).toMatchObject({ since: t - HOUR, state: 'open' });
+      expect(w.core.snapshot().asks.map((a) => a.id)).toContain(recent.id);
+      await new Promise((r) => setTimeout(r, 150)); // several polls, so a reminder would have fired by now
+      expect(w.notes.filter((n) => n.sessionId === sid)).toEqual([]);
+
+      fs.appendFileSync(w.transcriptOf(sid), line('assistant', 'Which region should the bucket go in, us-east-1 or eu-west-1?', { sid, ts: Date.now() }));
+      const fresh = await until(() => w.asksOf(sid)[2]);
+      expect(fresh).toMatchObject({ state: 'open' });
+      await until(() => w.notes.find((n) => n.askId === fresh.id));
+      expect(w.notes.filter((n) => n.sessionId === sid).map((n) => n.askId)).toEqual([fresh.id]);
+    });
   });
 });

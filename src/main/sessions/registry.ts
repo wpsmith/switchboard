@@ -6,6 +6,10 @@ import { parseAgentsJson } from './discover';
 import { parseListPanes, parsePs, resolveTarget } from './panes';
 
 export type LiveSession = Omit<Session, 'muted' | 'lastActivity'>;
+/** Lines that were already on disk when following began (spec 6.3 catch-up); `fromStart` if that was offset 0. */
+export interface CatchUp {
+  fromStart: boolean;
+}
 
 const RUN_MS = 10_000;
 const PANE_FORMAT = '#{pane_id} #{pane_pid} #{session_name}:#{window_index}.#{pane_index} #{pane_current_command}';
@@ -30,7 +34,7 @@ export class Registry {
       runner: CommandRunner;
       projectsDir: string;
       offset(path: string): number;
-      onLines(sessionId: string, lines: string[], newOffset: number): void;
+      onLines(sessionId: string, lines: string[], newOffset: number, catchUp: CatchUp | null): void;
     }
   ) {}
 
@@ -67,7 +71,14 @@ export class Registry {
     for (const [id, f] of this.followers) if (!ids.has(id)) (f.stop(), this.followers.delete(id));
     for (const s of live) {
       if (!s.transcriptPath || this.followers.has(s.id)) continue;
-      const f = new LocalFollower(s.transcriptPath, this.d.offset(s.transcriptPath), (lines, off) => this.d.onLines(s.id, lines, off));
+      const start = this.d.offset(s.transcriptPath);
+      const end = fs.statSync(s.transcriptPath, { throwIfNoEntry: false })?.size ?? 0;
+      let at = start;
+      const f = new LocalFollower(s.transcriptPath, start, (lines, off) => {
+        const catchUp = at < end ? { fromStart: start === 0 } : null; // a batch reaching past `end` is fresh anyway
+        at = off;
+        this.d.onLines(s.id, lines, off, catchUp);
+      });
       this.followers.set(s.id, f);
       f.start();
     }

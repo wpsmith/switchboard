@@ -7,9 +7,12 @@ export const CLASSIFIER_SYSTEM =
 
 export interface MessagesClient {
   messages: {
-    create(params: any): Promise<any>;
+    create(params: any, options?: { signal?: AbortSignal }): Promise<any>;
   };
 }
+
+/** Each request is aborted after this long; a timeout counts as an error (Ruling 22). */
+const CLASSIFY_MS = 10_000;
 
 interface ClassifierResult {
   classify: ClassifyFn;
@@ -77,7 +80,7 @@ export function createClassifier(
         };
       }
 
-      const response = await client.messages.create(params);
+      const response = await withTimeout((signal) => client.messages.create(params, { signal }));
 
       if (response.stop_reason === 'refusal') {
         currentStatus = 'rules-only';
@@ -108,6 +111,23 @@ export function createClassifier(
     classify,
     status: () => currentStatus,
   };
+}
+
+/** Our own timer rather than the SDK's `timeout`, which is retried and so can run several times as long. */
+async function withTimeout<T>(call: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ac = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      ac.abort();
+      reject(new Error(`classifier request timed out after ${CLASSIFY_MS} ms`));
+    }, CLASSIFY_MS);
+  });
+  try {
+    return await Promise.race([call(ac.signal), timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function makeClient(cfg: Settings['classifier']): MessagesClient {

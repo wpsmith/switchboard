@@ -17,13 +17,13 @@ import type { InboxApi } from '../shared/ipc';
 import type { Repo } from './store/repo';
 import type { Sender } from './send/sender';
 import type { AskDetector, DetectorEvent } from './asks/detector';
-import { answerFromApp, closeOnUserMessage, markHandled, reopen } from './asks/lifecycle';
+import { answerFromApp, closeOnToolResult, closeOnUserMessage, markHandled, reopen } from './asks/lifecycle';
 import { isStatusRequest } from './asks/rules';
 import { parseLine, toThreadItems, type TranscriptEntry } from './transcript/parse';
 import { canType, classifyScreen, type ScreenState } from './send/screen';
 import { dueReminders } from './notify/reminders';
 import { launchPreview } from './launch/command';
-import { Registry, type LiveSession } from './sessions/registry';
+import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -48,6 +48,8 @@ export interface CoreDeps {
 const SCREEN_MS = 5_000;
 const CHECK_MS = 5_000;
 const SENT_MAX = 20;
+const QUIET_MS = 5 * 60_000; // a catch-up item older than this is shown but not announced (Ruling 21)
+const STALE_MS = 48 * 3_600_000; // an ask older than this, read from offset 0, comes in handled (spec 6.2, Ruling 21)
 const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answered with key presses
 const held = (detail: string): SendResult => ({ ok: false, held: 'error', detail });
 const notYet = (what: string) => async (): Promise<never> => {
@@ -66,6 +68,8 @@ export class Core {
   private registries = new Map<MachineId, Registry>();
   private queues = new Map<string, Promise<void>>();
   private toolRuns = new Map<string, TranscriptEntry[]>();
+  private prompts = new Map<string, string>(); // AskUserQuestion tool use id -> the entry its asks came from
+  private caughtUp = new Map<string, number>(); // ask id -> when a catch-up read stored it without notifying
   private appSent = new Map<string, { text: string; askId?: string }[]>();
   private wantUpdate = new Set<string>();
   private reminded = new Map<string, number[]>();
@@ -129,7 +133,7 @@ export class Core {
           runner,
           projectsDir: this.deps.projectsDir,
           offset: (p) => repo.offset(p, id),
-          onLines: (sid, lines, off) => this.ingest(sid, lines, off)
+          onLines: (sid, lines, off, catchUp) => this.ingest(sid, lines, off, catchUp)
         })
       );
     }
@@ -221,22 +225,24 @@ export class Core {
   // --- transcripts ---
 
   /** Runs synchronously for each batch of complete lines, so items are stored before any detector call. */
-  private ingest(sessionId: string, lines: string[], newOffset: number): void {
+  private ingest(sessionId: string, lines: string[], newOffset: number, catchUp: CatchUp | null): void {
     const s = this.sessions.get(sessionId);
     if (!s || !this.running) return;
-    const { repo } = this.deps;
+    const { repo, now } = this.deps;
     let last = s.lastActivity;
     for (const line of lines) {
       const entry = parseLine(line);
       if (!entry) continue;
+      if (!entry.isSidechain) for (const t of entry.toolUses) if (t.name === 'AskUserQuestion') this.prompts.set(t.id, entry.uuid);
+      if (entry.toolResultIds.length > 0) this.later(sessionId, () => this.onToolResults(sessionId, entry.toolResultIds));
       const items = this.itemsFor(sessionId, entry);
       if (items.length > 0 && repo.addItems(items) === 0) continue; // already stored: read twice
       for (const it of items) {
         last = Math.max(last, it.ts);
-        if (it.kind === 'agent') this.maybeUpdate(s, it);
+        if (it.kind === 'agent' && !(catchUp && now() - it.ts > QUIET_MS)) this.maybeUpdate(s, it);
       }
       const item = items.find((i) => i.id === entry.uuid && i.kind === 'agent') ?? null;
-      this.later(sessionId, () => this.detect({ type: 'entry', sessionId, machine: s.machine, entry, item }));
+      this.later(sessionId, () => this.detect({ type: 'entry', sessionId, machine: s.machine, entry, item }, catchUp));
       for (const it of items) if (it.kind === 'user' && !entry.isCrossSession) this.later(sessionId, () => this.onUserItem(it));
     }
     repo.setOffset(s.transcriptPath, s.machine, newOffset);
@@ -287,6 +293,19 @@ export class Core {
     this.changed();
   }
 
+  // ponytail: the tool use -> prompt map lives in memory, so a prompt still open across a restart isn't
+  // closed by its tool_result; storing the tool use id on the ask would fix that.
+  private onToolResults(sessionId: string, toolUseIds: string[]): void {
+    const { repo } = this.deps;
+    for (const id of toolUseIds) {
+      const itemId = this.prompts.get(id);
+      if (itemId === undefined) continue;
+      this.prompts.delete(id);
+      for (const a of closeOnToolResult(repo.openAsks(), sessionId, itemId)) repo.upsertAsk(a);
+    }
+    this.changed();
+  }
+
   // --- asks ---
 
   private later(sessionId: string, step: () => Promise<void> | void): void {
@@ -294,21 +313,23 @@ export class Core {
     this.queues.set(sessionId, q);
   }
 
-  private async detect(ev: DetectorEvent): Promise<void> {
+  private async detect(ev: DetectorEvent, catchUp: CatchUp | null = null): Promise<void> {
     if (!this.running) return;
-    const done = this.deps.detector.handle(ev).then((asks) => this.mergeAsks(asks)).catch(report);
+    const done = this.deps.detector.handle(ev).then((asks) => this.mergeAsks(asks, catchUp)).catch(report);
     // Rules answer at once; the model can take seconds, and later events wait one loop turn for it, no more.
     await Promise.race([done, new Promise((r) => setImmediate(r))]);
   }
 
-  private mergeAsks(asks: Ask[]): void {
-    const { repo } = this.deps;
+  private mergeAsks(asks: Ask[], catchUp: CatchUp | null): void {
+    const { repo, now } = this.deps;
     for (const a of asks) {
       if (!this.running) return;
       const old = repo.ask(a.id);
       if (!old) {
-        repo.upsertAsk(a);
-        this.notifyAsk(a.blocked ? 'blocked' : 'went-ahead', a);
+        const age = now() - a.since;
+        repo.upsertAsk(catchUp?.fromStart && age > STALE_MS ? markHandled(a) : a);
+        if (catchUp && age > QUIET_MS) this.caughtUp.set(a.id, now());
+        else this.notifyAsk(a.blocked ? 'blocked' : 'went-ahead', a);
       } else if (old.blocked !== a.blocked) {
         // A blocked flip changes only `blocked`: an ask closed meanwhile stays closed (Ruling 16).
         repo.upsertAsk({ ...old, blocked: a.blocked });
@@ -409,7 +430,8 @@ export class Core {
 
   private remind(): void {
     const { repo, now } = this.deps;
-    const open = repo.openAsks();
+    // A caught-up ask's reminders count from when it was read, or the first would fire at once.
+    const open = repo.openAsks().map((a) => ({ ...a, since: Math.max(a.since, this.caughtUp.get(a.id) ?? 0) }));
     for (const id of dueReminders(open, this.reminded, now(), repo.settings().notify)) {
       this.reminded.set(id, [...(this.reminded.get(id) ?? []), now()]);
       this.notifyAsk('reminder', open.find((a) => a.id === id)!);

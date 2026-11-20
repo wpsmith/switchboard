@@ -131,6 +131,28 @@ describe('createClassifier', () => {
       expect(status()).toBe('rules-only');
     });
 
+    it('aborts a request after 10 000 ms and treats it as an error (Ruling 22)', async () => {
+      vi.useFakeTimers();
+      try {
+        fakeClient.messages.create.mockReturnValue(new Promise(() => {}));
+        const { classify, status } = createClassifier(cfg, { client: fakeClient as any });
+        let result: unknown = 'pending';
+        const done = classify('Should I continue?').then((r) => (result = r));
+
+        await vi.advanceTimersByTimeAsync(9_999);
+        expect(result).toBe('pending');
+        expect(status()).toBe('model');
+
+        await vi.advanceTimersByTimeAsync(1);
+        await done;
+        expect(result).toBeNull();
+        expect(status()).toBe('rules-only');
+        expect(fakeClient.messages.create.mock.calls[0][1]?.signal?.aborted).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('flips status back to model on next successful call', async () => {
       fakeClient.messages.create
         .mockRejectedValueOnce(new Error('API error'))
