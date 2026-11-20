@@ -435,7 +435,7 @@ export class Repo {
   }
 }
 
-function deepMerge<T>(target: T, source: DeepPartial<T>): T {
+export function deepMerge<T>(target: T, source: DeepPartial<T>): T {
   const result: any = { ...target };
   for (const key in source) {
     const sourceValue = source[key];
