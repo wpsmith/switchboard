@@ -41,7 +41,7 @@ test('the menu bar Mute sounds checkbox changes settings.notify.soundsOn', async
   await expect.poll(async () => (await snapshot()).settings.notify.soundsOn).toBe(false);
   await expect.poll(muteChecked).toBe(true);
 
-  const calls = await f.window.evaluate(() => (window as unknown as { inbox: { __calls(): Promise<{ method: string; args: unknown[] }[]> } }).inbox.__calls());
-  expect(calls).toContainEqual({ method: 'updateSettings', args: [{ notify: { soundsOn: false } }] });
+  const getCalls = async () => await f.window.evaluate(() => (window as unknown as { inbox: { __calls(): Promise<{ method: string; args: unknown[] }[]> } }).inbox.__calls());
+  await expect.poll(getCalls, { timeout: 5000 }).toContainEqual({ method: 'updateSettings', args: [{ notify: { soundsOn: false } }] });
   fs.rmSync(path.dirname(hook), { recursive: true, force: true });
 });

@@ -67,7 +67,7 @@ test('a held send keeps the text in the composer and shows why', async () => {
   await box.press('Enter');
   await expect(f.window.locator('.compose')).toContainText('Claude is showing a menu');
   await expect(box).toHaveValue('hello there');
-  expect(await calls()).toContainEqual({ method: 'send', args: [CLAYMORE, 'hello there'] });
+  await expect.poll(calls, { timeout: 5000 }).toContainEqual({ method: 'send', args: [CLAYMORE, 'hello there'] });
 });
 
 // Task 22b: composer is a textarea (ruling 28)
