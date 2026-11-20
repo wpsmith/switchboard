@@ -36,6 +36,10 @@ export interface InboxApi {
   focusTerminal(sessionId: string): Promise<void>;
   /** The session whose thread is on screen, or null when none is or the window is hidden or unfocused (Ruling 26). */
   setViewing(sessionId: string | null): Promise<void>;
+  /** What replacing notify.sh would change in Claude's settings.json (spec 6.9, Ruling 30). */
+  hookPlan(): Promise<{ needed: boolean; diff: string; settingsPath: string }>;
+  /** Makes that change, after backing the file up. */
+  hookApply(): Promise<{ backupPath: string }>;
   onSnapshot(cb: (s: Snapshot) => void): () => void;
   /** Main asks the window to open a session, for example from the menu bar or a panel (Ruling 24). */
   onNavigate(cb: (v: NavigateTo) => void): () => void;
@@ -76,6 +80,8 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   signIn: 'inbox:signIn',
   focusTerminal: 'inbox:focusTerminal',
   setViewing: 'inbox:setViewing',
+  hookPlan: 'inbox:hookPlan',
+  hookApply: 'inbox:hookApply',
   onSnapshot: 'inbox:onSnapshot'
 };
 

@@ -1,0 +1,93 @@
+// The hook command the app writes into settings.json, and the plan/apply pair behind the hook-setup view.
+// No mocks: the command runs under the real dev Electron (as Node) against a real Unix socket, and the
+// settings edits run on temp copies of tests/fixtures/settings-hooks.json.
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { build } from 'vite';
+import type { HookMessage } from '../../../src/shared/types';
+import { startHookServer } from '../../../src/main/notify/hook-server';
+import { hookCommand, hookSetup } from '../../../src/main/hooks/install-flow';
+
+const REPO = path.resolve(import.meta.dirname, '../../..');
+const FIXTURE = fs.readFileSync(path.join(REPO, 'tests/fixtures/settings-hooks.json'), 'utf8');
+const ELECTRON = createRequire(import.meta.url)('electron') as string; // the dev Electron binary's path
+
+let tmp: string;
+beforeAll(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'install-flow-'));
+});
+afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+describe('hookCommand', () => {
+  it('runs the hook with the app itself as Node, each path double-quoted', () => {
+    expect(
+      hookCommand(
+        '/Applications/Switchboard.app/Contents/MacOS/Switchboard',
+        '/Applications/Switchboard.app/Contents/Resources/app/out/main/hook/switchboard-hook.js'
+      )
+    ).toBe(
+      'ELECTRON_RUN_AS_NODE=1 "/Applications/Switchboard.app/Contents/MacOS/Switchboard" "/Applications/Switchboard.app/Contents/Resources/app/out/main/hook/switchboard-hook.js"'
+    );
+  });
+
+  it('escapes quotes and backslashes inside a path', () => {
+    expect(hookCommand('/a "b"\\c', '/h.js')).toBe('ELECTRON_RUN_AS_NODE=1 "/a \\"b\\"\\\\c" "/h.js"');
+  });
+
+  it('delivers a HookMessage when /bin/sh runs it with the built hook', async () => {
+    // The hook as the app build makes it (src/hook -> one ES module), built into a temp folder.
+    const outDir = path.join(tmp, 'hook build');
+    await build({
+      configFile: false,
+      logLevel: 'silent',
+      build: { ssr: path.join(REPO, 'src/hook/switchboard-hook.ts'), outDir, rollupOptions: { output: { entryFileNames: 'switchboard-hook.js' } } }
+    });
+    fs.writeFileSync(path.join(outDir, 'package.json'), '{"type":"module"}\n');
+    const sock = path.join(tmp, 'hook.sock');
+    const got: HookMessage[] = [];
+    const server = await startHookServer(sock, (m) => got.push(m));
+    try {
+      const input = JSON.stringify({ event: 'stop', sessionId: 's-1', message: 'Done', cwd: '/tmp', tty: '/dev/ttys009' });
+      await new Promise<void>((resolve, reject) => {
+        const child = execFile('/bin/sh', ['-c', `${hookCommand(ELECTRON, path.join(outDir, 'switchboard-hook.js'))} stop`], {
+          env: { PATH: process.env.PATH, HOME: os.homedir(), SWITCHBOARD_HOOK_SOCKET: sock, TMUX_PANE: '%7' }
+        }, (err) => (err ? reject(err) : resolve()));
+        child.stdin!.end(input);
+      });
+      await expect.poll(() => got.length).toBe(1);
+      expect(got[0]).toMatchObject({ event: 'stop', sessionId: 's-1', message: 'Done', cwd: '/tmp', env: { TMUX_PANE: '%7' }, tty: '/dev/ttys009' });
+    } finally {
+      await server.close();
+    }
+  }, 30_000);
+});
+
+describe('hookSetup', () => {
+  const CMD = hookCommand('/App/Switchboard', '/App/out/hook/switchboard-hook.js');
+
+  it('plans the notify.sh swap, applies it with a backup of the original bytes, then needs nothing', async () => {
+    const file = path.join(tmp, 'settings.json');
+    fs.writeFileSync(file, FIXTURE);
+    const flow = hookSetup(file, CMD, () => new Date('2026-11-19T09:18:00.000Z'));
+
+    const plan = await flow.hookPlan();
+    expect(plan.needed).toBe(true);
+    expect(plan.settingsPath).toBe(file);
+    expect(plan.diff).toContain('notify.sh');
+    expect(plan.diff).toContain('switchboard-hook');
+    expect(fs.readFileSync(file, 'utf8')).toBe(FIXTURE); // planning never writes
+
+    const { backupPath } = await flow.hookApply();
+    expect(backupPath).toBe(`${file}.switchboard-backup-20261119T091800`);
+    expect(fs.readFileSync(backupPath, 'utf8')).toBe(FIXTURE);
+    const after = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(after.hooks.Stop).toEqual([{ command: `${CMD} stop`, timeout: 5 }]);
+    expect(after.hooks.Notification).toEqual([{ command: `${CMD} notification`, timeout: 5 }]);
+
+    expect((await flow.hookPlan()).needed).toBe(false);
+  });
+});

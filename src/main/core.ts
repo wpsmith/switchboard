@@ -28,6 +28,7 @@ import { listFolders } from './launch/folders';
 import { Launcher } from './launch/launcher';
 import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
 import { finalSlug } from './exec/quote';
+import type { HookSetup } from './hooks/install-flow';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -47,6 +48,8 @@ export interface CoreDeps {
   pollMs: number;
   now(): number;
   projectsDir: string;
+  /** Replacing notify.sh in Claude's settings.json; main passes it, tests may leave it out. */
+  hookSetup?: HookSetup;
 }
 
 const SCREEN_MS = 5_000;
@@ -130,7 +133,8 @@ export class Core {
       reviewUrl: notYet('reviewUrl'),
       signIn: notYet('signIn'),
       focusTerminal: (id) => this.focusTerminal(id),
-      setViewing: async (id) => this.setViewing(id)
+      setViewing: async (id) => this.setViewing(id),
+      ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply') })
     };
   }
 

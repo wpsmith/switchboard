@@ -226,6 +226,7 @@
     }
   ],
   "settings": {
+    "hooksOffered": true,
     "notify": {
       "delivery": {
         "blocked": "panel+sound",
