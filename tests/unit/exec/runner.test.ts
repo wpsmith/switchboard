@@ -66,6 +66,22 @@ describe('sshBaseArgs', () => {
   });
 });
 
+describe('sshBaseArgs without a master', () => {
+  // With ControlPersist, ssh sends a ProxyCommand's stderr to /dev/null, which hides the SSM ExpiredToken error.
+  test('uses a running master, but never starts one, so a ProxyCommand error reaches stderr', () => {
+    const joined = sshBaseArgs({ host: 'cutlass', controlDir: '/d', master: false }).join(' ');
+    expect(joined).toContain('-o ControlMaster=no');
+    expect(joined).toContain('-o ControlPath=/d/%C');
+    expect(joined).not.toContain('ControlPersist');
+    expect(joined).not.toContain('ControlMaster=auto');
+  });
+
+  test("SshRunner.prober() runs on the same host that way", () => {
+    const p = new SshRunner({ host: 'cutlass', controlDir: '/d' }).prober();
+    expect(p.machine).toBe('cutlass');
+  });
+});
+
 describe('SshRunner', () => {
   const oldPath = process.env.PATH;
   let bin = '';
