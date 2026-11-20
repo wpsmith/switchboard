@@ -66,26 +66,26 @@ describe('MachineMonitor', () => {
     });
 
     // First call should use 5000ms backoff
-    const backoff1 = (monitor as any).nextBackoffMs();
+    const backoff1 = monitor.nextBackoffMs();
     expect(backoff1).toBe(5000);
 
     // Second call should use 15000ms
-    const backoff2 = (monitor as any).nextBackoffMs();
+    const backoff2 = monitor.nextBackoffMs();
     expect(backoff2).toBe(15000);
 
     // Third call should use 60000ms
-    const backoff3 = (monitor as any).nextBackoffMs();
+    const backoff3 = monitor.nextBackoffMs();
     expect(backoff3).toBe(60000);
 
     // Fourth call should use 300000ms
-    const backoff4 = (monitor as any).nextBackoffMs();
+    const backoff4 = monitor.nextBackoffMs();
     expect(backoff4).toBe(300000);
 
     // Fifth and beyond should stay at 300000ms
-    const backoff5 = (monitor as any).nextBackoffMs();
+    const backoff5 = monitor.nextBackoffMs();
     expect(backoff5).toBe(300000);
 
-    const backoff6 = (monitor as any).nextBackoffMs();
+    const backoff6 = monitor.nextBackoffMs();
     expect(backoff6).toBe(300000);
   });
 
@@ -100,18 +100,18 @@ describe('MachineMonitor', () => {
     });
 
     // Progress through backoff
-    (monitor as any).nextBackoffMs();
-    (monitor as any).nextBackoffMs();
-    (monitor as any).nextBackoffMs();
+    monitor.nextBackoffMs();
+    monitor.nextBackoffMs();
+    monitor.nextBackoffMs();
 
     // Should be at 300000ms backoff now
-    expect((monitor as any).nextBackoffMs()).toBe(300000);
+    expect(monitor.nextBackoffMs()).toBe(300000);
 
     // Wake should reset backoff
     await monitor.wake();
 
     // After wake, backoff should be reset to first value
-    const backoff = (monitor as any).nextBackoffMs();
+    const backoff = monitor.nextBackoffMs();
     expect(backoff).toBe(5000);
   });
 

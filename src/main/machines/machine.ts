@@ -79,8 +79,9 @@ export class MachineMonitor {
   /**
    * Returns the next backoff duration in milliseconds.
    * Follows the backoffMs pattern and stays at the last value.
+   * Public so higher-level retry scheduling code can access backoff durations.
    */
-  private nextBackoffMs(): number {
+  nextBackoffMs(): number {
     const backoff = this.opts.backoffMs[this.backoffIndex];
     if (this.backoffIndex < this.opts.backoffMs.length - 1) {
       this.backoffIndex++;
