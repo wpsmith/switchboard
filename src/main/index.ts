@@ -276,6 +276,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     pollMs: POLL_MS,
     now: Date.now,
     projectsDir: paths.projectsDir,
+    attachmentsDir: join(paths.dataDir, 'attachments'),
     hookSetup: settingsHooks
   });
   installWakeHandler(core.monitors); // a wake from sleep probes every remote machine at once (Ruling 5)

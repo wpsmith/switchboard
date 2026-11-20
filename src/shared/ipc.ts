@@ -4,6 +4,7 @@ import type {
   Snapshot,
   ThreadItem,
   SendResult,
+  ImageUpload,
   SavedAnswer,
   Settings,
   LaunchForm,
@@ -15,7 +16,8 @@ import type {
 export interface InboxApi {
   getSnapshot(): Promise<Snapshot>;
   getThread(sessionId: string): Promise<ThreadItem[]>;
-  send(sessionId: string, text: string, askId?: string): Promise<SendResult>;
+  /** images (spec 6.5, Task 31): pasted, dropped or picked in the composer; saved as PNGs and listed after the text. */
+  send(sessionId: string, text: string, askId?: string, images?: ImageUpload[]): Promise<SendResult>;
   answerOption(askId: string, optionIndex: number): Promise<SendResult>;
   markHandled(askId: string): Promise<void>;
   reopen(askId: string): Promise<void>;

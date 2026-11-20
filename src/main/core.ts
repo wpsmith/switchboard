@@ -5,6 +5,7 @@ import type {
   AskKind,
   CommandRunner,
   HookMessage,
+  ImageUpload,
   Machine,
   MachineId,
   NotifyEvent,
@@ -34,6 +35,7 @@ import type { HookSetup } from './hooks/install-flow';
 import { MachineMonitor } from './machines/machine';
 import { SshRunner } from './exec/ssh';
 import { pageTitle, Reviews } from './lavish/reviews';
+import { composeMessage, copyToRemote, saveAttachments } from './send/attachments';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -57,6 +59,8 @@ export interface CoreDeps {
   hookSetup?: HookSetup;
   /** Retry delays for an offline remote machine (spec 6.8); tests shorten them. */
   backoffMs?: number[];
+  /** Where images sent with replies are saved (spec 6.5); tests that send none may leave it out. */
+  attachmentsDir?: string;
   /** A local review page's <title> (default: fetched); tests pass a fake so no real Lavish server is read. */
   pageTitle?: (url: string) => Promise<string | null>;
 }
@@ -69,6 +73,8 @@ const DAY_MS = 86_400_000;
 const RECHECK_MAX = 200; // imported messages sent to the model after the first launch (Ruling 33)
 const RECHECK_AT_ONCE = 2;
 const BACKOFF_MS = [5_000, 15_000, 60_000, 300_000];
+const MAX_IMAGES = 5;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MACHINE_PROBLEM: Partial<Record<Machine['state'], string>> = {
   unreachable: 'No answer. The instance may be stopped.',
   'signed-out': 'AWS sign-in for profile qa-dev expired.'
@@ -126,7 +132,7 @@ export class Core {
     this.api = {
       getSnapshot: async () => this.snapshot(),
       getThread: async (id) => repo.thread(id),
-      send: (id, text, askId) => this.send(id, text, askId),
+      send: (id, text, askId, images) => this.send(id, text, askId, images),
       answerOption: (askId, i) => this.answerOption(askId, i),
       markHandled: async (id) => this.updateAsk(id, markHandled),
       reopen: async (id) => this.updateAsk(id, reopen),
@@ -657,13 +663,28 @@ export class Core {
 
   // --- sending ---
 
-  private async send(sessionId: string, text: string, askId?: string): Promise<SendResult> {
+  private async send(sessionId: string, text: string, askId?: string, images: ImageUpload[] = []): Promise<SendResult> {
     const s = this.sessions.get(sessionId);
     if (!s) return held('Unknown session');
+    let message = text;
+    if (images.length) {
+      if (images.length > MAX_IMAGES) return held(`Send up to ${MAX_IMAGES} images at a time`);
+      if (images.some((i) => Buffer.byteLength(i.dataBase64, 'base64') > MAX_IMAGE_BYTES)) return held('Images must be under 10 MB');
+      if (!this.deps.attachmentsDir) return held("Images can't be saved here");
+      try {
+        let paths = await saveAttachments(this.deps.attachmentsDir, images, this.deps.now());
+        const t = s.target;
+        const runner = t.kind !== 'none' && t.machine !== 'local' ? this.deps.runners.get(t.machine) : undefined;
+        if (runner) paths = await Promise.all(paths.map((p) => copyToRemote(runner, p)));
+        message = composeMessage(text, paths);
+      } catch (e) {
+        return held(e instanceof Error ? e.message : String(e));
+      }
+    }
     // Registered before typing: the transcript echo can be read before send() returns.
-    const sent = { text, askId };
+    const sent = { text: message, askId };
     this.appSent.set(sessionId, [...(this.appSent.get(sessionId) ?? []), sent].slice(-SENT_MAX));
-    const r = await this.deps.sender.send(s, text);
+    const r = await this.deps.sender.send(s, message);
     if (!r.ok) {
       this.appSent.set(sessionId, (this.appSent.get(sessionId) ?? []).filter((x) => x !== sent));
       return r;

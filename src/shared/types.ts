@@ -157,6 +157,13 @@ export type HeldReason =
   | 'read-only'
   | 'error';
 
+/** An image sent with a reply (spec 6.5): max 5 per message, each under 10 MB. */
+export interface ImageUpload {
+  name: string;
+  mime: string;
+  dataBase64: string;
+}
+
 export type SendResult =
   | { ok: true; receipt: string }
   | { ok: false; held: HeldReason; detail: string };
@@ -170,7 +177,8 @@ export interface RunResult {
 
 export interface CommandRunner {
   readonly machine: MachineId;
-  run(argv: string[], opts?: { input?: string; timeoutMs?: number }): Promise<RunResult>;
+  /** input goes to stdin; bytes for binary data such as an image (spec 6.5). */
+  run(argv: string[], opts?: { input?: string | Uint8Array; timeoutMs?: number }): Promise<RunResult>;
   stream(argv: string[], onData: (chunk: string) => void): { stop(): void; done: Promise<RunResult> };
 }
 
