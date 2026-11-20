@@ -1,0 +1,422 @@
+{
+  "machines": [
+    {
+      "id": "local",
+      "label": "This Mac",
+      "state": "connected",
+      "since": 1795014000000,
+      "enabled": true
+    }
+  ],
+  "sessions": [
+    {
+      "id": "5e550001-0000-4000-8000-000000000001",
+      "machine": "local",
+      "name": "claymore-b8",
+      "cwd": "/Users/me/Projects/security/Claymore",
+      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects-security-Claymore/5e550001-0000-4000-8000-000000000001.jsonl",
+      "pid": 51001,
+      "status": "busy",
+      "target": {
+        "kind": "tmux",
+        "machine": "local",
+        "pane": "%1",
+        "label": "claymore:1"
+      },
+      "muted": false,
+      "lastActivity": 1795100220000
+    },
+    {
+      "id": "5e550002-0000-4000-8000-000000000002",
+      "machine": "local",
+      "name": "stretch-3f",
+      "cwd": "/Users/me/Projects/work/stretch",
+      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects/work-stretch/5e550002-0000-4000-8000-000000000002.jsonl",
+      "pid": 51002,
+      "status": "busy",
+      "target": {
+        "kind": "tmux",
+        "machine": "local",
+        "pane": "%2",
+        "label": "sw-dispatch:0"
+      },
+      "muted": false,
+      "lastActivity": 1795099320000
+    },
+    {
+      "id": "5e550003-0000-4000-8000-000000000003",
+      "machine": "local",
+      "name": "product-cutlass-dashboard",
+      "cwd": "/Users/me/Projects/product/Product-Cutlass-Dashboard",
+      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects-product-Product-Cutlass-Dashboard/5e550003-0000-4000-8000-000000000003.jsonl",
+      "pid": 51003,
+      "status": "busy",
+      "target": {
+        "kind": "tmux",
+        "machine": "local",
+        "pane": "%3",
+        "label": "pcd:0"
+      },
+      "muted": false,
+      "lastActivity": 1795100040000
+    },
+    {
+      "id": "5e550004-0000-4000-8000-000000000004",
+      "machine": "local",
+      "name": "cutlass",
+      "cwd": "/Users/me/Projects/product/cutlass",
+      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects-product-cutlass/5e550004-0000-4000-8000-000000000004.jsonl",
+      "pid": 51004,
+      "status": "busy",
+      "target": {
+        "kind": "herdr",
+        "machine": "local",
+        "pane": "w2:p1",
+        "label": "cutlass"
+      },
+      "muted": false,
+      "lastActivity": 1795099560000
+    },
+    {
+      "id": "5e550005-0000-4000-8000-000000000005",
+      "machine": "local",
+      "name": "song-7e",
+      "cwd": "/Users/me/Projects/personal/song",
+      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects-personal-song/5e550005-0000-4000-8000-000000000005.jsonl",
+      "pid": 51005,
+      "status": "idle",
+      "target": {
+        "kind": "tmux",
+        "machine": "local",
+        "pane": "%5",
+        "label": "song:0"
+      },
+      "muted": false,
+      "lastActivity": 1794841200000
+    },
+    {
+      "id": "5e550006-0000-4000-8000-000000000006",
+      "machine": "local",
+      "name": "ae-d2",
+      "cwd": "/Users/me/Projects/ae",
+      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects-ae/5e550006-0000-4000-8000-000000000006.jsonl",
+      "pid": 51006,
+      "status": "idle",
+      "target": {
+        "kind": "tmux",
+        "machine": "local",
+        "pane": "%6",
+        "label": "ae:0"
+      },
+      "muted": false,
+      "lastActivity": 1794668400000
+    },
+    {
+      "id": "5e550007-0000-4000-8000-000000000007",
+      "machine": "local",
+      "name": "stretch-81",
+      "cwd": "/Users/me/Projects/work/stretch-new",
+      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects/work-stretch-new/5e550007-0000-4000-8000-000000000007.jsonl",
+      "pid": 52081,
+      "status": "idle",
+      "target": {
+        "kind": "none"
+      },
+      "muted": false,
+      "lastActivity": 1794582000000
+    }
+  ],
+  "asks": [
+    {
+      "id": "a1",
+      "sessionId": "5e550001-0000-4000-8000-000000000001",
+      "machine": "local",
+      "kind": "text",
+      "itemId": "claymore-b8-2",
+      "question": "Which SMTP port should Mailpit use locally, 1025 or 2525?",
+      "context": "I'm going with 1025 for now and carrying on.",
+      "options": [
+        "1025 is right",
+        "Use 2525"
+      ],
+      "blocked": false,
+      "since": 1795092600000,
+      "state": "open",
+      "answerItemId": null
+    },
+    {
+      "id": "a2",
+      "sessionId": "5e550002-0000-4000-8000-000000000002",
+      "machine": "local",
+      "kind": "text",
+      "itemId": "stretch-3f-4",
+      "question": "Should the permit export include cancelled works?",
+      "context": "I'm excluding them until you say otherwise.",
+      "options": [
+        "Exclude them",
+        "Include them"
+      ],
+      "blocked": false,
+      "since": 1795097580000,
+      "state": "open",
+      "answerItemId": null
+    },
+    {
+      "id": "a3",
+      "sessionId": "5e550003-0000-4000-8000-000000000003",
+      "machine": "local",
+      "kind": "text",
+      "itemId": "product-cutlass-dashboard-1",
+      "question": "Which Jira project key should the epic links use, CUT or PCD?",
+      "context": "Linking is paused until I know.",
+      "options": [
+        "CUT",
+        "PCD"
+      ],
+      "blocked": true,
+      "since": 1795100040000,
+      "state": "open",
+      "answerItemId": null
+    },
+    {
+      "id": "a4",
+      "sessionId": "5e550004-0000-4000-8000-000000000004",
+      "machine": "local",
+      "kind": "review",
+      "itemId": "cutlass-3",
+      "question": "Review the filters panel layouts in Lavish",
+      "context": "Waiting on your notes before building it.",
+      "options": [],
+      "blocked": true,
+      "since": 1795099560000,
+      "state": "open",
+      "answerItemId": null
+    }
+  ],
+  "todos": [
+    {
+      "itemId": "ae-d2-0",
+      "sessionId": "5e550006-0000-4000-8000-000000000006",
+      "done": false,
+      "createdAt": 1794680400000
+    }
+  ],
+  "reviews": [
+    {
+      "id": "r1",
+      "machine": "local",
+      "file": "/Users/me/Projects/product/cutlass/.lavish/filters-panel-options.html",
+      "url": "http://127.0.0.1:4387/session/7c1f0a52e9b3d4a1",
+      "status": "open",
+      "pendingNotes": 0,
+      "listening": true,
+      "sessionId": "5e550004-0000-4000-8000-000000000004",
+      "lastSessionUuid": "5e550004-0000-4000-8000-000000000004"
+    },
+    {
+      "id": "r2",
+      "machine": "local",
+      "file": "/Users/me/Projects/work/stretch/planning/ux/review/index.html",
+      "url": "http://127.0.0.1:4387/session/2b9e4d0c81f6a375",
+      "status": "feedback",
+      "pendingNotes": 2,
+      "listening": false,
+      "sessionId": "5e550002-0000-4000-8000-000000000002",
+      "lastSessionUuid": "5e550002-0000-4000-8000-000000000002"
+    }
+  ],
+  "settings": {
+    "notify": {
+      "delivery": {
+        "blocked": "panel+sound",
+        "went-ahead": "panel",
+        "update": "panel",
+        "reminder": "panel",
+        "failed": "panel+sound",
+        "machine": "panel",
+        "turn-finished": "badge"
+      },
+      "reminderEveryMin": 30,
+      "reminderMax": 3,
+      "quiet": {
+        "on": false,
+        "from": "19:00",
+        "to": "08:00"
+      },
+      "soundsOn": true
+    },
+    "retentionDays": 365,
+    "classifier": {
+      "provider": "bedrock"
+    },
+    "hosts": {},
+    "launchAtLogin": true
+  },
+  "classifierStatus": "model",
+  "threads": {
+    "5e550001-0000-4000-8000-000000000001": [
+      {
+        "id": "claymore-b8-0",
+        "sessionId": "5e550001-0000-4000-8000-000000000001",
+        "kind": "agent",
+        "ts": 1795091880000,
+        "text": "Storage layer is wired to MinIO through the generic container. Moving on to the mail tests."
+      },
+      {
+        "id": "claymore-b8-1",
+        "sessionId": "5e550001-0000-4000-8000-000000000001",
+        "kind": "tools",
+        "ts": 1795091940000,
+        "text": "Ran 6 tools: Edit ×3, Bash ×2, Read"
+      },
+      {
+        "id": "claymore-b8-2",
+        "sessionId": "5e550001-0000-4000-8000-000000000001",
+        "kind": "agent",
+        "ts": 1795092600000,
+        "text": "Mailpit is up. Which SMTP port should it use locally, 1025 or 2525? I'm going with 1025 for now and carrying on."
+      },
+      {
+        "id": "claymore-b8-3",
+        "sessionId": "5e550001-0000-4000-8000-000000000001",
+        "kind": "tools",
+        "ts": 1795092660000,
+        "text": "Ran 14 tools"
+      },
+      {
+        "id": "claymore-b8-4",
+        "sessionId": "5e550001-0000-4000-8000-000000000001",
+        "kind": "agent",
+        "ts": 1795100220000,
+        "text": "Mail tests pass on 1025. Next is the upload size limit."
+      }
+    ],
+    "5e550002-0000-4000-8000-000000000002": [
+      {
+        "id": "stretch-3f-0",
+        "sessionId": "5e550002-0000-4000-8000-000000000002",
+        "kind": "review",
+        "ts": 1795088400000,
+        "text": "",
+        "reviewId": "r2"
+      },
+      {
+        "id": "stretch-3f-1",
+        "sessionId": "5e550002-0000-4000-8000-000000000002",
+        "kind": "user",
+        "ts": 1795097280000,
+        "text": "Give me an update on the permit export.",
+        "source": "app"
+      },
+      {
+        "id": "stretch-3f-2",
+        "sessionId": "5e550002-0000-4000-8000-000000000002",
+        "kind": "receipt",
+        "ts": 1795097280000,
+        "text": "Typed into tmux pane sw-dispatch:0 at 14:08"
+      },
+      {
+        "id": "stretch-3f-3",
+        "sessionId": "5e550002-0000-4000-8000-000000000002",
+        "kind": "agent",
+        "ts": 1795097340000,
+        "text": "The export builds the CSV in 3 passes. Pass 1 (works) and pass 2 (sites) are done and tested. Pass 3 (contacts) still needs dedupe. I expect it to be done in about 20 minutes."
+      },
+      {
+        "id": "stretch-3f-4",
+        "sessionId": "5e550002-0000-4000-8000-000000000002",
+        "kind": "agent",
+        "ts": 1795097580000,
+        "text": "Should the permit export include cancelled works? I'm excluding them until you say otherwise."
+      },
+      {
+        "id": "stretch-3f-5",
+        "sessionId": "5e550002-0000-4000-8000-000000000002",
+        "kind": "tools",
+        "ts": 1795097640000,
+        "text": "Ran 9 tools: Edit ×4, Bash ×5"
+      },
+      {
+        "id": "stretch-3f-6",
+        "sessionId": "5e550002-0000-4000-8000-000000000002",
+        "kind": "agent",
+        "ts": 1795099320000,
+        "text": "Contact dedupe is done. Running the full export against the staging snapshot."
+      }
+    ],
+    "5e550003-0000-4000-8000-000000000003": [
+      {
+        "id": "product-cutlass-dashboard-0",
+        "sessionId": "5e550003-0000-4000-8000-000000000003",
+        "kind": "agent",
+        "ts": 1795099200000,
+        "text": "Feature cards now read from the roadmap JSON. Linking each one to its Jira epic next."
+      },
+      {
+        "id": "product-cutlass-dashboard-1",
+        "sessionId": "5e550003-0000-4000-8000-000000000003",
+        "kind": "agent",
+        "ts": 1795100040000,
+        "text": "I need the Jira project key for the epic links. The ones I can see are CUT and PCD. Which one?"
+      }
+    ],
+    "5e550004-0000-4000-8000-000000000004": [
+      {
+        "id": "cutlass-0",
+        "sessionId": "5e550004-0000-4000-8000-000000000004",
+        "kind": "agent",
+        "ts": 1795098300000,
+        "text": "Grid component is in. Migrating the dashboard tiles one at a time and running the visual tests after each."
+      },
+      {
+        "id": "cutlass-1",
+        "sessionId": "5e550004-0000-4000-8000-000000000004",
+        "kind": "tools",
+        "ts": 1795098360000,
+        "text": "Ran 22 tools"
+      },
+      {
+        "id": "cutlass-2",
+        "sessionId": "5e550004-0000-4000-8000-000000000004",
+        "kind": "agent",
+        "ts": 1795099500000,
+        "text": "14 of 22 dashboard tiles are on the new grid. Tests pass. Before I build the filters panel, I put three layouts in a review for you."
+      },
+      {
+        "id": "cutlass-3",
+        "sessionId": "5e550004-0000-4000-8000-000000000004",
+        "kind": "review",
+        "ts": 1795099560000,
+        "text": "",
+        "reviewId": "r1"
+      }
+    ],
+    "5e550005-0000-4000-8000-000000000005": [
+      {
+        "id": "song-7e-0",
+        "sessionId": "5e550005-0000-4000-8000-000000000005",
+        "kind": "agent",
+        "ts": 1794841200000,
+        "text": "Bridge chords are done in the chart file. That finishes the list. What next?"
+      }
+    ],
+    "5e550006-0000-4000-8000-000000000006": [
+      {
+        "id": "ae-d2-0",
+        "sessionId": "5e550006-0000-4000-8000-000000000006",
+        "kind": "agent",
+        "ts": 1794668400000,
+        "text": "PR #412 is open with the asset import fix. CI passed."
+      }
+    ],
+    "5e550007-0000-4000-8000-000000000007": [
+      {
+        "id": "stretch-81-0",
+        "sessionId": "5e550007-0000-4000-8000-000000000007",
+        "kind": "agent",
+        "ts": 1794582000000,
+        "text": "Done. Waiting for the next instruction."
+      }
+    ]
+  }
+}

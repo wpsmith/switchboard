@@ -1,0 +1,33 @@
+import type { MenuItemConstructorOptions } from 'electron';
+import type { Snapshot } from '../shared/types';
+
+const MAX_LABEL = 90;
+
+/** The menu bar count: open asks plus machines that need a sign-in, or '' at zero (prototype marker 1). */
+export function trayTitle(s: Snapshot): string {
+  const n = s.asks.filter((a) => a.state === 'open').length + s.machines.filter((m) => m.state === 'signed-out').length;
+  return n === 0 ? '' : String(n);
+}
+
+/** The menu bar dropdown: open asks oldest first, then Open Switchboard, Mute sounds (spec 6.9) and Quit. */
+export function trayMenu(
+  s: Snapshot,
+  act: { openAsk(askId: string): void; open(): void; setSoundsOn(on: boolean): void; quit(): void }
+): MenuItemConstructorOptions[] {
+  const name = (id: string | null) => s.sessions.find((x) => x.id === id)?.name;
+  const asks = s.asks.filter((a) => a.state === 'open').sort((x, y) => x.since - y.since);
+  const items: MenuItemConstructorOptions[] = asks.length
+    ? asks.map((a) => ({ label: clip(`${name(a.sessionId) ?? a.machine}: ${a.question}`), click: () => act.openAsk(a.id) }))
+    : [{ label: 'Nothing is waiting on you.', enabled: false }];
+  return [
+    ...items,
+    { type: 'separator' },
+    { label: 'Open Switchboard', click: () => act.open() },
+    // Electron flips `checked` before calling click, so the item already holds the new state.
+    { label: 'Mute sounds', type: 'checkbox', checked: !s.settings.notify.soundsOn, click: (item) => act.setSoundsOn(!item.checked) },
+    { type: 'separator' },
+    { label: 'Quit', click: () => act.quit() }
+  ];
+}
+
+const clip = (t: string): string => (t.length > MAX_LABEL ? t.slice(0, MAX_LABEL - 1) + '…' : t);

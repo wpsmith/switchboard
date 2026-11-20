@@ -105,6 +105,7 @@ export async function launchAccept(opts: { remote?: boolean } = {}): Promise<Acc
     SWITCHBOARD_TMUX_ARGS: tmuxArgs.join(' '),
     SWITCHBOARD_SSH_CONFIG: sshConfig,
     SWITCHBOARD_CLAUDE_SETTINGS: claudeSettings,
+    SWITCHBOARD_CLASSIFIER: 'off',            // never the real model (Ruling 11)
   });
 
   const tmux = async (...args: string[]) => (await run('tmux', [...tmuxArgs, ...args], { env })).stdout;

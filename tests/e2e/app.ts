@@ -1,0 +1,34 @@
+// Launches the built app on a FakeCore (SWITCHBOARD_FAKE) with a temp data folder, so e2e tests never
+// touch the user's real store, sessions or classifier. MOCK: FakeCore stands in for the real Core.
+import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const REPO = path.resolve(import.meta.dirname, '../..');
+export const FIXTURE = path.join(REPO, 'tests/fixtures/snapshot-core.json');
+
+export interface FakeApp {
+  app: ElectronApplication;
+  window: Page;
+  close(): Promise<void>;
+}
+
+/** extraArgs go before the main script, e.g. ['-r', hook.cjs]. */
+export async function launchFake(fixture = FIXTURE, extraArgs: string[] = []): Promise<FakeApp> {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-'));
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith('SWITCHBOARD_')) env[k] = v;
+  Object.assign(env, { SWITCHBOARD_FAKE: fixture, SWITCHBOARD_DATA_DIR: dataDir });
+  const app = await electron.launch({ args: [...extraArgs, path.join(REPO, 'out/main/index.js')], cwd: REPO, env });
+  const window = await app.firstWindow();
+  await window.waitForLoadState('domcontentloaded');
+  return {
+    app,
+    window,
+    async close() {
+      await app.close().catch(() => {});
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+  };
+}

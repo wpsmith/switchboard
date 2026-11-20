@@ -33,7 +33,9 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/preload/index.ts')
-        }
+        },
+        // A sandboxed preload must be CommonJS; main loads out/preload/index.cjs.
+        output: { format: 'cjs', entryFileNames: '[name].cjs' }
       }
     }
   },
