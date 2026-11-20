@@ -24,7 +24,30 @@ export function registerView(kind: View['kind'], render: (root: HTMLElement, v: 
 export function navigate(v: View): void {
   view = v;
   refresh();
+  tellViewing();
 }
+
+// Core needs to know whose thread is on screen: an update you're looking at gets no panel (Ruling 26).
+let focused = document.hasFocus();
+let told: string | null | undefined;
+
+function tellViewing(): void {
+  const looking = focused && document.visibilityState === 'visible' && view?.kind === 'session' && view.tab === 'thread';
+  const id = looking && view?.kind === 'session' ? view.id : null;
+  if (id === told) return;
+  told = id;
+  void window.inbox.setViewing(id).catch(console.error);
+}
+
+window.addEventListener('focus', () => {
+  focused = true;
+  tellViewing();
+});
+window.addEventListener('blur', () => {
+  focused = false;
+  tellViewing();
+});
+document.addEventListener('visibilitychange', tellViewing);
 
 export const currentView = (): View | null => view;
 

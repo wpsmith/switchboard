@@ -1,6 +1,6 @@
 /* Ported from .lavish/app-designs.html (the prototype is part of the spec). Left out: the page around the
-   prototype, the demo bar, the menu bar mock (the real one is the tray), annotation markers and the mock
-   notification banners (the real ones are panels, T20). */
+   prototype, the demo bar, the menu bar mock (the real one is the tray), and annotation markers. The
+   notification banners became the floating panels' styles, at the end. */
 *, *::before, *::after { box-sizing: border-box; }
 :root {
   --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #8A929C;
@@ -283,3 +283,23 @@ html, body { height: 100%; background: var(--win); }
 .body, .main { height: auto; min-height: 0; }
 .held { font-size: 12px; color: var(--late); }
 [hidden] { display: none !important; }
+
+/* Floating panels (spec 6.9, prototype marker 26): the prototype's .ntf, one per transparent window. */
+html.panel, html.panel body { height: auto; background: transparent; overflow: hidden; }
+html.panel body { padding: 8px; }
+.ntf { background: rgba(250,250,251,.97); border-radius: 14px; padding: 10px 12px; box-shadow: 0 0 0 .5px rgba(0,0,0,.2), 0 4px 8px -4px rgba(20,30,45,.45); display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 2px 10px; font: 13px/1.38 var(--ui); animation: nin .28s ease-out 1; }
+@keyframes nin { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ntf { animation: none; } }
+.ntf .ic { width: 32px; height: 32px; border-radius: 8px; background: #009999; display: grid; place-items: center; grid-row: span 3; }
+.ntf .top { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--ink-3); }
+.ntf .top .x { margin-left: auto; }
+.ntf .tt { font-weight: 700; }
+.ntf .bd { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ntf .acts { grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.ntf .acts .chip { font-size: 11.5px; padding: 2px 8px; }
+.ntf form { grid-column: 2; display: flex; gap: 6px; margin-top: 6px; }
+.ntf form input { flex: 1; min-width: 0; font: inherit; font-size: 12.5px; border: 1px solid #D5D8DD; border-radius: 7px; padding: 4px 8px; }
+.ntf .sent { grid-column: 2; font-size: 12px; color: var(--teal); margin-top: 4px; }
+.ntf .held { grid-column: 2; margin-top: 4px; }
+.ntf .countdown { grid-column: 1 / -1; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--teal); transform-origin: left; animation: drain linear forwards; }
+@keyframes drain { to { transform: scaleX(0); } }

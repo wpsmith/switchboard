@@ -32,7 +32,8 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          index: resolve(__dirname, 'src/preload/index.ts')
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          panel: resolve(__dirname, 'src/preload/panel.ts')
         },
         // A sandboxed preload must be CommonJS; main loads out/preload/index.cjs.
         output: { format: 'cjs', entryFileNames: '[name].cjs' }
@@ -43,7 +44,8 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          index: resolve(__dirname, 'src/renderer/index.html')
+          index: resolve(__dirname, 'src/renderer/index.html'),
+          panel: resolve(__dirname, 'src/renderer/panel.html')
         }
       }
     }

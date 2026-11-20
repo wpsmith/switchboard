@@ -8,6 +8,7 @@ import type {
   Settings,
   LaunchForm,
   MachineId,
+  NotifyEvent,
   DeepPartial
 } from './types';
 
@@ -33,6 +34,8 @@ export interface InboxApi {
   reviewUrl(reviewId: string): Promise<string>;
   signIn(machine: MachineId, mode: 'run' | 'copy'): Promise<void>;
   focusTerminal(sessionId: string): Promise<void>;
+  /** The session whose thread is on screen, or null when none is or the window is hidden or unfocused (Ruling 26). */
+  setViewing(sessionId: string | null): Promise<void>;
   onSnapshot(cb: (s: Snapshot) => void): () => void;
   /** Main asks the window to open a session, for example from the menu bar or a panel (Ruling 24). */
   onNavigate(cb: (v: NavigateTo) => void): () => void;
@@ -72,5 +75,33 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   reviewUrl: 'inbox:reviewUrl',
   signIn: 'inbox:signIn',
   focusTerminal: 'inbox:focusTerminal',
+  setViewing: 'inbox:setViewing',
   onSnapshot: 'inbox:onSnapshot'
 };
+
+/** What a floating panel shows (spec 6.9): the notify request, and when it closes by itself. */
+export interface PanelView {
+  event: NotifyEvent;
+  sessionId: string | null;
+  askId: string | null;
+  title: string;
+  body: string;
+  options: string[];
+  closeMs: number | null;
+}
+
+/** panel -> main: what the user did on the panel. Main knows which panel from the sender. */
+export type PanelAction =
+  | { kind: 'answer'; i: number }
+  | { kind: 'reply' }
+  | { kind: 'send'; text: string }
+  | { kind: 'open' }
+  | { kind: 'terminal' }
+  | { kind: 'dismiss' }
+  | { kind: 'height'; px: number };
+
+export const PANEL_CHANNEL = 'panel:act';
+
+export interface PanelApi {
+  act(a: PanelAction): Promise<SendResult | void>;
+}
