@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { mkdtempSync, writeFileSync, appendFileSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
@@ -43,25 +43,9 @@ describe('LineBuffer', () => {
   });
 });
 
-//  LocalFollower tests pass individually but hang when run together due to fs.watch cleanup timing
-// Run with: npx vitest run tests/unit/transcript/follow.test.ts -t "emits two full lines"
-// All 5 tests pass individually. RemoteFollower (which shares ByteLineExtractor logic) tests verify the core functionality.
-describe.skip('LocalFollower', () => {
-  let tmpDir: string;
-  const followers: LocalFollower[] = [];
-
-  beforeEach(() => {
-    tmpDir = mkdtempSync(join(tmpdir(), 'follow-test-'));
-  });
-
-  afterEach(() => {
-    // Stop all followers to clean up watchers
-    followers.forEach((f) => f.stop());
-    followers.length = 0;
-    rmSync(tmpDir, { recursive: true, force: true });
-  });
-
+describe('LocalFollower', () => {
   it('emits two full lines with correct byte offset', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'follow-test-'));
     const file = join(tmpDir, 'test.jsonl');
     writeFileSync(file, '');
 
@@ -72,26 +56,25 @@ describe.skip('LocalFollower', () => {
       finalOffset = offset;
     });
 
-    const follower = new LocalFollower(file,0, onLines);
-    followers.push(follower);
+    const follower = new LocalFollower(file, 0, onLines, { usePolling: true });
     follower.start();
-
-    // Wait for fs.watch to initialize
-    await new Promise((resolve) => setTimeout(resolve, 100));
 
     // Append two complete lines
     appendFileSync(file, '{"a":1}\n{"b":2}\n');
 
-    // Wait for fs.watch to trigger
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // Wait for polling to detect changes
+    await new Promise((resolve) => setTimeout(resolve, 150));
 
     follower.stop();
 
     expect(lines).toEqual(['{"a":1}', '{"b":2}']);
     expect(finalOffset).toBe(Buffer.from('{"a":1}\n{"b":2}\n', 'utf8').length);
+
+    rmSync(tmpDir, { recursive: true, force: true });
   });
 
   it('handles multi-byte UTF-8 with correct byte counting', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'follow-test-'));
     const file = join(tmpDir, 'test.jsonl');
     writeFileSync(file, '');
 
@@ -100,11 +83,8 @@ describe.skip('LocalFollower', () => {
       finalOffset = offset;
     });
 
-    const follower = new LocalFollower(file,0, onLines);
-    followers.push(follower);
+    const follower = new LocalFollower(file, 0, onLines, { usePolling: true });
     follower.start();
-
-    await new Promise((resolve) => setTimeout(resolve, 50));
 
     const content = '×😀\n';
     appendFileSync(file, content);
@@ -114,9 +94,12 @@ describe.skip('LocalFollower', () => {
     follower.stop();
 
     expect(finalOffset).toBe(Buffer.from(content, 'utf8').length);
+
+    rmSync(tmpDir, { recursive: true, force: true });
   });
 
   it('emits only complete lines, holding partial line', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'follow-test-'));
     const file = join(tmpDir, 'test.jsonl');
     writeFileSync(file, '');
 
@@ -127,11 +110,8 @@ describe.skip('LocalFollower', () => {
       finalOffset = offset;
     });
 
-    const follower = new LocalFollower(file,0, onLines);
-    followers.push(follower);
+    const follower = new LocalFollower(file, 0, onLines, { usePolling: true });
     follower.start();
-
-    await new Promise((resolve) => setTimeout(resolve, 50));
 
     // First write: one complete line, one partial
     appendFileSync(file, '{"a":1}\n{"b":');
@@ -148,9 +128,12 @@ describe.skip('LocalFollower', () => {
 
     expect(lines).toEqual(['{"a":1}', '{"b":2}']);
     expect(finalOffset).toBe(Buffer.from('{"a":1}\n{"b":2}\n', 'utf8').length);
+
+    rmSync(tmpDir, { recursive: true, force: true });
   });
 
   it('never emits lines before startOffset', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'follow-test-'));
     const file = join(tmpDir, 'test.jsonl');
     const initial = '{"x":0}\n{"y":1}\n';
     writeFileSync(file, initial);
@@ -161,11 +144,8 @@ describe.skip('LocalFollower', () => {
     });
 
     const startOffset = Buffer.from(initial, 'utf8').length;
-    const follower = new LocalFollower(file,startOffset, onLines);
-    followers.push(follower);
+    const follower = new LocalFollower(file, startOffset, onLines, { usePolling: true });
     follower.start();
-
-    await new Promise((resolve) => setTimeout(resolve, 50));
 
     // Append new content
     appendFileSync(file, '{"z":2}\n');
@@ -176,9 +156,12 @@ describe.skip('LocalFollower', () => {
     expect(lines).toEqual(['{"z":2}']);
     expect(lines).not.toContain('{"x":0}');
     expect(lines).not.toContain('{"y":1}');
+
+    rmSync(tmpDir, { recursive: true, force: true });
   });
 
   it('can be stopped and restarted', async () => {
+    const tmpDir = mkdtempSync(join(tmpdir(), 'follow-test-'));
     const file = join(tmpDir, 'test.jsonl');
     writeFileSync(file, '');
 
@@ -187,11 +170,8 @@ describe.skip('LocalFollower', () => {
       lines.push(...newLines);
     });
 
-    const follower = new LocalFollower(file,0, onLines);
-    followers.push(follower);
+    const follower = new LocalFollower(file, 0, onLines, { usePolling: true });
     follower.start();
-
-    await new Promise((resolve) => setTimeout(resolve, 50));
 
     appendFileSync(file, 'first\n');
     await new Promise((resolve) => setTimeout(resolve, 150));
@@ -203,6 +183,8 @@ describe.skip('LocalFollower', () => {
     await new Promise((resolve) => setTimeout(resolve, 150));
 
     expect(lines).toEqual(['first']);
+
+    rmSync(tmpDir, { recursive: true, force: true });
   });
 });
 

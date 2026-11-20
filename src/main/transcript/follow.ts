@@ -63,32 +63,48 @@ class ByteLineExtractor {
 
 export class LocalFollower {
   private watcher: FSWatcher | null = null;
+  private pollInterval: NodeJS.Timeout | null = null;
   private extractor = new ByteLineExtractor();
   private currentOffset: number;
+  private readonly usePolling: boolean;
 
   constructor(
     private path: string,
     private startOffset: number,
-    private onLines: (lines: string[], newOffset: number) => void
+    private onLines: (lines: string[], newOffset: number) => void,
+    options?: { usePolling?: boolean }
   ) {
     this.currentOffset = startOffset;
+    this.usePolling = options?.usePolling ?? false;
   }
 
   start(): void {
-    if (this.watcher) return;
+    if (this.watcher || this.pollInterval) return;
 
-    // Read any content already present before setting up watcher
+    // Read any content already present
     this.readNewContent();
 
-    this.watcher = watch(this.path, () => {
-      this.readNewContent();
-    });
+    if (this.usePolling) {
+      // Polling mode for tests (more reliable in test environments)
+      this.pollInterval = setInterval(() => {
+        this.readNewContent();
+      }, 50);
+    } else {
+      // fs.watch mode for production (efficient)
+      this.watcher = watch(this.path, () => {
+        this.readNewContent();
+      });
+    }
   }
 
   stop(): void {
     if (this.watcher) {
       this.watcher.close();
       this.watcher = null;
+    }
+    if (this.pollInterval) {
+      clearInterval(this.pollInterval);
+      this.pollInterval = null;
     }
   }
 
