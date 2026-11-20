@@ -1,5 +1,6 @@
 // Lavish reviews on one machine (spec 6.4, 6.7): listing, matching each to the session that ran
 // `lavish-axi` on its file, review asks, relaying notes nobody received, relaunching and ending.
+import net from 'node:net';
 import path from 'node:path';
 import type { Ask, CommandRunner, Review, SendResult, Session } from '../../shared/types';
 import type { Repo } from '../store/repo';
@@ -20,8 +21,15 @@ export interface ReviewsDeps {
   now(): number;
   /** The served page's <title>, or null. */
   title(url: string): Promise<string | null>;
+  /** On a remote machine: a local port forwarded to that machine's `remotePort` (openTunnel). */
+  tunnel?(remotePort: number): Promise<Tunnel>;
   /** A review ask was raised (it's blocked: an agent is waiting). */
   onAsk?(a: Ask): void;
+}
+
+export interface Tunnel {
+  localPort: number;
+  close(): Promise<void>;
 }
 
 // Findings 3: --takeover does no harm with no listener, and the timeout keeps a poll with no notes from waiting forever.
@@ -38,6 +46,9 @@ export class Reviews {
   private searched = new Map<string, Set<string>>();
   /** Notes collected from Lavish that couldn't be typed yet; the next relay sends them without polling. */
   private unsent = new Map<string, { n: number; text: string }>();
+
+  /** Remote port -> its tunnel, opened on first use. */
+  private tunnels = new Map<number, Promise<Tunnel>>();
 
   constructor(private readonly deps: ReviewsDeps) {}
 
@@ -62,7 +73,7 @@ export class Reviews {
     for (const x of listed) {
       const prev = old.get(x.id);
       const hit = found.get(x.file);
-      const known = toSearch.includes(x) && !prev?.title ? await this.deps.title(x.url) : null;
+      const known = toSearch.includes(x) && !prev?.title ? await this.through(x.url).then((u) => this.deps.title(u), () => null) : null;
       const uuid = hit?.uuid ?? prev?.lastSessionUuid ?? null;
       const review: Review = {
         ...x,
@@ -129,8 +140,36 @@ export class Reviews {
   async urlFor(id: string): Promise<string> {
     const r = this.review(id);
     if (!r) throw new Error('Unknown review');
-    // ponytail: a remote review's URL is on that machine; the SSH tunnel to it comes with stage 4.
-    return r.url;
+    return this.through(r.url);
+  }
+
+  /** Closes the tunnels. */
+  async close(): Promise<void> {
+    const open = [...this.tunnels.values()];
+    this.tunnels.clear();
+    await Promise.all(open.map((t) => t.then((x) => x.close()).catch(() => {})));
+  }
+
+  /** The URL as this Mac reaches it: as is locally; on a remote, the same page on the local end of a tunnel (spec 6.7). */
+  private async through(url: string): Promise<string> {
+    const { tunnel } = this.deps;
+    if (!tunnel) return url;
+    const u = new URL(url);
+    const port = Number(u.port) || 80;
+    let t = this.tunnels.get(port);
+    // A dropped connection takes the forward's local listener with it; open a new one.
+    if (t && !(await t.then((x) => reachable(x.localPort), () => false))) {
+      void t.then((x) => x.close()).catch(() => {});
+      t = undefined;
+    }
+    if (!t) {
+      t = tunnel(port);
+      this.tunnels.set(port, t);
+      t.catch(() => this.tunnels.get(port) === t && this.tunnels.delete(port));
+    }
+    u.hostname = '127.0.0.1';
+    u.port = String((await t).localPort);
+    return u.toString();
   }
 
   private review(id: string): Review | undefined {
@@ -178,7 +217,12 @@ export class Reviews {
     const out = new Map<string, { uuid: string; ts: number; cwd: string }>();
     if (!files.length) return out;
     const pats = [...new Set(files.map((f) => `lavish-axi [^"]*${escRe(path.basename(f))}`))].flatMap((p) => ['-e', p]);
-    const g = await this.deps.runner.run(['grep', '-rhE', '--include=*.jsonl', ...pats, this.deps.projectsDir], { timeoutMs: GREP_MS });
+    const { runner } = this.deps;
+    // On a remote, its own ~/.claude/projects: the shell expands $HOME, which a quoted argument can't.
+    const argv = runner.machine === 'local'
+      ? ['grep', '-rhE', '--include=*.jsonl', ...pats, this.deps.projectsDir]
+      : ['sh', '-c', `grep -rhE '--include=*.jsonl' "$@" "$HOME/.claude/projects"`, 'sh', ...pats];
+    const g = await runner.run(argv, { timeoutMs: GREP_MS });
     const calls: { sessionUuid: string; ts: number; cwd: string; files: string[]; live: boolean; sessionId: string | null }[] = [];
     for (const line of g.stdout.split('\n')) {
       const e = line ? parseLine(line) : null;
@@ -194,6 +238,15 @@ export class Reviews {
     return out;
   }
 }
+
+const reachable = (port: number): Promise<boolean> =>
+  new Promise((resolve) => {
+    const c = net.connect(port, '127.0.0.1');
+    c.setTimeout(1_000);
+    c.once('connect', () => (c.destroy(), resolve(true)));
+    c.once('error', () => resolve(false));
+    c.once('timeout', () => (c.destroy(), resolve(false)));
+  });
 
 /** The notes in `lavish-axi poll` output (findings 3): the `prompt` column of each `prompts[N]{...}:` row, in order. */
 export function parsePollNotes(stdout: string): string[] {

@@ -33,9 +33,10 @@ describe('openTunnel over the harness', () => {
   }, 300_000);
 
   afterAll(async () => {
+    if (!h) return;
     const runner = new SshRunner({ host: h.host, controlDir, configFile: h.configFile });
     await runner.control(['-O', 'exit']).catch(() => {});
-    await h?.stop();
+    await h.stop();
     fs.rmSync(controlDir, { recursive: true, force: true });
   });
 

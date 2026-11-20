@@ -86,6 +86,11 @@ export class SshRunner implements CommandRunner {
     return this.local.run(this.argv(argv), optsWithTimeout);
   }
 
+  /** A command to the shared connection's master: `ssh <options> -O <cmd> ... -- <host>`. */
+  control(args: string[]): Promise<RunResult> {
+    return this.local.run(['ssh', ...this.base.slice(0, -2), ...args, ...this.base.slice(-2)], { timeoutMs: 10_000 });
+  }
+
   stream(argv: string[], onData: (chunk: string) => void): { stop(): void; done: Promise<RunResult> } {
     return this.local.stream(this.argv(argv), onData);
   }
