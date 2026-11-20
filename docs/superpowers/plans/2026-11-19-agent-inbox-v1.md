@@ -24,7 +24,7 @@
   The real `~/.claude/settings.json` is edited only by the running app, after the user confirms (spec 6.9).
 - Integration tests use Testcontainers with real tmux and sshd. The only stand-ins are `claude` and `lavish-axi` scripts inside the container (spec 7). Every mock must be named as a mock in its test file's header comment.
 - Launch flags are exactly `--dangerously-skip-permissions --verbose --chrome`.
-- App data folder: `~/Library/Application Support/Switchboard/` (SQLite file `inbox.db`, hook socket `hook.sock`, SSH control sockets `ssh/`).
+- App data folder: `~/Library/Application Support/Switchboard/` (SQLite file `inbox.db`, hook socket `hook.sock`, SSH control sockets in `/tmp/switchboard-<uid>/ssh`, see Ruling 14).
 - Ask-classifier model: Claude Haiku 5.5. On Bedrock that's `anthropic.claude-haiku-5-5` through `AnthropicBedrockMantle`; on the Anthropic API or a gateway it's `claude-haiku-5-5`. Before writing code that calls the model, read the `claude-api` skill's `typescript/claude-api/README.md`.
 - **Real formats win.** The fixtures in `tests/fixtures/` and `docs/superpowers/spikes/2026-11-19-findings.md`, both captured from Claude Code 2.1.329, override example values in this plan. Where a task's example value disagrees with a fixture, use the fixture.
 - UI copy follows the prototype. Use sentence case, and no "→" in buttons.

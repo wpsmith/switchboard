@@ -191,7 +191,7 @@ A false alarm costs one click ("Mark handled"). A missed ask is the failure this
 
 ### 6.8 Remote machines
 
-- One SSH connection per machine, shared using ControlMaster and ControlPersist, with its control socket in the app's data folder. It goes through the user's own `~/.ssh/config`, so SSM, users and keys work as they do in Terminal. The app never reads key files.
+- One SSH connection per machine, shared using ControlMaster and ControlPersist. Its control socket lives in `/tmp/switchboard-<uid>/ssh`, because a path inside "Application Support" is too long for macOS socket paths (104 bytes). It goes through the user's own `~/.ssh/config`, so SSM, users and keys work as they do in Terminal. The app never reads key files.
 - The machine list comes from `~/.ssh/config`, leaving out git hosts. Settings let the user turn hosts on or off; `ftp.example.net` is off by default (my call).
 - **States:**
   - **Signed out:** the SSH or SSM error says the AWS token or SSO session has expired.
