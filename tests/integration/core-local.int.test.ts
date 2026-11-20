@@ -36,7 +36,10 @@ describe('Core with real local tmux', () => {
   const projectsDir = path.join(root, 'projects');
   const id = randomUUID();
   const transcript = path.join(projectsDir, cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${id}.jsonl`);
-  const runner = new LocalRunner({ env: { ...process.env, PATH: `${STUBS}:${process.env.PATH ?? ''}`, STUB_STATE: state } });
+  const runner = new LocalRunner({
+    env: { ...process.env, PATH: `${STUBS}:${process.env.PATH ?? ''}`, STUB_STATE: state },
+    tmuxPrefix: ['-L', SOCK]
+  });
   const repo = new Repo(openDb(':memory:'));
   let core: Core;
 
@@ -50,17 +53,15 @@ describe('Core with real local tmux', () => {
     fs.writeFileSync(path.join(state, 'agents.json'), JSON.stringify([
       { pid, cwd, kind: 'interactive', startedAt: Date.now(), sessionId: id, name: 'mailpit', status: 'busy' }
     ]));
-    const prefix = ['-L', SOCK];
     core = new Core({
       repo,
       runners: new Map([['local', runner]]),
-      sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected', tmuxPrefix: prefix }),
+      sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected' }),
       detector: new AskDetector({ classify: null, minModelChars: 40, idGen: randomUUID }),
       classifier: { classify: async () => null, status: () => 'rules-only' },
       pollMs: 500,
       now: Date.now,
-      projectsDir,
-      tmuxPrefix: prefix
+      projectsDir
     });
     await core.start();
   });

@@ -32,7 +32,6 @@ export interface NotifyRequest {
   title: string;
   body: string;
   options: string[];
-  muted: boolean; // a muted session's requests are badge only (T10 decide)
 }
 
 export interface CoreDeps {
@@ -44,7 +43,6 @@ export interface CoreDeps {
   pollMs: number;
   now(): number;
   projectsDir: string;
-  tmuxPrefix?: string[]; // e.g. ['-L', 'switchboard-test-1'], in front of every tmux call
 }
 
 const SCREEN_MS = 5_000;
@@ -130,7 +128,6 @@ export class Core {
         new Registry({
           runner,
           projectsDir: this.deps.projectsDir,
-          tmuxPrefix: this.deps.tmuxPrefix,
           offset: (p) => repo.offset(p, id),
           onLines: (sid, lines, off) => this.ingest(sid, lines, off)
         })
@@ -275,7 +272,7 @@ export class Core {
 
   private maybeUpdate(s: Session, item: ThreadItem): void {
     if (!this.wantUpdate.delete(s.id) || this.viewing === s.id) return;
-    this.notify({ event: 'update', sessionId: s.id, askId: null, title: s.name, body: item.text, options: [], muted: s.muted });
+    this.notify({ event: 'update', sessionId: s.id, askId: null, title: s.name, body: item.text, options: [] });
   }
 
   private onUserItem(item: ThreadItem): void {
@@ -346,7 +343,7 @@ export class Core {
     try {
       const argv =
         t.kind === 'tmux'
-          ? ['tmux', ...(this.deps.tmuxPrefix ?? []), 'capture-pane', '-p', '-t', t.pane]
+          ? ['tmux', 'capture-pane', '-p', '-t', t.pane]
           : ['herdr', 'pane', 'read', t.pane, '--source', 'visible'];
       const r = await runner.run(argv, { timeoutMs: CHECK_MS });
       if (r.code === 0) this.later(s.id, () => this.onScreen(s, classifyScreen(r.stdout), r.stdout));
@@ -421,11 +418,11 @@ export class Core {
 
   private notifyAsk(event: NotifyEvent, a: Ask): void {
     const s = a.sessionId ? this.sessions.get(a.sessionId) : undefined;
-    this.notify({ event, sessionId: a.sessionId, askId: a.id, title: s?.name ?? a.machine, body: a.question, options: a.options, muted: s?.muted ?? false });
+    this.notify({ event, sessionId: a.sessionId, askId: a.id, title: s?.name ?? a.machine, body: a.question, options: a.options });
   }
 
   private turnFinished(s: Session): void {
-    this.notify({ event: 'turn-finished', sessionId: s.id, askId: null, title: s.name, body: 'Finished its turn', options: [], muted: s.muted });
+    this.notify({ event: 'turn-finished', sessionId: s.id, askId: null, title: s.name, body: 'Finished its turn', options: [] });
   }
 
   private notify(n: NotifyRequest): void {

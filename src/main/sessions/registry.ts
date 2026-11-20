@@ -29,7 +29,6 @@ export class Registry {
     private readonly d: {
       runner: CommandRunner;
       projectsDir: string;
-      tmuxPrefix?: string[];
       offset(path: string): number;
       onLines(sessionId: string, lines: string[], newOffset: number): void;
     }
@@ -42,7 +41,7 @@ export class Registry {
     const agents = await runner.run(['claude', 'agents', '--json'], { timeoutMs: RUN_MS });
     if (agents.code !== 0) return null;
     const [panes, ps, herdr] = await Promise.all([
-      runner.run(['tmux', ...(this.d.tmuxPrefix ?? []), 'list-panes', '-a', '-F', PANE_FORMAT], { timeoutMs: RUN_MS }),
+      runner.run(['tmux', 'list-panes', '-a', '-F', PANE_FORMAT], { timeoutMs: RUN_MS }),
       runner.run(['ps', '-A', '-o', 'pid=,ppid='], { timeoutMs: RUN_MS }),
       runner.run(['herdr', 'agent', 'list'], { timeoutMs: RUN_MS })
     ]);

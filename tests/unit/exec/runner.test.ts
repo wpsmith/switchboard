@@ -1,6 +1,7 @@
 // Runner unit tests.
 // MOCK: the SshRunner quoting test puts a fake `ssh` (a temp script that prints its last argument,
-// the remote command) first on PATH, so no real connection is made. Everything else is real.
+// the remote command) first on PATH, so no real connection is made. The LocalRunner tmuxPrefix test
+// puts a fake `tmux` (a temp script that prints its arguments) first on PATH. Everything else is real.
 import { afterEach, describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -156,6 +157,21 @@ describe('LocalRunner', () => {
     const r = await new LocalRunner().run([process.execPath, '-e', holder], { timeoutMs: 200 });
     expect(r.code).not.toBe(0);
     expect(Date.now() - t0).toBeLessThan(1000);
+  });
+
+  test('tmuxPrefix goes after tmux on run and stream, and other commands are left alone', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-tmux-'));
+    fs.writeFileSync(path.join(dir, 'tmux'), '#!/bin/sh\nprintf "%s|" "$@"\n', { mode: 0o755 });
+    try {
+      const r = new LocalRunner({ env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ''}` }, tmuxPrefix: ['-L', 'sock'] });
+      expect((await r.run(['tmux', 'capture-pane', '-p'])).stdout).toBe('-L|sock|capture-pane|-p|');
+      const chunks: string[] = [];
+      await r.stream(['tmux', 'list-panes'], (c) => chunks.push(c)).done;
+      expect(chunks.join('')).toBe('-L|sock|list-panes|');
+      expect((await r.run(['printf', '%s', 'tmux'])).stdout).toBe('tmux');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test('stream delivers chunks and stop() ends it', async () => {

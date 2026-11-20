@@ -13,7 +13,9 @@ import { Repo } from '../../src/main/store/repo';
 import { openDb } from '../../src/main/store/db';
 import { AskDetector } from '../../src/main/asks/detector';
 import { Sender } from '../../src/main/send/sender';
-import type { ClassifyFn, CommandRunner, RunResult, Session } from '../../src/shared/types';
+import { decide } from '../../src/main/notify/policy';
+import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
+import type { ClassifyFn, CommandRunner, Delivery, RunResult, Session } from '../../src/shared/types';
 
 const fx = (p: string) => fs.readFileSync(path.join(__dirname, '../fixtures', p), 'utf8');
 const screen = (name: string) => fx(`screens/${name}.txt`);
@@ -138,7 +140,7 @@ describe('Core', () => {
     const [ask] = await until(() => (openAsks().length === 1 ? openAsks() : null));
     expect(ask).toMatchObject({ sessionId: SID, kind: 'text', options: ['1025', '2525'], blocked: false, state: 'open' });
     await until(() => w.notes.length);
-    expect(w.notes[0]).toMatchObject({ event: 'went-ahead', sessionId: SID, askId: ask.id, title: 'pa-fx-tmux', options: ['1025', '2525'], muted: false });
+    expect(w.notes[0]).toMatchObject({ event: 'went-ahead', sessionId: SID, askId: ask.id, title: 'pa-fx-tmux', options: ['1025', '2525'] });
     expect((await w.core.api.getThread(SID)).map((i) => i.text)).toContain(MAILPIT);
   });
 
@@ -281,14 +283,27 @@ describe('Core', () => {
     expect(w.core.snapshot().classifierStatus).toBe('rules-only');
   });
 
-  test('setMuted persists, and notify requests for that session carry muted: true', async () => {
+  test('setMuted persists, and a muted session\'s notify request decides to badge', async () => {
     await w.core.api.setMuted(SID, true);
     expect(w.repo.listSessions().find((s) => s.id === SID)?.muted).toBe(true);
     await new Promise((r) => setTimeout(r, 60)); // a few polls must not undo it
     expect(session()?.muted).toBe(true);
+    let delivery: Delivery | undefined;
+    // T20 wiring: muted comes from the session in snapshot(), read when the request arrives
+    w.core.on('notify', (n) => {
+      const muted = w.core.snapshot().sessions.find((s) => s.id === n.sessionId)?.muted ?? false;
+      delivery = decide(n.event, { muted, settings: DEFAULT_SETTINGS, now: new Date('2026-11-19T12:00:00') });
+    });
     w.say(MAILPIT);
     const n = await until(() => w.notes[0]);
-    expect(n).toMatchObject({ event: 'went-ahead', muted: true });
+    expect(n.event).toBe('went-ahead');
+    expect(delivery).toBe('badge');
+  });
+
+  test('NotifyRequest has exactly the brief fields', async () => {
+    w.say(MAILPIT);
+    const n = await until(() => w.notes[0]);
+    expect(Object.keys(n).sort()).toEqual(['askId', 'body', 'event', 'options', 'sessionId', 'title']);
   });
 
   test('a session that leaves claude agents --json is kept as ended', async () => {
