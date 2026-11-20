@@ -51,7 +51,7 @@ describe('hookCommand', () => {
     const got: HookMessage[] = [];
     const server = await startHookServer(sock, (m) => got.push(m));
     try {
-      const input = JSON.stringify({ event: 'stop', sessionId: 's-1', message: 'Done', cwd: '/tmp', tty: '/dev/ttys009' });
+      const input = JSON.stringify({ session_id: 's-1', hook_event_name: 'Stop', message: 'Done', cwd: '/tmp' });
       await new Promise<void>((resolve, reject) => {
         const child = execFile('/bin/sh', ['-c', `${hookCommand(ELECTRON, path.join(outDir, 'switchboard-hook.js'))} stop`], {
           env: { PATH: process.env.PATH, HOME: os.homedir(), SWITCHBOARD_HOOK_SOCKET: sock, TMUX_PANE: '%7' }
@@ -59,7 +59,7 @@ describe('hookCommand', () => {
         child.stdin!.end(input);
       });
       await expect.poll(() => got.length).toBe(1);
-      expect(got[0]).toMatchObject({ event: 'stop', sessionId: 's-1', message: 'Done', cwd: '/tmp', env: { TMUX_PANE: '%7' }, tty: '/dev/ttys009' });
+      expect(got[0]).toMatchObject({ event: 'stop', sessionId: 's-1', message: 'Done', cwd: '/tmp', env: { TMUX_PANE: '%7' } });
     } finally {
       await server.close();
     }
@@ -85,8 +85,8 @@ describe('hookSetup', () => {
     expect(backupPath).toBe(`${file}.switchboard-backup-20261119T091800`);
     expect(fs.readFileSync(backupPath, 'utf8')).toBe(FIXTURE);
     const after = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(after.hooks.Stop).toEqual([{ command: `${CMD} stop`, timeout: 5 }]);
-    expect(after.hooks.Notification).toEqual([{ command: `${CMD} notification`, timeout: 5 }]);
+    expect(after.hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: `${CMD} stop`, timeout: 5 }] }]);
+    expect(after.hooks.Notification).toEqual([{ hooks: [{ type: 'command', command: `${CMD} notification`, timeout: 5 }] }]);
 
     expect((await flow.hookPlan()).needed).toBe(false);
   });

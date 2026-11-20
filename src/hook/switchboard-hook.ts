@@ -36,7 +36,14 @@ process.stdin.on('data', (chunk) => {
 
 process.stdin.on('end', () => {
   try {
-    const hookInput: HookInput = JSON.parse(input);
+    const raw = JSON.parse(input);
+
+    // Claude Code 2.1.x sends snake_case fields; support both for back-compat
+    const event = process.argv[2] || raw.event;
+    const sessionId = raw.session_id || raw.sessionId;
+    const message = raw.message;
+    const cwd = raw.cwd;
+    const tty = raw.tty;
 
     // Extract terminal environment variables
     const env = {
@@ -46,18 +53,18 @@ process.stdin.on('end', () => {
     };
 
     // Determine TTY by walking parent processes if not provided
-    let tty = hookInput.tty;
-    if (!tty) {
-      tty = getTty();
+    let finalTty = tty;
+    if (!finalTty) {
+      finalTty = getTty();
     }
 
-    const message = {
-      event: hookInput.event,
-      sessionId: hookInput.sessionId,
-      message: hookInput.message,
-      cwd: hookInput.cwd,
+    const hookMessage = {
+      event,
+      sessionId,
+      message,
+      cwd,
       env,
-      tty
+      tty: finalTty
     };
 
     // Connect to socket with timeout
@@ -69,7 +76,7 @@ process.stdin.on('end', () => {
 
     socket.on('connect', () => {
       clearTimeout(timeout);
-      socket.write(JSON.stringify(message) + '\n');
+      socket.write(JSON.stringify(hookMessage) + '\n');
       socket.end();
     });
 

@@ -22,7 +22,102 @@ describe('startHookServer', () => {
     }
   });
 
-  it('receives HookMessage from switchboard-hook script', async () => {
+  it('receives HookMessage from switchboard-hook script with Claude Code real input', async () => {
+    const messages: HookMessage[] = [];
+    const server = await startHookServer(sockPath, (msg) => {
+      messages.push(msg);
+    });
+
+    // Claude Code 2.1.x sends snake_case fields
+    const hookInput = JSON.stringify({
+      session_id: 'test-session-123',
+      hook_event_name: 'Notification',
+      message: 'Claude needs your permission to use Bash',
+      cwd: '/tmp/test'
+    });
+
+    const hookScript = join(
+      process.cwd(),
+      'src/hook/switchboard-hook.ts'
+    );
+
+    const hookProc = spawn('node', ['--experimental-strip-types', hookScript, 'notification'], {
+      env: {
+        ...process.env,
+        SWITCHBOARD_HOOK_SOCKET: sockPath,
+        TMUX_PANE: '%42'
+      },
+      stdio: ['pipe', 'inherit', 'inherit']
+    });
+
+    hookProc.stdin.write(hookInput);
+    hookProc.stdin.end();
+
+    await new Promise((resolve) => {
+      hookProc.on('exit', resolve);
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({
+      event: 'notification',
+      sessionId: 'test-session-123',
+      message: 'Claude needs your permission to use Bash',
+      cwd: '/tmp/test',
+      env: {
+        TMUX_PANE: '%42'
+      }
+    });
+
+    await server.close();
+  });
+
+  it('receives stop event from Claude Code real input', async () => {
+    const messages: HookMessage[] = [];
+    const server = await startHookServer(sockPath, (msg) => {
+      messages.push(msg);
+    });
+
+    const hookInput = JSON.stringify({
+      session_id: 'abc',
+      hook_event_name: 'Stop',
+      cwd: '/tmp/x'
+    });
+
+    const hookScript = join(
+      process.cwd(),
+      'src/hook/switchboard-hook.ts'
+    );
+
+    const hookProc = spawn('node', ['--experimental-strip-types', hookScript, 'stop'], {
+      env: {
+        ...process.env,
+        SWITCHBOARD_HOOK_SOCKET: sockPath
+      },
+      stdio: ['pipe', 'inherit', 'inherit']
+    });
+
+    hookProc.stdin.write(hookInput);
+    hookProc.stdin.end();
+
+    await new Promise((resolve) => {
+      hookProc.on('exit', resolve);
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({
+      event: 'stop',
+      sessionId: 'abc',
+      cwd: '/tmp/x'
+    });
+
+    await server.close();
+  });
+
+  it('supports old camelCase input for back-compat', async () => {
     const messages: HookMessage[] = [];
     const server = await startHookServer(sockPath, (msg) => {
       messages.push(msg);
