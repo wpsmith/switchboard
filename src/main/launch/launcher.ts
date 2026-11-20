@@ -1,6 +1,7 @@
+import os from 'node:os';
 import type { CommandRunner, LaunchForm, MachineId, SendResult } from '../../shared/types';
 import { finalSlug } from '../exec/quote';
-import { launchArgv } from './command';
+import { launchArgv, LAUNCH_FLAGS } from './command';
 
 const LAUNCH_MS = 10_000;
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -14,13 +15,41 @@ export class Launcher {
   ) {}
 
   async launch(form: LaunchForm): Promise<SendResult> {
-    // ponytail: tmux on this Mac only; remote launches come with T29, herdr when there's a command for it.
-    if (form.where !== 'tmux') return held("Starting sessions in herdr isn't built yet");
     const runner = form.machine === 'local' ? this.runners.get('local') : undefined;
     if (!runner) return held("Starting sessions on other machines isn't built yet");
-    const r = await runner.run(launchArgv({ ...form, name: finalSlug(form.name) }), { timeoutMs: LAUNCH_MS });
-    if (r.code !== 0) return held(`tmux new-session failed: ${r.stderr.trim()}`);
+
+    const slug = finalSlug(form.name);
     const d = new Date(this.now());
-    return { ok: true, receipt: `Started with tmux new-session at ${pad(d.getHours())}:${pad(d.getMinutes())}` };
+    const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    if (form.where === 'tmux') {
+      const r = await runner.run(launchArgv({ ...form, name: slug }), { timeoutMs: LAUNCH_MS });
+      if (r.code !== 0) return held(`tmux new-session failed: ${r.stderr.trim()}`);
+      return { ok: true, receipt: `Started with tmux new-session at ${time}` };
+    }
+
+    if (form.where === 'herdr') {
+      // Step 1: split pane
+      const dir = form.dir.startsWith('~/') ? form.dir.replace(/^~/, os.homedir()) : form.dir;
+      const split = await runner.run(
+        ['herdr', 'pane', 'split', '--direction', 'right', '--cwd', dir],
+        { timeoutMs: LAUNCH_MS }
+      );
+      if (split.code !== 0) return held(`herdr pane split failed: ${split.stderr.trim()}`);
+
+      // Step 2: parse pane id (e.g., "w7:p2\n")
+      const paneId = split.stdout.trim();
+      if (!paneId) return held('herdr pane split returned no pane id');
+
+      // Step 3: start agent
+      const startArgs = ['herdr', 'agent', 'start', slug, '--kind', 'claude', '--pane', paneId, '--', ...LAUNCH_FLAGS];
+      if (form.prompt) startArgs.push(form.prompt);
+      const start = await runner.run(startArgs, { timeoutMs: LAUNCH_MS });
+      if (start.code !== 0) return held(`herdr agent start failed: ${start.stderr.trim()}`);
+
+      return { ok: true, receipt: `Started with herdr at ${time}` };
+    }
+
+    return held(`Unsupported where: ${form.where}`);
   }
 }

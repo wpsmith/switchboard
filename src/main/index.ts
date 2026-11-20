@@ -162,6 +162,9 @@ async function startCore(): Promise<CoreApi> {
     ipcMain.handle('inbox:__calls', () => f.calls);
     ipcMain.on('inbox:__notify', (_e, n: NotifyRequest) => f.emitNotify(n)); // tests emit from main, never a page
     f.on('notify', (n) => onNotify(f.api, n));
+    f.on('navigate', (n) => {
+      if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
+    });
     return f.api;
   }
   const repo = new Repo(openDb(paths.dbPath));
@@ -192,6 +195,9 @@ async function startCore(): Promise<CoreApi> {
   fs.rmSync(paths.hookSock, { force: true });
   const hooks: HookServer = await startHookServer(paths.hookSock, (m) => core.hookEvent(m));
   core.on('notify', (n) => onNotify(core.api, n)); // before start: the first poll can raise asks
+  core.on('navigate', (n) => {
+    if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
+  });
   await core.start();
   stop = async () => {
     await core.stop();
