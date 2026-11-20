@@ -118,7 +118,7 @@ export class Sender {
   private async checkHerdr(s: Session, t: Live, runner: CommandRunner): Promise<Checked> {
     const g = await runner.run(['herdr', 'agent', 'get', t.pane], { timeoutMs: CHECK_MS });
     if (g.code !== 0) return held('pane-gone', `herdr pane ${t.label} is gone`);
-    // No fixture for `agent get`; assumed to wrap one agent like `agent list` wraps many.
+    // `agent get` wraps one agent in result.agent (tests/fixtures/herdr-agent-get.json, herdr 0.9.1).
     const j = JSON.parse(g.stdout) as { result?: { agent?: HerdrAgent } & HerdrAgent };
     const a = j.result?.agent ?? j.result;
     if (a?.agent_session?.value !== s.id) return held('wrong-process', `herdr pane ${t.label} no longer runs this session`);

@@ -285,6 +285,15 @@ describe('Sender over herdr', () => {
     for (const c of calls) expect(c.timeoutMs).toBeGreaterThan(0);
   });
 
+  test('the real `herdr agent get` output (fixture captured from herdr 0.9.1) passes the session check', async () => {
+    const real = fx('herdr-agent-get.json');
+    const { runner, calls } = fakeRunner(herdrScript({ agentJson: real }));
+    const s = { ...herdrSession, id: JSON.parse(real).result.agent.agent_session.value };
+    expect(await sender(runner).send(s, 'hi')).toMatchObject({ ok: true });
+    expect(calls.some((c) => c.argv[2] === 'prompt')).toBe(true);
+    expect(await sender(runner).send(herdrSession, 'hi')).toMatchObject({ ok: false, held: 'wrong-process' });
+  });
+
   test('pane holds a different Claude session: held wrong-process', async () => {
     const { runner, calls } = fakeRunner(herdrScript({ agentJson: agent({ agent_session: { value: 'someone-else' } }) }));
     const r = await sender(runner).send(herdrSession, 'hi');

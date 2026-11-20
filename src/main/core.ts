@@ -1,0 +1,463 @@
+import { EventEmitter } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import type {
+  Ask,
+  AskKind,
+  CommandRunner,
+  HookMessage,
+  Machine,
+  MachineId,
+  NotifyEvent,
+  SendResult,
+  Session,
+  Snapshot,
+  ThreadItem
+} from '../shared/types';
+import type { InboxApi } from '../shared/ipc';
+import type { Repo } from './store/repo';
+import type { Sender } from './send/sender';
+import type { AskDetector, DetectorEvent } from './asks/detector';
+import { answerFromApp, closeOnUserMessage, markHandled, reopen } from './asks/lifecycle';
+import { isStatusRequest } from './asks/rules';
+import { parseLine, toThreadItems, type TranscriptEntry } from './transcript/parse';
+import { canType, classifyScreen, type ScreenState } from './send/screen';
+import { dueReminders } from './notify/reminders';
+import { launchPreview } from './launch/command';
+import { Registry, type LiveSession } from './sessions/registry';
+
+export interface NotifyRequest {
+  event: NotifyEvent;
+  sessionId: string | null;
+  askId: string | null;
+  title: string;
+  body: string;
+  options: string[];
+}
+
+export interface CoreDeps {
+  repo: Repo;
+  runners: Map<MachineId, CommandRunner>;
+  sender: Sender;
+  detector: AskDetector;
+  classifier: { status(): Snapshot['classifierStatus'] };
+  pollMs: number;
+  now(): number;
+  projectsDir: string;
+}
+
+const SCREEN_MS = 5_000;
+const CHECK_MS = 5_000;
+const SENT_MAX = 20;
+const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answered with key presses
+const held = (detail: string): SendResult => ({ ok: false, held: 'error', detail });
+const notYet = (what: string) => async (): Promise<never> => {
+  throw new Error(`${what} is not built yet`);
+};
+
+/**
+ * Wires discovery, transcripts, asks, sending and notifications together (spec 6.2-6.5, 6.9).
+ * Thread items are stored as soon as a line is read; detector events then run in order per session,
+ * and a model call never holds up the thread or later events (Ruling 16).
+ */
+export class Core {
+  readonly api: InboxApi;
+  private sessions = new Map<string, Session>();
+  private machines = new Map<MachineId, Machine>();
+  private registries = new Map<MachineId, Registry>();
+  private queues = new Map<string, Promise<void>>();
+  private toolRuns = new Map<string, TranscriptEntry[]>();
+  private appSent = new Map<string, { text: string; askId?: string }[]>();
+  private wantUpdate = new Set<string>();
+  private reminded = new Map<string, number[]>();
+  private hookEnv = new Map<string, HookMessage['env']>();
+  private screening = new Set<string>();
+  private recheck = new Set<string>();
+  private timers = new Map<string, NodeJS.Timeout>();
+  private emitter = new EventEmitter();
+  private viewing: string | null = null;
+  private running = false;
+  private dirty = false;
+
+  constructor(private readonly deps: CoreDeps) {
+    const { repo } = deps;
+    this.api = {
+      getSnapshot: async () => this.snapshot(),
+      getThread: async (id) => repo.thread(id),
+      send: (id, text, askId) => this.send(id, text, askId),
+      answerOption: (askId, i) => this.answerOption(askId, i),
+      markHandled: async (id) => this.updateAsk(id, markHandled),
+      reopen: async (id) => this.updateAsk(id, reopen),
+      setMuted: async (id, muted) => {
+        const s = this.sessions.get(id);
+        if (s) this.store({ ...s, muted });
+      },
+      updateSettings: async (patch) => {
+        repo.updateSettings(patch);
+        this.changed();
+      },
+      previewLaunch: async (form) => launchPreview(form),
+      onSnapshot: (cb) => {
+        this.emitter.on('snapshot', cb);
+        return () => this.emitter.off('snapshot', cb);
+      },
+      toggleTodo: notYet('toggleTodo'),
+      setTodoDone: notYet('setTodoDone'),
+      saveAnswer: notYet('saveAnswer'),
+      searchSaved: notYet('searchSaved'),
+      launch: notYet('launch'),
+      listFolders: notYet('listFolders'),
+      relayNotes: notYet('relayNotes'),
+      relaunchForReview: notYet('relaunchForReview'),
+      endReview: notYet('endReview'),
+      reviewUrl: notYet('reviewUrl'),
+      signIn: notYet('signIn'),
+      focusTerminal: notYet('focusTerminal')
+    };
+  }
+
+  async start(): Promise<void> {
+    const { repo, now } = this.deps;
+    this.running = true;
+    for (const s of repo.listSessions()) this.sessions.set(s.id, s);
+    for (const [id, runner] of this.deps.runners) {
+      const m: Machine = { id, label: id === 'local' ? 'This Mac' : id, state: 'connected', since: now(), enabled: true };
+      this.machines.set(id, m);
+      repo.upsertMachine(m);
+      this.registries.set(
+        id,
+        new Registry({
+          runner,
+          projectsDir: this.deps.projectsDir,
+          offset: (p) => repo.offset(p, id),
+          onLines: (sid, lines, off) => this.ingest(sid, lines, off)
+        })
+      );
+    }
+    await this.tick();
+    this.every('poll', this.deps.pollMs, () => this.tick());
+    this.every('screens', SCREEN_MS, () => this.checkScreens());
+    void this.checkScreens();
+  }
+
+  async stop(): Promise<void> {
+    this.running = false;
+    for (const t of this.timers.values()) clearTimeout(t);
+    this.timers.clear();
+    for (const r of this.registries.values()) r.stop();
+    await Promise.all(this.queues.values());
+  }
+
+  snapshot(): Snapshot {
+    const { repo } = this.deps;
+    return {
+      machines: [...this.machines.values()],
+      sessions: [...this.sessions.values()],
+      asks: repo.openAsks(),
+      todos: repo.todos(),
+      reviews: repo.reviews(),
+      settings: repo.settings(),
+      classifierStatus: this.deps.classifier.status()
+    };
+  }
+
+  on(ev: 'notify', cb: (n: NotifyRequest) => void): void {
+    this.emitter.on(ev, cb);
+  }
+
+  /** The session whose thread the UI shows, if any; an update you're looking at needs no panel. */
+  setViewing(sessionId: string | null): void {
+    this.viewing = sessionId;
+  }
+
+  hookEvent(m: HookMessage): void {
+    this.hookEnv.set(m.sessionId, m.env);
+    const s = this.sessions.get(m.sessionId);
+    if (m.event === 'notification') {
+      if (s) void this.checkScreen(s);
+      return;
+    }
+    // Stop: the session went idle now, before `claude agents --json` says so.
+    if (s && s.status !== 'idle') this.store({ ...s, status: 'idle' });
+    this.later(m.sessionId, () => this.detect({ type: 'status', sessionId: m.sessionId, status: 'idle', at: this.deps.now() }));
+    if (s?.status === 'busy') this.turnFinished(s);
+  }
+
+  lastHookEnv(sessionId: string): HookMessage['env'] | null {
+    return this.hookEnv.get(sessionId) ?? null;
+  }
+
+  // --- discovery ---
+
+  private async tick(): Promise<void> {
+    await Promise.all(
+      [...this.registries].map(async ([machine, reg]) => {
+        const live = await reg.poll();
+        if (!live || !this.running) return;
+        this.applyLive(machine, live);
+        reg.follow(live);
+      })
+    );
+    if (this.running) this.remind();
+  }
+
+  private applyLive(machine: MachineId, live: LiveSession[]): void {
+    const ids = new Set(live.map((s) => s.id));
+    const ended = [...this.sessions.values()].filter((s) => s.machine === machine && s.status !== 'ended' && !ids.has(s.id));
+    for (const old of ended) this.setStatus({ ...old, status: 'ended' }, old);
+    for (const l of live) {
+      const old = this.sessions.get(l.id);
+      this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now() }, old);
+    }
+  }
+
+  private setStatus(s: Session, old: Session | undefined): void {
+    if (old && JSON.stringify(old) === JSON.stringify(s)) return;
+    this.store(s);
+    if (!old || old.status === s.status) return;
+    this.later(s.id, () => this.detect({ type: 'status', sessionId: s.id, status: s.status, at: this.deps.now() }));
+    if (old.status === 'busy' && s.status === 'idle') this.turnFinished(s);
+  }
+
+  // --- transcripts ---
+
+  /** Runs synchronously for each batch of complete lines, so items are stored before any detector call. */
+  private ingest(sessionId: string, lines: string[], newOffset: number): void {
+    const s = this.sessions.get(sessionId);
+    if (!s || !this.running) return;
+    const { repo } = this.deps;
+    let last = s.lastActivity;
+    for (const line of lines) {
+      const entry = parseLine(line);
+      if (!entry) continue;
+      const items = this.itemsFor(sessionId, entry);
+      if (items.length > 0 && repo.addItems(items) === 0) continue; // already stored: read twice
+      for (const it of items) {
+        last = Math.max(last, it.ts);
+        if (it.kind === 'agent') this.maybeUpdate(s, it);
+      }
+      const item = items.find((i) => i.id === entry.uuid && i.kind === 'agent') ?? null;
+      this.later(sessionId, () => this.detect({ type: 'entry', sessionId, machine: s.machine, entry, item }));
+      for (const it of items) if (it.kind === 'user' && !entry.isCrossSession) this.later(sessionId, () => this.onUserItem(it));
+    }
+    repo.setOffset(s.transcriptPath, s.machine, newOffset);
+    if (last !== s.lastActivity) this.store({ ...this.sessions.get(sessionId)!, lastActivity: last });
+    this.changed();
+  }
+
+  /** Thread items for one entry. A run of tool calls becomes one summary item when the run ends. */
+  // ponytail: an unfinished tool run lives in memory only, so a restart mid-run drops its summary line.
+  private itemsFor(sessionId: string, entry: TranscriptEntry): ThreadItem[] {
+    const run = this.toolRuns.get(sessionId) ?? [];
+    if (entry.type === 'assistant' && entry.toolUses.length > 0 && !entry.isSidechain) {
+      this.toolRuns.set(sessionId, [...run, entry]);
+      return [];
+    }
+    if (toThreadItems([entry], sessionId).length === 0) return [];
+    this.toolRuns.delete(sessionId);
+    const items = toThreadItems([...run, entry], sessionId);
+    for (const it of items) {
+      if (it.kind !== 'user' || entry.isCrossSession) continue;
+      const sent = this.takeSent(sessionId, it.text);
+      it.source = sent ? 'app' : 'terminal';
+      if (sent?.askId) it.askId = sent.askId;
+    }
+    return items;
+  }
+
+  private takeSent(sessionId: string, text: string): { text: string; askId?: string } | undefined {
+    const list = this.appSent.get(sessionId) ?? [];
+    const i = list.findIndex((x) => x.text.trim() === text.trim());
+    return i < 0 ? undefined : list.splice(i, 1)[0];
+  }
+
+  private maybeUpdate(s: Session, item: ThreadItem): void {
+    if (!this.wantUpdate.delete(s.id) || this.viewing === s.id) return;
+    this.notify({ event: 'update', sessionId: s.id, askId: null, title: s.name, body: item.text, options: [] });
+  }
+
+  private onUserItem(item: ThreadItem): void {
+    const { repo } = this.deps;
+    if (item.source === 'terminal') {
+      for (const a of closeOnUserMessage(repo.openAsks(), item)) repo.upsertAsk(a);
+    } else if (item.askId) {
+      // The echo of an app reply; it can arrive before or after the receipt.
+      const ask = repo.ask(item.askId);
+      if (ask && (ask.state === 'open' || ask.state === 'answered')) repo.upsertAsk(answerFromApp(ask, item));
+    }
+    this.changed();
+  }
+
+  // --- asks ---
+
+  private later(sessionId: string, step: () => Promise<void> | void): void {
+    const q = (this.queues.get(sessionId) ?? Promise.resolve()).then(step).catch(report);
+    this.queues.set(sessionId, q);
+  }
+
+  private async detect(ev: DetectorEvent): Promise<void> {
+    if (!this.running) return;
+    const done = this.deps.detector.handle(ev).then((asks) => this.mergeAsks(asks)).catch(report);
+    // Rules answer at once; the model can take seconds, and later events wait one loop turn for it, no more.
+    await Promise.race([done, new Promise((r) => setImmediate(r))]);
+  }
+
+  private mergeAsks(asks: Ask[]): void {
+    const { repo } = this.deps;
+    for (const a of asks) {
+      if (!this.running) return;
+      const old = repo.ask(a.id);
+      if (!old) {
+        repo.upsertAsk(a);
+        this.notifyAsk(a.blocked ? 'blocked' : 'went-ahead', a);
+      } else if (old.blocked !== a.blocked) {
+        // A blocked flip changes only `blocked`: an ask closed meanwhile stays closed (Ruling 16).
+        repo.upsertAsk({ ...old, blocked: a.blocked });
+        if (a.blocked && old.state === 'open') this.notifyAsk('blocked', old);
+      }
+    }
+    this.changed();
+  }
+
+  private updateAsk(id: string, f: (a: Ask) => Ask): void {
+    const ask = this.deps.repo.ask(id);
+    if (!ask) return;
+    this.deps.repo.upsertAsk(f(ask));
+    this.changed();
+  }
+
+  // --- screens ---
+
+  private async checkScreens(): Promise<void> {
+    await Promise.all([...this.sessions.values()].filter((s) => s.status !== 'ended').map((s) => this.checkScreen(s)));
+  }
+
+  private async checkScreen(s: Session): Promise<void> {
+    const t = s.target;
+    const runner = t.kind === 'none' ? undefined : this.deps.runners.get(t.machine);
+    if (t.kind === 'none' || !runner || !this.running) return;
+    if (this.screening.has(s.id)) {
+      this.recheck.add(s.id); // a read already under way may predate the prompt
+      return;
+    }
+    this.screening.add(s.id);
+    try {
+      const argv =
+        t.kind === 'tmux'
+          ? ['tmux', 'capture-pane', '-p', '-t', t.pane]
+          : ['herdr', 'pane', 'read', t.pane, '--source', 'visible'];
+      const r = await runner.run(argv, { timeoutMs: CHECK_MS });
+      if (r.code === 0) this.later(s.id, () => this.onScreen(s, classifyScreen(r.stdout), r.stdout));
+    } finally {
+      this.screening.delete(s.id);
+      const cur = this.sessions.get(s.id);
+      if (this.recheck.delete(s.id) && cur) void this.checkScreen(cur);
+    }
+  }
+
+  private async onScreen(s: Session, state: ScreenState, text: string): Promise<void> {
+    if (canType(state)) {
+      // The prompt is gone, so it was answered with a key press in the terminal (Ruling 16).
+      for (const a of this.deps.repo.openAsks()) {
+        if (a.sessionId === s.id && (a.kind === 'permission' || a.kind === 'trust')) this.deps.repo.upsertAsk({ ...a, state: 'answered-in-terminal' });
+      }
+      this.changed();
+    }
+    await this.detect({ type: 'screen', sessionId: s.id, machine: s.machine, state, text, at: this.deps.now() });
+  }
+
+  // --- sending ---
+
+  private async send(sessionId: string, text: string, askId?: string): Promise<SendResult> {
+    const s = this.sessions.get(sessionId);
+    if (!s) return held('Unknown session');
+    // Registered before typing: the transcript echo can be read before send() returns.
+    const sent = { text, askId };
+    this.appSent.set(sessionId, [...(this.appSent.get(sessionId) ?? []), sent].slice(-SENT_MAX));
+    const r = await this.deps.sender.send(s, text);
+    if (!r.ok) {
+      this.appSent.set(sessionId, (this.appSent.get(sessionId) ?? []).filter((x) => x !== sent));
+      return r;
+    }
+    if (isStatusRequest(text)) this.wantUpdate.add(sessionId);
+    this.receipt(s, r.receipt, askId);
+    return r;
+  }
+
+  private async answerOption(askId: string, optionIndex: number): Promise<SendResult> {
+    const ask = this.deps.repo.ask(askId);
+    const s = ask?.sessionId ? this.sessions.get(ask.sessionId) : undefined;
+    if (!ask || !s) return held('Unknown ask');
+    if (!KEY_KINDS.includes(ask.kind)) {
+      const text = ask.options[optionIndex];
+      return text === undefined ? held('No such option') : this.send(s.id, text, askId);
+    }
+    const r = await this.deps.sender.pickOption(s, optionIndex);
+    if (r.ok) this.receipt(s, r.receipt, askId);
+    return r;
+  }
+
+  private receipt(s: Session, text: string, askId?: string): void {
+    const { repo, now } = this.deps;
+    const item: ThreadItem = { id: `receipt-${randomUUID()}`, sessionId: s.id, kind: 'receipt', ts: now(), text, askId };
+    repo.addItems([item]);
+    const ask = askId ? repo.ask(askId) : null;
+    if (ask?.state === 'open') repo.upsertAsk(answerFromApp(ask, item)); // the echo, when it comes, takes over
+    this.changed();
+  }
+
+  // --- notifications ---
+
+  private remind(): void {
+    const { repo, now } = this.deps;
+    const open = repo.openAsks();
+    for (const id of dueReminders(open, this.reminded, now(), repo.settings().notify)) {
+      this.reminded.set(id, [...(this.reminded.get(id) ?? []), now()]);
+      this.notifyAsk('reminder', open.find((a) => a.id === id)!);
+    }
+  }
+
+  private notifyAsk(event: NotifyEvent, a: Ask): void {
+    const s = a.sessionId ? this.sessions.get(a.sessionId) : undefined;
+    this.notify({ event, sessionId: a.sessionId, askId: a.id, title: s?.name ?? a.machine, body: a.question, options: a.options });
+  }
+
+  private turnFinished(s: Session): void {
+    this.notify({ event: 'turn-finished', sessionId: s.id, askId: null, title: s.name, body: 'Finished its turn', options: [] });
+  }
+
+  private notify(n: NotifyRequest): void {
+    this.emitter.emit('notify', n);
+  }
+
+  // --- plumbing ---
+
+  private store(s: Session): void {
+    this.sessions.set(s.id, s);
+    this.deps.repo.upsertSession(s);
+    this.changed();
+  }
+
+  private changed(): void {
+    if (this.dirty) return;
+    this.dirty = true;
+    setImmediate(() => {
+      this.dirty = false;
+      if (this.emitter.listenerCount('snapshot') > 0) this.emitter.emit('snapshot', this.snapshot());
+    });
+  }
+
+  private every(name: string, ms: number, f: () => Promise<void>): void {
+    const run = (): void => {
+      void f()
+        .catch(report)
+        .finally(() => {
+          if (this.running) this.timers.set(name, setTimeout(run, ms));
+        });
+    };
+    this.timers.set(name, setTimeout(run, ms));
+  }
+}
+
+function report(e: unknown): void {
+  console.error('switchboard core:', e);
+}

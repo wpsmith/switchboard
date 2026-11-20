@@ -9,9 +9,12 @@ import type { CommandRunner, MachineId, RunResult } from '../../shared/types';
 export class LocalRunner implements CommandRunner {
   readonly machine: MachineId = 'local';
   private readonly env?: NodeJS.ProcessEnv;
+  private readonly tmuxPrefix: string[];
 
-  constructor(opts?: { env?: NodeJS.ProcessEnv }) {
+  /** tmuxPrefix (e.g. ['-L', 'switchboard-test-1']) goes right after `tmux` on every tmux call. */
+  constructor(opts?: { env?: NodeJS.ProcessEnv; tmuxPrefix?: string[] }) {
     this.env = opts?.env;
+    this.tmuxPrefix = opts?.tmuxPrefix ?? [];
   }
 
   run(argv: string[], opts?: { input?: string; timeoutMs?: number }): Promise<RunResult> {
@@ -30,7 +33,8 @@ export class LocalRunner implements CommandRunner {
 
   // done.stdout is always '' here: output goes to onData, so endless streams don't pile up in memory.
   private start(argv: string[], onData: (chunk: string) => void, input?: string): { stop(): void; done: Promise<RunResult> } {
-    const [cmd, ...args] = argv;
+    const [cmd, ...rest] = argv;
+    const args = cmd === 'tmux' ? [...this.tmuxPrefix, ...rest] : rest;
     const child = spawn(cmd, args, { env: this.env ?? process.env, detached: true, stdio: 'pipe' });
     let stderr = '';
     let killed = false;

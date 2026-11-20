@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# MOCK: stand-in for `herdr`, so the app under test never sees the user's real herdr panes (Ruling 12).
+#   herdr agent list   prints [] (no agents)
+#   anything else      exits 0 with no output
+if [ "${1:-}" = agent ] && [ "${2:-}" = list ]; then
+  echo '[]'
+fi
+exit 0
