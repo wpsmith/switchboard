@@ -37,10 +37,10 @@ describe('startHookServer', () => {
 
     const hookScript = join(
       process.cwd(),
-      'out/hook/switchboard-hook.js'
+      'src/hook/switchboard-hook.ts'
     );
 
-    const hookProc = spawn('node', [hookScript], {
+    const hookProc = spawn('node', ['--experimental-strip-types', hookScript], {
       env: {
         ...process.env,
         SWITCHBOARD_HOOK_SOCKET: sockPath,
@@ -83,10 +83,10 @@ describe('switchboard-hook script', () => {
   it('exits 0 without connecting when CLAUDE_CODE_ENTRYPOINT=sdk-cli', async () => {
     const hookScript = join(
       process.cwd(),
-      'out/hook/switchboard-hook.js'
+      'src/hook/switchboard-hook.ts'
     );
 
-    const proc = spawn('node', [hookScript], {
+    const proc = spawn('node', ['--experimental-strip-types', hookScript], {
       env: {
         ...process.env,
         CLAUDE_CODE_ENTRYPOINT: 'sdk-cli'
@@ -113,11 +113,11 @@ describe('switchboard-hook script', () => {
   it('exits 0 within 300ms when socket does not exist', async () => {
     const hookScript = join(
       process.cwd(),
-      'out/hook/switchboard-hook.js'
+      'src/hook/switchboard-hook.ts'
     );
 
     const start = Date.now();
-    const proc = spawn('node', [hookScript], {
+    const proc = spawn('node', ['--experimental-strip-types', hookScript], {
       env: {
         ...process.env,
         SWITCHBOARD_HOOK_SOCKET: '/tmp/nonexistent-socket-' + Math.random()
