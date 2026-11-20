@@ -37,7 +37,7 @@ describe('startHookServer', () => {
 
     const hookScript = join(
       process.cwd(),
-      'out/main/hook/switchboard-hook.js'
+      'out/hook/switchboard-hook.js'
     );
 
     const hookProc = spawn('node', [hookScript], {
@@ -83,7 +83,7 @@ describe('switchboard-hook script', () => {
   it('exits 0 without connecting when CLAUDE_CODE_ENTRYPOINT=sdk-cli', async () => {
     const hookScript = join(
       process.cwd(),
-      'out/main/hook/switchboard-hook.js'
+      'out/hook/switchboard-hook.js'
     );
 
     const proc = spawn('node', [hookScript], {
@@ -113,7 +113,7 @@ describe('switchboard-hook script', () => {
   it('exits 0 within 300ms when socket does not exist', async () => {
     const hookScript = join(
       process.cwd(),
-      'out/main/hook/switchboard-hook.js'
+      'out/hook/switchboard-hook.js'
     );
 
     const start = Date.now();
