@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, shell, Tray, WebContentsView, type Rectangle } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, screen, shell, Tray, WebContentsView, type Rectangle } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { join } from 'node:path';
@@ -248,16 +248,14 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   const cfg = process.env.SWITCHBOARD_CLASSIFIER === 'off' ? { provider: 'off' as const } : repo.settings().classifier;
   const classifier = createClassifier(cfg);
   const runners = new Map<MachineId, CommandRunner>([['local', new LocalRunner({ tmuxPrefix: paths.tmuxArgs })]]);
-  // Remote machines: the hosts in ~/.ssh/config, minus git hosts, each turned on or off in Settings (spec 6.8).
-  // ponytail: read once at start, so a host turned on or off takes effect at the next launch.
+  // Remote machines: the hosts in ~/.ssh/config, minus git hosts; Core connects the ones Settings leave on (spec 6.8).
+  // ponytail: ~/.ssh/config is read once at start, so a host added to it shows up at the next launch.
   const sshText = fs.existsSync(paths.sshConfig) ? fs.readFileSync(paths.sshConfig, 'utf8') : '';
-  const hosts = repo.settings().hosts;
+  const hosts = parseSshConfig(sshText).map(({ host }) => ({ host, defaultEnabled: !OFF_BY_DEFAULT.includes(host) }));
   ensureControlDir(paths.sshDir);
-  for (const { host } of parseSshConfig(sshText)) {
-    if (!(hosts[host] ?? !OFF_BY_DEFAULT.includes(host))) continue;
-    // -F only for a test's config: given -F, ssh skips /etc/ssh/ssh_config.
-    runners.set(host, new SshRunner({ host, controlDir: paths.sshDir, configFile: process.env.SWITCHBOARD_SSH_CONFIG ? paths.sshConfig : undefined }));
-  }
+  // -F only for a test's config: given -F, ssh skips /etc/ssh/ssh_config.
+  const connect = (host: MachineId): CommandRunner =>
+    new SshRunner({ host, controlDir: paths.sshDir, configFile: process.env.SWITCHBOARD_SSH_CONFIG ? paths.sshConfig : undefined });
   const sender = new Sender({
     runnerFor: (m) => {
       const r = runners.get(m);
@@ -276,7 +274,10 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     pollMs: POLL_MS,
     now: Date.now,
     projectsDir: paths.projectsDir,
-    hookSetup: settingsHooks
+    hookSetup: settingsHooks,
+    hosts,
+    connect,
+    copy: (text) => clipboard.writeText(text)
   });
   installWakeHandler(core.monitors); // a wake from sleep probes every remote machine at once (Ruling 5)
   // Only one instance runs (the lock below), so a socket file left here is stale from a crash.

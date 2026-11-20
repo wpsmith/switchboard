@@ -3,7 +3,7 @@
 import type { LaunchForm } from '../../shared/types';
 import { finalSlug, slug } from '../../main/exec/quote';
 import { esc } from '../format';
-import { registerView, snapshot } from '../router';
+import { registerView, snapshot, STATE_WORD } from '../router';
 
 const FOLDER_SVG = '<svg viewBox="0 0 20 16" width="17" height="14" aria-hidden="true"><path d="M1 3a2 2 0 0 1 2-2h4.2l2 2H17a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="currentColor"/></svg>';
 const DEFAULT_DIR = '~/Projects/personal/assistant'; // the prototype's default
@@ -12,18 +12,39 @@ const base = (p: string): string => p.replace(/\/+$/, '').split('/').pop() ?? ''
 let form = { machine: 'local', dir: DEFAULT_DIR, name: slug(base(DEFAULT_DIR)), nameEdited: false, prompt: '', where: 'tmux' as LaunchForm['where'] };
 const nav = { open: false, path: [] as string[] }; // path: folders below ~
 const seq = { preview: 0, nav: 0 }; // only the latest answer is drawn
+let machinesDrawn = ''; // the Machine options last drawn
 
 /** What the core gets: the name as its final slug, the first message trimmed. */
 const value = (): LaunchForm => ({ machine: form.machine, dir: form.dir, name: finalSlug(form.name), prompt: form.prompt.trim(), where: form.where });
 
+/** Prototype marker 20: This Mac and the hosts that are on; one that isn't connected is greyed out, with its state. */
+const machineOptions = (): string =>
+  snapshot()
+    .machines.filter((m) => m.enabled)
+    .map((m) => {
+      const up = m.state === 'connected';
+      return `<option value="${esc(m.id)}" ${m.id === form.machine ? 'selected' : ''} ${up ? '' : 'disabled'}>${esc(m.label)}${up ? '' : ` (${STATE_WORD[m.state]})`}</option>`;
+    })
+    .join('');
+
 registerView('new', (root) => {
-  if (root.querySelector('#nsf')) return;
-  // ponytail: This Mac only; remote machines join the list with T29.
-  const machines = snapshot().machines.filter((m) => m.id === 'local');
+  const f0 = root.querySelector<HTMLFormElement>('#nsf');
+  if (f0) {
+    // A Snapshot redraw only updates the machine list, as machines connect and go away.
+    const sel = f0.elements.namedItem('machine') as HTMLSelectElement, html = machineOptions();
+    if (html === machinesDrawn) return;
+    sel.innerHTML = machinesDrawn = html;
+    if (sel.value !== form.machine) {
+      form.machine = sel.value;
+      void preview(f0);
+    }
+    return;
+  }
+  machinesDrawn = machineOptions();
   root.innerHTML = `<div class="head"><div class="ttl"><span class="name">New session</span><span class="path">Starts Claude in tmux or herdr, on this Mac or over SSH, so the app can read it and reply to it</span></div></div>
     <form class="ns" id="nsf">
-      <label>Machine<select name="machine">${machines.map((m) => `<option value="${esc(m.id)}" ${m.id === form.machine ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select>
-        <span class="hint">This Mac, or a host from your ~/.ssh/config. Git hosts are left out.</span></label>
+      <div class="fld"><label for="nsmachine">Machine</label><select id="nsmachine" name="machine" aria-describedby="nsmhint">${machinesDrawn}</select>
+        <span class="hint" id="nsmhint">This Mac, or a host from your ~/.ssh/config. Git hosts are left out.</span></div>
       <div class="fld"><label for="nsdir">Folder</label>
         <div class="fpick"><input type="text" id="nsdir" name="dir" value="${esc(form.dir)}" required>
           <button type="button" class="ficon" id="fbtn" data-fnav="1" aria-label="Browse folders" aria-expanded="false" aria-controls="fnav">${FOLDER_SVG}</button></div>
@@ -39,6 +60,7 @@ registerView('new', (root) => {
     </form>`;
   const f = root.querySelector<HTMLFormElement>('#nsf')!;
   const field = (n: string) => f.elements.namedItem(n) as HTMLInputElement; // not f.dir/f.name: those are form properties
+  form.machine = field('machine').value; // the machine picked last time may since have been turned off
 
   const setDir = (dir: string): void => {
     form.dir = dir;
@@ -63,6 +85,7 @@ registerView('new', (root) => {
     form = { ...form, machine: String(d.get('machine')), name: String(d.get('name')), prompt: String(d.get('prompt')), where: d.get('where') as LaunchForm['where'] };
     if (t.name === 'dir') setDir(String(d.get('dir')));
     else void preview(f);
+    if (t.name === 'machine') void renderNav(f); // the folders of the machine picked
   });
 
   f.addEventListener('click', (e) => {

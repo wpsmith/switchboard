@@ -5,7 +5,9 @@ const MAX_LABEL = 90;
 
 /** The menu bar count: open asks plus machines that need a sign-in, or '' at zero (prototype marker 1). */
 export function trayTitle(s: Snapshot): string {
-  const n = s.asks.filter((a) => a.state === 'open').length + s.machines.filter((m) => m.state === 'signed-out').length;
+  const open = s.asks.filter((a) => a.state === 'open');
+  const asked = new Set(open.filter((a) => a.kind === 'machine').map((a) => a.machine)); // the machine's own ask counts it
+  const n = open.length + s.machines.filter((m) => m.state === 'signed-out' && !asked.has(m.id)).length;
   return n === 0 ? '' : String(n);
 }
 

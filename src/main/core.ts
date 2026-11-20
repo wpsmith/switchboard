@@ -7,6 +7,7 @@ import type {
   HookMessage,
   Machine,
   MachineId,
+  MachineState,
   NotifyEvent,
   SendResult,
   Session,
@@ -31,7 +32,7 @@ import { Launcher } from './launch/launcher';
 import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
 import { finalSlug } from './exec/quote';
 import type { HookSetup } from './hooks/install-flow';
-import { MachineMonitor } from './machines/machine';
+import { MachineMonitor, signInCommand } from './machines/machine';
 import { SshRunner } from './exec/ssh';
 import { pageTitle, Reviews } from './lavish/reviews';
 
@@ -59,6 +60,11 @@ export interface CoreDeps {
   backoffMs?: number[];
   /** A local review page's <title> (default: fetched); tests pass a fake so no real Lavish server is read. */
   pageTitle?: (url: string) => Promise<string | null>;
+  /** Every remote host from ~/.ssh/config and whether it's on when Settings don't say (spec 6.8); `connect` makes its runner. */
+  hosts?: { host: MachineId; defaultEnabled: boolean }[];
+  connect?: (host: MachineId) => CommandRunner;
+  /** Puts text on the clipboard: signIn(machine, 'copy'). */
+  copy?: (text: string) => void;
 }
 
 const SCREEN_MS = 5_000;
@@ -73,6 +79,8 @@ const MACHINE_PROBLEM: Partial<Record<Machine['state'], string>> = {
   unreachable: 'No answer. The instance may be stopped.',
   'signed-out': 'AWS sign-in for profile qa-dev expired.'
 };
+const SIGNED_OUT_ASK = 'AWS sign-in expired. Sign in so the app can read and reply to sessions there again.'; // prototype marker 3
+const SIGNIN_MS = 300_000; // the browser sign-in waits on the user
 const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answered with key presses
 const held = (detail: string): SendResult => ({ ok: false, held: 'error', detail });
 const notYet = (what: string) => async (): Promise<never> => {
@@ -117,12 +125,8 @@ export class Core {
   constructor(private readonly deps: CoreDeps) {
     const { repo } = deps;
     const launcher = new Launcher(deps.runners, deps.now);
-    for (const [id, runner] of deps.runners) {
-      if (id === 'local') continue;
-      const m = new MachineMonitor(id, runner instanceof SshRunner ? runner.prober() : runner, { now: deps.now, backoffMs: deps.backoffMs ?? BACKOFF_MS });
-      m.onChange(() => this.machineChanged(m));
-      this.monitors.push(m);
-    }
+    for (const { host } of deps.hosts ?? []) if (this.hostOn(host) && !deps.runners.has(host) && deps.connect) deps.runners.set(host, deps.connect(host));
+    for (const [id, runner] of deps.runners) if (id !== 'local') this.addMonitor(id, runner);
     this.api = {
       getSnapshot: async () => this.snapshot(),
       getThread: async (id) => repo.thread(id),
@@ -136,6 +140,7 @@ export class Core {
       },
       updateSettings: async (patch) => {
         repo.updateSettings(patch);
+        if (patch.hosts && this.running) this.applyHosts();
         this.changed();
       },
       previewLaunch: async (form) => launchPreview(form),
@@ -168,7 +173,8 @@ export class Core {
         if (url === null) throw new Error('Unknown review');
         return url;
       },
-      signIn: notYet('signIn'),
+      signIn: (machine, mode) => this.signIn(machine, mode),
+      checkMachine: (machine) => this.checkMachine(machine),
       focusTerminal: (id) => this.focusTerminal(id),
       setViewing: async (id) => this.setViewing(id),
       ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply') })
@@ -194,11 +200,23 @@ export class Core {
     for (const s of repo.listSessions()) this.sessions.set(s.id, s);
     // Seed reminder clocks for existing open asks so they don't burst at first poll (Ruling 25)
     for (const a of repo.openAsks()) this.caughtUp.set(a.id, now());
-    for (const [id, runner] of this.deps.runners) {
+    this.addMachines(this.deps.runners);
+    for (const { host } of this.deps.hosts ?? []) if (!this.deps.runners.has(host)) this.hostOff(host);
+    await this.tick();
+    this.every('poll', this.deps.pollMs, () => this.tick());
+    for (const m of this.monitors) this.watch(m); // not awaited: a slow machine doesn't hold up the rest
+    this.every('reviews', this.deps.pollMs, () => (this.reviewPoll = this.pollReviews()));
+    this.every('screens', SCREEN_MS, () => this.checkScreens());
+    this.every('retention', DAY_MS, prune); // spec 6.6
+    void this.checkScreens();
+  }
+
+  /** Machines that are on: each one's entry, session registry and reviews. */
+  private addMachines(runners: Iterable<[MachineId, CommandRunner]>): void {
+    const { repo, now } = this.deps;
+    for (const [id, runner] of runners) {
       const mon = this.monitor(id);
-      const m: Machine = { id, label: id === 'local' ? 'This Mac' : id, state: mon?.state ?? 'connected', since: mon?.since ?? now(), enabled: true };
-      this.machines.set(id, m);
-      repo.upsertMachine(m);
+      this.setMachine({ id, label: id === 'local' ? 'This Mac' : id, state: mon?.state ?? 'connected', since: mon?.since ?? now(), enabled: true });
       this.registries.set(
         id,
         new Registry({
@@ -223,13 +241,6 @@ export class Core {
         })
       );
     }
-    await this.tick();
-    this.every('poll', this.deps.pollMs, () => this.tick());
-    for (const m of this.monitors) this.watch(m); // not awaited: a slow machine doesn't hold up the rest
-    this.every('reviews', this.deps.pollMs, () => (this.reviewPoll = this.pollReviews()));
-    this.every('screens', SCREEN_MS, () => this.checkScreens());
-    this.every('retention', DAY_MS, prune); // spec 6.6
-    void this.checkScreens();
   }
 
   async stop(): Promise<void> {
@@ -326,6 +337,92 @@ export class Core {
     return this.monitors.find((m) => m.id === id);
   }
 
+  private addMonitor(id: MachineId, runner: CommandRunner): MachineMonitor {
+    const m = new MachineMonitor(id, runner instanceof SshRunner ? runner.prober() : runner, { now: this.deps.now, backoffMs: this.deps.backoffMs ?? BACKOFF_MS });
+    m.onChange(() => this.machineChanged(m));
+    this.monitors.push(m); // the same array main gave installWakeHandler
+    return m;
+  }
+
+  private setMachine(m: Machine): void {
+    this.machines.set(m.id, m);
+    this.deps.repo.upsertMachine(m);
+  }
+
+  /** Settings win; a host they don't mention is on unless it's off by default (spec 6.8). */
+  private hostOn(host: MachineId): boolean {
+    return this.deps.repo.settings().hosts[host] ?? this.deps.hosts?.find((h) => h.host === host)?.defaultEnabled ?? true;
+  }
+
+  /** A host turned on or off in Settings starts or stops at once, without a restart. */
+  private applyHosts(): void {
+    const ids = new Set([...(this.deps.hosts ?? []).map((h) => h.host), ...[...this.deps.runners.keys()].filter((id) => id !== 'local')]);
+    for (const id of ids) {
+      const on = this.hostOn(id);
+      if (!on && this.deps.runners.has(id)) this.hostOff(id);
+      if (!on || this.deps.runners.has(id) || !this.deps.connect) continue;
+      const runner = this.deps.connect(id);
+      this.deps.runners.set(id, runner); // the map the Sender and the Launcher read
+      const mon = this.addMonitor(id, runner);
+      this.addMachines([[id, runner]]);
+      this.watch(mon);
+    }
+    this.changed();
+  }
+
+  /** A host that's off: listed, with nothing running on it and nothing to sign in to. */
+  // ponytail: its ssh ControlMaster isn't told to exit; ControlPersist closes it.
+  private hostOff(id: MachineId): void {
+    const mon = this.monitor(id);
+    if (mon) this.monitors.splice(this.monitors.indexOf(mon), 1);
+    clearTimeout(this.timers.get(`machine:${id}`));
+    this.timers.delete(`machine:${id}`);
+    this.kicks.delete(id);
+    this.registries.get(id)?.stop();
+    this.registries.delete(id);
+    this.reviews.delete(id);
+    this.deps.runners.delete(id);
+    this.closeMachineAsk(id);
+    this.setMachine({ id, label: id, state: 'unreachable', since: this.deps.now(), enabled: false });
+  }
+
+  /** A signed-out machine is a blocked ask (spec 6.4); it closes when the machine connects again. */
+  private openMachineAsk(m: Machine): void {
+    const id = `machine:${m.id}`;
+    if (this.deps.repo.ask(id)?.state === 'open') return;
+    this.deps.repo.upsertAsk({
+      id, sessionId: null, machine: m.id, kind: 'machine', itemId: null, question: SIGNED_OUT_ASK, context: '', options: [],
+      blocked: true, since: m.since, state: 'open', answerItemId: null, closedAt: null
+    });
+  }
+
+  private closeMachineAsk(machine: MachineId): void {
+    const a = this.deps.repo.ask(`machine:${machine}`);
+    if (a?.state === 'open') this.deps.repo.upsertAsk(markHandled(a, this.deps.now()));
+  }
+
+  /** "I've signed in" and "Try again": probe now. Connected, the ask has closed and the machine is polled at once. */
+  private async checkMachine(id: MachineId): Promise<MachineState> {
+    const mon = this.monitor(id);
+    if (!mon) return this.machines.get(id)?.state ?? 'unreachable';
+    await mon.wake();
+    if (mon.state === 'connected') void this.kicks.get(id)?.(); // the session list now, even if it never went away
+    return mon.state;
+  }
+
+  /** Only ever from the confirmation (spec 6.8). 'run' runs on this Mac, where the browser sign-in opens. */
+  private async signIn(machine: MachineId, mode: 'run' | 'copy'): Promise<void> {
+    const cmd = signInCommand();
+    if (mode === 'copy') {
+      if (!this.deps.copy) throw new Error('No clipboard');
+      return this.deps.copy(cmd);
+    }
+    if (mode !== 'run') throw new Error(`Unknown sign-in mode ${String(mode)}`);
+    const r = await this.deps.runners.get('local')?.run(cmd.split(' '), { timeoutMs: SIGNIN_MS });
+    if (r && r.code !== 0) throw new Error(`${cmd} failed: ${r.stderr.trim() || `exit ${r.code}`}`);
+    await this.checkMachine(machine);
+  }
+
   /**
    * Probe, then poll while connected; offline, retry with backoff. A failed poll may be the connection
    * going, so it's probed again at once. Coming back (a wake from sleep) runs the loop now.
@@ -334,7 +431,7 @@ export class Core {
     const name = `machine:${mon.id}`;
     let busy = false;
     const run = async (): Promise<void> => {
-      if (busy || !this.running) return;
+      if (busy || !this.running || this.monitor(mon.id) !== mon) return; // not once the host is turned off
       busy = true;
       clearTimeout(this.timers.get(name));
       try {
@@ -343,7 +440,7 @@ export class Core {
         report(e);
       }
       busy = false;
-      if (this.running) this.timers.set(name, setTimeout(run, mon.state === 'connected' ? this.deps.pollMs : mon.nextBackoffMs()));
+      if (this.running && this.monitor(mon.id) === mon) this.timers.set(name, setTimeout(run, mon.state === 'connected' ? this.deps.pollMs : mon.nextBackoffMs()));
     };
     this.kicks.set(mon.id, run);
     void run();
@@ -351,10 +448,11 @@ export class Core {
 
   private machineChanged(mon: MachineMonitor): void {
     const old = this.machines.get(mon.id);
-    if (!old || !this.running) return;
+    if (!old || !this.running || this.monitor(mon.id) !== mon) return;
     const m: Machine = { ...old, state: mon.state, since: mon.since };
-    this.machines.set(m.id, m);
-    this.deps.repo.upsertMachine(m);
+    this.setMachine(m);
+    if (m.state === 'signed-out') this.openMachineAsk(m);
+    if (m.state === 'connected') this.closeMachineAsk(m.id);
     // Followers stop with the connection; when it's back they carry on from the stored offsets, as a gap.
     if (m.state !== 'connected') this.registries.get(m.id)?.stop(true);
     else void this.kicks.get(m.id)?.();

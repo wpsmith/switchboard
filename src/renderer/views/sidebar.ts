@@ -1,6 +1,6 @@
 // The sidebar (prototype markers 3, 4, 5, 7), ported from the prototype's renderSide.
-import type { Ask, Session, Snapshot } from '../../shared/types';
-import { agoShort, clock, esc, minsSince } from '../format';
+import type { Ask, Machine, MachineId, Session, Snapshot } from '../../shared/types';
+import { ago, agoShort, clock, esc, minsSince } from '../format';
 import { currentView, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
 import { flashAsk } from './pins';
 import { savedAnswers } from './saved';
@@ -37,18 +37,46 @@ function unreadCount(s: Session, viewing: boolean): number {
   return u?.n ?? 0;
 }
 
+// What "I've signed in" or "Try again" last found, shown until the machine connects (spec 6.8).
+const checked = new Map<MachineId, string>();
+
+async function checkMachine(id: MachineId): Promise<void> {
+  checked.set(id, 'Checking…');
+  refresh();
+  const state = await window.inbox.checkMachine(id).catch(() => 'unreachable' as const);
+  if (state === 'connected') checked.delete(id);
+  else checked.set(id, `Still ${STATE_WORD[state]}`);
+  refresh();
+}
+
+const still = (id: MachineId): string => (checked.has(id) ? `<span class="still" role="status">${esc(checked.get(id))}</span>` : '');
+const signInButtons = (id: MachineId): string =>
+  `<span class="macts"><button class="chip" data-signin="${esc(id)}">Sign in to AWS</button><button class="chip ghost" data-check="${esc(id)}">I've signed in</button></span>`;
+
+/** Prototype marker 8: what's wrong with a machine, under its heading. */
+function machineNotice(M: Machine): string {
+  const since = ago(minsSince(M.since));
+  if (M.state === 'connecting') return `<div class="mprob conn">Connecting through AWS SSM…</div>`;
+  if (M.state === 'unreachable')
+    return `<div class="mprob">No answer for ${since}. The instance may be stopped. What its sessions write meanwhile shows up when it's back.${still(M.id)}<button class="chip" data-check="${esc(M.id)}">Try again</button></div>`;
+  if (M.state === 'signed-out') return `<div class="mprob">AWS sign-in for profile qa-dev expired ${since} ago.${still(M.id)}${signInButtons(M.id)}</div>`;
+  return '';
+}
+
 export function renderSidebar(root: HTMLElement): void {
   const snap = snapshot(), v = currentView();
   const byId = new Map(snap.sessions.map((s) => [s.id, s]));
   const asks = openAsks(snap);
-  const signedOut = snap.machines.filter((m) => m.state === 'signed-out');
   const label = (id: string) => snap.machines.find((m) => m.id === id)?.label ?? id;
+  for (const m of snap.machines) if (m.state === 'connected') checked.delete(m.id);
 
-  let h = `<button class="newbtn" data-new="1">New session</button><div class="grp"><span>Waiting on you (${asks.length + signedOut.length})</span></div>`;
-  h += signedOut
+  // A signed-out machine is an ask (spec 6.4); clicking it, or Sign in to AWS, opens the confirmation.
+  const machineAsks = asks.filter((a) => a.kind === 'machine');
+  let h = `<button class="newbtn" data-new="1">New session</button><div class="grp"><span>Waiting on you (${asks.length})</span></div>`;
+  h += machineAsks
     .map(
-      (m) => `<div class="item mrow"><span class="top"><span class="name">${esc(m.label)}</span><span class="mlabel">machine</span><span class="end">${clock(m.since)}</span></span>
-      <span class="snip">AWS sign-in expired. Sign in so the app can read and reply to sessions there again.</span></div>`
+      (a) => `<div class="item mrow" data-signin="${esc(a.machine)}"><span class="top"><span class="name">${esc(label(a.machine))}</span><span class="mlabel">machine</span><span class="end">${clock(a.since)}</span></span>
+      <span class="snip">${esc(a.question)}</span>${still(a.machine)}${signInButtons(a.machine)}</div>`
     )
     .join('');
   const rows = asks.filter((a) => a.sessionId && byId.has(a.sessionId));
@@ -64,7 +92,7 @@ export function renderSidebar(root: HTMLElement): void {
     </button>`;
         })
         .join('')
-    : signedOut.length
+    : machineAsks.length
       ? ''
       : `<div class="none">Nothing is waiting on you.</div>`;
   h += todoGroup(snap);
@@ -75,7 +103,9 @@ export function renderSidebar(root: HTMLElement): void {
       .sort((x, y) => Number(y.status === 'busy') - Number(x.status === 'busy') || y.lastActivity - x.lastActivity);
     if (!list.length) continue;
     const bad = M.state === 'signed-out' || M.state === 'unreachable';
-    h += `<div class="grp"><span>${esc(M.label)}</span>${M.id === 'local' ? '' : `<span class="mst ${bad ? 'bad' : M.state === 'connected' ? 'ok' : ''}">${STATE_WORD[M.state]}</span>`}</div>`;
+    const remote = M.id !== 'local' && M.enabled; // a host turned off in Settings has no state to show
+    h += `<div class="grp"><span>${esc(M.label)}</span>${remote ? `<span class="mst ${bad ? 'bad' : M.state === 'connected' ? 'ok' : ''}">${STATE_WORD[M.state]}</span>` : ''}</div>`;
+    if (remote) h += machineNotice(M);
     h += list
       .map((s) => {
         const sel = v?.kind === 'session' && v.id === s.id;
@@ -110,6 +140,9 @@ export function renderSidebar(root: HTMLElement): void {
 }
 
 document.addEventListener('click', (e) => {
+  const m = (e.target as Element).closest<HTMLElement>('.side [data-signin], .side [data-check]');
+  if (m?.dataset.check) return void checkMachine(m.dataset.check);
+  if (m?.dataset.signin) return navigate({ kind: 'signin', machine: m.dataset.signin });
   const b = (e.target as Element).closest<HTMLButtonElement>('.side button');
   if (!b) return;
   if (b.dataset.new) return navigate({ kind: 'new' });
