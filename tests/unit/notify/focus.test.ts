@@ -5,6 +5,7 @@ import type { ReplyTarget } from '../../../src/shared/types';
 
 const NONE: ReplyTarget = { kind: 'none' };
 const TMUX: ReplyTarget = { kind: 'tmux', machine: 'local', pane: '%7', label: 'x:1' };
+const HERDR: ReplyTarget = { kind: 'herdr', machine: 'local', pane: 'w5:p1', label: 'pa-fx-herdr' };
 
 test('tmux: select-window, then select-pane, on the hook pane', () => {
   const cmds = focusCommands({ TMUX_PANE: '%4' }, null, TMUX);
@@ -49,4 +50,17 @@ test('any other app: open -b <bundle>', () => {
 
 test('nothing known: no commands', () => {
   expect(focusCommands({}, null, NONE)).toEqual([]);
+});
+
+test('herdr: herdr agent focus with label', () => {
+  const cmds = focusCommands({}, null, HERDR);
+  expect(cmds[0]).toEqual({ cmd: 'herdr', args: ['agent', 'focus', 'pa-fx-herdr'] });
+  expect(cmds).toHaveLength(1);
+});
+
+test('herdr with bundle: herdr agent focus then open -b', () => {
+  const cmds = focusCommands({ __CFBundleIdentifier: 'com.mitchellh.ghostty' }, null, HERDR);
+  expect(cmds).toHaveLength(2);
+  expect(cmds[0]).toEqual({ cmd: 'herdr', args: ['agent', 'focus', 'pa-fx-herdr'] });
+  expect(cmds[1]).toEqual({ cmd: 'open', args: ['-b', 'com.mitchellh.ghostty'] });
 });

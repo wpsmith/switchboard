@@ -27,6 +27,7 @@ import { launchPreview } from './launch/command';
 import { listFolders } from './launch/folders';
 import { Launcher } from './launch/launcher';
 import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
+import { finalSlug } from './exec/quote';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -84,6 +85,7 @@ export class Core {
   private viewing: string | null = null;
   private running = false;
   private dirty = false;
+  private launched = new Map<string, { machine: MachineId; name: string; until: number }>(); // recently launched sessions for auto-open
 
   constructor(private readonly deps: CoreDeps) {
     const { repo } = deps;
@@ -112,7 +114,11 @@ export class Core {
       setTodoDone: notYet('setTodoDone'),
       saveAnswer: notYet('saveAnswer'),
       searchSaved: notYet('searchSaved'),
-      launch: (form) => launcher.launch(form),
+      launch: async (form) => {
+        const r = await launcher.launch(form);
+        if (r.ok) this.rememberLaunch(form.machine, finalSlug(form.name));
+        return r;
+      },
       listFolders: async (machine, path) => {
         const r = deps.runners.get(machine);
         if (!r) throw new Error(`No connection to ${machine}`);
@@ -175,7 +181,10 @@ export class Core {
     };
   }
 
-  on(ev: 'notify', cb: (n: NotifyRequest) => void): void {
+  on(ev: 'notify', cb: (n: NotifyRequest) => void): void;
+  on(ev: 'navigate', cb: (n: { sessionId: string }) => void): void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  on(ev: any, cb: any): void {
     this.emitter.on(ev, cb);
   }
 
@@ -234,6 +243,31 @@ export class Core {
     for (const l of live) {
       const old = this.sessions.get(l.id);
       this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now() }, old);
+      // Auto-open newly discovered sessions that match a recent launch (T21b)
+      if (!old) this.checkLaunchedMatch(l);
+    }
+  }
+
+  /** Remembers a launch for 30s so the session can be auto-opened when it appears (T21b). */
+  private rememberLaunch(machine: MachineId, name: string): void {
+    const key = `${machine}:${name}`;
+    const until = this.deps.now() + 30_000;
+    this.launched.set(key, { machine, name, until });
+  }
+
+  /** Checks if a session matches a recent launch and navigates to it (T21b). */
+  private checkLaunchedMatch(s: LiveSession): void {
+    const now = this.deps.now();
+    // Clean up expired launches
+    for (const [k, v] of this.launched) {
+      if (v.until < now) this.launched.delete(k);
+    }
+    // Check if this session matches a recent launch
+    const key = `${s.machine}:${s.name}`;
+    const launch = this.launched.get(key);
+    if (launch && launch.until >= now) {
+      this.launched.delete(key);
+      this.emitter.emit('navigate', { sessionId: s.id });
     }
   }
 

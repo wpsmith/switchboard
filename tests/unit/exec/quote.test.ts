@@ -21,6 +21,14 @@ describe('slug', () => {
   test('converts to lowercase kebab case with trailing dash', () => {
     expect(slug('My Fix Session!!')).toBe('my-fix-session-');
   });
+
+  test('keeps underscores', () => {
+    expect(slug('cb_worker v2')).toBe('cb_worker-v2');
+  });
+
+  test('keeps leading and trailing underscores', () => {
+    expect(slug('__x__')).toBe('__x__');
+  });
 });
 
 describe('finalSlug', () => {
@@ -30,5 +38,9 @@ describe('finalSlug', () => {
 
   test('falls back to session for empty slug', () => {
     expect(finalSlug('---')).toBe('session');
+  });
+
+  test('keeps underscores', () => {
+    expect(finalSlug('__x__')).toBe('__x__');
   });
 });

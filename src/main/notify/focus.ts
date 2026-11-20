@@ -37,11 +37,24 @@ end run`;
 /**
  * The commands that bring a session's terminal to the front, as `notify.sh focus` does: the tmux pane,
  * then iTerm2's session, Terminal.app's tab (by tty), or any other app by its bundle id.
+ * For herdr: herdr agent focus, then the terminal app.
  */
 export function focusCommands(env: HookMessage['env'], tty: string | null, target: ReplyTarget): { cmd: string; args: string[] }[] {
   const out: { cmd: string; args: string[] }[] = [];
+
+  // herdr: focus the agent, then activate the terminal app
+  if (target.kind === 'herdr') {
+    out.push({ cmd: 'herdr', args: ['agent', 'focus', target.label] });
+    const bundle = env.__CFBundleIdentifier;
+    if (bundle) out.push({ cmd: 'open', args: ['-b', bundle] });
+    return out;
+  }
+
+  // tmux: select the pane
   const pane = env.TMUX_PANE ?? (target.kind === 'tmux' ? target.pane : undefined);
   if (pane) out.push({ cmd: 'tmux', args: ['select-window', '-t', pane, ';', 'select-pane', '-t', pane] });
+
+  // Then focus the terminal app
   const bundle = env.__CFBundleIdentifier;
   if (env.ITERM_SESSION_ID) {
     const id = env.ITERM_SESSION_ID;

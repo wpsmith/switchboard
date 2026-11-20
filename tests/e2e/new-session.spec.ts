@@ -82,3 +82,12 @@ test('Start session calls launch and shows the receipt', async () => {
   await expect(f.window.locator('#nsf [role=status]')).toHaveText('Typed by FakeCore');
   await expect(field('First message (optional)')).toHaveValue('');
 });
+
+test('herdr preview shows two-step command', async () => {
+  await f.window.getByLabel('herdr').check();
+  await expect(preview()).toHaveText("pane=$(herdr pane split --direction right --cwd ~/'Projects/personal/assistant')   # new pane, prints its id\nherdr agent start assistant --kind claude --pane \"$pane\" -- --dangerously-skip-permissions --verbose --chrome");
+  await field('Session name').fill('cb_worker v2');
+  await field('First message (optional)').fill('go');
+  await expect(preview()).toContainText('herdr agent start cb_worker-v2');
+  await expect(preview()).toContainText("--chrome 'go'");
+});

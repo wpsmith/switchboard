@@ -31,6 +31,28 @@ describe('launchPreview', () => {
     };
     expect(launchPreview(local)).toBe("tmux new-session -d -s assistant-build -c ~/'Projects/personal/assistant' \\\n  claude --dangerously-skip-permissions --verbose --chrome 'fix it'\\''s bug'");
   });
+
+  test('formats local herdr as multi-line with pane split then agent start', () => {
+    const local: LaunchForm = {
+      machine: 'local',
+      dir: '~/Projects/personal/assistant',
+      name: 'assistant-build',
+      prompt: '',
+      where: 'herdr'
+    };
+    expect(launchPreview(local)).toBe("pane=$(herdr pane split --direction right --cwd ~/'Projects/personal/assistant')   # new pane, prints its id\nherdr agent start assistant-build --kind claude --pane \"$pane\" -- --dangerously-skip-permissions --verbose --chrome");
+  });
+
+  test('includes prompt in herdr preview', () => {
+    const local: LaunchForm = {
+      machine: 'local',
+      dir: '~/Projects/personal/assistant',
+      name: 'cb_worker-v2',
+      prompt: 'start building',
+      where: 'herdr'
+    };
+    expect(launchPreview(local)).toBe("pane=$(herdr pane split --direction right --cwd ~/'Projects/personal/assistant')   # new pane, prints its id\nherdr agent start cb_worker-v2 --kind claude --pane \"$pane\" -- --dangerously-skip-permissions --verbose --chrome 'start building'");
+  });
 });
 
 describe('launchCommandString', () => {

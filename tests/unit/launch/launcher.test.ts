@@ -36,11 +36,59 @@ describe('Launcher', () => {
     });
   });
 
-  test('herdr and other machines are not started yet, and nothing runs', async () => {
+  test('other machines are not started yet, and nothing runs', async () => {
     const { r, calls } = runner();
     const l = new Launcher(new Map([['local', r]]), () => AT);
-    expect(await l.launch({ ...form, where: 'herdr' })).toMatchObject({ ok: false, held: 'error' });
     expect(await l.launch({ ...form, machine: 'cutlass' })).toMatchObject({ ok: false, held: 'error' });
     expect(calls).toEqual([]);
+  });
+
+  test('herdr: two-step launch - split pane then start agent', async () => {
+    const runResults = [
+      { code: 0, stdout: 'w7:p2\n', stderr: '' }, // pane split returns pane id
+      { code: 0, stdout: '', stderr: '' }          // agent start
+    ];
+    let callIndex = 0;
+    const calls: string[][] = [];
+    const r: CommandRunner = {
+      machine: 'local',
+      run: async (argv) => {
+        calls.push(argv);
+        return runResults[callIndex++] ?? { code: 1, stdout: '', stderr: 'unexpected call' };
+      },
+      stream: () => ({ stop() {}, done: Promise.resolve({ code: 0, stdout: '', stderr: '' }) })
+    };
+    const res = await new Launcher(new Map([['local', r]]), () => AT).launch({ ...form, where: 'herdr' });
+    expect(res).toEqual({ ok: true, receipt: 'Started with herdr at 09:05' });
+    expect(calls).toEqual([
+      ['herdr', 'pane', 'split', '--direction', 'right', '--cwd', `${os.homedir()}/Projects/x`],
+      ['herdr', 'agent', 'start', 'my-fix-session', '--kind', 'claude', '--pane', 'w7:p2', '--', '--dangerously-skip-permissions', '--verbose', '--chrome', 'hello']
+    ]);
+  });
+
+  test('herdr without prompt: omits prompt from agent start', async () => {
+    const runResults = [
+      { code: 0, stdout: 'w7:p2\n', stderr: '' },
+      { code: 0, stdout: '', stderr: '' }
+    ];
+    let callIndex = 0;
+    const calls: string[][] = [];
+    const r: CommandRunner = {
+      machine: 'local',
+      run: async (argv) => {
+        calls.push(argv);
+        return runResults[callIndex++] ?? { code: 1, stdout: '', stderr: 'unexpected call' };
+      },
+      stream: () => ({ stop() {}, done: Promise.resolve({ code: 0, stdout: '', stderr: '' }) })
+    };
+    const res = await new Launcher(new Map([['local', r]]), () => AT).launch({ ...form, where: 'herdr', prompt: '' });
+    expect(res).toEqual({ ok: true, receipt: 'Started with herdr at 09:05' });
+    expect(calls[1]).toEqual(['herdr', 'agent', 'start', 'my-fix-session', '--kind', 'claude', '--pane', 'w7:p2', '--', '--dangerously-skip-permissions', '--verbose', '--chrome']);
+  });
+
+  test('herdr pane split failure is held', async () => {
+    const { r } = runner({ code: 1, stdout: '', stderr: 'no workspace open\n' });
+    const res = await new Launcher(new Map([['local', r]]), () => AT).launch({ ...form, where: 'herdr' });
+    expect(res).toEqual({ ok: false, held: 'error', detail: 'herdr pane split failed: no workspace open' });
   });
 });

@@ -24,10 +24,11 @@ export function dq(v: string): string {
 
 /**
  * Converts a string to lowercase kebab-case slug.
- * Replaces non-alphanumeric characters with dashes, preserves trailing dash.
+ * Replaces runs of characters other than a-z, 0-9, _, - with a single dash.
+ * Collapses consecutive dashes to one. Removes leading dash. Preserves underscores.
  */
 export function slug(v: string): string {
-  return v.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return v.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/-+/g, '-').replace(/^-/, '');
 }
 
 /**

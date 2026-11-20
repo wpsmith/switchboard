@@ -77,12 +77,19 @@ export class FakeCore {
     this.api = recorded;
   }
 
-  on(ev: 'notify', cb: (n: NotifyRequest) => void): void {
+  on(ev: 'notify', cb: (n: NotifyRequest) => void): void;
+  on(ev: 'navigate', cb: (n: { sessionId: string }) => void): void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  on(ev: any, cb: any): void {
     this.emitter.on(ev, cb);
   }
 
   emitNotify(n: NotifyRequest): void {
     this.emitter.emit('notify', n);
+  }
+
+  emitNavigate(sessionId: string): void {
+    this.emitter.emit('navigate', { sessionId });
   }
 
   static fromFile(json: string): FakeCore {

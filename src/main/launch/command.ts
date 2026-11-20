@@ -63,6 +63,7 @@ export function launchCommandString(form: LaunchForm): string {
 /**
  * Builds the preview string shown in the form.
  * For local tmux, returns multi-line format with backslash continuation.
+ * For local herdr, returns two-line format with pane split then agent start.
  */
 export function launchPreview(form: LaunchForm): string {
   if (form.machine === 'local' && form.where === 'tmux') {
@@ -70,6 +71,13 @@ export function launchPreview(form: LaunchForm): string {
     const promptPart = form.prompt ? ` ${shq(form.prompt)}` : '';
     const claudePart = `claude ${LAUNCH_FLAGS.join(' ')}${promptPart}`;
     return `${tmuxPart} \\\n  ${claudePart}`;
+  }
+
+  if (form.machine === 'local' && form.where === 'herdr') {
+    const splitLine = `pane=$(herdr pane split --direction right --cwd ${shq(form.dir)})   # new pane, prints its id`;
+    const promptPart = form.prompt ? ` ${shq(form.prompt)}` : '';
+    const startLine = `herdr agent start ${form.name} --kind claude --pane "$pane" -- ${LAUNCH_FLAGS.join(' ')}${promptPart}`;
+    return `${splitLine}\n${startLine}`;
   }
 
   return launchCommandString(form);
