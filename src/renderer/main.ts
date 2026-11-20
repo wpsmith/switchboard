@@ -32,5 +32,5 @@ window.inbox.onNavigate(({ sessionId, askId, tab }) => {
   navigate({ kind: 'session', id: sessionId, tab: tab ?? 'thread' });
 });
 // A Snapshot pushed before this answer is newer, so this one only counts if it's the first.
-void window.inbox.getSnapshot().then((s) => started || take(s));
+void window.inbox.getSnapshot().then((s) => started || take(s)).catch(console.error); // onSnapshot still delivers
 setInterval(refresh, CLOCK_TICK_MS); // waiting clocks tick

@@ -124,3 +124,23 @@ test('picking an ask in the menu bar opens the app on it', async () => {
   await expect(f.window.locator('.head .name')).toHaveText('product-cutlass-dashboard');
   await expect(f.window.locator('#pin-a3')).toBeVisible();
 });
+
+test('a failing snapshot or thread fetch leaves no unhandled rejection', async () => {
+  f = await launchFake();
+  await expect(f.window.locator('.head .name')).not.toBeEmpty();
+  const errors: string[] = [];
+  f.window.on('pageerror', (e) => errors.push(e.message));
+  await f.app.evaluate(({ ipcMain, BrowserWindow }, base) => {
+    for (const ch of ['inbox:getThread', 'inbox:getSnapshot']) {
+      ipcMain.removeHandler(ch);
+      ipcMain.handle(ch, () => Promise.reject(new Error(`${ch} failed`)));
+    }
+    // Newer activity everywhere: the open thread refetches and every other session counts its unread.
+    const sessions = base.sessions.map((s: { lastActivity: number }) => ({ ...s, lastActivity: s.lastActivity + 60_000 }));
+    BrowserWindow.getAllWindows()[0].webContents.send('inbox:onSnapshot', { ...base, sessions });
+  }, BASE);
+  await f.window.reload(); // the startup getSnapshot fails too
+  await f.window.waitForLoadState('load');
+  await f.window.evaluate(() => new Promise((r) => setTimeout(r, 500)));
+  expect(errors).toEqual([]);
+});

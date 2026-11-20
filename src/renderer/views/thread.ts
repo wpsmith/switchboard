@@ -74,7 +74,7 @@ registerView('session', (root, v) => {
       if (thread.id !== s.id || thread.snap !== snap) return; // a newer fetch is on its way
       thread.items = items;
       paintThread(root);
-    });
+    }).catch(console.error); // keeps the last thread; the next Snapshot retries
   }
   paintThread(root);
 });

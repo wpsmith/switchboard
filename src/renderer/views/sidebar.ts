@@ -29,7 +29,7 @@ function unreadCount(s: Session, viewing: boolean): number {
       if (seen.get(s.id) !== since) return; // looked at meanwhile
       unread.set(s.id, { at: s.lastActivity, n: items.filter((i) => i.kind === 'agent' && i.ts > since).length });
       refresh();
-    });
+    }).catch(console.error); // keeps the last count until the next activity
   }
   return u?.n ?? 0;
 }
