@@ -172,6 +172,11 @@ A false alarm costs one click ("Mark handled"). A missed ask is the failure this
   - A **busy** session counts as ready. Claude Code queues typed input while it works, and "went ahead" asks come from busy sessions. *(My call.)*
   - If Claude is showing a menu, such as a permission prompt, a question prompt or the trust prompt, don't type free text. The message isn't sent. It stays in the composer, or in the notification's reply, with the reason. It is **never sent later on its own**, because by then the context may have changed. The user resends it when he's ready. *(My call.)*
 - **Answering a question prompt.** The terminal shows a question prompt as a menu, so its answer is a key press (the option's number, or arrows and Enter), not typed text. Quick answers for question prompts must send the right keys. This needs a short spike against a real session before it's built (see section 8).
+- **Images** (the user, 2026-11-20). Images can be pasted or dropped into the composer, or picked with an attach button. They show as thumbnails above the text, each with a remove button. On Send:
+  - each image is saved under `~/Library/Application Support/Switchboard/attachments/` as a PNG;
+  - for a remote session it is first copied to `/tmp/switchboard-attachments/` on that machine, over the machine's SSH connection (`cat >` through the existing runner, nothing installed);
+  - the message sent is the text, then each image's file path on its own line. Claude Code reads a pasted image path as an attached image. A spike confirms this against a real session before it's relied on; if it doesn't, the fallback is the same path with an explicit "Read this image: <path>" line.
+- **The composer** (the user, 2026-11-20). It is a full-width multi-line box in the app's own font, with no resize handle. It grows with the text, including wrapped lines, up to about 8 lines, then scrolls. It shows "Enter to send, Shift+Enter for a new line". When a session can't take replies, the box is not shown at all. A clear notice takes its place, saying why (not in tmux or herdr, or the machine is offline) with what to do: "Show in terminal" and "Copy resume command" (`cd <folder> && claude --resume <session id>`) for a session outside tmux or herdr, or "Sign in to AWS" / "Check again" for an offline machine.
 - **Receipts.** Every sent message gets a receipt in the thread ("Typed into tmux pane claymore:1 at 09:18"). If the send fails, the message stays in the composer with the reason.
 
 ### 6.6 The app's store and retention
@@ -204,6 +209,7 @@ A false alarm costs one click ("Mark handled"). A missed ask is the failure this
   - **I'll run it myself:** the app copies the command.
 
   It never runs on its own.
+- **The signed-out ask is actionable** (the user, 2026-11-20). Clicking it, or its "Sign in to AWS" button, opens that confirmation. It also has an **"I've signed in"** button for when he signed in another way. That button checks the machine at once, and if it now connects, the ask closes and the session list refreshes. If it's still signed out, it says so in the ask.
 - **Remote sessions** work like local ones: list sessions, read transcripts, send to panes, start sessions, run `lavish-axi`. Everything goes over the shared connection.
 
 ### 6.9 Notifications (the app's own panels; they replace notify.sh)
