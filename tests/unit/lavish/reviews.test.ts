@@ -1,12 +1,14 @@
 // Reviews: listing, matching, review asks, relaying notes and relaunching (spec 6.4, 6.7).
 // MOCK: a fake CommandRunner answers `lavish-axi` (the listing and poll captures in tests/fixtures),
-// `grep` (the lines of tests/fixtures/transcript-lavish.jsonl that hold the file) and tmux; `send` is a
+// `grep -E` (the lines of tests/fixtures/transcript-lavish.jsonl its pattern matches) and tmux; `send` is a
 // recording fake for Core's send, and `title` a fake for fetching the page's <title>. The Repo is real (in-memory SQLite).
 import { beforeEach, describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Reviews } from '../../../src/main/lavish/reviews';
-import { resumeArgv } from '../../../src/main/launch/command';
+import http from 'node:http';
+import { Reviews, pageTitle } from '../../../src/main/lavish/reviews';
+import { resumeArgv, resumeCommandString } from '../../../src/main/launch/command';
+import { shq } from '../../../src/main/exec/quote';
 import { Repo } from '../../../src/main/store/repo';
 import { openDb } from '../../../src/main/store/db';
 import type { CommandRunner, RunResult, SendResult, Session } from '../../../src/shared/types';
@@ -24,6 +26,7 @@ const session: Session = {
 
 let listing: string, poll: string, transcript: string, calls: string[][], sent: { id: string; text: string }[];
 let live: Session[], repo: Repo, reviews: Reviews, raised: string[];
+let send: (id: string, text: string) => Promise<SendResult>;
 
 const listen = (listener: 'agent-listener' | 'none', notes = 1) =>
   (listing = fx('lavish-list.txt').replace(',1,none', `,${notes},${listener}`));
@@ -36,6 +39,7 @@ beforeEach(() => {
   sent = [];
   raised = [];
   live = [session];
+  send = async (id, text) => (sent.push({ id, text }), { ok: true, receipt: 'Typed into tmux pane pa-fx-tmux:1.1 at 09:05' });
   repo = new Repo(openDb(':memory:'));
   const ok = (stdout: string): RunResult => ({ code: 0, stdout, stderr: '' });
   const runner: CommandRunner = {
@@ -45,7 +49,8 @@ beforeEach(() => {
       if (argv[0] === 'lavish-axi' && argv.length === 1) return ok(listing);
       if (argv[0] === 'lavish-axi' && argv[1] === 'poll') return ok(poll);
       if (argv[0] === 'grep') {
-        const hits = transcript.split('\n').filter((l) => l.includes(argv[argv.length - 2]!));
+        const re = new RegExp(argv[argv.length - 2]!);
+        const hits = transcript.split('\n').filter((l) => re.test(l));
         return hits.length ? ok(hits.join('\n') + '\n') : { code: 1, stdout: '', stderr: '' };
       }
       return ok('');
@@ -59,7 +64,7 @@ beforeEach(() => {
     runner,
     projectsDir: '/projects',
     sessions: () => live,
-    send: async (id, text): Promise<SendResult> => (sent.push({ id, text }), { ok: true, receipt: 'Typed into tmux pane pa-fx-tmux:1.1 at 09:05' }),
+    send: (id, text) => send(id, text),
     now: () => new Date(2026, 10, 19, 9, 5).getTime(),
     title: async () => 'Scratch review',
     onAsk: (a) => raised.push(a.id)
@@ -72,7 +77,7 @@ describe('Reviews', () => {
   test('lists reviews with the page title, matched to the session that ran lavish-axi on the file', async () => {
     const [r] = await reviews.poll();
     expect(r).toMatchObject({ id: ID, file: FILE, title: 'Scratch review', pendingNotes: 1, listening: false, sessionId: SID, lastSessionUuid: SID });
-    expect(calls).toContainEqual(['grep', '-rhF', '--include=*.jsonl', '-e', FILE, '/projects']);
+    expect(calls).toContainEqual(['grep', '-rhE', '--include=*.jsonl', '-e', 'lavish-axi [^"]*review\\.html', '/projects']);
     // A review card where the agent opened the review (spec 6.7).
     expect(repo.thread(SID).filter((i) => i.kind === 'review')).toMatchObject([{ reviewId: ID, text: 'Scratch review' }]);
   });
@@ -162,5 +167,48 @@ describe('Reviews', () => {
     await reviews.end(ID);
     expect(calls.at(-1)).toEqual(['lavish-axi', 'end', FILE]);
     expect(repo.reviews()).toEqual([]);
+  });
+
+  test('a relative lavish-axi call is matched by resolving it against the session folder', async () => {
+    transcript = transcript.replaceAll('lavish-axi /private/tmp/pa-fx/review.html', 'lavish-axi review.html');
+    const [r] = await reviews.poll();
+    expect(r).toMatchObject({ sessionId: SID, lastSessionUuid: SID, lastSessionCwd: '/private/tmp/pa-fx' });
+  });
+
+  test('notes that could not be typed are kept and sent on the next try, not polled again', async () => {
+    await reviews.poll();
+    let fail = true;
+    send = async (id, text) =>
+      fail ? { ok: false, held: 'menu-showing', detail: 'A menu is showing' } : (sent.push({ id, text }), { ok: true, receipt: 'ok' });
+    expect(await reviews.relayNotes(ID)).toMatchObject({ ok: false, held: 'menu-showing' });
+    poll = `session:\n  file: ${FILE}\n  status: waiting\n`; // Lavish has handed them over
+    expect(await reviews.poll()).toMatchObject([{ pendingNotes: 2 }]); // the listing's 1, plus the 1 kept
+    fail = false;
+    expect(await reviews.relayNotes(ID)).toMatchObject({ ok: true });
+    expect(sent).toEqual([{ id: SID, text: 'My 1 notes on the review "Scratch review":\n1. pa-fx scratch note: please pick option B' }]);
+    expect(calls.filter((c) => c[1] === 'poll')).toHaveLength(1);
+  });
+});
+
+describe('resumeArgv', () => {
+  test('is resumeCommandString, as argv for a runner with no shell', () => {
+    const argv = resumeArgv('resume-30efa232', "/tmp/it's here", ENDED);
+    expect(argv.map((a, i) => (i === 6 ? shq(a) : a)).join(' ')).toBe(resumeCommandString('resume-30efa232', "/tmp/it's here", ENDED));
+  });
+});
+
+describe('pageTitle', () => {
+  test("reads the served page's <title>, and null when there is none or no server", async () => {
+    const server = http.createServer((req, res) =>
+      res.writeHead(200, { 'content-type': 'text/html' }).end(req.url === '/t' ? '<html><head><title>Issue 506: A &amp; B</title></head></html>' : '<p>no title</p>'));
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    try {
+      expect(await pageTitle(`${base}/t`)).toBe('Issue 506: A & B');
+      expect(await pageTitle(`${base}/x`)).toBeNull();
+    } finally {
+      server.close();
+    }
+    expect(await pageTitle(base)).toBeNull();
   });
 });
