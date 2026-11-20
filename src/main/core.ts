@@ -314,7 +314,7 @@ export class Core {
       busy = true;
       clearTimeout(this.timers.get(name));
       try {
-        if ((await mon.probe()) === 'connected' && !(await this.pollMachine(mon.id))) await mon.probe();
+        if ((await mon.probe()) === 'connected' && !(await this.pollMachine(mon.id)) && this.running) await mon.probe();
       } catch (e) {
         report(e);
       }
