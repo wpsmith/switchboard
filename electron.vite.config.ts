@@ -6,7 +6,8 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          index: resolve(__dirname, 'src/main/index.ts')
+          index: resolve(__dirname, 'src/main/index.ts'),
+          'hook/switchboard-hook': resolve(__dirname, 'src/hook/switchboard-hook.ts')
         }
       }
     }
