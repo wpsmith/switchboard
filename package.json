@@ -10,8 +10,8 @@
     "typecheck": "tsc --noEmit && tsc --project tsconfig.node.json --noEmit",
     "test": "vitest run",
     "test:int": "vitest run --config vitest.int.config.ts",
-    "test:e2e": "playwright test --project e2e",
-    "test:accept": "playwright test --project accept",
+    "test:e2e": "playwright test --project=e2e",
+    "test:accept": "playwright test --project=accept",
     "pack": "electron-builder --mac dir"
   },
   "devDependencies": {
