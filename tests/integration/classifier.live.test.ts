@@ -2,8 +2,8 @@
 // Makes real API calls to Bedrock - costs money.
 
 import { describe, it, expect } from 'vitest';
-import { createClassifier } from '../../../src/main/asks/classifier.js';
-import type { Settings } from '../../../src/shared/types.js';
+import { createClassifier } from '../../src/main/asks/classifier.js';
+import type { Settings } from '../../src/shared/types.js';
 
 const ENABLED = process.env.SWITCHBOARD_LIVE_MODEL === '1';
 

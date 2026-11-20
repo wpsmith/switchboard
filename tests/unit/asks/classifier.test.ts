@@ -1,7 +1,7 @@
 // Model classifier tests. Uses fake clients - Bedrock can't run in a container.
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { createClassifier } from '../../../src/main/asks/classifier.js';
+import { createClassifier, CLASSIFIER_SYSTEM } from '../../../src/main/asks/classifier.js';
 import type { Settings } from '../../../src/shared/types.js';
 
 // Fake client matching the MessagesClient shape
@@ -44,6 +44,17 @@ describe('createClassifier', () => {
       expect(call.max_tokens).toBe(256);
       expect(call.output_config?.effort).toBe('low');
       expect(call.output_config?.format?.type).toBe('json_schema');
+
+      // Verify schema structure includes required properties with correct types
+      const schema = call.output_config?.format?.schema;
+      expect(schema).toBeDefined();
+      expect(schema.properties).toBeDefined();
+      expect(schema.properties.is_ask).toEqual({ type: 'boolean' });
+      expect(schema.properties.blocked).toEqual({ type: 'boolean' });
+      expect(schema.properties.options).toEqual({
+        type: 'array',
+        items: { type: 'string' }
+      });
     });
 
     it('sends exactly one user message equal to the input text', async () => {
@@ -60,6 +71,19 @@ describe('createClassifier', () => {
       expect(call.messages).toHaveLength(1);
       expect(call.messages[0].role).toBe('user');
       expect(call.messages[0].content).toBe(text);
+    });
+
+    it('sends CLASSIFIER_SYSTEM as system parameter', async () => {
+      fakeClient.messages.create.mockResolvedValue({
+        content: [{ type: 'text', text: '{"is_ask":true,"blocked":false,"options":[]}' }],
+        stop_reason: 'end_turn',
+      });
+
+      const { classify } = createClassifier(cfg, { client: fakeClient as any });
+      await classify('Should I continue?');
+
+      const call = fakeClient.messages.create.mock.calls[0][0];
+      expect(call.system).toBe(CLASSIFIER_SYSTEM);
     });
 
     it('returns parsed result on success', async () => {
