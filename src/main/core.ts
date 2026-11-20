@@ -123,6 +123,8 @@ export class Core {
     const { repo, now } = this.deps;
     this.running = true;
     for (const s of repo.listSessions()) this.sessions.set(s.id, s);
+    // Seed reminder clocks for existing open asks so they don't burst at first poll (Ruling 25)
+    for (const a of repo.openAsks()) this.caughtUp.set(a.id, now());
     for (const [id, runner] of this.deps.runners) {
       const m: Machine = { id, label: id === 'local' ? 'This Mac' : id, state: 'connected', since: now(), enabled: true };
       this.machines.set(id, m);

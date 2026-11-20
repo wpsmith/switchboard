@@ -293,6 +293,38 @@ describe('Core', () => {
     await until(() => reminders().length === 2);
   });
 
+  test('reminders: no burst after restart; existing asks get their reminder clocks seeded with now()', async () => {
+    await w.core.stop();
+    const twoHoursAgo = w.clock.t - 2 * 60 * 60_000;
+    // Store an ask raised 2 hours ago directly in the repo before restarting Core
+    w.repo.upsertAsk({
+      id: 'old-ask-1',
+      sessionId: SID,
+      machine: 'local',
+      kind: 'text',
+      itemId: randomUUID(),
+      question: 'Should I use port 8080 or 9000?',
+      context: '',
+      options: ['8080', '9000'],
+      blocked: false,
+      since: twoHoursAgo,
+      state: 'open',
+      answerItemId: null
+    });
+    const startTime = w.clock.t;
+    await w.core.start();
+    await until(() => session());
+    const reminders = () => w.notes.filter((n) => n.event === 'reminder');
+    // Advance 1 minute: no reminder should fire
+    w.clock.t = startTime + 60_000;
+    await new Promise((r) => setTimeout(r, 100));
+    expect(reminders()).toHaveLength(0);
+    // Advance to 31 minutes after start: exactly one reminder fires
+    w.clock.t = startTime + 31 * 60_000;
+    await until(() => reminders().length === 1);
+    expect(reminders()[0]).toMatchObject({ event: 'reminder', askId: 'old-ask-1' });
+  });
+
   test('snapshot classifierStatus follows classifier.status()', () => {
     expect(w.core.snapshot().classifierStatus).toBe('model');
     w.model.status = 'rules-only';
