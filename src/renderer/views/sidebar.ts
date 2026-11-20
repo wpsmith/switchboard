@@ -3,6 +3,9 @@ import type { Ask, Session, Snapshot } from '../../shared/types';
 import { agoShort, clock, esc, minsSince } from '../format';
 import { currentView, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
 import { flashAsk } from './pins';
+import { savedAnswers } from './saved';
+import { flashMsg } from './thread';
+import { todoGroup } from './todos';
 
 /** Open asks, oldest first. */
 export const openAsks = (s: Snapshot): Ask[] => s.asks.filter((a) => a.state === 'open').sort((x, y) => x.since - y.since);
@@ -62,6 +65,7 @@ export function renderSidebar(root: HTMLElement): void {
     : signedOut.length
       ? ''
       : `<div class="none">Nothing is waiting on you.</div>`;
+  h += todoGroup(snap);
 
   for (const M of snap.machines) {
     const list = snap.sessions
@@ -82,6 +86,9 @@ export function renderSidebar(root: HTMLElement): void {
       })
       .join('');
   }
+  const nSaved = savedAnswers().length;
+  h += `<div class="grp"><span>Saved answers</span></div>
+    <button class="item compact ${v?.kind === 'saved' ? 'sel' : ''}" data-saved="1"><span class="top"><span class="name dim">${nSaved} saved answer${nSaved === 1 ? '' : 's'}</span></span></button>`;
   h += `<div class="grp"><span>Settings</span></div>
     <button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>`;
   // Spec 6.4.1: when the model can't be reached, the rules' answers stand and the app says so.
@@ -94,8 +101,10 @@ document.addEventListener('click', (e) => {
   if (!b) return;
   if (b.dataset.new) return navigate({ kind: 'new' });
   if (b.dataset.notif) return navigate({ kind: 'notif' });
+  if (b.dataset.saved) return navigate({ kind: 'saved' });
   if (b.dataset.go) {
     if (b.dataset.ask) flashAsk(b.dataset.ask);
+    if (b.dataset.msg) flashMsg(b.dataset.msg);
     navigate({ kind: 'session', id: b.dataset.go, tab: 'thread' });
   }
 });

@@ -4,9 +4,16 @@ import { esc, hhmm } from '../format';
 import { machineOf, online, registerView, snapshot, STATE_WORD } from '../router';
 import { renderComposer } from './composer';
 import { renderPins, todoBtn } from './pins';
+import { savedAnswers } from './saved';
 
 // The thread shown, refetched whenever a new Snapshot arrives (the store changed).
 let thread: { id: string; snap: Snapshot | null; items: ThreadItem[]; html: string } = { id: '', snap: null, items: [], html: '' };
+let flash: string | null = null;
+
+/** Scrolls to this message and highlights it once the thread shows it (a to-do row's click, prototype marker 6). */
+export const flashMsg = (itemId: string): void => {
+  flash = itemId;
+};
 
 const BELL = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2.2a3.6 3.6 0 0 0-3.6 3.6v2.3l-1.2 2.3h9.6l-1.2-2.3V5.8A3.6 3.6 0 0 0 8 2.2zM6.6 12.2a1.4 1.4 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const BELL_OFF = BELL.replace('</svg>', '<path d="M2.6 2.6l10.8 10.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>');
@@ -37,8 +44,12 @@ function itemHtml(i: ThreadItem, snap: Snapshot): string {
       return `<div class="receipt">${esc(i.text)}</div>`;
     case 'review':
       return ''; // the review card comes with reviews (T26)
-    case 'user':
-      return `<div class="m me"><div class="meta"><span>You, ${hhmm(i.ts)}</span></div><div class="txt">${esc(i.text)}</div></div>`;
+    case 'user': {
+      // Prototype marker 13: "Save answer" above any reply sent to an ask.
+      const saved = i.askId && savedAnswers().some((x) => x.askId === i.askId);
+      const save = !i.askId ? '' : saved ? `<span class="tag done">Saved</span>` : `<button class="linkbtn" data-save="${esc(i.askId)}">Save answer</button>`;
+      return `<div class="m me"><div class="meta">${save}<span>You, ${hhmm(i.ts)}</span></div><div class="txt">${esc(i.text)}</div></div>`;
+    }
     case 'agent': {
       const a = snap.asks.find((x) => x.itemId === i.id);
       const tag = !a
@@ -57,11 +68,17 @@ function paintThread(root: HTMLElement): void {
   const box = root.querySelector<HTMLElement>('.msgs');
   if (!box) return;
   const html = thread.items.map((i) => itemHtml(i, snapshot())).join('');
-  if (html === thread.html && box.childElementCount) return;
-  const atEnd = !thread.html || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  thread.html = html;
-  box.innerHTML = html;
-  if (atEnd) box.scrollTop = box.scrollHeight;
+  if (html !== thread.html || !box.childElementCount) {
+    const atEnd = !thread.html || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    thread.html = html;
+    box.innerHTML = html;
+    if (atEnd) box.scrollTop = box.scrollHeight;
+  }
+  const el = flash ? box.querySelector(`#msg-${CSS.escape(flash)}`) : null;
+  if (!el) return;
+  flash = null;
+  el.classList.add('flash');
+  el.scrollIntoView({ block: 'nearest' });
 }
 
 registerView('session', (root, v) => {
@@ -92,6 +109,7 @@ registerView('session', (root, v) => {
 document.addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLButtonElement>('.main button');
   if (b?.dataset.todo) void window.inbox.toggleTodo(b.dataset.todo).catch(console.error);
+  else if (b?.dataset.save) void window.inbox.saveAnswer(b.dataset.save).catch(console.error);
   else if (b?.dataset.reopen) void window.inbox.reopen(b.dataset.reopen).catch(console.error);
   else if (b?.dataset.mute) void window.inbox.setMuted(b.dataset.mute, b.dataset.muted !== 'true').catch(console.error);
 });

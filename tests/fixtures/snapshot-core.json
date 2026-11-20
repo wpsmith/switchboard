@@ -198,7 +198,8 @@
       "itemId": "ae-d2-0",
       "sessionId": "5e550006-0000-4000-8000-000000000006",
       "done": false,
-      "createdAt": 1794680400000
+      "createdAt": 1794680400000,
+      "text": "PR #412 is open with the asset import fix. CI passed."
     }
   ],
   "reviews": [
