@@ -1,7 +1,7 @@
 // A session's open asks, pinned above its thread (prototype marker 12), ported from renderMain's pins.
 import type { Session } from '../../shared/types';
 import { clock, esc, minsSince } from '../format';
-import { canSend, navigate, snapshot } from '../router';
+import { canSend, snapshot } from '../router';
 import { replyTo, showHeld } from './composer';
 
 const TODO_OFF = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5.4v5.2M5.4 8h5.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
@@ -48,7 +48,7 @@ document.addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLButtonElement>('.pins button');
   if (!b || b.dataset.todo) return;
   const snap = snapshot();
-  const { answer, replyto, dismiss, openrv } = b.dataset;
+  const { answer, replyto, dismiss } = b.dataset; // Open review: review.ts
   if (answer) {
     const a = snap.asks.find((x) => x.id === answer);
     if (!a?.sessionId) return;
@@ -62,8 +62,4 @@ document.addEventListener('click', (e) => {
       .finally(() => (b.disabled = false));
   } else if (replyto) replyTo(replyto);
   else if (dismiss) void window.inbox.markHandled(dismiss).catch(console.error);
-  else if (openrv) {
-    const a = snap.reviews.find((r) => r.id === openrv);
-    if (a?.sessionId) navigate({ kind: 'session', id: a.sessionId, tab: a.id });
-  }
 });

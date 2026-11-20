@@ -83,6 +83,11 @@ export function launchPreview(form: LaunchForm): string {
   return launchCommandString(form);
 }
 
+/** The resume command as argv, for running locally with no shell (the runner adds the tmux prefix). */
+export function resumeArgv(name: string, dir: string, uuid: string): string[] {
+  return ['tmux', 'new-session', '-d', '-s', name, '-c', dir, 'claude', ...LAUNCH_FLAGS, '--resume', uuid];
+}
+
 /**
  * Builds command string for resuming an existing session.
  */

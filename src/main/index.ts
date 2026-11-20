@@ -1,8 +1,8 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, shell, Tray, WebContentsView, type Rectangle } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { join } from 'node:path';
-import { PANEL_CHANNEL, type CoreApi, type PanelAction, type PanelView } from '../shared/ipc';
+import { PANEL_CHANNEL, REVIEW_CHANNELS, type CoreApi, type PanelAction, type PanelView } from '../shared/ipc';
 import type { CommandRunner, MachineId, Snapshot } from '../shared/types';
 import { appPaths } from './app-paths';
 import { createClassifier } from './asks/classifier';
@@ -81,9 +81,56 @@ function showWindow(hash?: string): BrowserWindow {
   if (BACKGROUND) mainWindow.showInactive();
   mainWindow.on('closed', () => {
     mainWindow = null;
+    review = null; // its web view went with the window
     void coreApi?.setViewing(null).catch(report); // no window, so no thread on screen
   });
   return mainWindow;
+}
+
+// --- the review tab's web view (spec 6.7) ---
+
+let review: { view: WebContentsView; url: string } | null = null;
+let reviewSeq = 0; // the latest show/hide call wins, though show waits for the URL
+
+const isWeb = (url: string): boolean => /^https?:$/.test(URL.parse(url)?.protocol ?? '');
+
+function closeReview(): void {
+  if (!review) return;
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.contentView.removeChildView(review.view);
+  review.view.webContents.close(); // gone, not just hidden: the page stops running
+  review = null;
+}
+
+/** One web view at a time, laid over the box the page gives; the page never picks the URL (Core does). */
+function registerReviewIpc(api: CoreApi): void {
+  ipcMain.handle(REVIEW_CHANNELS.showReview, async (e, id: string, b: Rectangle) => {
+    const seq = ++reviewSeq;
+    const win = mainWindow;
+    if (!win || e.sender !== win.webContents) return;
+    const url = await api.reviewUrl(id);
+    if (seq !== reviewSeq || win.isDestroyed() || !isWeb(url)) return;
+    if (review?.url !== url) {
+      closeReview();
+      const view = new WebContentsView(); // sandboxed, no preload, no Node
+      view.webContents.setWindowOpenHandler(({ url: to }) => {
+        if (isWeb(to)) void shell.openExternal(to);
+        return { action: 'deny' };
+      });
+      win.contentView.addChildView(view);
+      void view.webContents.loadURL(url).catch(report);
+      review = { view, url };
+    }
+    const r = (n: unknown): number => Math.max(0, Math.round(Number(n) || 0));
+    review.view.setBounds({ x: r(b?.x), y: r(b?.y), width: r(b?.width), height: r(b?.height) });
+  });
+  ipcMain.handle(REVIEW_CHANNELS.hideReview, () => {
+    ++reviewSeq;
+    closeReview();
+  });
+  ipcMain.handle(REVIEW_CHANNELS.openReviewInBrowser, async (_e, id: string) => {
+    const url = await api.reviewUrl(id);
+    if (isWeb(url)) await shell.openExternal(url);
+  });
 }
 
 // --- floating panels (spec 6.9) ---
@@ -320,6 +367,7 @@ if (!app.requestSingleInstanceLock()) {
       coreApi = api;
       registerIpc(api);
       registerPanelIpc(api);
+      registerReviewIpc(api);
       api.onSnapshot((s) => panels.sync(new Set(s.asks.filter((a) => a.state === 'open').map((a) => a.id))));
       startTray(api);
       showWindow((await offerHookSetup(api)) ? 'hook-setup' : undefined);

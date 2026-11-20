@@ -114,4 +114,12 @@ function migrate(db: DatabaseSync) {
       PRAGMA user_version = 2;
     `);
   }
+
+  if (current < 3) {
+    db.exec(`
+      ALTER TABLE reviews ADD COLUMN title TEXT NOT NULL DEFAULT '';
+      ALTER TABLE reviews ADD COLUMN last_session_cwd TEXT;
+      PRAGMA user_version = 3;
+    `);
+  }
 }

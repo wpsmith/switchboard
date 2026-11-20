@@ -86,11 +86,15 @@ export interface Review {
   machine: MachineId;
   file: string;
   url: string;
+  /** The served page's <title>; the file name without its extension until that is read. */
+  title: string;
   status: string;
   pendingNotes: number;
   listening: boolean;
   sessionId: string | null;
   lastSessionUuid: string | null;
+  /** The folder of the session that made it, where a relaunch starts (spec 6.7). */
+  lastSessionCwd: string | null;
 }
 
 export type NotifyEvent =

@@ -208,22 +208,26 @@
       "machine": "local",
       "file": "/Users/me/Projects/product/cutlass/.lavish/filters-panel-options.html",
       "url": "http://127.0.0.1:4387/session/7c1f0a52e9b3d4a1",
+      "title": "Filters panel: three layouts",
       "status": "open",
       "pendingNotes": 0,
       "listening": true,
       "sessionId": "5e550004-0000-4000-8000-000000000004",
-      "lastSessionUuid": "5e550004-0000-4000-8000-000000000004"
+      "lastSessionUuid": "5e550004-0000-4000-8000-000000000004",
+      "lastSessionCwd": null
     },
     {
       "id": "r2",
       "machine": "local",
       "file": "/Users/me/Projects/work/stretch/planning/ux/review/index.html",
       "url": "http://127.0.0.1:4387/session/2b9e4d0c81f6a375",
+      "title": "Permit export: column review",
       "status": "feedback",
       "pendingNotes": 2,
       "listening": false,
       "sessionId": "5e550002-0000-4000-8000-000000000002",
-      "lastSessionUuid": "5e550002-0000-4000-8000-000000000002"
+      "lastSessionUuid": "5e550002-0000-4000-8000-000000000002",
+      "lastSessionCwd": null
     }
   ],
   "settings": {

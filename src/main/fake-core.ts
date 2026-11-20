@@ -74,7 +74,7 @@ export class FakeCore {
       searchSaved: async (q) =>
         this.saved.filter((x) => `${x.question} ${x.answer} ${x.sessionName}`.toLowerCase().includes(q.toLowerCase())),
       listFolders: async (_machine, path) => folders[path] ?? [],
-      reviewUrl: async () => '',
+      reviewUrl: async (id) => this.snap.reviews.find((r) => r.id === id)?.url ?? '',
       previewLaunch: async (form) => launchPreview(form),
       updateSettings: async (patch) => {
         this.snap = { ...this.snap, settings: deepMerge(this.snap.settings, patch) };

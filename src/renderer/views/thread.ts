@@ -1,9 +1,10 @@
 // A session's pane: header, pinned asks, thread and composer (prototype markers 11-16), ported from renderMain.
 import type { Session, Snapshot, ThreadItem } from '../../shared/types';
-import { esc, hhmm } from '../format';
-import { machineOf, online, registerView, snapshot, STATE_WORD } from '../router';
+import { esc, hhmm, home } from '../format';
+import { machineOf, navigate, online, registerView, snapshot, STATE_WORD } from '../router';
 import { renderComposer } from './composer';
 import { renderPins, todoBtn } from './pins';
+import { paint, reviewCard, reviewFrame, reviewTabs } from './review';
 import { savedAnswers } from './saved';
 
 // The thread shown, refetched whenever a new Snapshot arrives (the store changed).
@@ -25,8 +26,6 @@ function bell(s: Session): string {
   return `<button class="bell ${s.muted ? 'muted' : ''}" data-mute="${esc(s.id)}" data-muted="${s.muted}" aria-pressed="${s.muted}" aria-label="${label}" title="${tip}">${s.muted ? BELL_OFF : BELL}</button>`;
 }
 
-const home = (p: string): string => p.replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
-
 function via(s: Session): string {
   const M = machineOf(s);
   if (!online(s)) return `<span class="via off">${esc(M?.label ?? s.machine)} is ${M ? STATE_WORD[M.state] : 'unknown'}</span>`;
@@ -43,7 +42,7 @@ function itemHtml(i: ThreadItem, snap: Snapshot): string {
     case 'gap':
       return `<div class="receipt">${esc(i.text)}</div>`;
     case 'review':
-      return ''; // the review card comes with reviews (T26)
+      return reviewCard(i);
     case 'user': {
       // Prototype marker 13: "Save answer" above any reply sent to an ask.
       const saved = i.askId && savedAnswers().some((x) => x.askId === i.askId);
@@ -88,11 +87,20 @@ registerView('session', (root, v) => {
     root.innerHTML = `<div class="head"><div class="ttl"><span class="name">This session is gone</span></div></div>`;
     return;
   }
+  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${bell(s)}`;
+  if (v.tab !== 'thread') {
+    // A review tab (prototype marker 18); a review that's gone or moved off this session goes where it is now.
+    const r = snap.reviews.find((x) => x.id === v.tab);
+    if (r?.sessionId !== s.id) queueMicrotask(() => navigate(r ? { kind: 'review', id: r.id } : { ...v, tab: 'thread' }));
+    else paint(root, `<div class="head">${head}</div><div class="tabs">${reviewTabs(s, v.tab)}</div>${reviewFrame(r)}`);
+    return;
+  }
   if (!root.querySelector('.msgs')) {
     root.innerHTML = `<div class="head"></div><div class="tabs"></div><div class="pins"></div><div class="msgs" id="msgs"></div><div class="compose"></div>`;
     thread = { id: s.id, snap: null, items: thread.id === s.id ? thread.items : [], html: '' };
   }
-  root.querySelector('.head')!.innerHTML = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${bell(s)}`;
+  root.querySelector('.head')!.innerHTML = head;
+  root.querySelector('.tabs')!.innerHTML = reviewTabs(s, 'thread');
   renderPins(root.querySelector('.pins')!, s);
   renderComposer(root.querySelector('.compose')!, s);
   if (thread.snap !== snap) {

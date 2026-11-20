@@ -56,7 +56,9 @@ export function renderSidebar(root: HTMLElement): void {
     ? rows
         .map((a) => {
           const s = byId.get(a.sessionId!)!;
-          return `<button class="item" data-go="${esc(s.id)}" data-ask="${esc(a.id)}">
+          // Clicking a review ask opens its review tab directly (prototype marker 3).
+          const rv = a.kind === 'review' ? snap.reviews.find((r) => r.sessionId === s.id && r.listening) : undefined;
+          return `<button class="item" data-go="${esc(s.id)}" data-ask="${esc(a.id)}"${rv ? ` data-rv="${esc(rv.id)}"` : ''}>
       <span class="top"><span class="dot ${dotClass(s)}"></span><span class="name">${esc(s.name)}</span>${s.machine !== 'local' ? `<span class="mlabel">${esc(label(s.machine))}</span>` : ''}<span class="end">${clock(a.since)}</span></span>
       <span class="snip">${esc(a.question)}</span>
     </button>`;
@@ -86,6 +88,15 @@ export function renderSidebar(root: HTMLElement): void {
       })
       .join('');
   }
+  // Prototype marker 9: reviews whose session isn't running; the badge counts notes that never reached an agent.
+  const orphans = snap.reviews.filter((r) => !r.sessionId).sort((x, y) => x.title.localeCompare(y.title));
+  if (orphans.length) {
+    h += `<div class="grp"><span>Reviews with no session</span></div>`;
+    h += orphans
+      .map((r) => `<button class="item compact ${v?.kind === 'review' && v.id === r.id ? 'sel' : ''}" data-orv="${esc(r.id)}">
+      <span class="top"><span class="name dim">${esc(r.title)}</span><span class="end">${r.pendingNotes ? `<span class="unread rvn">${r.pendingNotes}</span>` : ''}</span></span></button>`)
+      .join('');
+  }
   const nSaved = savedAnswers().length;
   h += `<div class="grp"><span>Saved answers</span></div>
     <button class="item compact ${v?.kind === 'saved' ? 'sel' : ''}" data-saved="1"><span class="top"><span class="name dim">${nSaved} saved answer${nSaved === 1 ? '' : 's'}</span></span></button>`;
@@ -104,9 +115,10 @@ document.addEventListener('click', (e) => {
   if (b.dataset.new) return navigate({ kind: 'new' });
   if (b.dataset.notif) return navigate({ kind: 'notif' });
   if (b.dataset.saved) return navigate({ kind: 'saved' });
+  if (b.dataset.orv) return navigate({ kind: 'review', id: b.dataset.orv });
   if (b.dataset.go) {
     if (b.dataset.ask) flashAsk(b.dataset.ask);
     if (b.dataset.msg) flashMsg(b.dataset.msg);
-    navigate({ kind: 'session', id: b.dataset.go, tab: 'thread' });
+    navigate({ kind: 'session', id: b.dataset.go, tab: b.dataset.rv ?? 'thread' });
   }
 });

@@ -393,8 +393,8 @@ export class Repo {
     this.db
       .prepare(
         `INSERT INTO reviews (id, machine, file, url, status, pending_notes, listening,
-                              session_id, last_session_uuid)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                              session_id, last_session_uuid, title, last_session_cwd)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            machine = excluded.machine,
            file = excluded.file,
@@ -403,7 +403,9 @@ export class Repo {
            pending_notes = excluded.pending_notes,
            listening = excluded.listening,
            session_id = excluded.session_id,
-           last_session_uuid = excluded.last_session_uuid`
+           last_session_uuid = excluded.last_session_uuid,
+           title = excluded.title,
+           last_session_cwd = excluded.last_session_cwd`
       )
       .run(
         r.id,
@@ -414,8 +416,14 @@ export class Repo {
         r.pendingNotes,
         r.listening ? 1 : 0,
         r.sessionId,
-        r.lastSessionUuid
+        r.lastSessionUuid,
+        r.title,
+        r.lastSessionCwd
       );
+  }
+
+  deleteReview(id: string): void {
+    this.db.prepare('DELETE FROM reviews WHERE id = ?').run(id);
   }
 
   reviews(): Review[] {
@@ -429,6 +437,8 @@ export class Repo {
       listening: number;
       session_id: string | null;
       last_session_uuid: string | null;
+      title: string;
+      last_session_cwd: string | null;
     }>;
 
     return rows.map(r => ({
@@ -440,7 +450,9 @@ export class Repo {
       pendingNotes: r.pending_notes,
       listening: r.listening === 1,
       sessionId: r.session_id,
-      lastSessionUuid: r.last_session_uuid
+      lastSessionUuid: r.last_session_uuid,
+      title: r.title,
+      lastSessionCwd: r.last_session_cwd
     }));
   }
 

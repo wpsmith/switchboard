@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { Review, MachineId } from '../../shared/types';
 
 /**
@@ -46,11 +47,13 @@ export function parseLavishList(stdout: string, machine: MachineId): Review[] {
       machine,
       file,
       url,
+      title: path.basename(file, path.extname(file)),
       status,
       pendingNotes,
       listening,
       sessionId: null,
       lastSessionUuid: null,
+      lastSessionCwd: null,
     });
   }
 
