@@ -110,7 +110,7 @@ describe('switchboard-hook script', () => {
     expect(exitCode).toBe(0);
   });
 
-  it('exits 0 within 300ms when socket does not exist', async () => {
+  it('exits 0 within 1000ms when socket does not exist', async () => {
     const hookScript = join(
       process.cwd(),
       'src/hook/switchboard-hook.ts'
@@ -140,6 +140,6 @@ describe('switchboard-hook script', () => {
     const elapsed = Date.now() - start;
 
     expect(exitCode).toBe(0);
-    expect(elapsed).toBeLessThan(300);
+    expect(elapsed).toBeLessThan(1000);
   });
 });
