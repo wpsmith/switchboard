@@ -6,7 +6,33 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { LocalRunner } from '../../../src/main/exec/runner';
-import { SshRunner, classifySshError, sshBaseArgs } from '../../../src/main/exec/ssh';
+import { SshRunner, classifySshError, sshBaseArgs, defaultControlDir, ensureControlDir } from '../../../src/main/exec/ssh';
+
+describe('defaultControlDir', () => {
+  test('returns /tmp/switchboard-<uid>/ssh and is short enough for macOS socket path limit', () => {
+    const dir = defaultControlDir();
+    const uid = os.userInfo().uid;
+    expect(dir).toBe(`/tmp/switchboard-${uid}/ssh`);
+    // Check it's short enough: dir + '/' + 40-char %C hash + 17-char temp suffix < 104
+    expect(dir.length + 1 + 40 + 17).toBeLessThan(104);
+  });
+});
+
+describe('ensureControlDir', () => {
+  test('creates directory with mode 0o700', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-control-'));
+    const dir = path.join(tmp, 'ssh');
+    try {
+      ensureControlDir(dir);
+      expect(fs.existsSync(dir)).toBe(true);
+      const stat = fs.statSync(dir);
+      expect(stat.isDirectory()).toBe(true);
+      expect((stat.mode & 0o777).toString(8)).toBe('700');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('sshBaseArgs', () => {
   test('shares one connection, never prompts, and ends with the host', () => {
@@ -22,6 +48,20 @@ describe('sshBaseArgs', () => {
     const joined = sshBaseArgs({ host: 'h', controlDir: '/d', configFile: '/c/cfg', connectTimeoutS: 3 }).join(' ');
     expect(joined).toContain('-F /c/cfg');
     expect(joined).toContain('-o ConnectTimeout=3');
+  });
+
+  test('includes keep-alive options, still has all Task 11 options, and ends with host', () => {
+    const args = sshBaseArgs({ host: 'cutlass', controlDir: '/d' });
+    const joined = args.join(' ');
+    // New keep-alive options
+    expect(joined).toContain('-o ServerAliveInterval=15');
+    expect(joined).toContain('-o ServerAliveCountMax=2');
+    // All Task 11 options must still be present
+    for (const opt of ['BatchMode=yes', 'ConnectTimeout=10', 'ControlMaster=auto', 'ControlPath=/d/%C', 'ControlPersist=10m']) {
+      expect(joined).toContain(`-o ${opt}`);
+    }
+    // Still ends with the host
+    expect(args.at(-1)).toBe('cutlass');
   });
 });
 
@@ -45,6 +85,22 @@ describe('SshRunner', () => {
   test('uses the host as its machine id', () => {
     expect(new SshRunner({ host: 'cutlass', controlDir: '/d' }).machine).toBe('cutlass');
   });
+
+  test('applies default timeout of 30000ms when none provided', async () => {
+    // Set up fake ssh that sleeps to test timeout behavior
+    bin = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-fake-ssh-'));
+    fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\nsleep 60\n', { mode: 0o755 });
+    process.env.PATH = `${bin}:${oldPath}`;
+
+    const t0 = Date.now();
+    const r = await new SshRunner({ host: 'cutlass', controlDir: '/d' }).run(['test']);
+    const elapsed = Date.now() - t0;
+
+    // Should timeout (non-zero code) around 30 seconds
+    expect(r.code).not.toBe(0);
+    expect(elapsed).toBeGreaterThan(29000);
+    expect(elapsed).toBeLessThan(32000);
+  }, 35000); // Allow 35 seconds for this test since it tests a 30s timeout
 });
 
 describe('classifySshError', () => {

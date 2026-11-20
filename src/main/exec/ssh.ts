@@ -1,12 +1,32 @@
 import type { CommandRunner, MachineId, RunResult } from '../../shared/types';
 import { shq } from './quote';
 import { LocalRunner } from './runner';
+import fs from 'node:fs';
+import os from 'node:os';
 
 export interface SshOpts {
   host: string;
   controlDir: string;
   configFile?: string;
   connectTimeoutS?: number;
+}
+
+/**
+ * Returns the default control directory path: /tmp/switchboard-<uid>/ssh.
+ * Short enough for macOS socket path limit (104 chars including %C hash and temp suffix).
+ */
+export function defaultControlDir(): string {
+  const uid = os.userInfo().uid;
+  return `/tmp/switchboard-${uid}/ssh`;
+}
+
+/**
+ * Creates the control directory with mode 0o700 if it doesn't exist.
+ */
+export function ensureControlDir(dir: string): void {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
 }
 
 /**
@@ -23,6 +43,8 @@ export function sshBaseArgs(o: SshOpts): string[] {
     // ssh splits -o values on whitespace, and the app's data folder is under "Application Support".
     '-o', /\s/.test(controlPath) ? `ControlPath="${controlPath}"` : `ControlPath=${controlPath}`,
     '-o', 'ControlPersist=10m',
+    '-o', 'ServerAliveInterval=15',
+    '-o', 'ServerAliveCountMax=2',
     '--',
     o.host
   ];
@@ -49,7 +71,8 @@ export class SshRunner implements CommandRunner {
   }
 
   run(argv: string[], opts?: { input?: string; timeoutMs?: number }): Promise<RunResult> {
-    return this.local.run(this.argv(argv), opts);
+    const optsWithTimeout = { ...opts, timeoutMs: opts?.timeoutMs ?? 30000 };
+    return this.local.run(this.argv(argv), optsWithTimeout);
   }
 
   stream(argv: string[], onData: (chunk: string) => void): { stop(): void; done: Promise<RunResult> } {
