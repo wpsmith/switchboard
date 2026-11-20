@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { CoreApi } from '../shared/ipc';
 import type { SendResult, Snapshot, ThreadItem } from '../shared/types';
 import type { NotifyRequest } from './core';
+import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
 import { deepMerge } from './store/repo';
 
@@ -16,6 +17,7 @@ export interface FakeCall {
  * An optional `sendResult` is what every send-like call returns (default: sent), and optional
  * `folders` (folder path -> subfolder names) is what listFolders serves.
  * Tests push notify requests in with `emitNotify`, the way Core emits them.
+ * `hooks` serves hookPlan/hookApply; by default nothing needs replacing.
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -26,7 +28,8 @@ export class FakeCore {
     private snap: Snapshot,
     threads: Record<string, ThreadItem[]> = {},
     sendResult: SendResult = { ok: true, receipt: 'Typed by FakeCore' },
-    folders: Record<string, string[]> = {}
+    folders: Record<string, string[]> = {},
+    hooks: HookSetup = { hookPlan: async () => ({ needed: false, diff: '', settingsPath: '' }), hookApply: async () => ({ backupPath: '' }) }
   ) {
     const sent = async (): Promise<SendResult> => sendResult;
     const nothing = async (): Promise<void> => {};
@@ -49,6 +52,7 @@ export class FakeCore {
         this.emitter.emit('snapshot', this.snap);
       },
       setViewing: nothing,
+      ...hooks,
       endReview: nothing,
       signIn: nothing,
       focusTerminal: nothing,
@@ -92,9 +96,9 @@ export class FakeCore {
     this.emitter.emit('navigate', { sessionId });
   }
 
-  static fromFile(json: string): FakeCore {
+  static fromFile(json: string, hooks?: HookSetup): FakeCore {
     type Fixture = Snapshot & { threads?: Record<string, ThreadItem[]>; sendResult?: SendResult; folders?: Record<string, string[]> };
     const { threads, sendResult, folders, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore(snap, threads, sendResult, folders);
+    return new FakeCore(snap, threads, sendResult, folders, hooks);
   }
 }

@@ -7,6 +7,7 @@ export type View =
   | { kind: 'saved' }
   | { kind: 'new' }
   | { kind: 'notif' }
+  | { kind: 'hook' }
   | { kind: 'review'; id: string };
 
 type Render = (root: HTMLElement, v: View) => void;

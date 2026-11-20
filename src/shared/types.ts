@@ -119,6 +119,8 @@ export interface Settings {
   };
   hosts: Record<MachineId, boolean>;
   launchAtLogin: boolean;
+  /** Set once the hook-setup view has been offered (or wasn't needed); unset means first run (spec 6.9). */
+  hooksOffered?: boolean;
 }
 
 export interface Snapshot {

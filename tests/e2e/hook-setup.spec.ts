@@ -1,0 +1,76 @@
+// Replacing notify.sh on first run (spec 6.9): the hook-setup view, its backup, and the way back to it.
+// MOCK: FakeCore stands in for the real Core (see ./app.ts); its hookPlan/hookApply are the real ones,
+// pointed by SWITCHBOARD_CLAUDE_SETTINGS at a temp copy of tests/fixtures/settings-hooks.json, so
+// the user's real ~/.claude/settings.json is never read or written.
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { FIXTURE, launchFake, type FakeApp } from './app';
+
+const ORIGINAL = fs.readFileSync(path.resolve(import.meta.dirname, '../fixtures/settings-hooks.json'), 'utf8');
+type Call = { method: string; args: unknown[] };
+let f: FakeApp | undefined;
+let dir: string;
+let settings: string;
+let fixture: string; // the core fixture as a first run: no hooksOffered flag
+
+const calls = (a: FakeApp) => a.window.evaluate(() => (window as unknown as { inbox: { __calls(): Promise<Call[]> } }).inbox.__calls());
+const launch = () => launchFake(fixture, [], { SWITCHBOARD_CLAUDE_SETTINGS: settings });
+const setup = (a: FakeApp) => a.window.locator('.hooks');
+
+test.beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-settings-'));
+  settings = path.join(dir, 'settings.json');
+  fs.writeFileSync(settings, ORIGINAL);
+  const snap = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
+  delete snap.settings.hooksOffered;
+  fixture = path.join(os.tmpdir(), `switchboard-e2e-firstrun-${path.basename(dir)}.json`);
+  fs.writeFileSync(fixture, JSON.stringify(snap));
+});
+
+test.afterEach(async () => {
+  await f?.close();
+  f = undefined;
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(fixture, { force: true });
+});
+
+test('first run shows the planned change, and Replace notify.sh makes it with a backup', async () => {
+  f = await launch();
+  await expect(setup(f).locator('pre')).toContainText('notify.sh');
+  await expect(setup(f)).toContainText(settings);
+  await setup(f).getByRole('button', { name: 'Replace notify.sh' }).click();
+
+  await expect(setup(f).getByRole('status')).toContainText('.switchboard-backup-');
+  const backups = fs.readdirSync(dir).filter((n) => n.startsWith('settings.json.switchboard-backup-'));
+  expect(backups).toHaveLength(1);
+  expect(fs.readFileSync(path.join(dir, backups[0]), 'utf8')).toBe(ORIGINAL);
+  await expect(setup(f).getByRole('status')).toContainText(path.join(dir, backups[0]));
+  const after = fs.readFileSync(settings, 'utf8');
+  expect(after).not.toContain('notify.sh');
+  expect(JSON.parse(after).hooks.Stop[0].command).toMatch(/^ELECTRON_RUN_AS_NODE=1 ".+" ".+switchboard-hook\.js" stop$/);
+  await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ hooksOffered: true }] });
+  await f.close();
+
+  f = await launch(); // a fresh FakeCore has no hooksOffered flag either, but nothing is needed now
+  await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ hooksOffered: true }] });
+  await expect(f.window.locator('.head .name')).toHaveText('claymore-b8'); // the inbox, as usual
+  await expect(setup(f)).toHaveCount(0);
+  expect(fs.readdirSync(dir)).toHaveLength(2); // nothing written again
+});
+
+test('Not now sets the flag, leaves settings.json alone, and Notification settings can reopen it', async () => {
+  f = await launch();
+  await expect(setup(f).locator('pre')).toContainText('notify.sh');
+  await setup(f).getByRole('button', { name: 'Not now' }).click();
+
+  await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ hooksOffered: true }] });
+  await expect(setup(f)).toHaveCount(0);
+  expect(fs.readFileSync(settings, 'utf8')).toBe(ORIGINAL);
+  expect(fs.readdirSync(dir)).toEqual(['settings.json']);
+
+  await f.window.locator('.side [data-notif]').click();
+  await f.window.locator('.nset').getByRole('button', { name: 'Replace notify.sh…' }).click();
+  await expect(setup(f).locator('pre')).toContainText('notify.sh');
+});

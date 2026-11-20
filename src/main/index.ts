@@ -10,6 +10,7 @@ import { AskDetector } from './asks/detector';
 import { Core, type NotifyRequest } from './core';
 import { LocalRunner } from './exec/runner';
 import { FakeCore } from './fake-core';
+import { hookCommand, hookSetup } from './hooks/install-flow';
 import { navigateTo, registerIpc } from './ipc-handlers';
 import { startHookServer, type HookServer } from './notify/hook-server';
 import { deliveryFor, PANEL_WIDTH, PanelManager, type PanelWindow } from './notify/panels';
@@ -24,6 +25,9 @@ const MIN_MODEL_CHARS = 40;
 const STOP_MS = 3_000;
 
 const paths = appPaths();
+// The built hook sits beside out/main; packaged, it's unpacked from the asar so any process can read it.
+const HOOK_JS = join(__dirname, '../hook/switchboard-hook.js').replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');
+const settingsHooks = hookSetup(paths.claudeSettings, hookCommand(process.execPath, HOOK_JS));
 fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 }); // holds thread text and the hook socket
 // Electron's own files and the single-instance lock follow the data folder, so test runs stay apart.
 app.setPath('userData', paths.dataDir);
@@ -33,7 +37,8 @@ let tray: Tray | null = null;
 let stop: () => Promise<void> = async () => {};
 let coreApi: CoreApi | null = null;
 
-function showWindow(): BrowserWindow {
+/** `hash` picks the first view of a new window ('hook-setup'). */
+function showWindow(hash?: string): BrowserWindow {
   if (mainWindow) {
     mainWindow.show();
     mainWindow.focus();
@@ -53,8 +58,8 @@ function showWindow(): BrowserWindow {
       sandbox: true
     }
   });
-  if (process.env.VITE_DEV_SERVER_URL) void mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
-  else void mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
+  if (process.env.VITE_DEV_SERVER_URL) void mainWindow.loadURL(`${process.env.VITE_DEV_SERVER_URL}${hash ? `#${hash}` : ''}`);
+  else void mainWindow.loadFile(join(__dirname, '../renderer/index.html'), { hash });
   mainWindow.on('closed', () => {
     mainWindow = null;
     void coreApi?.setViewing(null).catch(report); // no window, so no thread on screen
@@ -159,7 +164,8 @@ function registerPanelIpc(api: CoreApi): void {
 async function startCore(): Promise<CoreApi> {
   const fake = process.env.SWITCHBOARD_FAKE;
   if (fake) {
-    const f = FakeCore.fromFile(fs.readFileSync(fake, 'utf8'));
+    // The fake only edits a settings.json the test made; without one, nothing needs replacing.
+    const f = FakeCore.fromFile(fs.readFileSync(fake, 'utf8'), process.env.SWITCHBOARD_CLAUDE_SETTINGS ? settingsHooks : undefined);
     ipcMain.handle('inbox:__calls', () => f.calls);
     ipcMain.on('inbox:__notify', (_e, n: NotifyRequest) => f.emitNotify(n)); // tests emit from main, never a page
     f.on('notify', (n) => onNotify(f.api, n));
@@ -190,7 +196,8 @@ async function startCore(): Promise<CoreApi> {
     classifier,
     pollMs: POLL_MS,
     now: Date.now,
-    projectsDir: paths.projectsDir
+    projectsDir: paths.projectsDir,
+    hookSetup: settingsHooks
   });
   // Only one instance runs (the lock below), so a socket file left here is stale from a crash.
   fs.rmSync(paths.hookSock, { force: true });
@@ -205,6 +212,15 @@ async function startCore(): Promise<CoreApi> {
     await hooks.close();
   };
   return core.api;
+}
+
+/** First run (no hooksOffered flag): true if the window should open on the hook-setup view; if nothing needs replacing, sets the flag. */
+async function offerHookSetup(api: CoreApi): Promise<boolean> {
+  if ((await api.getSnapshot()).settings.hooksOffered) return false;
+  const plan = await api.hookPlan().catch((e: unknown) => void report(e)); // unreadable settings.json: ask again next launch
+  if (plan?.needed) return true;
+  if (plan) await api.updateSettings({ hooksOffered: true });
+  return false;
 }
 
 function startTray(api: CoreApi): void {
@@ -243,10 +259,10 @@ function startTray(api: CoreApi): void {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', showWindow);
+  app.on('second-instance', () => showWindow());
   // Keep running with every window closed: the menu bar item and notifications carry on (spec 6.1).
   app.on('window-all-closed', () => {});
-  app.on('activate', showWindow);
+  app.on('activate', () => showWindow());
 
   // Quitting is bounded: Core and the hook server get STOP_MS to stop, then the app quits whatever is pending.
   let quitting = false;
@@ -268,7 +284,7 @@ if (!app.requestSingleInstanceLock()) {
       registerPanelIpc(api);
       api.onSnapshot((s) => panels.sync(new Set(s.asks.filter((a) => a.state === 'open').map((a) => a.id))));
       startTray(api);
-      showWindow();
+      showWindow((await offerHookSetup(api)) ? 'hook-setup' : undefined);
     })
     .catch((err) => {
       console.error('switchboard: failed to start:', err);

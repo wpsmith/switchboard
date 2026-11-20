@@ -30,12 +30,12 @@ export interface FakeApp {
   close(): Promise<void>;
 }
 
-/** extraArgs go before the main script, e.g. ['-r', hook.cjs]. */
-export async function launchFake(fixture = FIXTURE, extraArgs: string[] = []): Promise<FakeApp> {
+/** extraArgs go before the main script, e.g. ['-r', hook.cjs]; extraEnv is added last (SWITCHBOARD_CLAUDE_SETTINGS, say). */
+export async function launchFake(fixture = FIXTURE, extraArgs: string[] = [], extraEnv: Record<string, string> = {}): Promise<FakeApp> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-'));
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith('SWITCHBOARD_')) env[k] = v;
-  Object.assign(env, { SWITCHBOARD_FAKE: fixture, SWITCHBOARD_DATA_DIR: dataDir, PATH: `${STUBS}:${process.env.PATH ?? ''}` });
+  Object.assign(env, { SWITCHBOARD_FAKE: fixture, SWITCHBOARD_DATA_DIR: dataDir, PATH: `${STUBS}:${process.env.PATH ?? ''}` }, extraEnv);
   const app = await electron.launch({ args: [...extraArgs, path.join(REPO, 'out/main/index.js')], cwd: REPO, env });
   const window = await app.firstWindow();
   await window.waitForLoadState('domcontentloaded');
