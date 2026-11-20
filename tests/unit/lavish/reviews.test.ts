@@ -1,11 +1,13 @@
 // Reviews: listing, matching, review asks, relaying notes and relaunching (spec 6.4, 6.7).
 // MOCK: a fake CommandRunner answers `lavish-axi` (the listing and poll captures in tests/fixtures),
 // `grep -E` (the lines of tests/fixtures/transcript-lavish.jsonl its pattern matches) and tmux; `send` is a
-// recording fake for Core's send, and `title` a fake for fetching the page's <title>. The Repo is real (in-memory SQLite).
-import { beforeEach, describe, expect, test } from 'vitest';
+// recording fake for Core's send, `title` a fake for fetching the page's <title>, and `tunnel` a fake for openTunnel
+// (a real local listener stands in for ssh's end of the tunnel). The Repo is real (in-memory SQLite).
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import net from 'node:net';
 import { Reviews, pageTitle } from '../../../src/main/lavish/reviews';
 import { resumeArgv, resumeCommandString } from '../../../src/main/launch/command';
 import { shq } from '../../../src/main/exec/quote';
@@ -25,7 +27,7 @@ const session: Session = {
 };
 
 let listing: string, poll: string, transcript: string, calls: string[][], sent: { id: string; text: string }[];
-let live: Session[], repo: Repo, reviews: Reviews, raised: string[];
+let live: Session[], repo: Repo, reviews: Reviews, raised: string[], runner: CommandRunner;
 let send: (id: string, text: string) => Promise<SendResult>;
 
 const listen = (listener: 'agent-listener' | 'none', notes = 1) =>
@@ -42,14 +44,15 @@ beforeEach(() => {
   send = async (id, text) => (sent.push({ id, text }), { ok: true, receipt: 'Typed into tmux pane pa-fx-tmux:1.1 at 09:05' });
   repo = new Repo(openDb(':memory:'));
   const ok = (stdout: string): RunResult => ({ code: 0, stdout, stderr: '' });
-  const runner: CommandRunner = {
+  runner = {
     machine: 'local',
     async run(argv) {
       calls.push(argv);
       if (argv[0] === 'lavish-axi' && argv.length === 1) return ok(listing);
       if (argv[0] === 'lavish-axi' && argv[1] === 'poll') return ok(poll);
-      if (argv[0] === 'grep') {
-        const re = new RegExp(argv[argv.length - 2]!);
+      // Locally `grep ... -e <pattern> <projectsDir>`; on a remote, `sh -c 'grep ... "$@" "$HOME/..."' sh -e <pattern>`.
+      if (argv[0] === 'grep' || argv[2]?.startsWith('grep ')) {
+        const re = new RegExp(argv[argv.length - (argv[0] === 'grep' ? 2 : 1)]!);
         const hits = transcript.split('\n').filter((l) => re.test(l));
         return hits.length ? ok(hits.join('\n') + '\n') : { code: 1, stdout: '', stderr: '' };
       }
@@ -187,6 +190,82 @@ describe('Reviews', () => {
     expect(await reviews.relayNotes(ID)).toMatchObject({ ok: true });
     expect(sent).toEqual([{ id: SID, text: 'My 1 notes on the review "Scratch review":\n1. pa-fx scratch note: please pick option B' }]);
     expect(calls.filter((c) => c[1] === 'poll')).toHaveLength(1);
+  });
+});
+
+describe('Reviews on a remote machine (spec 6.7)', () => {
+  let opened: number[], closed: number[], titled: string[], remote: Reviews, ends: net.Server[];
+  const listener = async () => {
+    const s = net.createServer((c) => c.end());
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+    ends.push(s);
+    return (s.address() as net.AddressInfo).port;
+  };
+
+  beforeEach(() => {
+    opened = [];
+    closed = [];
+    titled = [];
+    ends = [];
+    remote = new Reviews({
+      repo,
+      runner: { ...runner, machine: 'cutlass', run: runner.run, stream: runner.stream },
+      projectsDir: '/projects',
+      sessions: () => live,
+      send: (id, text) => send(id, text),
+      now: () => 0,
+      title: async (url) => (titled.push(url), 'Remote review'),
+      async tunnel(remotePort) {
+        opened.push(remotePort);
+        const localPort = await listener();
+        return { localPort, close: async () => void closed.push(localPort) };
+      }
+    });
+  });
+  afterEach(() => {
+    for (const s of ends) s.close();
+  });
+
+  test("urlFor is the review's page on the local end of a tunnel to that machine's Lavish port, opened once", async () => {
+    const [r] = await remote.poll();
+    expect(r).toMatchObject({ id: ID, machine: 'cutlass', title: 'Remote review' });
+    const url = await remote.urlFor(ID);
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/session\/f09470c6fea1a3bb$/);
+    expect(new URL(url).port).not.toBe('4387');
+    expect(await remote.urlFor(ID)).toBe(url);
+    expect(opened).toEqual([4387]);
+  });
+
+  test("the title is read from the page through the tunnel", async () => {
+    await remote.poll();
+    expect(titled).toHaveLength(1);
+    expect(titled[0]).toBe(await remote.urlFor(ID));
+  });
+
+  test('a tunnel whose local end is gone (the connection dropped) is opened again', async () => {
+    await remote.poll();
+    const first = await remote.urlFor(ID);
+    ends[0]!.close();
+    await new Promise((r) => setTimeout(r, 20));
+    const second = await remote.urlFor(ID);
+    expect(second).not.toBe(first);
+    expect(opened).toEqual([4387, 4387]);
+  });
+
+  test("transcripts are searched in the remote machine's own ~/.claude/projects", async () => {
+    const [r] = await remote.poll();
+    const grep = calls.find((c) => c[2]?.startsWith('grep '))!;
+    expect(grep.slice(0, 2)).toEqual(['sh', '-c']);
+    expect(grep[2]).toContain('"$HOME/.claude/projects"');
+    expect(grep).not.toContain('/projects'); // the local projects folder means nothing there
+    expect(r!.sessionId).toBe(session.id);
+  });
+
+  test('close() closes the tunnel', async () => {
+    await remote.poll();
+    const port = Number(new URL(await remote.urlFor(ID)).port);
+    await remote.close();
+    expect(closed).toEqual([port]);
   });
 });
 
