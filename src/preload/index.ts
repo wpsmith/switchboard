@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import { CHANNELS, type InboxApi } from '../shared/ipc';
+import { CHANNELS, NAVIGATE_CHANNEL, type InboxApi, type NavigateTo } from '../shared/ipc';
 import type { Snapshot } from '../shared/types';
 
 const api: Record<string, unknown> = {};
@@ -8,6 +8,11 @@ api.onSnapshot = (cb: (s: Snapshot) => void) => {
   const h = (_e: IpcRendererEvent, s: Snapshot) => cb(s);
   ipcRenderer.on(CHANNELS.onSnapshot, h);
   return () => ipcRenderer.off(CHANNELS.onSnapshot, h);
+};
+api.onNavigate = (cb: (v: NavigateTo) => void) => {
+  const h = (_e: IpcRendererEvent, v: NavigateTo) => cb(v);
+  ipcRenderer.on(NAVIGATE_CHANNEL, h);
+  return () => ipcRenderer.off(NAVIGATE_CHANNEL, h);
 };
 // Test-only: main answers this channel only with SWITCHBOARD_FAKE set; otherwise the call rejects.
 api.__calls = () => ipcRenderer.invoke('inbox:__calls');

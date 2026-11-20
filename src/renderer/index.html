@@ -3,10 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
   <title>Switchboard</title>
 </head>
 <body>
-  <h1>Switchboard</h1>
+  <div class="win">
+    <div class="bar"><div class="lights" aria-hidden="true"></div><span class="brand"><span class="bdiv" aria-hidden="true"></span><span class="title">Switchboard</span></span></div>
+    <div class="body">
+      <nav class="side" id="side" aria-label="Asks and sessions"></nav>
+      <section class="main" id="main" aria-live="polite"></section>
+    </div>
+  </div>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

@@ -8,6 +8,19 @@ import path from 'node:path';
 const REPO = path.resolve(import.meta.dirname, '../..');
 export const FIXTURE = path.join(REPO, 'tests/fixtures/snapshot-core.json');
 
+// Loaded with `-r` before the app: keeps the last menu the app gave its tray, so a test can click it.
+const MENU_HOOK = `const { Tray } = require('electron');
+const set = Tray.prototype.setContextMenu;
+Tray.prototype.setContextMenu = function (menu) { globalThis.__trayMenu = menu; return set.call(this, menu); };
+`;
+
+/** Writes the tray menu hook to a temp file; pass ['-r', path] to launchFake. */
+export function menuHookFile(): string {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-hook-')), 'menu-hook.cjs');
+  fs.writeFileSync(file, MENU_HOOK);
+  return file;
+}
+
 export interface FakeApp {
   app: ElectronApplication;
   window: Page;

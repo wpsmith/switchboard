@@ -13,7 +13,7 @@ import type {
   Snapshot,
   ThreadItem
 } from '../shared/types';
-import type { InboxApi } from '../shared/ipc';
+import type { CoreApi } from '../shared/ipc';
 import type { Repo } from './store/repo';
 import type { Sender } from './send/sender';
 import type { AskDetector, DetectorEvent } from './asks/detector';
@@ -62,7 +62,7 @@ const notYet = (what: string) => async (): Promise<never> => {
  * and a model call never holds up the thread or later events (Ruling 16).
  */
 export class Core {
-  readonly api: InboxApi;
+  readonly api: CoreApi;
   private sessions = new Map<string, Session>();
   private machines = new Map<MachineId, Machine>();
   private registries = new Map<MachineId, Registry>();

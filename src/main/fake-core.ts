@@ -1,30 +1,32 @@
 import { EventEmitter } from 'node:events';
-import type { InboxApi } from '../shared/ipc';
+import type { CoreApi } from '../shared/ipc';
 import type { SendResult, Snapshot, ThreadItem } from '../shared/types';
 import { launchPreview } from './launch/command';
 import { deepMerge } from './store/repo';
 
 export interface FakeCall {
-  method: keyof InboxApi;
+  method: keyof CoreApi;
   args: unknown[];
 }
 
 /**
  * Stands in for Core in e2e tests (SWITCHBOARD_FAKE=<fixture.json>): serves the fixture's Snapshot,
  * plus its optional `threads` keyed by session id, and records every call for the tests to check.
+ * An optional `sendResult` is what every send-like call returns (default: sent).
  */
 export class FakeCore {
-  readonly api: InboxApi;
+  readonly api: CoreApi;
   readonly calls: FakeCall[] = [];
   private emitter = new EventEmitter();
 
   constructor(
     private snap: Snapshot,
-    threads: Record<string, ThreadItem[]> = {}
+    threads: Record<string, ThreadItem[]> = {},
+    sendResult: SendResult = { ok: true, receipt: 'Typed by FakeCore' }
   ) {
-    const sent = async (): Promise<SendResult> => ({ ok: true, receipt: 'Typed by FakeCore' });
+    const sent = async (): Promise<SendResult> => sendResult;
     const nothing = async (): Promise<void> => {};
-    const impl: InboxApi = {
+    const impl: CoreApi = {
       getSnapshot: async () => this.snap,
       getThread: async (id) => threads[id] ?? [],
       send: sent,
@@ -55,7 +57,7 @@ export class FakeCore {
       }
     };
     const recorded = { ...impl };
-    for (const k of Object.keys(impl) as (keyof InboxApi)[]) {
+    for (const k of Object.keys(impl) as (keyof CoreApi)[]) {
       if (k === 'onSnapshot') continue;
       const f = impl[k] as (...a: unknown[]) => unknown;
       (recorded as Record<string, unknown>)[k] = (...args: unknown[]) => {
@@ -67,7 +69,8 @@ export class FakeCore {
   }
 
   static fromFile(json: string): FakeCore {
-    const { threads, ...snap } = JSON.parse(json) as Snapshot & { threads?: Record<string, ThreadItem[]> };
-    return new FakeCore(snap, threads);
+    type Fixture = Snapshot & { threads?: Record<string, ThreadItem[]>; sendResult?: SendResult };
+    const { threads, sendResult, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore(snap, threads, sendResult);
   }
 }

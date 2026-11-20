@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { DEFAULT_SETTINGS, CHANNELS } from '../../../src/shared/defaults';
-import type { InboxApi } from '../../../src/shared/ipc';
 
 describe('defaults', () => {
   test('defaults match spec 6.9 and 6.6', () => {
@@ -19,6 +18,6 @@ describe('defaults', () => {
     expect(DEFAULT_SETTINGS.retentionDays).toBe(365);
     expect(DEFAULT_SETTINGS.classifier.provider).toBe('bedrock');
     expect(DEFAULT_SETTINGS.launchAtLogin).toBe(true);
-    expect(Object.keys(CHANNELS).every(k => CHANNELS[k as keyof InboxApi] === `inbox:${k}`)).toBe(true);
+    expect(Object.keys(CHANNELS).every(k => CHANNELS[k as keyof typeof CHANNELS] === `inbox:${k}`)).toBe(true);
   });
 });

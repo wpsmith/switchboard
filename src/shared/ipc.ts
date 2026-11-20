@@ -34,9 +34,23 @@ export interface InboxApi {
   signIn(machine: MachineId, mode: 'run' | 'copy'): Promise<void>;
   focusTerminal(sessionId: string): Promise<void>;
   onSnapshot(cb: (s: Snapshot) => void): () => void;
+  /** Main asks the window to open a session, for example from the menu bar or a panel (Ruling 24). */
+  onNavigate(cb: (v: NavigateTo) => void): () => void;
 }
 
-export const CHANNELS: { [K in keyof InboxApi]: `inbox:${K}` } = {
+export interface NavigateTo {
+  sessionId: string;
+  askId?: string;
+  tab?: string;
+}
+
+/** What Core serves; onNavigate is sent by main itself (see navigateTo). */
+export type CoreApi = Omit<InboxApi, 'onNavigate'>;
+
+/** main -> renderer, carrying a NavigateTo. */
+export const NAVIGATE_CHANNEL = 'inbox:navigate';
+
+export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   getSnapshot: 'inbox:getSnapshot',
   getThread: 'inbox:getThread',
   send: 'inbox:send',
