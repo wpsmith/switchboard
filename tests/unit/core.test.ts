@@ -83,7 +83,7 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
     async run(argv, opts): Promise<RunResult> {
       calls.push(argv);
       timeouts.push(opts?.timeoutMs);
-      if (opts?.input !== undefined) inputs.push(opts.input);
+      if (opts?.input !== undefined) inputs.push(String(opts.input));
       const ok = (stdout: string): RunResult => ({ code: 0, stdout, stderr: '' });
       if (argv[0] === 'claude' && argv[1] === 'agents') return ok(JSON.stringify(agents));
       if (argv[0] === 'herdr') return ok('[]');
@@ -115,6 +115,7 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
     pollMs: 25,
     now: () => clock.t,
     projectsDir,
+    attachmentsDir: path.join(tmp, 'attachments'),
     pageTitle: async () => null
   });
   const notes: NotifyRequest[] = [];
@@ -190,6 +191,33 @@ describe('Core', () => {
     await until(() => w.repo.ask(ask.id)?.answerItemId === echo.id);
     expect(w.repo.ask(ask.id)).toMatchObject({ state: 'answered' });
     expect(openAsks()).toEqual([]);
+  });
+
+  test('images are saved as PNGs and sent as "Read this image" lines after the text (spec 6.5)', async () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
+    const r = await w.core.api.send(SID, 'what is this?', undefined, [{ name: 'shot.png', mime: 'image/png', dataBase64: png.toString('base64') }]);
+    expect(r).toMatchObject({ ok: true });
+    const dir = path.join(tmp, 'attachments');
+    const [file] = fs.readdirSync(dir);
+    expect(file).toMatch(/^\d{8}-\d{6}-1\.png$/);
+    expect(fs.readFileSync(path.join(dir, file))).toEqual(png);
+    expect(w.inputs.at(-1)).toBe(`what is this?\nRead this image: ${path.join(dir, file)}`);
+    w.type(`what is this?\nRead this image: ${path.join(dir, file)}`);
+    expect(await until(() => thread().find((i) => i.kind === 'user' && i.text.startsWith('what is this?')))).toMatchObject({ source: 'app' });
+  });
+
+  test('an image of 10 MB or more is held, and nothing is typed', async () => {
+    const big = Buffer.alloc(10 * 1024 * 1024 + 1).toString('base64');
+    const r = await w.core.api.send(SID, 'big one', undefined, [{ name: 'big.png', mime: 'image/png', dataBase64: big }]);
+    expect(r).toEqual({ ok: false, held: 'error', detail: 'Images must be under 10 MB' });
+    expect(w.calls.some((c) => c.includes('paste-buffer'))).toBe(false);
+  });
+
+  test('more than 5 images are held', async () => {
+    const one = { name: 'a.png', mime: 'image/png', dataBase64: 'iVBORw0KGgo=' };
+    const r = await w.core.api.send(SID, 'six', undefined, Array(6).fill(one));
+    expect(r).toEqual({ ok: false, held: 'error', detail: 'Send up to 5 images at a time' });
+    expect(w.calls.some((c) => c.includes('paste-buffer'))).toBe(false);
   });
 
   test('a line typed in the terminal closes only the newest open ask, as answered-in-terminal', async () => {

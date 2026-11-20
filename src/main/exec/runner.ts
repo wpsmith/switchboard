@@ -17,7 +17,7 @@ export class LocalRunner implements CommandRunner {
     this.tmuxPrefix = opts?.tmuxPrefix ?? [];
   }
 
-  run(argv: string[], opts?: { input?: string; timeoutMs?: number }): Promise<RunResult> {
+  run(argv: string[], opts?: { input?: string | Uint8Array; timeoutMs?: number }): Promise<RunResult> {
     let stdout = '';
     const p = this.start(argv, (c) => (stdout += c), opts?.input);
     const timer = opts?.timeoutMs === undefined ? undefined : setTimeout(p.stop, opts.timeoutMs);
@@ -32,7 +32,7 @@ export class LocalRunner implements CommandRunner {
   }
 
   // done.stdout is always '' here: output goes to onData, so endless streams don't pile up in memory.
-  private start(argv: string[], onData: (chunk: string) => void, input?: string): { stop(): void; done: Promise<RunResult> } {
+  private start(argv: string[], onData: (chunk: string) => void, input?: string | Uint8Array): { stop(): void; done: Promise<RunResult> } {
     const [cmd, ...rest] = argv;
     const args = cmd === 'tmux' ? [...this.tmuxPrefix, ...rest] : rest;
     const child = spawn(cmd, args, { env: this.env ?? process.env, detached: true, stdio: 'pipe' });

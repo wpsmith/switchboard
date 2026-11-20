@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Core, type NotifyRequest } from '../../src/main/core';
 import { SshRunner } from '../../src/main/exec/ssh';
+import { copyToRemote } from '../../src/main/send/attachments';
 import { Sender } from '../../src/main/send/sender';
 import { AskDetector } from '../../src/main/asks/detector';
 import { Repo } from '../../src/main/store/repo';
@@ -90,7 +91,8 @@ describe('Core with a remote machine over ssh', () => {
       pollMs: 500,
       backoffMs: [1000, 2000],
       now: Date.now,
-      projectsDir
+      projectsDir,
+      attachmentsDir: path.join(root, 'attachments')
     });
     core.on('notify', (n) => notes.push(n));
     await core.start();
@@ -126,6 +128,30 @@ describe('Core with a remote machine over ssh', () => {
       return t.endsWith('--\n') && t;
     });
     expect(Buffer.from(log)).toEqual(Buffer.from(`${text}\n--\n`));
+  });
+
+  test('copyToRemote moves every byte value through ssh stdin unchanged', async () => {
+    const file = path.join(root, 'bytes-1.png');
+    const bytes = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from(Array.from({ length: 256 }, (_, i) => i)), Buffer.from('\r\n\x00\x1a')]);
+    fs.writeFileSync(file, bytes);
+    const remote = await copyToRemote(new SshRunner({ host, controlDir, configFile: sshConfig }), file);
+    expect(remote).toBe('/tmp/switchboard-attachments/bytes-1.png');
+    expect(Buffer.from((await h.exec(['base64', '-w0', remote])).trim(), 'base64')).toEqual(bytes);
+  });
+
+  test('an image sent to a remote session is copied there and its remote path is typed after the text (spec 6.5)', async () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
+    const before = await h.exec(['cat', `${STATE}/received.log`]);
+    const r = await core.api.send(id, 'what is this?', undefined, [{ name: 'shot.png', mime: 'image/png', dataBase64: png.toString('base64') }]);
+    expect(r).toMatchObject({ ok: true });
+    const [local] = fs.readdirSync(path.join(root, 'attachments'));
+    const remote = `/tmp/switchboard-attachments/${local}`;
+    const log = await until(async () => {
+      const t = await h.exec(['cat', `${STATE}/received.log`]);
+      return t.length > before.length && t.endsWith('--\n') && t;
+    });
+    expect(log.slice(before.length)).toBe(`what is this?\nRead this image: ${remote}\n--\n`);
+    expect(Buffer.from((await h.exec(['base64', '-w0', remote])).trim(), 'base64')).toEqual(png);
   });
 
   test('a remote menu holds the send with menu-showing', async () => {

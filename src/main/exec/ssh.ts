@@ -81,7 +81,7 @@ export class SshRunner implements CommandRunner {
     return new SshRunner({ ...this.opts, master: false });
   }
 
-  run(argv: string[], opts?: { input?: string; timeoutMs?: number }): Promise<RunResult> {
+  run(argv: string[], opts?: { input?: string | Uint8Array; timeoutMs?: number }): Promise<RunResult> {
     const optsWithTimeout = { ...opts, timeoutMs: opts?.timeoutMs ?? 30000 };
     return this.local.run(this.argv(argv), optsWithTimeout);
   }

@@ -106,7 +106,8 @@ test.describe('stage 1', () => {
     await acc.addSession('loose', { inTmux: false });
     await openSession('loose');
     await expect(acc.window.getByText("Read-only. This session isn't running in tmux or herdr, so the app can't type into it. Restart it with your claude function to reply from here.")).toBeVisible();
-    await expect(acc.window.locator('.compose textarea')).toBeDisabled();
+    // Spec 6.5 "The composer" (2026-11-20): "When a session can't take replies, the box is not shown at all."
+    await expect(acc.window.locator('.compose textarea')).toHaveCount(0);
   });
 
   // Spec 6.4: "the user types a message into the session's terminal after the ask. This closes only the most recent

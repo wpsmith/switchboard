@@ -91,14 +91,144 @@ test('composer is a textarea that sends multi-line text, Shift+Enter adds a newl
   await expect.poll(calls).toContainEqual({ method: 'send', args: [CLAYMORE, 'line one\nline two'] });
 });
 
-test('a session outside tmux and herdr is read-only', async () => {
+// Task 31 (spec 6.5 "The composer" and "Images").
+const STRETCH_81 = '5e550007-0000-4000-8000-000000000007';
+const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
+type Inbox = { inbox: Record<string, unknown> };
+
+/** Pastes or drops a PNG file on `selector`, the way Chromium delivers one from the clipboard or Finder (no system clipboard). */
+const giveImage = (selector: string, how: 'paste' | 'drop', name = 'shot.png') =>
+  f.window.evaluate(([sel, how, b64, name]) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], name, { type: 'image/png' }));
+    const init = { bubbles: true, cancelable: true };
+    document.querySelector(sel)!.dispatchEvent(how === 'paste' ? new ClipboardEvent('paste', { ...init, clipboardData: dt }) : new DragEvent('drop', { ...init, dataTransfer: dt }));
+  }, [selector, how, PNG_B64, name] as const);
+
+test('the composer is a full-width box in the app font, with no resize handle and a hint', async () => {
+  f = await launchFake();
+  await sessionRow('claymore-b8').click();
+  const box = f.window.getByRole('textbox', { name: 'Message claymore-b8' });
+  const style = await box.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { font: cs.fontFamily, body: getComputedStyle(document.body).fontFamily, resize: cs.resize };
+  });
+  expect(style.font).toBe(style.body);
+  expect(style.font).not.toMatch(/mono/i);
+  expect(style.resize).toBe('none');
+  const [bw, cw] = [(await box.boundingBox())!.width, (await f.window.locator('.compose').boundingBox())!.width];
+  expect(bw).toBeGreaterThan(cw * 0.7);
+  await expect(f.window.locator('.compose')).toContainText('Enter to send, Shift+Enter for a new line');
+});
+
+test('the composer grows with wrapped text up to 8 lines, then scrolls', async () => {
+  f = await launchFake();
+  await sessionRow('claymore-b8').click();
+  const box = f.window.getByRole('textbox', { name: 'Message claymore-b8' });
+  const measure = () =>
+    box.evaluate((el: HTMLTextAreaElement) => {
+      const cs = getComputedStyle(el);
+      const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      return { lines: Math.round((el.clientHeight - pad) / parseFloat(cs.lineHeight)), scrolls: el.scrollHeight > el.clientHeight + 1 };
+    });
+  await box.fill('x');
+  expect(await measure()).toEqual({ lines: 1, scrolls: false });
+  await box.fill('a long line that wraps '.repeat(12)); // no newline in it
+  const wrapped = await measure();
+  expect(wrapped.lines).toBeGreaterThan(1);
+  expect(wrapped.scrolls).toBe(false);
+  await box.fill(Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n'));
+  expect(await measure()).toEqual({ lines: 8, scrolls: true });
+});
+
+test('a pasted image shows as a thumbnail and is sent with the text, then the thumbnails clear', async () => {
+  f = await launchFake();
+  await sessionRow('claymore-b8').click();
+  const box = f.window.getByRole('textbox', { name: 'Message claymore-b8' });
+  await giveImage('#cin', 'paste');
+  await expect(f.window.locator('.compose .thumbs img')).toHaveCount(1);
+  await expect(f.window.locator('.compose .thumbs')).toBeVisible();
+  await box.fill('what is this?');
+  await box.press('Enter');
+  await expect
+    .poll(async () => (await calls()).find((c) => c.method === 'send')?.args)
+    .toEqual([CLAYMORE, 'what is this?', undefined, [{ name: 'shot.png', mime: 'image/png', dataBase64: PNG_B64 }]]);
+  await expect(f.window.locator('.compose .thumbs img')).toHaveCount(0);
+  await expect(box).toHaveValue('');
+});
+
+test('a dropped image can be removed again before sending', async () => {
+  f = await launchFake();
+  await sessionRow('claymore-b8').click();
+  await giveImage('.compose', 'drop', 'drop.png');
+  await expect(f.window.locator('.compose .thumbs img')).toHaveCount(1);
+  await f.window.getByRole('button', { name: 'Remove drop.png' }).click();
+  await expect(f.window.locator('.compose .thumbs img')).toHaveCount(0);
+});
+
+test('the attach button picks images from a file picker', async () => {
+  f = await launchFake();
+  await sessionRow('claymore-b8').click();
+  await expect(f.window.locator('.compose input[type=file]')).toHaveAttribute('accept', 'image/*');
+  const [chooser] = await Promise.all([f.window.waitForEvent('filechooser'), f.window.getByRole('button', { name: 'Attach image' }).click()]);
+  await chooser.setFiles({ name: 'picked.png', mimeType: 'image/png', buffer: Buffer.from(PNG_B64, 'base64') });
+  await expect(f.window.getByRole('button', { name: 'Remove picked.png' })).toBeVisible();
+});
+
+test('a session outside tmux and herdr has no composer, only a notice with what to do', async () => {
   f = await launchFake();
   await sessionRow('stretch-81').click();
-  await expect(f.window.locator('.compose .readonly')).toHaveText(
+  await expect(f.window.locator('.compose .readonly')).toContainText(
     "Read-only. This session isn't running in tmux or herdr, so the app can't type into it. Restart it with your claude function to reply from here."
   );
-  await expect(f.window.locator('.compose textarea')).toBeDisabled();
+  await expect(f.window.locator('.compose textarea')).toHaveCount(0);
+  await expect(f.window.locator('.compose').getByRole('button', { name: 'Send' })).toHaveCount(0);
   await expect(f.window.locator('.head .via')).toHaveText('Not in tmux or herdr');
+
+  await f.window.locator('.compose').getByRole('button', { name: 'Show in terminal' }).click();
+  await expect.poll(calls).toContainEqual({ method: 'focusTerminal', args: [STRETCH_81] });
+
+  // Stands in for the system clipboard, so the test never overwrites the user's.
+  await f.window.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void ((window as unknown as { copied: string }).copied = t) } }));
+  const copy = f.window.locator('.compose').getByRole('button', { name: 'Copy resume command' });
+  await copy.click();
+  await expect.poll(() => f.window.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(
+    `cd /Users/me/Projects/work/stretch-new && claude --resume ${STRETCH_81}`
+  );
+  await expect(f.window.locator('.compose')).toContainText('Copied');
+});
+
+/** The core fixture plus a remote machine `devbox` in `state`, with one tmux session on it. */
+function offlineFixture(state: 'signed-out' | 'unreachable'): string {
+  const s7 = BASE.sessions.find((s: { id: string }) => s.id === STRETCH_81);
+  return fixtureWith({
+    machines: [...BASE.machines, { id: 'devbox', label: 'devbox', state, since: BASE.machines[0].since, enabled: true }],
+    sessions: [...BASE.sessions, { ...s7, id: '5e550008-0000-4000-8000-000000000008', machine: 'devbox', name: 'remote-api', target: { kind: 'tmux', machine: 'devbox', pane: '%1', label: 'api:0' } }]
+  });
+}
+const hasCheckMachine = () => f.window.evaluate(() => typeof (window as unknown as Inbox).inbox.checkMachine === 'function');
+
+test('a session on a signed-out machine has no composer; Sign in to AWS opens the sign-in confirmation', async () => {
+  f = await launchFake(offlineFixture('signed-out'));
+  await sessionRow('remote-api').click();
+  await expect(f.window.locator('.compose .readonly')).toContainText('devbox is signed out');
+  await expect(f.window.locator('.compose textarea')).toHaveCount(0);
+  // "Check again" needs CoreApi.checkMachine (Task 29a); without it the button is hidden.
+  await expect(f.window.locator('.compose').getByRole('button', { name: 'Check again' })).toHaveCount((await hasCheckMachine()) ? 1 : 0);
+  await f.window.locator('.compose').getByRole('button', { name: 'Sign in to AWS' }).click();
+  await expect(f.window.getByRole('button', { name: 'Run it', exact: true })).toBeVisible();
+});
+
+test('a session on an unreachable machine says so, with no sign-in button', async () => {
+  f = await launchFake(offlineFixture('unreachable'));
+  await sessionRow('remote-api').click();
+  await expect(f.window.locator('.compose .readonly')).toContainText('devbox is unreachable');
+  await expect(f.window.locator('.compose textarea')).toHaveCount(0);
+  await expect(f.window.locator('.compose').getByRole('button', { name: 'Sign in to AWS' })).toHaveCount(0);
+  const check = f.window.locator('.compose').getByRole('button', { name: 'Check again' });
+  if (!(await hasCheckMachine())) return expect(check).toHaveCount(0);
+  await check.click();
+  await expect.poll(calls).toContainEqual({ method: 'checkMachine', args: ['devbox'] });
 });
 
 test('the session header shows the folder on a second line', async () => {
