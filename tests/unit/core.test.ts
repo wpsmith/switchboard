@@ -1,6 +1,6 @@
 // Core wiring: discovery, transcripts, asks, sending, notifications.
-// MOCK: the CommandRunner is a fake that answers `claude agents --json`, tmux, ps and herdr calls from
-// the captured fixtures (tests/fixtures), and the classifier is a fake. Everything else is real: an
+// MOCK: the CommandRunner is a fake that answers `claude agents --json`, tmux, ps, herdr, `lavish-axi`
+// and grep calls from the captured fixtures (tests/fixtures), and the classifier is a fake. Everything else is real: an
 // in-memory SQLite Repo, LocalFollower on a temp projects folder, AskDetector and Sender.
 // The real tmux path is covered by tests/integration/core-local.int.test.ts.
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -51,6 +51,7 @@ interface World {
   agents: object[];
   calls: string[][];
   timeouts: (number | undefined)[];
+  inputs: string[];
   setScreen(name: string): void;
   say(text: string, ts?: number): void;
   type(text: string, ts?: number): void;
@@ -58,6 +59,7 @@ interface World {
   clock: { t: number };
   model: { status: 'model' | 'rules-only'; classify: ClassifyFn };
   asksOf(sid: string): { id: string; state: string; since: number }[];
+  lavish: { list: string; poll: string };
 }
 
 let w: World;
@@ -73,12 +75,15 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
   const agents: object[] = [AGENT];
   const calls: string[][] = [];
   const timeouts: (number | undefined)[] = [];
+  const inputs: string[] = [];
   let screenText = screen('idle');
+  const lavish = { list: 'sessions[0]{file,status,url,pending_prompts,listener}:\n', poll: '' };
   const runner: CommandRunner = {
     machine: 'local',
     async run(argv, opts): Promise<RunResult> {
       calls.push(argv);
       timeouts.push(opts?.timeoutMs);
+      if (opts?.input !== undefined) inputs.push(opts.input);
       const ok = (stdout: string): RunResult => ({ code: 0, stdout, stderr: '' });
       if (argv[0] === 'claude' && argv[1] === 'agents') return ok(JSON.stringify(agents));
       if (argv[0] === 'herdr') return ok('[]');
@@ -86,6 +91,8 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
       if (argv.includes('list-panes')) return ok(fx('tmux-list-panes.txt'));
       if (argv.includes('display-message')) return ok('99051\n');
       if (argv.includes('capture-pane')) return ok(screenText);
+      if (argv[0] === 'lavish-axi') return ok(argv[1] === 'poll' ? lavish.poll : lavish.list);
+      if (argv[0] === 'grep') return ok(fx('transcript-lavish.jsonl'));
       return ok('');
     },
     stream() {
@@ -107,12 +114,13 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
     classifier: { classify, status: () => model.status },
     pollMs: 25,
     now: () => clock.t,
-    projectsDir
+    projectsDir,
+    pageTitle: async () => null
   });
   const notes: NotifyRequest[] = [];
   core.on('notify', (x) => notes.push(x));
   return {
-    core, repo, notes, agents, calls, timeouts, clock, model, transcriptOf,
+    core, repo, notes, agents, calls, timeouts, inputs, clock, model, transcriptOf, lavish,
     asksOf: (sid) => db.prepare('SELECT id, state, since FROM asks WHERE session_id = ? ORDER BY since').all(sid) as never,
     setScreen: (name) => (screenText = screen(name)),
     say: (text, ts) => fs.appendFileSync(transcriptOf(SID), line('assistant', text, { ts })),
@@ -162,7 +170,9 @@ describe('Core', () => {
 
   test('every runner call passes a timeout (Ruling 15)', async () => {
     await w.core.api.send(SID, 'hi');
-    expect(new Set(w.calls.map((c) => c[0]))).toEqual(new Set(['claude', 'tmux', 'ps', 'herdr']));
+    w.lavish.list = fx('lavish-list.txt');
+    await until(() => w.calls.some((c) => c[0] === 'grep'));
+    expect(new Set(w.calls.map((c) => c[0]))).toEqual(new Set(['claude', 'tmux', 'ps', 'herdr', 'lavish-axi', 'grep']));
     expect(w.timeouts.every((t) => typeof t === 'number' && t > 0)).toBe(true);
   });
 
@@ -604,6 +614,41 @@ describe('Core', () => {
   });
 
   // Task 22b: bounded snapshot (ruling 31)
+  describe('reviews (spec 6.4, 6.7)', () => {
+    const RID = 'f09470c6fea1a3bb';
+
+    test('a listening review for a live session is a blocked ask, notified, with a card in its thread', async () => {
+      w.lavish.list = fx('lavish-list.txt').replace(',1,none', ',0,agent-listener');
+      const ask = await until(() => openAsks().find((a) => a.kind === 'review'));
+      expect(ask).toMatchObject({ sessionId: SID, blocked: true, options: [] });
+      await until(() => w.notes.some((n) => n.askId === ask.id));
+      expect(w.notes.find((n) => n.askId === ask.id)).toMatchObject({ event: 'blocked', title: 'pa-fx-tmux' });
+      expect(w.core.snapshot().reviews).toMatchObject([{ id: RID, sessionId: SID, listening: true }]);
+      expect(thread().find((i) => i.kind === 'review')).toMatchObject({ reviewId: RID });
+      expect(await w.core.api.reviewUrl(RID)).toBe('http://127.0.0.1:4387/session/f09470c6fea1a3bb');
+    });
+
+    test('relayNotes types the notes into the session as one message, with a receipt', async () => {
+      w.lavish.list = fx('lavish-list.txt');
+      w.lavish.poll = fx('lavish-poll.txt');
+      await until(() => w.core.snapshot().reviews.find((r) => r.sessionId === SID));
+      const r = await w.core.api.relayNotes(RID);
+      expect(r).toMatchObject({ ok: true });
+      expect(w.inputs).toEqual(['My 1 notes on the review "review":\n1. pa-fx scratch note: please pick option B']);
+      expect(thread().some((i) => i.kind === 'receipt')).toBe(true);
+    });
+
+    test('unknown reviews are held, and endReview drops the review', async () => {
+      expect(await w.core.api.relayNotes('nope')).toMatchObject({ ok: false, held: 'error' });
+      expect(await w.core.api.relaunchForReview('nope')).toMatchObject({ ok: false, held: 'error' });
+      w.lavish.list = fx('lavish-list.txt');
+      await until(() => w.core.snapshot().reviews.length);
+      await w.core.api.endReview(RID);
+      expect(w.calls).toContainEqual(['lavish-axi', 'end', '/private/tmp/pa-fx/review.html']);
+      expect(w.core.snapshot().reviews).toEqual([]);
+    });
+  });
+
   describe('bounded snapshot', () => {
     test('snapshot includes open asks and asks closed in last 24h, omits older closed asks', async () => {
       const t0 = Date.now();

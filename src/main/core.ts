@@ -31,6 +31,7 @@ import { Launcher } from './launch/launcher';
 import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
 import { finalSlug } from './exec/quote';
 import type { HookSetup } from './hooks/install-flow';
+import { pageTitle, Reviews } from './lavish/reviews';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -52,6 +53,8 @@ export interface CoreDeps {
   projectsDir: string;
   /** Replacing notify.sh in Claude's settings.json; main passes it, tests may leave it out. */
   hookSetup?: HookSetup;
+  /** A local review page's <title> (default: fetched); tests pass a fake so no real Lavish server is read. */
+  pageTitle?: (url: string) => Promise<string | null>;
 }
 
 const SCREEN_MS = 5_000;
@@ -77,6 +80,8 @@ export class Core {
   private sessions = new Map<string, Session>();
   private machines = new Map<MachineId, Machine>();
   private registries = new Map<MachineId, Registry>();
+  private reviews = new Map<MachineId, Reviews>();
+  private reviewPoll: Promise<void> = Promise.resolve();
   private queues = new Map<string, Promise<void>>();
   private toolRuns = new Map<string, TranscriptEntry[]>();
   private prompts = new Map<string, string>(); // AskUserQuestion tool use id -> the entry its asks came from
@@ -136,10 +141,14 @@ export class Core {
         if (!r) throw new Error(`No connection to ${machine}`);
         return listFolders(r, path);
       },
-      relayNotes: notYet('relayNotes'),
-      relaunchForReview: notYet('relaunchForReview'),
-      endReview: notYet('endReview'),
-      reviewUrl: notYet('reviewUrl'),
+      relayNotes: (id) => this.onReview(id, (r) => r.relayNotes(id), held('Unknown review')),
+      relaunchForReview: (id) => this.onReview(id, (r) => r.relaunch(id), held('Unknown review')),
+      endReview: (id) => this.onReview(id, (r) => r.end(id), undefined),
+      reviewUrl: async (id) => {
+        const url = await this.onReview(id, (r) => r.urlFor(id), null);
+        if (url === null) throw new Error('Unknown review');
+        return url;
+      },
       signIn: notYet('signIn'),
       focusTerminal: (id) => this.focusTerminal(id),
       setViewing: async (id) => this.setViewing(id),
@@ -179,9 +188,24 @@ export class Core {
           onLines: (sid, lines, off, catchUp) => this.ingest(sid, lines, off, catchUp)
         })
       );
+      const title = id === 'local' ? (this.deps.pageTitle ?? pageTitle) : async () => null; // a remote page needs its tunnel (stage 4)
+      this.reviews.set(
+        id,
+        new Reviews({
+          repo,
+          runner,
+          projectsDir: this.deps.projectsDir,
+          sessions: () => [...this.sessions.values()].filter((s) => s.machine === id && s.status !== 'ended'),
+          send: (sid, text) => this.send(sid, text),
+          now,
+          title,
+          onAsk: (a) => this.notifyAsk('blocked', a)
+        })
+      );
     }
     await this.tick();
     this.every('poll', this.deps.pollMs, () => this.tick());
+    this.every('reviews', this.deps.pollMs, () => (this.reviewPoll = this.pollReviews()));
     this.every('screens', SCREEN_MS, () => this.checkScreens());
     this.every('retention', DAY_MS, prune); // spec 6.6
     void this.checkScreens();
@@ -192,7 +216,7 @@ export class Core {
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
     for (const r of this.registries.values()) r.stop();
-    await Promise.all([...this.queues.values(), this.modelCheck]);
+    await Promise.all([...this.queues.values(), this.modelCheck, this.reviewPoll.catch(() => {})]);
   }
 
   snapshot(): Snapshot {
@@ -312,6 +336,24 @@ export class Core {
     if (!old || old.status === s.status) return;
     this.later(s.id, () => this.detect({ type: 'status', sessionId: s.id, status: s.status, at: this.deps.now() }));
     if (old.status === 'busy' && s.status === 'idle') this.turnFinished(s);
+  }
+
+  // --- Lavish reviews (spec 6.7) ---
+
+  private async pollReviews(): Promise<void> {
+    await Promise.all([...this.reviews.values()].map((r) => r.poll().catch(report)));
+    this.changed();
+  }
+
+  private async onReview<T>(id: string, f: (r: Reviews) => Promise<T>, unknown: T): Promise<T> {
+    const machine = this.deps.repo.reviews().find((r) => r.id === id)?.machine;
+    const reviews = machine === undefined ? undefined : this.reviews.get(machine);
+    if (!reviews) return unknown;
+    try {
+      return await f(reviews);
+    } finally {
+      this.changed();
+    }
   }
 
   // --- transcripts ---
