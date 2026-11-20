@@ -144,6 +144,13 @@ describe('Sender.send over tmux', () => {
     expect(pasteCalls(calls)).toEqual([]);
   });
 
+  test('input box with draft text: held error and no paste steps run', async () => {
+    const { runner, calls } = fakeRunner(tmuxScript({ screenName: 'idle-draft' }));
+    const r = await sender(runner).send(tmuxSession, 'hi');
+    expect(r).toMatchObject({ ok: false, held: 'error', detail: "Claude's input box already has text in it" });
+    expect(pasteCalls(calls)).toEqual([]);
+  });
+
   test('a held message is never sent later on its own (spec 6.5)', async () => {
     let name = 'ask-menu';
     const { runner, calls } = fakeRunner((argv) => tmuxScript({ screenName: name })(argv));

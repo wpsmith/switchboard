@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { classifyScreen, canType, promptOptions } from '../../../src/main/send/screen.js';
+import { classifyScreen, canType, promptOptions, inputDraft } from '../../../src/main/send/screen.js';
 
 const fixturesDir = join(__dirname, '../../../tests/fixtures/screens');
 
@@ -111,5 +111,22 @@ describe('screen classifier', () => {
       const screen = readFixture('idle');
       expect(promptOptions(screen)).toEqual([]);
     });
+  });
+});
+
+describe('inputDraft', () => {
+  it('returns empty string when input box is empty', () => {
+    const screen = readFixture('idle');
+    expect(inputDraft(screen)).toBe('');
+  });
+
+  it('returns text when input box has draft', () => {
+    const screen = readFixture('idle-draft');
+    expect(inputDraft(screen)).toBe('half typed');
+  });
+
+  it('returns empty string for busy screen with no draft', () => {
+    const screen = readFixture('busy');
+    expect(inputDraft(screen)).toBe('');
   });
 });

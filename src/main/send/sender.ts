@@ -1,7 +1,7 @@
 import type { CommandRunner, HeldReason, MachineId, MachineState, SendResult, Session } from '../../shared/types';
 import { herdrPromptArgv, tmuxPasteSteps } from './commands';
 import { menuChoiceKeys, optionKeys } from './keys';
-import { canType, classifyScreen } from './screen';
+import { canType, classifyScreen, inputDraft } from './screen';
 import { isDescendant, parsePs } from '../sessions/panes';
 
 const CHECK_MS = 5_000;
@@ -43,6 +43,9 @@ export class Sender {
       const state = classifyScreen(c.screen);
       if (!canType(state)) {
         return state === 'unknown' ? held('error', "Claude's input box isn't showing") : held('menu-showing', 'Claude is showing a menu');
+      }
+      if (inputDraft(c.screen) !== '') {
+        return held('error', "Claude's input box already has text in it");
       }
       if (t.kind === 'tmux') {
         for (const step of tmuxPasteSteps(t.pane, text)) {

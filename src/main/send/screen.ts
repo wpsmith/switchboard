@@ -101,3 +101,29 @@ export function promptOptions(text: string): string[] {
 
   return options;
 }
+
+/**
+ * Returns the text currently in Claude's input box.
+ * Returns empty string when the box is empty (trailing NBSP counts as empty).
+ */
+export function inputDraft(text: string): string {
+  const allLines = text.split('\n');
+  const nonEmpty = allLines.filter((l) => l.trim().length > 0);
+  const lines = nonEmpty.slice(-15);
+
+  const rule = (l: string) => /^─{20,}/.test(l) && /─\s*$/.test(l);
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    // Find the input box line: starts with ❯ followed by space or end, not a numbered option
+    if (!/^❯(\s|$)/.test(line) || /^❯\s\d+\.\s/.test(line)) continue;
+    // Must have rules above and below
+    if (i === 0 || !rule(lines[i - 1]) || !rule(lines[i + 1] ?? '')) continue;
+
+    // Found the input box line. Extract text after ❯ and optional NBSP/space
+    const draft = line.replace(/^❯[ \s]?/, '');
+    return draft;
+  }
+
+  return '';
+}
