@@ -1,0 +1,299 @@
+// Core wiring: discovery, transcripts, asks, sending, notifications.
+// MOCK: the CommandRunner is a fake that answers `claude agents --json`, tmux, ps and herdr calls from
+// the captured fixtures (tests/fixtures), and the classifier is a fake. Everything else is real: an
+// in-memory SQLite Repo, LocalFollower on a temp projects folder, AskDetector and Sender.
+// The real tmux path is covered by tests/integration/core-local.int.test.ts.
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { Core, type NotifyRequest } from '../../src/main/core';
+import { Repo } from '../../src/main/store/repo';
+import { openDb } from '../../src/main/store/db';
+import { AskDetector } from '../../src/main/asks/detector';
+import { Sender } from '../../src/main/send/sender';
+import type { ClassifyFn, CommandRunner, RunResult, Session } from '../../src/shared/types';
+
+const fx = (p: string) => fs.readFileSync(path.join(__dirname, '../fixtures', p), 'utf8');
+const screen = (name: string) => fx(`screens/${name}.txt`);
+const AGENT = JSON.parse(fx('agents.json'))[0]; // pa-fx-tmux, pid 99051 = tmux pane %0
+const SID: string = AGENT.sessionId;
+const MAILPIT = "Mailpit is up. Which SMTP port should it use locally, 1025 or 2525? I'm going with 1025 for now and carrying on.";
+
+async function until<T>(f: () => T | undefined | null | false, ms = 3000): Promise<T> {
+  const t0 = Date.now();
+  for (;;) {
+    const v = f();
+    if (v) return v;
+    if (Date.now() - t0 > ms) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+function line(type: 'user' | 'assistant', text: string, opts: { sid?: string; ts?: number; entrypoint?: string } = {}): string {
+  const common = {
+    uuid: randomUUID(), timestamp: new Date(opts.ts ?? Date.now()).toISOString(), userType: 'external',
+    entrypoint: opts.entrypoint ?? 'cli', cwd: '/private/tmp/pa-fx', sessionId: opts.sid ?? SID, version: '2.1.329'
+  };
+  const l = type === 'assistant'
+    ? { parentUuid: null, isSidechain: false, type, message: { role: 'assistant', content: [{ type: 'text', text }] }, ...common }
+    : { parentUuid: null, isSidechain: false, type, message: { role: 'user', content: text }, origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human', ...common };
+  return JSON.stringify(l) + '\n';
+}
+
+interface World {
+  core: Core;
+  repo: Repo;
+  notes: NotifyRequest[];
+  agents: object[];
+  calls: string[][];
+  timeouts: (number | undefined)[];
+  setScreen(name: string): void;
+  say(text: string, ts?: number): void;
+  type(text: string, ts?: number): void;
+  transcriptOf(sid: string): string;
+  clock: { t: number };
+  model: { status: 'model' | 'rules-only'; classify: ClassifyFn };
+}
+
+let w: World;
+let tmp: string;
+
+function makeWorld(): World {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-'));
+  const projectsDir = path.join(tmp, 'projects');
+  const transcriptOf = (sid: string) => path.join(projectsDir, '-private-tmp-pa-fx', `${sid}.jsonl`);
+  fs.mkdirSync(path.dirname(transcriptOf(SID)), { recursive: true });
+  fs.writeFileSync(transcriptOf(SID), line('user', 'set up mailpit'));
+
+  const agents: object[] = [AGENT];
+  const calls: string[][] = [];
+  const timeouts: (number | undefined)[] = [];
+  let screenText = screen('idle');
+  const runner: CommandRunner = {
+    machine: 'local',
+    async run(argv, opts): Promise<RunResult> {
+      calls.push(argv);
+      timeouts.push(opts?.timeoutMs);
+      const ok = (stdout: string): RunResult => ({ code: 0, stdout, stderr: '' });
+      if (argv[0] === 'claude' && argv[1] === 'agents') return ok(JSON.stringify(agents));
+      if (argv[0] === 'herdr') return ok('[]');
+      if (argv[0] === 'ps') return ok(fx('ps.txt'));
+      if (argv.includes('list-panes')) return ok(fx('tmux-list-panes.txt'));
+      if (argv.includes('display-message')) return ok('99051\n');
+      if (argv.includes('capture-pane')) return ok(screenText);
+      return ok('');
+    },
+    stream() {
+      throw new Error('not used');
+    }
+  };
+
+  const model = { status: 'model' as 'model' | 'rules-only', classify: (async () => null) as ClassifyFn };
+  const classify: ClassifyFn = (t) => model.classify(t);
+  const repo = new Repo(openDb(':memory:'));
+  const clock = { t: Date.now() };
+  let n = 0;
+  const core = new Core({
+    repo,
+    runners: new Map([['local', runner]]),
+    sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected' }),
+    detector: new AskDetector({ classify, minModelChars: 10, idGen: () => `ask-${++n}` }),
+    classifier: { classify, status: () => model.status },
+    pollMs: 25,
+    now: () => clock.t,
+    projectsDir
+  });
+  const notes: NotifyRequest[] = [];
+  core.on('notify', (x) => notes.push(x));
+  return {
+    core, repo, notes, agents, calls, timeouts, clock, model, transcriptOf,
+    setScreen: (name) => (screenText = screen(name)),
+    say: (text, ts) => fs.appendFileSync(transcriptOf(SID), line('assistant', text, { ts })),
+    type: (text, ts) => fs.appendFileSync(transcriptOf(SID), line('user', text, { ts }))
+  };
+}
+
+const openAsks = () => w.core.snapshot().asks;
+const thread = () => w.repo.thread(SID);
+const session = () => w.core.snapshot().sessions.find((s) => s.id === SID) as Session | undefined;
+
+beforeEach(async () => {
+  w = makeWorld();
+  await w.core.start();
+  await until(() => session());
+  await until(() => thread().length === 1); // the opening user line
+});
+
+afterEach(async () => {
+  await w.core.stop();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+describe('Core', () => {
+  test('discovery finds pa-fx-tmux in its tmux pane, and an agent line raises a went-ahead ask', async () => {
+    expect(session()).toMatchObject({ name: 'pa-fx-tmux', status: 'busy', target: { kind: 'tmux', pane: '%0', label: 'pa-fx-tmux:1.1' } });
+    w.say(MAILPIT);
+    const [ask] = await until(() => (openAsks().length === 1 ? openAsks() : null));
+    expect(ask).toMatchObject({ sessionId: SID, kind: 'text', options: ['1025', '2525'], blocked: false, state: 'open' });
+    await until(() => w.notes.length);
+    expect(w.notes[0]).toMatchObject({ event: 'went-ahead', sessionId: SID, askId: ask.id, title: 'pa-fx-tmux', options: ['1025', '2525'], muted: false });
+    expect((await w.core.api.getThread(SID)).map((i) => i.text)).toContain(MAILPIT);
+  });
+
+  test('every runner call passes a timeout (Ruling 15)', async () => {
+    await w.core.api.send(SID, 'hi');
+    expect(new Set(w.calls.map((c) => c[0]))).toEqual(new Set(['claude', 'tmux', 'ps', 'herdr']));
+    expect(w.timeouts.every((t) => typeof t === 'number' && t > 0)).toBe(true);
+  });
+
+  test('a reply sent from the app is stored as source app when it echoes, and answers the ask', async () => {
+    w.say(MAILPIT);
+    const [ask] = await until(() => (openAsks().length === 1 ? openAsks() : null));
+    const r = await w.core.api.send(SID, 'use 1025', ask.id);
+    expect(r).toMatchObject({ ok: true, receipt: expect.stringMatching(/^Typed into tmux pane pa-fx-tmux:1\.1 at \d\d:\d\d$/) });
+    expect(w.calls.some((c) => c.includes('paste-buffer'))).toBe(true);
+    expect(w.repo.ask(ask.id)).toMatchObject({ state: 'answered' });
+    w.type('use 1025');
+    const echo = await until(() => thread().find((i) => i.kind === 'user' && i.text === 'use 1025'));
+    expect(echo).toMatchObject({ source: 'app', askId: ask.id });
+    expect(thread().find((i) => i.kind === 'receipt')).toMatchObject({ text: r.ok ? r.receipt : '', askId: ask.id });
+    await until(() => w.repo.ask(ask.id)?.answerItemId === echo.id);
+    expect(w.repo.ask(ask.id)).toMatchObject({ state: 'answered' });
+    expect(openAsks()).toEqual([]);
+  });
+
+  test('a line typed in the terminal closes only the newest open ask, as answered-in-terminal', async () => {
+    const t0 = Date.now();
+    w.say('Should the upload size limit be 10 MB or 25 MB?', t0);
+    w.say(MAILPIT, t0 + 1000);
+    await until(() => openAsks().length === 2);
+    const newest = openAsks().find((a) => a.question.includes('SMTP'))!;
+    w.type('use 2525', t0 + 2000);
+    await until(() => openAsks().length === 1);
+    expect(openAsks()[0].question).toContain('upload size limit');
+    expect(w.repo.ask(newest.id)).toMatchObject({ state: 'answered-in-terminal' });
+    expect(thread().find((i) => i.text === 'use 2525')).toMatchObject({ source: 'terminal' });
+  });
+
+  test('an agent question and the terminal reply read in one batch still close the ask', async () => {
+    const t0 = Date.now();
+    fs.appendFileSync(w.transcriptOf(SID), line('assistant', 'Which port, 1025 or 2525?', { ts: t0 }) + line('user', 'use 2525', { ts: t0 + 1000 }));
+    await until(() => thread().some((i) => i.text === 'use 2525'));
+    await until(() => w.notes.length);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(openAsks()).toEqual([]);
+  });
+
+  test('after a status request from the app, the next agent item notifies update unless that session is viewed', async () => {
+    w.core.setViewing(SID);
+    await w.core.api.send(SID, 'give me an update');
+    w.say('Pass 2 is done.');
+    await until(() => thread().some((i) => i.text === 'Pass 2 is done.'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(w.notes.filter((n) => n.event === 'update')).toEqual([]);
+
+    w.core.setViewing(null);
+    await w.core.api.send(SID, 'give me an update');
+    w.say('Pass 3 is done.');
+    const upd = await until(() => w.notes.find((n) => n.event === 'update'));
+    expect(upd).toMatchObject({ sessionId: SID, title: 'pa-fx-tmux', body: 'Pass 3 is done.' });
+    w.say('Pass 4 is done.');
+    await until(() => thread().some((i) => i.text === 'Pass 4 is done.'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(w.notes.filter((n) => n.event === 'update')).toHaveLength(1);
+  });
+
+  test('sessions whose transcript entrypoint starts with sdk never appear', async () => {
+    const sdk = { ...AGENT, sessionId: randomUUID(), name: 'headless', pid: 4242 };
+    const loose = { ...AGENT, sessionId: randomUUID(), name: 'loose', pid: 4343 };
+    fs.writeFileSync(w.transcriptOf(sdk.sessionId), '{"type":"file-history-snapshot","messageId":"x"}\n' + line('user', 'go', { sid: sdk.sessionId, entrypoint: 'sdk-ts' }));
+    fs.writeFileSync(w.transcriptOf(loose.sessionId), line('user', 'hi', { sid: loose.sessionId }));
+    w.agents.push(sdk, loose);
+    await until(() => w.core.snapshot().sessions.some((s) => s.name === 'loose'));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(w.core.snapshot().sessions.map((s) => s.name)).not.toContain('headless');
+    expect(w.core.snapshot().sessions.find((s) => s.name === 'loose')?.target).toEqual({ kind: 'none' });
+  });
+
+  test('a Stop hook is the status idle event: a went-ahead ask flips to blocked, and the env is kept', async () => {
+    w.say(MAILPIT);
+    const [ask] = await until(() => (openAsks().length === 1 ? openAsks() : null));
+    w.core.hookEvent({ event: 'stop', sessionId: SID, message: '', cwd: '/private/tmp/pa-fx', env: { TMUX_PANE: '%0' }, tty: '/dev/ttys004' });
+    await until(() => w.repo.ask(ask.id)?.blocked);
+    expect(w.notes.find((n) => n.event === 'blocked')).toMatchObject({ askId: ask.id, sessionId: SID });
+    expect(w.notes.find((n) => n.event === 'turn-finished')).toMatchObject({ sessionId: SID, askId: null });
+    expect(w.core.lastHookEnv(SID)).toEqual({ TMUX_PANE: '%0' });
+    expect(w.core.lastHookEnv('nobody')).toBeNull();
+  });
+
+  test('a detector flip never reopens a closed ask (Ruling 16)', async () => {
+    w.say(MAILPIT);
+    const [ask] = await until(() => (openAsks().length === 1 ? openAsks() : null));
+    await w.core.api.markHandled(ask.id);
+    w.core.hookEvent({ event: 'stop', sessionId: SID, message: '', cwd: '', env: {}, tty: null });
+    await until(() => w.repo.ask(ask.id)?.blocked);
+    expect(w.repo.ask(ask.id)).toMatchObject({ state: 'handled' });
+    expect(openAsks()).toEqual([]);
+  });
+
+  test('a notification hook checks the screen at once: a permission screen raises a blocked ask within 1 s, which closes when the prompt is gone', async () => {
+    w.setScreen('permission');
+    w.core.hookEvent({ event: 'notification', sessionId: SID, message: 'Claude needs your permission', cwd: '', env: {}, tty: null });
+    const ask = await until(() => openAsks().find((a) => a.kind === 'permission'), 1000);
+    expect(ask).toMatchObject({ blocked: true, question: 'Do you want to proceed?' });
+    expect(w.notes.find((n) => n.askId === ask.id)).toMatchObject({ event: 'blocked' });
+    w.setScreen('idle');
+    w.core.hookEvent({ event: 'notification', sessionId: SID, message: '', cwd: '', env: {}, tty: null });
+    await until(() => w.repo.ask(ask.id)?.state === 'answered-in-terminal', 1000);
+  });
+
+  test('the thread is never held back by the model, and a model yes raises an ask a moment later (Ruling 16)', async () => {
+    let answer!: (v: { isAsk: boolean; blocked: boolean; options: string[] }) => void;
+    w.model.classify = () => new Promise((r) => (answer = r));
+    w.say('The staging deploy needs a hostname from you.');
+    await until(() => thread().some((i) => i.text.startsWith('The staging deploy')));
+    expect(openAsks()).toEqual([]);
+    answer({ isAsk: true, blocked: true, options: [] });
+    const ask = await until(() => openAsks()[0]);
+    expect(ask).toMatchObject({ kind: 'text', blocked: true });
+  });
+
+  test('reminders: an open ask waiting 31 minutes fires one reminder, then none until 30 more minutes', async () => {
+    const t0 = w.clock.t;
+    w.say(MAILPIT, t0);
+    const [ask] = await until(() => (openAsks().length === 1 ? openAsks() : null));
+    const reminders = () => w.notes.filter((n) => n.event === 'reminder');
+    w.clock.t = t0 + 31 * 60_000;
+    await until(() => reminders().length === 1);
+    expect(reminders()[0]).toMatchObject({ askId: ask.id, sessionId: SID });
+    w.clock.t = t0 + 50 * 60_000;
+    await new Promise((r) => setTimeout(r, 100));
+    expect(reminders()).toHaveLength(1);
+    w.clock.t = t0 + 62 * 60_000;
+    await until(() => reminders().length === 2);
+  });
+
+  test('snapshot classifierStatus follows classifier.status()', () => {
+    expect(w.core.snapshot().classifierStatus).toBe('model');
+    w.model.status = 'rules-only';
+    expect(w.core.snapshot().classifierStatus).toBe('rules-only');
+  });
+
+  test('setMuted persists, and notify requests for that session carry muted: true', async () => {
+    await w.core.api.setMuted(SID, true);
+    expect(w.repo.listSessions().find((s) => s.id === SID)?.muted).toBe(true);
+    await new Promise((r) => setTimeout(r, 60)); // a few polls must not undo it
+    expect(session()?.muted).toBe(true);
+    w.say(MAILPIT);
+    const n = await until(() => w.notes[0]);
+    expect(n).toMatchObject({ event: 'went-ahead', muted: true });
+  });
+
+  test('a session that leaves claude agents --json is kept as ended', async () => {
+    w.agents.length = 0;
+    await until(() => session()?.status === 'ended');
+    expect(w.repo.listSessions().find((s) => s.id === SID)?.status).toBe('ended');
+  });
+});
