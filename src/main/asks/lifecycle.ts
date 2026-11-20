@@ -38,6 +38,12 @@ export function markHandled(ask: Ask, now: number): Ask {
   return { ...ask, state: 'handled', closedAt: now };
 }
 
+/** An ask read from the start of a transcript comes in handled if it's over 48 h old (spec 6.2, Ruling 21). */
+export const STALE_MS = 48 * 3_600_000;
+export function fromHistory(ask: Ask, now: number): Ask {
+  return now - ask.since > STALE_MS ? markHandled(ask, now) : ask;
+}
+
 export function reopen(ask: Ask): Ask {
   return { ...ask, state: 'open', answerItemId: null, closedAt: null };
 }

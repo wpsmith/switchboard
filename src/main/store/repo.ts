@@ -246,6 +246,30 @@ export class Repo {
     return row ? toAsk(row) : null;
   }
 
+  /**
+   * Deletes the thread items and closed asks of sessions last active before `before` (retention, spec 6.6).
+   * Open asks, to-dos (and the items they point at) and saved answers stay. Returns the rows removed.
+   */
+  pruneInactive(before: number): number {
+    const stale = 'SELECT id FROM sessions WHERE last_activity < ?';
+    const items = this.db.prepare(`DELETE FROM items WHERE session_id IN (${stale}) AND id NOT IN (SELECT item_id FROM todos)`).run(before);
+    const asks = this.db.prepare(`DELETE FROM asks WHERE state != 'open' AND session_id IN (${stale})`).run(before);
+    return Number(items.changes) + Number(asks.changes);
+  }
+
+  /** Runs `f` as one transaction: one disk sync, not one per row. Nothing else may write until it settles. */
+  async batch<T>(f: () => Promise<T>): Promise<T> {
+    this.db.exec('BEGIN');
+    try {
+      const r = await f();
+      this.db.exec('COMMIT');
+      return r;
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
   setOffset(path: string, machine: MachineId, offset: number): void {
     this.db
       .prepare(

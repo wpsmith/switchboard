@@ -17,9 +17,11 @@ import type { CoreApi } from '../shared/ipc';
 import type { Repo } from './store/repo';
 import type { Sender } from './send/sender';
 import type { AskDetector, DetectorEvent } from './asks/detector';
-import { answerFromApp, closeOnToolResult, closeOnUserMessage, markHandled, reopen } from './asks/lifecycle';
+import { answerFromApp, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen } from './asks/lifecycle';
 import { isStatusRequest } from './asks/rules';
-import { parseLine, toThreadItems, type TranscriptEntry } from './transcript/parse';
+import { nextItems, parseLine, type TranscriptEntry } from './transcript/parse';
+import { importAll } from './transcript/import';
+import { pruneRetention } from './store/retention';
 import { canType, classifyScreen, type ScreenState } from './send/screen';
 import { dueReminders } from './notify/reminders';
 import { focusCommands } from './notify/focus';
@@ -56,7 +58,7 @@ const SCREEN_MS = 5_000;
 const CHECK_MS = 5_000;
 const SENT_MAX = 20;
 const QUIET_MS = 5 * 60_000; // a catch-up item older than this is shown but not announced (Ruling 21)
-const STALE_MS = 48 * 3_600_000; // an ask older than this, read from offset 0, comes in handled (spec 6.2, Ruling 21)
+const DAY_MS = 86_400_000;
 const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answered with key presses
 const held = (detail: string): SendResult => ({ ok: false, held: 'error', detail });
 const notYet = (what: string) => async (): Promise<never> => {
@@ -140,6 +142,12 @@ export class Core {
 
   async start(): Promise<void> {
     const { repo, now } = this.deps;
+    // First launch: the history on disk, before any follower starts, so followers carry on from each file's end (spec 6.2).
+    if (repo.listSessions().length === 0) {
+      await importAll(this.deps.projectsDir, repo, this.deps.detector, now(), (done, total) => this.emitter.emit('import', { done, total }));
+    }
+    const prune = async (): Promise<void> => void pruneRetention(repo, repo.settings().retentionDays, now());
+    await prune();
     this.running = true;
     for (const s of repo.listSessions()) this.sessions.set(s.id, s);
     // Seed reminder clocks for existing open asks so they don't burst at first poll (Ruling 25)
@@ -161,6 +169,7 @@ export class Core {
     await this.tick();
     this.every('poll', this.deps.pollMs, () => this.tick());
     this.every('screens', SCREEN_MS, () => this.checkScreens());
+    this.every('retention', DAY_MS, prune); // spec 6.6
     void this.checkScreens();
   }
 
@@ -175,8 +184,6 @@ export class Core {
   snapshot(): Snapshot {
     const { repo } = this.deps;
     const now = this.deps.now();
-    const DAY_MS = 86400000; // 24 hours in milliseconds
-
     // Ruling 31: snapshot includes open asks + asks closed in last 24h; older closed asks omitted
     const allAsks = repo.asks();
     const boundedAsks = allAsks.filter(a =>
@@ -196,6 +203,8 @@ export class Core {
 
   on(ev: 'notify', cb: (n: NotifyRequest) => void): void;
   on(ev: 'navigate', cb: (n: { sessionId: string }) => void): void;
+  /** First-launch import progress, in transcript files. */
+  on(ev: 'import', cb: (p: { done: number; total: number }) => void): void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   on(ev: any, cb: any): void {
     this.emitter.on(ev, cb);
@@ -324,13 +333,8 @@ export class Core {
   // ponytail: an unfinished tool run lives in memory only, so a restart mid-run drops its summary line.
   private itemsFor(sessionId: string, entry: TranscriptEntry): ThreadItem[] {
     const run = this.toolRuns.get(sessionId) ?? [];
-    if (entry.type === 'assistant' && entry.toolUses.length > 0 && !entry.isSidechain) {
-      this.toolRuns.set(sessionId, [...run, entry]);
-      return [];
-    }
-    if (toThreadItems([entry], sessionId).length === 0) return [];
-    this.toolRuns.delete(sessionId);
-    const items = toThreadItems([...run, entry], sessionId);
+    this.toolRuns.set(sessionId, run);
+    const items = nextItems(run, entry, sessionId);
     for (const it of items) {
       if (it.kind !== 'user' || entry.isCrossSession) continue;
       const sent = this.takeSent(sessionId, it.text);
@@ -398,9 +402,8 @@ export class Core {
       if (!this.running) return;
       const old = repo.ask(a.id);
       if (!old) {
-        const age = now() - a.since;
-        repo.upsertAsk(catchUp?.fromStart && age > STALE_MS ? markHandled(a, now()) : a);
-        if (catchUp && age > QUIET_MS) this.caughtUp.set(a.id, now());
+        repo.upsertAsk(catchUp?.fromStart ? fromHistory(a, now()) : a);
+        if (catchUp && now() - a.since > QUIET_MS) this.caughtUp.set(a.id, now());
         else this.notifyAsk(a.blocked ? 'blocked' : 'went-ahead', a);
       } else if (old.blocked !== a.blocked) {
         // A blocked flip changes only `blocked`: an ask closed meanwhile stays closed (Ruling 16).

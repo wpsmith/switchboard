@@ -123,7 +123,7 @@ export class Registry {
 }
 
 /** The first `entrypoint` in the transcript's first 64 KB (the first lines can be snapshots without one). */
-function firstEntrypoint(file: string): string | null {
+export function firstEntrypoint(file: string): string | null {
   let head = '';
   try {
     const fd = fs.openSync(file, 'r');
