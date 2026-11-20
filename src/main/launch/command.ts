@@ -67,7 +67,8 @@ export function launchCommandString(form: LaunchForm): string {
 export function launchPreview(form: LaunchForm): string {
   if (form.machine === 'local' && form.where === 'tmux') {
     const tmuxPart = `tmux new-session -d -s ${form.name} -c ${shq(form.dir)}`;
-    const claudePart = `claude ${LAUNCH_FLAGS.join(' ')}`;
+    const promptPart = form.prompt ? ` ${shq(form.prompt)}` : '';
+    const claudePart = `claude ${LAUNCH_FLAGS.join(' ')}${promptPart}`;
     return `${tmuxPart} \\\n  ${claudePart}`;
   }
 

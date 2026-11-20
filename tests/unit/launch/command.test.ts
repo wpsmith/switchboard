@@ -20,6 +20,17 @@ describe('launchPreview', () => {
     };
     expect(launchPreview(local)).toBe("tmux new-session -d -s assistant-build -c ~/'Projects/personal/assistant' \\\n  claude --dangerously-skip-permissions --verbose --chrome");
   });
+
+  test('includes prompt in multi-line format', () => {
+    const local: LaunchForm = {
+      machine: 'local',
+      dir: '~/Projects/personal/assistant',
+      name: 'assistant-build',
+      prompt: "fix it's bug",
+      where: 'tmux'
+    };
+    expect(launchPreview(local)).toBe("tmux new-session -d -s assistant-build -c ~/'Projects/personal/assistant' \\\n  claude --dangerously-skip-permissions --verbose --chrome 'fix it'\\''s bug'");
+  });
 });
 
 describe('launchCommandString', () => {
