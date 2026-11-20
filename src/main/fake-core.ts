@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import type { CoreApi } from '../shared/ipc';
-import type { SendResult, Snapshot, ThreadItem } from '../shared/types';
+import type { SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
@@ -18,11 +18,13 @@ export interface FakeCall {
  * `folders` (folder path -> subfolder names) is what listFolders serves.
  * Tests push notify requests in with `emitNotify`, the way Core emits them.
  * `hooks` serves hookPlan/hookApply; by default nothing needs replacing.
+ * To-dos and saved answers are kept in memory, so the to-do icon, the sidebar list and the Saved answers view work.
  */
 export class FakeCore {
   readonly api: CoreApi;
   readonly calls: FakeCall[] = [];
   private emitter = new EventEmitter();
+  private saved: SavedAnswer[] = [];
 
   constructor(
     private snap: Snapshot,
@@ -43,9 +45,22 @@ export class FakeCore {
       relaunchForReview: sent,
       markHandled: nothing,
       reopen: nothing,
-      toggleTodo: nothing,
-      setTodoDone: nothing,
-      saveAnswer: nothing,
+      toggleTodo: async (itemId) => {
+        const t = this.snap.todos.find((x) => x.itemId === itemId);
+        const item = Object.values(threads).flat().find((i) => i.id === itemId);
+        if (t?.done) this.setTodos(this.snap.todos.map((x) => (x === t ? { ...x, done: false } : x)));
+        else if (t) this.setTodos(this.snap.todos.filter((x) => x !== t));
+        else if (item) this.setTodos([...this.snap.todos, { itemId, sessionId: item.sessionId, done: false, createdAt: Date.now(), text: item.text }]);
+      },
+      setTodoDone: async (itemId, done) => this.setTodos(this.snap.todos.map((x) => (x.itemId === itemId ? { ...x, done } : x))),
+      saveAnswer: async (askId) => {
+        const a = this.snap.asks.find((x) => x.id === askId);
+        const answer = Object.values(threads).flat().find((i) => i.id === a?.answerItemId);
+        if (!a || !answer) throw new Error('not answered');
+        const sessionName = this.snap.sessions.find((x) => x.id === a.sessionId)?.name ?? a.machine;
+        this.saved = [...this.saved.filter((x) => x.id !== askId), { id: askId, askId, question: a.question, answer: answer.text, sessionName, savedAt: Date.now() }];
+        this.emitter.emit('snapshot', this.snap);
+      },
       setMuted: async (id, muted) => {
         const sessions = this.snap.sessions.map((s) => (s.id === id ? { ...s, muted } : s));
         this.snap = { ...this.snap, sessions };
@@ -56,7 +71,8 @@ export class FakeCore {
       endReview: nothing,
       signIn: nothing,
       focusTerminal: nothing,
-      searchSaved: async () => [],
+      searchSaved: async (q) =>
+        this.saved.filter((x) => `${x.question} ${x.answer} ${x.sessionName}`.toLowerCase().includes(q.toLowerCase())),
       listFolders: async (_machine, path) => folders[path] ?? [],
       reviewUrl: async () => '',
       previewLaunch: async (form) => launchPreview(form),
@@ -86,6 +102,11 @@ export class FakeCore {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   on(ev: any, cb: any): void {
     this.emitter.on(ev, cb);
+  }
+
+  private setTodos(todos: Todo[]): void {
+    this.snap = { ...this.snap, todos };
+    this.emitter.emit('snapshot', this.snap);
   }
 
   emitNotify(n: NotifyRequest): void {

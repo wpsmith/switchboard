@@ -68,6 +68,8 @@ export interface Todo {
   sessionId: string;
   done: boolean;
   createdAt: number;
+  /** The text of the item it points at, for the sidebar row. */
+  text: string;
 }
 
 export interface SavedAnswer {

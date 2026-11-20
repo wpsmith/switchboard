@@ -168,30 +168,16 @@ export class Repo {
     return inserted;
   }
 
+  item(id: string): ThreadItem | null {
+    const r = this.db.prepare('SELECT * FROM items WHERE id = ?').get(id) as ItemRow | undefined;
+    return r ? toItem(r) : null;
+  }
+
   thread(sessionId: string, limit = 500): ThreadItem[] {
     const rows = this.db
       .prepare('SELECT * FROM items WHERE session_id = ? ORDER BY ts ASC LIMIT ?')
-      .all(sessionId, limit) as Array<{
-      id: string;
-      session_id: string;
-      kind: string;
-      ts: number;
-      text: string;
-      source: string | null;
-      ask_id: string | null;
-      review_id: string | null;
-    }>;
-
-    return rows.map(r => ({
-      id: r.id,
-      sessionId: r.session_id,
-      kind: r.kind as ThreadItem['kind'],
-      ts: r.ts,
-      text: r.text,
-      source: r.source as 'app' | 'terminal' | undefined,
-      askId: r.ask_id ?? undefined,
-      reviewId: r.review_id ?? undefined
-    }));
+      .all(sessionId, limit) as ItemRow[];
+    return rows.map(toItem);
   }
 
   upsertAsk(a: Ask): void {
@@ -306,18 +292,22 @@ export class Repo {
   }
 
   todos(): Todo[] {
-    const rows = this.db.prepare('SELECT * FROM todos').all() as Array<{
+    const rows = this.db
+      .prepare('SELECT t.*, i.text FROM todos t LEFT JOIN items i ON i.id = t.item_id ORDER BY t.created_at')
+      .all() as Array<{
       item_id: string;
       session_id: string;
       done: number;
       created_at: number;
+      text: string | null;
     }>;
 
     return rows.map(r => ({
       itemId: r.item_id,
       sessionId: r.session_id,
       done: r.done === 1,
-      createdAt: r.created_at
+      createdAt: r.created_at,
+      text: r.text ?? ''
     }));
   }
 
@@ -461,3 +451,25 @@ export function deepMerge<T>(target: T, source: DeepPartial<T>): T {
   }
   return result;
 }
+
+type ItemRow = {
+  id: string;
+  session_id: string;
+  kind: string;
+  ts: number;
+  text: string;
+  source: string | null;
+  ask_id: string | null;
+  review_id: string | null;
+};
+
+const toItem = (r: ItemRow): ThreadItem => ({
+  id: r.id,
+  sessionId: r.session_id,
+  kind: r.kind as ThreadItem['kind'],
+  ts: r.ts,
+  text: r.text,
+  source: r.source as 'app' | 'terminal' | undefined,
+  askId: r.ask_id ?? undefined,
+  reviewId: r.review_id ?? undefined
+});

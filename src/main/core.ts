@@ -115,10 +115,13 @@ export class Core {
         this.emitter.on('snapshot', cb);
         return () => this.emitter.off('snapshot', cb);
       },
-      toggleTodo: notYet('toggleTodo'),
-      setTodoDone: notYet('setTodoDone'),
-      saveAnswer: notYet('saveAnswer'),
-      searchSaved: notYet('searchSaved'),
+      toggleTodo: async (itemId) => this.toggleTodo(itemId),
+      setTodoDone: async (itemId, done) => {
+        repo.setTodoDone(itemId, done);
+        this.changed();
+      },
+      saveAnswer: (askId) => this.saveAnswer(askId),
+      searchSaved: async (q) => repo.searchSaved(q).sort((x, y) => y.savedAt - x.savedAt),
       launch: async (form) => {
         const r = await launcher.launch(form);
         if (r.ok) this.rememberLaunch(form.machine, finalSlug(form.name));
@@ -418,6 +421,32 @@ export class Core {
     const ask = this.deps.repo.ask(id);
     if (!ask) return;
     this.deps.repo.upsertAsk(f(ask, this.deps.now()));
+    this.changed();
+  }
+
+  // --- to-dos and saved answers (spec 6.6) ---
+
+  /** On the list: off it. Done, or not there: (back) on the list, as the prototype's to-do icon does. */
+  private toggleTodo(itemId: string): void {
+    const { repo, now } = this.deps;
+    const item = repo.item(itemId);
+    if (!item) throw new Error(`Unknown item ${itemId}`);
+    if (repo.todos().find((t) => t.itemId === itemId)?.done) repo.setTodoDone(itemId, false);
+    else repo.toggleTodo(itemId, item.sessionId, now());
+    this.changed();
+  }
+
+  /** Saving twice keeps one copy: the ask id is the saved answer's id. */
+  private async saveAnswer(askId: string): Promise<void> {
+    const { repo, now } = this.deps;
+    const first = repo.ask(askId);
+    // An app reply's echo can be shown before its turn in the queue makes it the answer, in place of the receipt.
+    if (first?.sessionId) await this.queues.get(first.sessionId);
+    const ask = repo.ask(askId);
+    const answer = ask?.answerItemId ? repo.item(ask.answerItemId) : null;
+    if (!ask || !answer) throw new Error('not answered');
+    const sessionName = (ask.sessionId && this.sessions.get(ask.sessionId)?.name) || ask.machine;
+    repo.saveAnswer({ id: ask.id, askId: ask.id, question: ask.question, answer: answer.text, sessionName, savedAt: now() });
     this.changed();
   }
 
