@@ -1,11 +1,13 @@
 // Acceptance harness: runs the built app against a private tmux server and the stub `claude`.
 // MOCK: tests/stubs/claude stands in for Claude Code, which can't run without an account (spec 7).
+// MOCK: tests/stubs/lavish-axi stands in for Lavish Editor; addReview() serves the review page itself (spec 7).
 // tmux is real, on its own socket with no user config. Nothing here touches the user's real state:
 // every SWITCHBOARD_* override points into a temp folder.
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -14,6 +16,9 @@ const run = promisify(execFile);
 const REPO = path.resolve(import.meta.dirname, '../..');
 const STUBS = path.join(REPO, 'tests/stubs');
 const STUB = path.join(STUBS, 'claude');
+const LAVISH_LIST = fs.readFileSync(path.join(REPO, 'tests/fixtures/lavish-list.txt'), 'utf8');
+const LAVISH_POLL = fs.readFileSync(path.join(REPO, 'tests/fixtures/lavish-poll.txt'), 'utf8');
+const LAVISH_FIXTURE_FILE = '/private/tmp/pa-fx/review.html';   // the captured review's path, swapped for ours
 
 // Loaded with `-r` before the app, so trayTitle() can read what the app last put in the menu bar.
 const TRAY_HOOK = `const { Tray } = require('electron');
@@ -34,11 +39,27 @@ export interface StubSession {
   received(): Promise<string[]>;                  // messages that reached the pane, oldest first
 }
 
+export interface ReviewOpts {
+  file: string;                   // a file name; the page is written to <session folder>/.lavish/<file>
+  sessionName: string | null;     // the live session (from addSession) that ran lavish-axi on it, or null
+  listening: boolean;             // an agent is polling for feedback (listing `listener` agent-listener vs none)
+  notes: string[];                // freeform notes queued and not yet delivered; `lavish-axi poll` hands them over once
+  lastSessionUuid?: string;       // with sessionName null: an ended session's transcript ran lavish-axi on the file
+}
+
+export interface Review {
+  file: string;          // absolute path, as the listing shows it
+  title: string;         // the page's <title> (the file name without .html)
+  url: string;           // the page, served on a local port as Lavish serves it: http://127.0.0.1:<port>/session/<id>
+}
+
 export interface Accept {
   window: Page;          // the main window; replaced by restart()
   root: string;          // temp folder holding everything below
   stubState: string;     // STUB_STATE shared by the app and any `claude` the app starts itself
   addSession(name: string, opts?: { screen?: string; inTmux?: boolean }): Promise<StubSession>;
+  addReview(opts: ReviewOpts): Promise<Review>;   // serves the page and adds it to the `lavish-axi` listing
+  webViews(): Promise<string[]>;                  // URLs of the app's attached web views (webview tags, WebContentsViews)
   panels(): Promise<Page[]>;
   trayTitle(): Promise<string>;
   tmux(...args: string[]): Promise<string>;       // runs tmux against the private server
@@ -61,6 +82,17 @@ async function waitFor(what: string, ok: () => boolean, ms = 5000): Promise<void
     if (Date.now() > end) throw new Error(`harness: timed out waiting for ${what}`);
     await new Promise((r) => setTimeout(r, 50));
   }
+}
+
+// An assistant Bash call running lavish-axi on the file, as in tests/fixtures/transcript-lavish.jsonl.
+function lavishCallLine(file: string, s: { id: string; cwd: string }, at = new Date()): string {
+  return JSON.stringify({ parentUuid: null, isSidechain: false, type: 'assistant',
+    message: { model: 'claude-opus-5-5', id: `msg_accept_${randomUUID()}`, type: 'message', role: 'assistant',
+      content: [{ type: 'tool_use', id: `toolu_accept_${randomUUID()}`, name: 'Bash',
+        input: { command: `LAVISH_AXI_NO_OPEN=1 lavish-axi ${file}`, description: 'Open review page in Lavish Editor without launching browser' } }],
+      stop_reason: 'tool_use' },
+    uuid: randomUUID(), timestamp: at.toISOString(), userType: 'external', entrypoint: 'cli',
+    cwd: s.cwd, sessionId: s.id, version: '2.1.329', gitBranch: 'HEAD' }) + '\n';
 }
 
 function transcriptLine(type: 'user' | 'assistant', text: string, s: { id: string; cwd: string }, at = new Date()): string {
@@ -120,6 +152,18 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
   await tmux('start-server', ';', 'set-option', '-g', 'exit-empty', 'off');
 
   const loose: ChildProcess[] = [];
+  const live = new Map<string, { id: string; cwd: string; transcript: string }>();   // addSession's sessions, by name
+  const servers: http.Server[] = [];
+  const reviews: { file: string; url: string; listening: boolean; notes: string[] }[] = [];
+  // Rebuilds the listing from the capture, swapping its one row for ours.
+  // ponytail: rewritten whole on each addReview, so it drops the stub's after-poll edit of earlier rows; fine for one review per test.
+  const writeListing = () => {
+    const rows = reviews.map((r) => `  ${r.file},${r.notes.length ? 'feedback' : 'open'},"${r.url}",${r.notes.length},${r.listening ? 'agent-listener' : 'none'}\n`);
+    const text = LAVISH_LIST.replace(/^sessions\[\d+\](\{[^}]*\}):\n(?:  .*\n)*/m, (_, cols: string) => `sessions[${rows.length}]${cols}:\n${rows.join('')}`);
+    const file = path.join(dirs.stub, 'lavish-list.txt');
+    fs.writeFileSync(file + '.tmp', text);
+    fs.renameSync(file + '.tmp', file);
+  };
   let app: ElectronApplication | undefined;
   const launch = async () => {
     app = await electron.launch({ args: ['-r', trayHook, path.join(REPO, 'out/main/index.js')], cwd: REPO, env });
@@ -160,6 +204,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
       writeAgents();
 
       const s = { id, cwd };
+      live.set(name, { id, cwd, transcript });
       return {
         id, name, pid,
         async say(text) { fs.appendFileSync(transcript, transcriptLine('assistant', text, s)); },
@@ -172,6 +217,53 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
           return text ? text.replace(/\n--\n$/, '').split('\n--\n') : [];
         },
       };
+    },
+
+    async addReview({ file: name, sessionName, listening, notes, lastSessionUuid }) {
+      const owner = sessionName === null ? undefined : live.get(sessionName);
+      if (sessionName !== null && !owner) throw new Error(`harness: addReview: no session ${sessionName}`);
+      const cwd = owner?.cwd ?? path.join(dirs.work, lastSessionUuid ? `ended-${lastSessionUuid.slice(0, 8)}` : 'no-session');
+      const file = path.join(cwd, '.lavish', name);
+      const title = path.basename(name, '.html');
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `<!doctype html><html><head><title>${title}</title></head><body><h1>${title}</h1><p>Accept review page.</p></body></html>\n`);
+
+      const page = `/session/${randomBytes(8).toString('hex')}`;
+      const server = http.createServer((req, res) => {
+        if (req.url !== page) { res.writeHead(404).end(); return; }
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(fs.readFileSync(file));
+      });
+      servers.push(server);
+      await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+      const url = `http://127.0.0.1:${(server.address() as { port: number }).port}${page}`;
+
+      if (owner) fs.appendFileSync(owner.transcript, lavishCallLine(file, owner));
+      else if (lastSessionUuid) {
+        // Left on disk by a session that ended a day ago, as seedProjects writes them (no agents.json row).
+        const s = { id: lastSessionUuid, cwd };
+        const transcript = path.join(dirs.projects, cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${s.id}.jsonl`);
+        fs.mkdirSync(path.dirname(transcript), { recursive: true });
+        const at = new Date(Date.now() - 24 * 3_600_000);
+        const tag = path.basename(cwd);
+        fs.writeFileSync(transcript, [JSON.stringify({ type: 'custom-title', customTitle: tag, sessionId: s.id }) + '\n',
+          JSON.stringify({ type: 'agent-name', agentName: tag, sessionId: s.id }) + '\n', lavishCallLine(file, s, at)].join(''));
+        fs.utimesSync(transcript, at, at);
+      }
+
+      if (notes.length) {
+        // ponytail: one poll file, so the last review given notes is the only one whose notes a poll returns.
+        const prompts = notes.map((n) => `  "",${JSON.stringify(n)},"",message,Freeform message\n`).join('');
+        fs.writeFileSync(path.join(dirs.stub, 'lavish-poll.txt'), LAVISH_POLL.replaceAll(LAVISH_FIXTURE_FILE, file)
+          .replace(/^prompts\[\d+\](\{[^}]*\}):\n(?:  .*\n)*/m, (_, cols: string) => `prompts[${notes.length}]${cols}:\n${prompts}`));
+      }
+      reviews.push({ file, url, listening, notes });
+      writeListing();
+      return { file, title, url };
+    },
+
+    async webViews() {
+      return app!.evaluate(({ webContents }) => webContents.getAllWebContents()
+        .filter((w) => w.getType() === 'webview' || w.getType() === 'browserView').map((w) => w.getURL()));
     },
 
     async panels() {
@@ -189,6 +281,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
 
     async close() {
       await app?.close().catch(() => {});
+      for (const s of servers) s.close();
       for (const c of loose) if (c.pid && c.exitCode === null) { try { process.kill(-c.pid, 'SIGTERM'); } catch { /* already gone */ } }
       await tmux('kill-server').catch(() => {});
       fs.rmSync(path.join(process.env.TMUX_TMPDIR ?? '/tmp', `tmux-${process.getuid!()}`, socket), { force: true });   // tmux leaves it behind
