@@ -63,7 +63,7 @@ interface World {
 let w: World;
 let tmp: string;
 
-function makeWorld(): World {
+function makeWorld(opts: { modelOff?: boolean } = {}): World {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-'));
   const projectsDir = path.join(tmp, 'projects');
   const transcriptOf = (sid: string) => path.join(projectsDir, '-private-tmp-pa-fx', `${sid}.jsonl`);
@@ -103,7 +103,7 @@ function makeWorld(): World {
     repo,
     runners: new Map([['local', runner]]),
     sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected' }),
-    detector: new AskDetector({ classify, minModelChars: 10, idGen: () => `ask-${++n}` }),
+    detector: new AskDetector({ classify: opts.modelOff ? null : classify, minModelChars: 10, idGen: () => `ask-${++n}` }),
     classifier: { classify, status: () => model.status },
     pollMs: 25,
     now: () => clock.t,
@@ -634,6 +634,93 @@ describe('Core', () => {
       expect(askIds).toContain(openAsk.id); // open ask included
       expect(askIds).toContain(recentAsk.id); // recent closed ask included
       expect(askIds).not.toContain(oldAsk.id); // old closed ask omitted
+    });
+  });
+
+  // Task 23b (Ruling 33): after the first-launch import, recent agent messages the rules didn't flag go to the model.
+  describe('background model check of imported history', () => {
+    const HOUR = 3_600_000;
+    const YES = 'I will hold the deploy until the bucket name is confirmed by you.';
+
+    /** A new world whose transcript is written before start, so the first-launch import reads it. */
+    async function imported(lines: (t: number) => string, opts: { modelOff?: boolean } = {}, classify?: ClassifyFn): Promise<void> {
+      await w.core.stop();
+      fs.rmSync(tmp, { recursive: true, force: true });
+      w = makeWorld(opts);
+      if (classify) w.model.classify = classify;
+      const t = w.clock.t;
+      fs.writeFileSync(w.transcriptOf(SID), line('user', 'set up mailpit', { ts: t - 80 * HOUR }) + lines(t));
+      await w.core.start();
+    }
+
+    test('a recent message the model calls an ask comes in open, without a notification; an old one is never classified', async () => {
+      const seen: string[] = [];
+      await imported(
+        (t) => line('assistant', 'The three-day-old note about the old bucket layout.', { ts: t - 72 * HOUR }) + line('assistant', YES, { ts: t - HOUR }),
+        {},
+        async (text) => (seen.push(text), text === YES ? { isAsk: true, blocked: true, options: [] } : null)
+      );
+      const ask = await until(() => openAsks().find((a) => a.question === YES));
+      expect(ask).toMatchObject({ sessionId: SID, kind: 'text', blocked: true, state: 'open', since: w.clock.t - HOUR });
+      await new Promise((r) => setTimeout(r, 150)); // several polls, so a reminder would have fired by now
+      expect(w.notes.filter((n) => n.askId === ask.id)).toEqual([]);
+      expect(seen).toEqual([YES]);
+    });
+
+    test('a model ask the user already replied to in the terminal comes in answered there, as a live one would', async () => {
+      await imported(
+        (t) => line('assistant', YES, { ts: t - 2 * HOUR }) + line('user', 'the bucket is uploads-prod', { ts: t - HOUR }),
+        {},
+        async (text) => (text === YES ? { isAsk: true, blocked: true, options: [] } : null)
+      );
+      const ask = await until(() => w.core.snapshot().asks.find((a) => a.question === YES));
+      expect(ask).toMatchObject({ state: 'answered-in-terminal', answerItemId: thread().find((i) => i.kind === 'user' && i.ts === w.clock.t - HOUR)?.id });
+      expect(w.notes).toEqual([]);
+    });
+
+    test('at most 200 calls, newest first, never more than 2 in flight', async () => {
+      const texts: string[] = [];
+      let inFlight = 0, most = 0;
+      await imported(
+        (t) => Array.from({ length: 250 }, (_, i) => line('assistant', `Step ${i} of the migration finished cleanly.`, { ts: t - (i + 1) * 60_000 })).join(''),
+        {},
+        async (text) => {
+          inFlight++;
+          most = Math.max(most, inFlight);
+          await new Promise((r) => setTimeout(r, 1));
+          inFlight--;
+          texts.push(text);
+          return null;
+        }
+      );
+      await until(() => texts.length === 200, 10_000);
+      await new Promise((r) => setTimeout(r, 100));
+      expect(texts.length).toBe(200);
+      expect(most).toBeLessThanOrEqual(2);
+      expect(new Set(texts.slice(0, 2))).toEqual(new Set(['Step 0 of the migration finished cleanly.', 'Step 1 of the migration finished cleanly.']));
+    }, 15_000);
+
+    test('nothing is classified when the classifier provider is off', async () => {
+      let calls = 0;
+      await imported((t) => line('assistant', YES, { ts: t - HOUR }), { modelOff: true }, async () => (calls++, { isAsk: true, blocked: true, options: [] }));
+      await until(() => thread().some((i) => i.text === YES));
+      await new Promise((r) => setTimeout(r, 100));
+      expect(calls).toBe(0);
+      expect(openAsks()).toEqual([]);
+    });
+
+    test('the snapshot carries import progress while the import runs, and drops it after', async () => {
+      const progress: unknown[] = [];
+      await w.core.stop();
+      fs.rmSync(tmp, { recursive: true, force: true });
+      w = makeWorld();
+      const other = randomUUID();
+      fs.writeFileSync(w.transcriptOf(other), line('user', 'a second session', { sid: other }));
+      w.core.api.onSnapshot((s) => progress.push(s.importing));
+      await w.core.start();
+      await until(() => progress.length >= 2 && progress.at(-1) === undefined);
+      expect(progress).toContainEqual({ done: 1, total: 2 });
+      expect(w.core.snapshot().importing).toBeUndefined();
     });
   });
 });

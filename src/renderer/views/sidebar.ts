@@ -93,6 +93,8 @@ export function renderSidebar(root: HTMLElement): void {
     <button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>`;
   // Spec 6.4.1: when the model can't be reached, the rules' answers stand and the app says so.
   if (snap.classifierStatus === 'rules-only') h += `<div class="none">Ask detection: rules only</div>`;
+  // Ruling 33: the window opens while the first-launch import runs.
+  if (snap.importing) h += `<div class="none importing">Importing history… ${Number(snap.importing.done)} of ${Number(snap.importing.total)} files</div>`;
   root.innerHTML = h;
 }
 

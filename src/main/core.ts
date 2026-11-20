@@ -17,7 +17,7 @@ import type { CoreApi } from '../shared/ipc';
 import type { Repo } from './store/repo';
 import type { Sender } from './send/sender';
 import type { AskDetector, DetectorEvent } from './asks/detector';
-import { answerFromApp, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen } from './asks/lifecycle';
+import { answerFromApp, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
 import { isStatusRequest } from './asks/rules';
 import { nextItems, parseLine, type TranscriptEntry } from './transcript/parse';
 import { importAll } from './transcript/import';
@@ -59,6 +59,8 @@ const CHECK_MS = 5_000;
 const SENT_MAX = 20;
 const QUIET_MS = 5 * 60_000; // a catch-up item older than this is shown but not announced (Ruling 21)
 const DAY_MS = 86_400_000;
+const RECHECK_MAX = 200; // imported messages sent to the model after the first launch (Ruling 33)
+const RECHECK_AT_ONCE = 2;
 const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answered with key presses
 const held = (detail: string): SendResult => ({ ok: false, held: 'error', detail });
 const notYet = (what: string) => async (): Promise<never> => {
@@ -90,6 +92,8 @@ export class Core {
   private viewing: string | null = null;
   private running = false;
   private dirty = false;
+  private importing: Snapshot['importing'];
+  private modelCheck: Promise<void> = Promise.resolve();
   private launched = new Map<string, { machine: MachineId; name: string; until: number }>(); // recently launched sessions for auto-open
 
   constructor(private readonly deps: CoreDeps) {
@@ -146,12 +150,19 @@ export class Core {
   async start(): Promise<void> {
     const { repo, now } = this.deps;
     // First launch: the history on disk, before any follower starts, so followers carry on from each file's end (spec 6.2).
-    if (repo.listSessions().length === 0) {
-      await importAll(this.deps.projectsDir, repo, this.deps.detector, now(), (done, total) => this.emitter.emit('import', { done, total }));
+    const firstLaunch = repo.listSessions().length === 0;
+    if (firstLaunch) {
+      await importAll(this.deps.projectsDir, repo, this.deps.detector, now(), (done, total) => {
+        this.importing = { done, total };
+        this.changed();
+      });
+      this.importing = undefined;
+      this.changed();
     }
     const prune = async (): Promise<void> => void pruneRetention(repo, repo.settings().retentionDays, now());
     await prune();
     this.running = true;
+    if (firstLaunch) this.modelCheck = this.checkImported().catch(report);
     for (const s of repo.listSessions()) this.sessions.set(s.id, s);
     // Seed reminder clocks for existing open asks so they don't burst at first poll (Ruling 25)
     for (const a of repo.openAsks()) this.caughtUp.set(a.id, now());
@@ -181,7 +192,7 @@ export class Core {
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
     for (const r of this.registries.values()) r.stop();
-    await Promise.all(this.queues.values());
+    await Promise.all([...this.queues.values(), this.modelCheck]);
   }
 
   snapshot(): Snapshot {
@@ -194,6 +205,7 @@ export class Core {
     );
 
     return {
+      ...(this.importing && { importing: this.importing }),
       machines: [...this.machines.values()],
       sessions: [...this.sessions.values()],
       asks: boundedAsks,
@@ -206,8 +218,6 @@ export class Core {
 
   on(ev: 'notify', cb: (n: NotifyRequest) => void): void;
   on(ev: 'navigate', cb: (n: { sessionId: string }) => void): void;
-  /** First-launch import progress, in transcript files. */
-  on(ev: 'import', cb: (p: { done: number; total: number }) => void): void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   on(ev: any, cb: any): void {
     this.emitter.on(ev, cb);
@@ -415,6 +425,31 @@ export class Core {
       }
     }
     this.changed();
+  }
+
+  /**
+   * The import is rules-only; afterwards the newest recent agent messages it raised no ask for go to the
+   * model in the background, so a missed ask still comes in (Ruling 33). A yes is quiet if over 5 min old.
+   */
+  private async checkImported(): Promise<void> {
+    const { repo, detector, now } = this.deps;
+    const minChars = detector.modelMinChars;
+    if (minChars === null) return; // provider off
+    const todo = repo.unaskedAgentItems(now() - STALE_MS, minChars, RECHECK_MAX);
+    const worker = async (): Promise<void> => {
+      for (let it = todo.shift(); it && this.running; it = todo.shift()) {
+        const ask = await detector.modelYes(it.sessionId, it);
+        if (!ask || !this.running) continue;
+        // Already replied to in the terminal: it comes in answered there, as it would have live.
+        const reply = repo.firstTerminalReply(it.sessionId, ask.since);
+        if (!reply) this.mergeAsks([ask], { fromStart: false });
+        else {
+          repo.upsertAsk(closeOnUserMessage([ask], reply, now())[0] ?? ask);
+          this.changed();
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: RECHECK_AT_ONCE }, worker));
   }
 
   private updateAsk(id: string, f: (a: Ask, now: number) => Ask): void {
