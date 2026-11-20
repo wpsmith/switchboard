@@ -4,7 +4,8 @@ import { detectByRules } from './rules';
 import { promptOptions, type ScreenState } from '../send/screen';
 
 export type DetectorEvent =
-  | { type: 'entry'; sessionId: string; machine: MachineId; entry: TranscriptEntry; item: ThreadItem | null }
+  // rulesOnly: never ask the model (the first-launch import, which would otherwise make thousands of calls)
+  | { type: 'entry'; sessionId: string; machine: MachineId; entry: TranscriptEntry; item: ThreadItem | null; rulesOnly?: boolean }
   | { type: 'status'; sessionId: string; status: SessionStatus; at: number } // from Stop hook or agents --json
   | { type: 'screen'; sessionId: string; machine: MachineId; state: ScreenState; text: string; at: number };
 
@@ -31,7 +32,7 @@ export class AskDetector {
     if (ev.type === 'status') return this.onStatus(ev.sessionId, ev.status);
     this.machines.set(ev.sessionId, ev.machine);
     if (ev.type === 'screen') return this.onScreen(ev);
-    return this.onEntry(ev.sessionId, ev.machine, ev.entry, ev.item);
+    return this.onEntry(ev.sessionId, ev.machine, ev.entry, ev.item, ev.rulesOnly);
   }
 
   /** Asks the model about an agent message the rules didn't flag. */
@@ -60,7 +61,8 @@ export class AskDetector {
     sessionId: string,
     machine: MachineId,
     entry: TranscriptEntry,
-    item: ThreadItem | null
+    item: ThreadItem | null,
+    rulesOnly = false
   ): Promise<Ask[]> {
     // Anything the agent (or the user) does after a went-ahead ask means it didn't stop on it.
     if (entry.type === 'assistant' || entry.type === 'user') this.pending.delete(sessionId);
@@ -90,7 +92,9 @@ export class AskDetector {
             blocked: r.blockedCue,
             since: entry.ts
           })
-        : await this.modelYes(sessionId, item ?? { id: itemId, sessionId, kind: 'agent', ts: entry.ts, text: entry.text });
+        : rulesOnly
+          ? null
+          : await this.modelYes(sessionId, item ?? { id: itemId, sessionId, kind: 'agent', ts: entry.ts, text: entry.text });
       if (ask) {
         asks.push(ask);
         // Tool calls in the same message mean it already carried on.

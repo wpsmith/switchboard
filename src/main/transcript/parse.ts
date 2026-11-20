@@ -238,6 +238,19 @@ export function toThreadItems(entries: TranscriptEntry[], sessionId: string): Th
   return items;
 }
 
+/**
+ * Thread items for the next entry of a session. `run` holds its tool calls since the last item (and is
+ * updated): a run of tool calls becomes one summary item when the run ends. Only tool names are kept.
+ */
+export function nextItems(run: TranscriptEntry[], entry: TranscriptEntry, sessionId: string): ThreadItem[] {
+  if (entry.type === 'assistant' && entry.toolUses.length > 0 && !entry.isSidechain) {
+    run.push({ ...entry, toolUses: entry.toolUses.map((t) => ({ ...t, input: {} })) });
+    return [];
+  }
+  if (toThreadItems([entry], sessionId).length === 0) return [];
+  return toThreadItems([...run.splice(0), entry], sessionId);
+}
+
 export function summarizeTools(names: string[]): string {
   if (names.length === 0) return 'Ran 0 tools';
   if (names.length === 1) return `Ran 1 tool: ${names[0]}`;

@@ -343,6 +343,15 @@ describe('Core', () => {
     expect(reminders()[0]).toMatchObject({ event: 'reminder', askId: 'old-ask-1' });
   });
 
+  test('start prunes sessions inactive longer than retentionDays (spec 6.6), and imports only into an empty store', async () => {
+    await w.core.stop();
+    w.repo.upsertSession({ ...session()!, lastActivity: w.clock.t - 400 * 86_400_000 });
+    fs.writeFileSync(w.transcriptOf(randomUUID()), line('assistant', 'Not imported: the store has sessions'));
+    await w.core.start();
+    expect(thread()).toEqual([]);
+    expect(w.core.snapshot().sessions).toHaveLength(1);
+  });
+
   test('snapshot classifierStatus follows classifier.status()', () => {
     expect(w.core.snapshot().classifierStatus).toBe('model');
     w.model.status = 'rules-only';
