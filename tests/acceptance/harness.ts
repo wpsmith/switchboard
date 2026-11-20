@@ -46,6 +46,13 @@ export interface Accept {
   close(): Promise<void>;
 }
 
+/** A transcript left on disk by an ended session, for the first-launch import (spec 6.2). */
+export interface SeedFile {
+  name: string;          // the session name (custom-title and agent-name lines) and its folder under work/
+  ageHours: number;      // how long ago its lines were written; the file's mtime matches the last one
+  lines: string[];       // agent text messages, one assistant line each, a second apart
+}
+
 interface AgentRow { pid: number; cwd: string; kind: 'interactive'; startedAt: number; sessionId: string; name: string; status: Status }
 
 async function waitFor(what: string, ok: () => boolean, ms = 5000): Promise<void> {
@@ -56,8 +63,8 @@ async function waitFor(what: string, ok: () => boolean, ms = 5000): Promise<void
   }
 }
 
-function transcriptLine(type: 'user' | 'assistant', text: string, s: { id: string; cwd: string }): string {
-  const common = { uuid: randomUUID(), timestamp: new Date().toISOString(), userType: 'external', entrypoint: 'cli',
+function transcriptLine(type: 'user' | 'assistant', text: string, s: { id: string; cwd: string }, at = new Date()): string {
+  const common = { uuid: randomUUID(), timestamp: at.toISOString(), userType: 'external', entrypoint: 'cli',
     cwd: s.cwd, sessionId: s.id, version: '2.1.329', gitBranch: 'HEAD' };
   const line = type === 'assistant'
     ? { parentUuid: null, isSidechain: false, type,
@@ -70,7 +77,7 @@ function transcriptLine(type: 'user' | 'assistant', text: string, s: { id: strin
   return JSON.stringify(line) + '\n';
 }
 
-export async function launchAccept(opts: { remote?: boolean } = {}): Promise<Accept> {
+export async function launchAccept(opts: { remote?: boolean; seedProjects?: SeedFile[] } = {}): Promise<Accept> {
   if (opts.remote) throw new Error('harness: remote machines arrive with A4');
 
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-accept-')));
@@ -188,6 +195,24 @@ export async function launchAccept(opts: { remote?: boolean } = {}): Promise<Acc
       fs.rmSync(root, { recursive: true, force: true });
     },
   };
+
+  // Writes transcripts before the first launch, dated ageHours ago, as an ended session leaves them (no agents.json row).
+  const seedProjects = (files: SeedFile[]) => {
+    for (const f of files) {
+      const s = { id: randomUUID(), cwd: path.join(dirs.work, f.name) };
+      const file = path.join(dirs.projects, s.cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${s.id}.jsonl`);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const start = Date.now() - f.ageHours * 3_600_000;
+      const at = (i: number) => new Date(start + i * 1000);
+      const body = [JSON.stringify({ type: 'custom-title', customTitle: f.name, sessionId: s.id }) + '\n',
+        JSON.stringify({ type: 'agent-name', agentName: f.name, sessionId: s.id }) + '\n',
+        ...f.lines.map((text, i) => transcriptLine('assistant', text, s, at(i)))];
+      fs.writeFileSync(file, body.join(''));
+      const last = at(Math.max(f.lines.length - 1, 0));
+      fs.utimesSync(file, last, last);
+    }
+  };
+  if (opts.seedProjects) seedProjects(opts.seedProjects);
 
   await launch();
   return acc;
