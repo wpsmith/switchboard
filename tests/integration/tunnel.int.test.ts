@@ -38,7 +38,7 @@ describe('openTunnel over the harness', () => {
     await runner.control(['-O', 'exit']).catch(() => {});
     await h.stop();
     fs.rmSync(controlDir, { recursive: true, force: true });
-  });
+  }, 60_000);
 
   test('fetches the remote port through the tunnel, and close() frees the local port', async () => {
     const runner = new SshRunner({ host: h.host, controlDir, configFile: h.configFile });
@@ -50,5 +50,5 @@ describe('openTunnel over the harness', () => {
 
     await t.close();
     expect(await canListen(t.localPort)).toBe(true);
-  });
+  }, 60_000); // npm test runs this with vitest's 5 s default, and the first ssh connect can take longer under load
 });
