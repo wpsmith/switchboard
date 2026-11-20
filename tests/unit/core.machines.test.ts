@@ -1,0 +1,208 @@
+// Core and remote machines (spec 6.4 machine ask, 6.8 signing in again and host toggles; Task 29a).
+// MOCK: every CommandRunner is a fake. The remote ones answer the probe (`true`) with whatever the test sets, and
+// `claude agents --json` with no sessions; the local one records calls, so `aws sso login` never really runs.
+// The clipboard is a fake too. Everything else is real: an in-memory SQLite Repo, AskDetector and Sender.
+import { afterEach, describe, expect, test } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Core } from '../../src/main/core';
+import { Repo } from '../../src/main/store/repo';
+import { openDb } from '../../src/main/store/db';
+import { AskDetector } from '../../src/main/asks/detector';
+import { Sender } from '../../src/main/send/sender';
+import type { CommandRunner, MachineId, RunResult } from '../../src/shared/types';
+
+const EXPIRED = 'An error occurred (ExpiredToken) when calling the StartSession operation: The security token included in the request is expired';
+const ok = (stdout = ''): RunResult => ({ code: 0, stdout, stderr: '' });
+
+async function until<T>(f: () => T | undefined | null | false, ms = 3000): Promise<T> {
+  const t0 = Date.now();
+  for (;;) {
+    const v = f();
+    if (v) return v;
+    if (Date.now() - t0 > ms) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+interface Fake extends CommandRunner {
+  calls: string[][];
+  probe: RunResult;
+}
+
+function fakeRunner(machine: MachineId): Fake {
+  const r: Fake = {
+    machine,
+    calls: [],
+    probe: ok(),
+    async run(argv) {
+      r.calls.push(argv);
+      if (argv[0] === 'true') return r.probe;
+      if (argv[0] === 'claude' || argv[0] === 'herdr') return ok('[]');
+      if (argv[0] === 'lavish-axi') return ok('sessions[0]{file,status,url,pending_prompts,listener}:\n');
+      return ok();
+    },
+    stream() {
+      throw new Error('not used');
+    }
+  };
+  return r;
+}
+
+let core: Core | null = null;
+let tmp = '';
+afterEach(async () => {
+  await core?.stop();
+  core = null;
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+function world(opts: { hosts?: { host: string; defaultEnabled: boolean }[]; remote?: MachineId[]; setting?: Record<MachineId, boolean> } = {}) {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-m-'));
+  const local = fakeRunner('local');
+  const made = new Map<MachineId, Fake>();
+  const connect = (h: MachineId): Fake => {
+    const r = fakeRunner(h);
+    made.set(h, r);
+    return r;
+  };
+  const runners = new Map<MachineId, CommandRunner>([['local', local], ...(opts.remote ?? []).map((h) => [h, connect(h)] as [MachineId, CommandRunner])]);
+  const repo = new Repo(openDb(':memory:'));
+  if (opts.setting) repo.updateSettings({ hosts: opts.setting });
+  const copied: string[] = [];
+  core = new Core({
+    repo,
+    runners,
+    sender: new Sender({ runnerFor: (m) => runners.get(m)!, machineState: () => 'connected' }),
+    detector: new AskDetector({ classify: null, minModelChars: 40, idGen: () => 'x' }),
+    classifier: { status: () => 'rules-only' },
+    pollMs: 25,
+    backoffMs: [60_000], // no retry during a test: only checkMachine probes again
+    now: Date.now,
+    projectsDir: tmp,
+    pageTitle: async () => null,
+    hosts: opts.hosts,
+    connect,
+    copy: (t) => copied.push(t)
+  });
+  const c = core;
+  return {
+    core: c,
+    repo,
+    local,
+    runners,
+    made,
+    copied,
+    machine: (id: MachineId) => c.snapshot().machines.find((m) => m.id === id),
+    machineAsk: (id: MachineId) => c.snapshot().asks.find((a) => a.kind === 'machine' && a.machine === id)
+  };
+}
+
+describe('the machine ask (spec 6.4, 6.8)', () => {
+  test('a signed-out machine becomes a blocked machine ask with no session', async () => {
+    const w = world({ remote: ['cutlass'] });
+    w.made.get('cutlass')!.probe = { code: 255, stdout: '', stderr: EXPIRED };
+    await w.core.start();
+    await until(() => w.machine('cutlass')?.state === 'signed-out');
+    expect(w.machineAsk('cutlass')).toMatchObject({
+      kind: 'machine', machine: 'cutlass', sessionId: null, blocked: true, state: 'open',
+      question: 'AWS sign-in expired. Sign in so the app can read and reply to sessions there again.'
+    });
+  });
+
+  test('checkMachine probes at once: still signed out keeps the ask; connected closes it and polls the machine', async () => {
+    const w = world({ remote: ['cutlass'] });
+    const r = w.made.get('cutlass')!;
+    r.probe = { code: 255, stdout: '', stderr: EXPIRED };
+    await w.core.start();
+    await until(() => w.machineAsk('cutlass'));
+    const probes = () => r.calls.filter((c) => c[0] === 'true').length;
+    const before = probes();
+
+    expect(await w.core.api.checkMachine('cutlass')).toBe('signed-out');
+    expect(probes()).toBe(before + 1);
+    expect(w.machineAsk('cutlass')?.state).toBe('open');
+
+    r.probe = ok();
+    expect(await w.core.api.checkMachine('cutlass')).toBe('connected');
+    expect(w.machineAsk('cutlass')?.state).not.toBe('open');
+    expect(w.machine('cutlass')?.state).toBe('connected');
+    await until(() => r.calls.some((c) => c[0] === 'claude' && c[1] === 'agents'));
+  });
+
+  test('checkMachine on an unknown or local machine answers its state without probing', async () => {
+    const w = world();
+    await w.core.start();
+    expect(await w.core.api.checkMachine('local')).toBe('connected');
+    expect(await w.core.api.checkMachine('nowhere')).toBe('unreachable');
+  });
+});
+
+describe('signIn (spec 6.8)', () => {
+  test("'run' runs aws sso login --profile qa-dev on this Mac, then checks the machine", async () => {
+    const w = world({ remote: ['cutlass'] });
+    const r = w.made.get('cutlass')!;
+    r.probe = { code: 255, stdout: '', stderr: EXPIRED };
+    await w.core.start();
+    await until(() => w.machineAsk('cutlass'));
+    r.probe = ok();
+    await w.core.api.signIn('cutlass', 'run');
+    expect(w.local.calls).toContainEqual(['aws', 'sso', 'login', '--profile', 'qa-dev']);
+    expect(w.machineAsk('cutlass')?.state).not.toBe('open');
+    expect(w.copied).toEqual([]);
+  });
+
+  test("'copy' copies the command and runs nothing", async () => {
+    const w = world({ remote: ['cutlass'] });
+    await w.core.start();
+    await w.core.api.signIn('cutlass', 'copy');
+    expect(w.copied).toEqual(['aws sso login --profile qa-dev']);
+    expect(w.local.calls.some((c) => c[0] === 'aws')).toBe(false);
+  });
+});
+
+describe('host toggles (spec 6.8)', () => {
+  const HOSTS = [
+    { host: 'cutlass', defaultEnabled: true },
+    { host: 'ftp.example.net', defaultEnabled: false }
+  ];
+
+  test('every host is in the snapshot; one that is off has enabled false and no connection', async () => {
+    const w = world({ hosts: HOSTS });
+    await w.core.start();
+    expect(w.machine('cutlass')).toMatchObject({ enabled: true });
+    expect(w.machine('ftp.example.net')).toMatchObject({ enabled: false });
+    expect(w.runners.has('ftp.example.net')).toBe(false);
+    expect(w.made.has('ftp.example.net')).toBe(false);
+  });
+
+  test('the Settings value wins over the default', async () => {
+    const w = world({ hosts: HOSTS, setting: { cutlass: false, 'ftp.example.net': true } });
+    await w.core.start();
+    expect(w.machine('cutlass')?.enabled).toBe(false);
+    expect(w.machine('ftp.example.net')?.enabled).toBe(true);
+  });
+
+  test('turning hosts on and off applies without a restart', async () => {
+    const w = world({ hosts: HOSTS });
+    await w.core.start();
+
+    await w.core.api.updateSettings({ hosts: { 'ftp.example.net': true } });
+    expect(w.machine('ftp.example.net')?.enabled).toBe(true);
+    await until(() => w.made.get('ftp.example.net')?.calls.some((c) => c[0] === 'true'));
+    await until(() => w.machine('ftp.example.net')?.state === 'connected');
+
+    const cut = w.made.get('cutlass')!;
+    cut.probe = { code: 255, stdout: '', stderr: EXPIRED };
+    await w.core.api.checkMachine('cutlass');
+    expect(w.machineAsk('cutlass')?.state).toBe('open');
+    await w.core.api.updateSettings({ hosts: { cutlass: false } });
+    expect(w.machine('cutlass')?.enabled).toBe(false);
+    expect(w.runners.has('cutlass')).toBe(false);
+    expect(w.machineAsk('cutlass')?.state, 'a host turned off has nothing to sign in to').not.toBe('open');
+    const n = cut.calls.length;
+    await new Promise((r) => setTimeout(r, 100));
+    expect(cut.calls.length, 'nothing more runs on a host turned off').toBe(n);
+  });
+});

@@ -152,7 +152,9 @@ describe('Core with a remote machine over ssh', () => {
     expect(machineNotes('expired')).toHaveLength(1);
     expect(machineNotes('expired')[0]).toMatchObject({ event: 'machine', sessionId: null, askId: null });
     const snap = core.snapshot();
-    expect(trayTitle(snap)).toBe(String(snap.asks.filter((a) => a.state === 'open').length + 1)); // a screen check may have seen the menu
+    // A signed-out machine is an ask of its own (spec 6.4), so the open asks already count it, once.
+    expect(snap.asks.find((a) => a.kind === 'machine' && a.machine === 'expired')).toMatchObject({ state: 'open', sessionId: null, blocked: true });
+    expect(trayTitle(snap)).toBe(String(snap.asks.filter((a) => a.state === 'open').length)); // a screen check may have seen the menu
   });
 
   test('a paused machine goes unreachable, then catches up with a gap line and no duplicates', async () => {

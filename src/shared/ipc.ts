@@ -8,6 +8,7 @@ import type {
   Settings,
   LaunchForm,
   MachineId,
+  MachineState,
   NotifyEvent,
   DeepPartial
 } from './types';
@@ -33,6 +34,8 @@ export interface InboxApi {
   endReview(reviewId: string): Promise<void>;
   reviewUrl(reviewId: string): Promise<string>;
   signIn(machine: MachineId, mode: 'run' | 'copy'): Promise<void>;
+  /** Probes the machine now ("I've signed in", "Try again"); connected closes its machine ask (spec 6.8). */
+  checkMachine(machine: MachineId): Promise<MachineState>;
   focusTerminal(sessionId: string): Promise<void>;
   /** The session whose thread is on screen, or null when none is or the window is hidden or unfocused (Ruling 26). */
   setViewing(sessionId: string | null): Promise<void>;
@@ -78,6 +81,7 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   endReview: 'inbox:endReview',
   reviewUrl: 'inbox:reviewUrl',
   signIn: 'inbox:signIn',
+  checkMachine: 'inbox:checkMachine',
   focusTerminal: 'inbox:focusTerminal',
   setViewing: 'inbox:setViewing',
   hookPlan: 'inbox:hookPlan',

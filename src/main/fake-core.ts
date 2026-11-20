@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import type { CoreApi } from '../shared/ipc';
-import type { SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
+import type { MachineId, MachineState, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
@@ -19,6 +19,8 @@ export interface FakeCall {
  * Tests push notify requests in with `emitNotify`, the way Core emits them.
  * `hooks` serves hookPlan/hookApply; by default nothing needs replacing.
  * To-dos and saved answers are kept in memory, so the to-do icon, the sidebar list and the Saved answers view work.
+ * Optional `checks` (machine -> state) is what checkMachine finds; connected closes the machine's ask, as Core does.
+ * A `hosts` settings change turns machines on or off, as Core does.
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -31,7 +33,8 @@ export class FakeCore {
     threads: Record<string, ThreadItem[]> = {},
     sendResult: SendResult = { ok: true, receipt: 'Typed by FakeCore' },
     folders: Record<string, string[]> = {},
-    hooks: HookSetup = { hookPlan: async () => ({ needed: false, diff: '', settingsPath: '' }), hookApply: async () => ({ backupPath: '' }) }
+    hooks: HookSetup = { hookPlan: async () => ({ needed: false, diff: '', settingsPath: '' }), hookApply: async () => ({ backupPath: '' }) },
+    checks: Record<MachineId, MachineState> = {}
   ) {
     const sent = async (): Promise<SendResult> => sendResult;
     const nothing = async (): Promise<void> => {};
@@ -70,6 +73,15 @@ export class FakeCore {
       ...hooks,
       endReview: nothing,
       signIn: nothing,
+      checkMachine: async (id) => {
+        const state = checks[id] ?? this.snap.machines.find((m) => m.id === id)?.state ?? 'unreachable';
+        const machines = this.snap.machines.map((m) => (m.id === id ? { ...m, state } : m));
+        const closed = (a: Snapshot['asks'][number]) => state === 'connected' && a.kind === 'machine' && a.machine === id && a.state === 'open';
+        const asks = this.snap.asks.map((a) => (closed(a) ? { ...a, state: 'handled' as const, closedAt: Date.now() } : a));
+        this.snap = { ...this.snap, machines, asks };
+        this.emitter.emit('snapshot', this.snap);
+        return state;
+      },
       focusTerminal: nothing,
       searchSaved: async (q) =>
         this.saved.filter((x) => `${x.question} ${x.answer} ${x.sessionName}`.toLowerCase().includes(q.toLowerCase())),
@@ -77,7 +89,9 @@ export class FakeCore {
       reviewUrl: async (id) => this.snap.reviews.find((r) => r.id === id)?.url ?? '',
       previewLaunch: async (form) => launchPreview(form),
       updateSettings: async (patch) => {
-        this.snap = { ...this.snap, settings: deepMerge(this.snap.settings, patch) };
+        const settings = deepMerge(this.snap.settings, patch);
+        const machines = this.snap.machines.map((m) => (m.id === 'local' ? m : { ...m, enabled: settings.hosts[m.id] ?? m.enabled }));
+        this.snap = { ...this.snap, settings, machines };
         this.emitter.emit('snapshot', this.snap);
       },
       onSnapshot: (cb) => {
@@ -118,8 +132,8 @@ export class FakeCore {
   }
 
   static fromFile(json: string, hooks?: HookSetup): FakeCore {
-    type Fixture = Snapshot & { threads?: Record<string, ThreadItem[]>; sendResult?: SendResult; folders?: Record<string, string[]> };
-    const { threads, sendResult, folders, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore(snap, threads, sendResult, folders, hooks);
+    type Fixture = Snapshot & { threads?: Record<string, ThreadItem[]>; sendResult?: SendResult; folders?: Record<string, string[]>; checks?: Record<MachineId, MachineState> };
+    const { threads, sendResult, folders, checks, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore(snap, threads, sendResult, folders, hooks, checks);
   }
 }

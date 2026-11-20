@@ -17,6 +17,12 @@ describe('trayTitle', () => {
     expect(trayTitle(s)).toBe('7');
   });
 
+  test('a signed-out machine with its machine ask counts once (spec 6.8)', () => {
+    const signIn: Ask = { ...FIXTURE.asks[0], id: 'machine:dev', sessionId: null, machine: 'dev', kind: 'machine' };
+    const s = { ...FIXTURE, asks: [ask(1), signIn], machines: [machine('local', 'connected'), machine('dev', 'signed-out')] };
+    expect(trayTitle(s)).toBe('2');
+  });
+
   test('is empty when nothing is waiting', () => {
     expect(trayTitle({ ...FIXTURE, asks: [], machines: [machine('local', 'connected')] })).toBe('');
   });
