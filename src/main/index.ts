@@ -9,6 +9,9 @@ import { createClassifier } from './asks/classifier';
 import { AskDetector } from './asks/detector';
 import { Core, type NotifyRequest } from './core';
 import { LocalRunner } from './exec/runner';
+import { ensureControlDir, SshRunner } from './exec/ssh';
+import { installWakeHandler } from './machines/machine';
+import { parseSshConfig } from './machines/sshconfig';
 import { FakeCore } from './fake-core';
 import { hookCommand, hookSetup } from './hooks/install-flow';
 import { navigateTo, registerIpc } from './ipc-handlers';
@@ -23,6 +26,7 @@ import { trayMenu, trayTitle } from './tray';
 const POLL_MS = 3_000;
 const MIN_MODEL_CHARS = 40;
 const STOP_MS = 3_000;
+const OFF_BY_DEFAULT = ['ftp.example.net']; // spec 6.8
 
 const paths = appPaths();
 // The built hook sits beside out/main; packaged, it's unpacked from the asar so any process can read it.
@@ -197,6 +201,16 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   const cfg = process.env.SWITCHBOARD_CLASSIFIER === 'off' ? { provider: 'off' as const } : repo.settings().classifier;
   const classifier = createClassifier(cfg);
   const runners = new Map<MachineId, CommandRunner>([['local', new LocalRunner({ tmuxPrefix: paths.tmuxArgs })]]);
+  // Remote machines: the hosts in ~/.ssh/config, minus git hosts, each turned on or off in Settings (spec 6.8).
+  // ponytail: read once at start, so a host turned on or off takes effect at the next launch.
+  const sshText = fs.existsSync(paths.sshConfig) ? fs.readFileSync(paths.sshConfig, 'utf8') : '';
+  const hosts = repo.settings().hosts;
+  ensureControlDir(paths.sshDir);
+  for (const { host } of parseSshConfig(sshText)) {
+    if (!(hosts[host] ?? !OFF_BY_DEFAULT.includes(host))) continue;
+    // -F only for a test's config: given -F, ssh skips /etc/ssh/ssh_config.
+    runners.set(host, new SshRunner({ host, controlDir: paths.sshDir, configFile: process.env.SWITCHBOARD_SSH_CONFIG ? paths.sshConfig : undefined }));
+  }
   const sender = new Sender({
     runnerFor: (m) => {
       const r = runners.get(m);
@@ -217,6 +231,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     projectsDir: paths.projectsDir,
     hookSetup: settingsHooks
   });
+  installWakeHandler(core.monitors); // a wake from sleep probes every remote machine at once (Ruling 5)
   // Only one instance runs (the lock below), so a socket file left here is stale from a crash.
   fs.rmSync(paths.hookSock, { force: true });
   const hooks: HookServer = await startHookServer(paths.hookSock, (m) => core.hookEvent(m));
