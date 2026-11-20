@@ -24,6 +24,8 @@ import { canType, classifyScreen, type ScreenState } from './send/screen';
 import { dueReminders } from './notify/reminders';
 import { focusCommands } from './notify/focus';
 import { launchPreview } from './launch/command';
+import { listFolders } from './launch/folders';
+import { Launcher } from './launch/launcher';
 import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
 
 export interface NotifyRequest {
@@ -85,6 +87,7 @@ export class Core {
 
   constructor(private readonly deps: CoreDeps) {
     const { repo } = deps;
+    const launcher = new Launcher(deps.runners, deps.now);
     this.api = {
       getSnapshot: async () => this.snapshot(),
       getThread: async (id) => repo.thread(id),
@@ -109,8 +112,12 @@ export class Core {
       setTodoDone: notYet('setTodoDone'),
       saveAnswer: notYet('saveAnswer'),
       searchSaved: notYet('searchSaved'),
-      launch: notYet('launch'),
-      listFolders: notYet('listFolders'),
+      launch: (form) => launcher.launch(form),
+      listFolders: async (machine, path) => {
+        const r = deps.runners.get(machine);
+        if (!r) throw new Error(`No connection to ${machine}`);
+        return listFolders(r, path);
+      },
       relayNotes: notYet('relayNotes'),
       relaunchForReview: notYet('relaunchForReview'),
       endReview: notYet('endReview'),

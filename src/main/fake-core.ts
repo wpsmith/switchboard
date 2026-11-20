@@ -13,7 +13,8 @@ export interface FakeCall {
 /**
  * Stands in for Core in e2e tests (SWITCHBOARD_FAKE=<fixture.json>): serves the fixture's Snapshot,
  * plus its optional `threads` keyed by session id, and records every call for the tests to check.
- * An optional `sendResult` is what every send-like call returns (default: sent).
+ * An optional `sendResult` is what every send-like call returns (default: sent), and optional
+ * `folders` (folder path -> subfolder names) is what listFolders serves.
  * Tests push notify requests in with `emitNotify`, the way Core emits them.
  */
 export class FakeCore {
@@ -24,7 +25,8 @@ export class FakeCore {
   constructor(
     private snap: Snapshot,
     threads: Record<string, ThreadItem[]> = {},
-    sendResult: SendResult = { ok: true, receipt: 'Typed by FakeCore' }
+    sendResult: SendResult = { ok: true, receipt: 'Typed by FakeCore' },
+    folders: Record<string, string[]> = {}
   ) {
     const sent = async (): Promise<SendResult> => sendResult;
     const nothing = async (): Promise<void> => {};
@@ -51,7 +53,7 @@ export class FakeCore {
       signIn: nothing,
       focusTerminal: nothing,
       searchSaved: async () => [],
-      listFolders: async () => [],
+      listFolders: async (_machine, path) => folders[path] ?? [],
       reviewUrl: async () => '',
       previewLaunch: async (form) => launchPreview(form),
       updateSettings: async (patch) => {
@@ -84,8 +86,8 @@ export class FakeCore {
   }
 
   static fromFile(json: string): FakeCore {
-    type Fixture = Snapshot & { threads?: Record<string, ThreadItem[]>; sendResult?: SendResult };
-    const { threads, sendResult, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore(snap, threads, sendResult);
+    type Fixture = Snapshot & { threads?: Record<string, ThreadItem[]>; sendResult?: SendResult; folders?: Record<string, string[]> };
+    const { threads, sendResult, folders, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore(snap, threads, sendResult, folders);
   }
 }
