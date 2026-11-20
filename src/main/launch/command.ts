@@ -12,11 +12,11 @@ import type { LaunchForm } from '../../shared/types';
 export const LAUNCH_FLAGS = ['--dangerously-skip-permissions', '--verbose', '--chrome'] as const;
 
 /**
- * Builds tmux argv for local execution with no shell.
- * Expands ~ with os.homedir() since no shell is involved.
+ * Builds tmux argv. Locally there's no shell, so ~ is expanded with os.homedir(); on a remote,
+ * SshRunner leaves a leading ~ unquoted for the remote shell to expand.
  */
 export function launchArgv(form: LaunchForm): string[] {
-  const dir = form.dir.startsWith('~/')
+  const dir = form.machine === 'local' && form.dir.startsWith('~/')
     ? form.dir.replace(/^~/, os.homedir())
     : form.dir;
 

@@ -1,17 +1,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { CommandRunner, ReplyTarget, Session } from '../../shared/types';
-import { LocalFollower } from '../transcript/follow';
+import { LocalFollower, RemoteFollower } from '../transcript/follow';
 import { parseAgentsJson } from './discover';
 import { parseListPanes, parsePs, resolveTarget } from './panes';
 
 export type LiveSession = Omit<Session, 'muted' | 'lastActivity'>;
-/** Lines that were already on disk when following began (spec 6.3 catch-up); `fromStart` if that was offset 0. */
+/**
+ * Lines that were already on disk when following began (spec 6.3 catch-up); `fromStart` if that was offset 0.
+ * `gap`: following began again after the machine was offline; `last`: this batch reaches what was on disk then.
+ */
 export interface CatchUp {
   fromStart: boolean;
+  gap?: boolean;
+  last?: boolean;
 }
 
 const RUN_MS = 10_000;
+const HEAD_BYTES = 64 * 1024;
+// Remote transcripts are in the remote user's ~/.claude/projects, found and read over the machine's connection.
+const FIND_REMOTE = 'for f in "$HOME/.claude/projects/$1/$2.jsonl" "$HOME"/.claude/projects/*/"$2.jsonl"; do [ -f "$f" ] && { printf %s "$f"; exit 0; }; done; exit 1';
+const failed = (r: { code: number }): boolean => r.code === 124 || r.code === 255; // timed out, or ssh itself failed
 const PANE_FORMAT = '#{pane_id} #{pane_pid} #{session_name}:#{window_index}.#{pane_index} #{pane_current_command}';
 
 interface HerdrAgent {
@@ -27,7 +36,10 @@ interface HerdrAgent {
 export class Registry {
   private paths = new Map<string, string>();
   private headless = new Map<string, boolean>(); // decided from the transcript's first entrypoint
-  private followers = new Map<string, LocalFollower>();
+  private followers = new Map<string, { start(): void; stop(): void; ended?: boolean }>();
+  private offline = new Set<string>(); // sessions followed when the machine went offline
+  private gen = 0; // bumped by stop(), so a follow() under way doesn't start followers afterwards
+  private readonly remote: boolean;
 
   constructor(
     private readonly d: {
@@ -36,7 +48,9 @@ export class Registry {
       offset(path: string): number;
       onLines(sessionId: string, lines: string[], newOffset: number, catchUp: CatchUp | null): void;
     }
-  ) {}
+  ) {
+    this.remote = d.runner.machine !== 'local';
+  }
 
   /** Live sessions, or null if `claude agents --json` failed (so nothing is marked ended). */
   async poll(): Promise<LiveSession[] | null> {
@@ -49,14 +63,16 @@ export class Registry {
       runner.run(['ps', '-A', '-o', 'pid=,ppid='], { timeoutMs: RUN_MS }),
       runner.run(['herdr', 'agent', 'list'], { timeoutMs: RUN_MS })
     ]);
+    // A connection lost halfway would make every pane look gone; this poll says nothing instead.
+    if ([panes, ps, herdr].some(failed)) return null;
     const paneRows = panes.code === 0 ? parseListPanes(panes.stdout) : [];
     const tree = parsePs(ps.stdout);
     const herdrAgents = herdr.code === 0 ? parseHerdr(herdr.stdout) : [];
 
     const live: LiveSession[] = [];
     for (const s of parseAgentsJson(agents.stdout)) {
-      const transcriptPath = this.transcript(s.id, s.cwd);
-      if (transcriptPath && this.isHeadless(s.id, transcriptPath)) continue;
+      const transcriptPath = await this.transcript(s.id, s.cwd);
+      if (transcriptPath && (await this.isHeadless(s.id, transcriptPath))) continue;
       const h = herdrAgents.find((a) => a.agent_session?.value === s.id && a.pane_id);
       let target: ReplyTarget = resolveTarget(s, machine, paneRows, tree, []);
       if (target.kind === 'none' && h) target = { kind: 'herdr', machine, pane: h.pane_id!, label: h.name ?? h.pane_id! };
@@ -66,37 +82,58 @@ export class Registry {
   }
 
   /** Follows the transcripts of these live sessions and stops following the rest. Lines can arrive at once. */
-  follow(live: LiveSession[]): void {
+  async follow(live: LiveSession[]): Promise<void> {
     const ids = new Set(live.map((s) => s.id));
-    for (const [id, f] of this.followers) if (!ids.has(id)) (f.stop(), this.followers.delete(id));
+    for (const [id, f] of this.followers) if (!ids.has(id) || f.ended) (f.stop(), this.followers.delete(id));
+    const gen = this.gen;
     for (const s of live) {
       if (!s.transcriptPath || this.followers.has(s.id)) continue;
       const start = this.d.offset(s.transcriptPath);
-      const end = fs.statSync(s.transcriptPath, { throwIfNoEntry: false })?.size ?? 0;
+      const end = await this.size(s.transcriptPath);
+      if (gen !== this.gen || end === null || this.followers.has(s.id)) continue;
+      const gap = this.offline.delete(s.id) || undefined;
       let at = start;
-      const f = new LocalFollower(s.transcriptPath, start, (lines, off) => {
-        const catchUp = at < end ? { fromStart: start === 0 } : null; // a batch reaching past `end` is fresh anyway
+      const onLines = (lines: string[], off: number): void => {
+        const catchUp = at < end ? { fromStart: start === 0, gap, last: off >= end } : null; // a batch reaching past `end` is fresh anyway
         at = off;
         this.d.onLines(s.id, lines, off, catchUp);
-      });
+      };
+      const f = this.remote ? new RemoteFollower(this.d.runner, s.transcriptPath, start, onLines) : new LocalFollower(s.transcriptPath, start, onLines);
       this.followers.set(s.id, f);
       f.start();
     }
   }
 
-  stop(): void {
-    for (const f of this.followers.values()) f.stop();
+  /** Stops following. `offline`: the machine went away, so the next follow() marks its catch-up as a gap. */
+  stop(offline = false): void {
+    this.gen++;
+    for (const [id, f] of this.followers) {
+      f.stop();
+      if (offline) this.offline.add(id);
+    }
     this.followers.clear();
   }
 
+  private async size(file: string): Promise<number | null> {
+    if (!this.remote) return fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+    const r = await this.d.runner.run(['wc', '-c', file], { timeoutMs: RUN_MS });
+    return r.code === 0 ? parseInt(r.stdout, 10) : null;
+  }
+
   /** `<projectsDir>/<folder>/<id>.jsonl`; the folder is usually the encoded cwd, but worktrees can log elsewhere. */
-  private transcript(id: string, cwd: string): string | null {
+  private async transcript(id: string, cwd: string): Promise<string | null> {
     const known = this.paths.get(id);
     if (known) return known;
+    if (this.remote) {
+      const r = await this.d.runner.run(['sh', '-c', FIND_REMOTE, 'sh', encode(cwd), id], { timeoutMs: RUN_MS });
+      if (r.code !== 0 || !r.stdout) return null;
+      this.paths.set(id, r.stdout);
+      return r.stdout;
+    }
     const name = `${id}.jsonl`;
     let dirs: string[];
     try {
-      dirs = [cwd.replace(/[^a-zA-Z0-9]/g, '-'), ...fs.readdirSync(this.d.projectsDir)];
+      dirs = [encode(cwd), ...fs.readdirSync(this.d.projectsDir)];
     } catch {
       return null;
     }
@@ -112,10 +149,14 @@ export class Registry {
 
   // ponytail: an undecided transcript (no entrypoint yet) counts as interactive; if it later turns out
   // sdk, the session drops out of the list and is kept as ended.
-  private isHeadless(id: string, file: string): boolean {
+  private async isHeadless(id: string, file: string): Promise<boolean> {
     const known = this.headless.get(id);
     if (known !== undefined) return known;
-    const ep = firstEntrypoint(file);
+    let ep: string | null;
+    if (this.remote) {
+      const r = await this.d.runner.run(['head', '-c', String(HEAD_BYTES), file], { timeoutMs: RUN_MS });
+      ep = r.code === 0 ? entrypointIn(r.stdout) : null;
+    } else ep = firstEntrypoint(file);
     if (ep === null) return false;
     this.headless.set(id, ep.startsWith('sdk'));
     return ep.startsWith('sdk');
@@ -128,7 +169,7 @@ export function firstEntrypoint(file: string): string | null {
   try {
     const fd = fs.openSync(file, 'r');
     try {
-      const buf = Buffer.alloc(64 * 1024);
+      const buf = Buffer.alloc(HEAD_BYTES);
       head = buf.subarray(0, fs.readSync(fd, buf, 0, buf.length, 0)).toString('utf8');
     } finally {
       fs.closeSync(fd);
@@ -136,6 +177,11 @@ export function firstEntrypoint(file: string): string | null {
   } catch {
     return null;
   }
+  return entrypointIn(head);
+}
+
+/** The first `entrypoint` among the complete lines of a transcript's head. */
+function entrypointIn(head: string): string | null {
   for (const l of head.split('\n').slice(0, -1)) {
     try {
       const ep = JSON.parse(l).entrypoint;
@@ -146,6 +192,9 @@ export function firstEntrypoint(file: string): string | null {
   }
   return null;
 }
+
+/** Claude Code's project folder name for a cwd. */
+const encode = (cwd: string): string => cwd.replace(/[^a-zA-Z0-9]/g, '-');
 
 function parseHerdr(stdout: string): HerdrAgent[] {
   try {

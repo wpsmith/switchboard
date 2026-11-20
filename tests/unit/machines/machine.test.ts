@@ -89,6 +89,18 @@ describe('MachineMonitor', () => {
     expect(backoff6).toBe(300000);
   });
 
+  test('a successful probe resets the backoff, so the next outage starts again at 5 s', async () => {
+    const runner = new FakeRunner();
+    const monitor = new MachineMonitor('test-host', runner, { now: () => 1000, backoffMs: [5000, 15000, 60000, 300000] });
+    runner.result = { code: 255, stdout: '', stderr: 'Connection timed out' };
+    await monitor.probe();
+    monitor.nextBackoffMs();
+    expect(monitor.nextBackoffMs()).toBe(15000);
+    runner.result = { code: 0, stdout: '', stderr: '' };
+    await monitor.probe();
+    expect(monitor.nextBackoffMs()).toBe(5000);
+  });
+
   test('wake() resets backoff and probes at once', async () => {
     const runner = new FakeRunner();
     runner.result = { code: 1, stdout: '', stderr: 'Connection timed out' };

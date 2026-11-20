@@ -9,6 +9,8 @@ export interface SshOpts {
   controlDir: string;
   configFile?: string;
   connectTimeoutS?: number;
+  /** false: use a running master, but never start one (see SshRunner.prober). */
+  master?: boolean;
 }
 
 /**
@@ -39,10 +41,10 @@ export function sshBaseArgs(o: SshOpts): string[] {
     ...(o.configFile ? ['-F', o.configFile] : []),
     '-o', 'BatchMode=yes',
     '-o', `ConnectTimeout=${o.connectTimeoutS ?? 10}`,
-    '-o', 'ControlMaster=auto',
+    '-o', o.master === false ? 'ControlMaster=no' : 'ControlMaster=auto',
     // ssh splits -o values on whitespace, and the app's data folder is under "Application Support".
     '-o', /\s/.test(controlPath) ? `ControlPath="${controlPath}"` : `ControlPath=${controlPath}`,
-    '-o', 'ControlPersist=10m',
+    ...(o.master === false ? [] : ['-o', 'ControlPersist=10m']),
     '-o', 'ServerAliveInterval=15',
     '-o', 'ServerAliveCountMax=2',
     '--',
@@ -65,9 +67,18 @@ export class SshRunner implements CommandRunner {
   private readonly local = new LocalRunner();
   private readonly base: string[];
 
-  constructor(opts: SshOpts) {
+  constructor(private readonly opts: SshOpts) {
     this.machine = opts.host;
     this.base = sshBaseArgs(opts);
+  }
+
+  /**
+   * The same host for MachineMonitor's probe: through the shared connection while it's up, otherwise a
+   * connection of its own. With ControlPersist, ssh sends a ProxyCommand's stderr to /dev/null, so SSM's
+   * ExpiredToken (signed out) would never be seen by a probe that starts the master.
+   */
+  prober(): SshRunner {
+    return new SshRunner({ ...this.opts, master: false });
   }
 
   run(argv: string[], opts?: { input?: string; timeoutMs?: number }): Promise<RunResult> {

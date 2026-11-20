@@ -31,6 +31,8 @@ import { Launcher } from './launch/launcher';
 import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
 import { finalSlug } from './exec/quote';
 import type { HookSetup } from './hooks/install-flow';
+import { MachineMonitor } from './machines/machine';
+import { SshRunner } from './exec/ssh';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -52,6 +54,8 @@ export interface CoreDeps {
   projectsDir: string;
   /** Replacing notify.sh in Claude's settings.json; main passes it, tests may leave it out. */
   hookSetup?: HookSetup;
+  /** Retry delays for an offline remote machine (spec 6.8); tests shorten them. */
+  backoffMs?: number[];
 }
 
 const SCREEN_MS = 5_000;
@@ -61,6 +65,11 @@ const QUIET_MS = 5 * 60_000; // a catch-up item older than this is shown but not
 const DAY_MS = 86_400_000;
 const RECHECK_MAX = 200; // imported messages sent to the model after the first launch (Ruling 33)
 const RECHECK_AT_ONCE = 2;
+const BACKOFF_MS = [5_000, 15_000, 60_000, 300_000];
+const MACHINE_PROBLEM: Partial<Record<Machine['state'], string>> = {
+  unreachable: 'No answer. The instance may be stopped.',
+  'signed-out': 'AWS sign-in for profile qa-dev expired.'
+};
 const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answered with key presses
 const held = (detail: string): SendResult => ({ ok: false, held: 'error', detail });
 const notYet = (what: string) => async (): Promise<never> => {
@@ -74,6 +83,8 @@ const notYet = (what: string) => async (): Promise<never> => {
  */
 export class Core {
   readonly api: CoreApi;
+  /** One per remote machine; main passes them to installWakeHandler (Ruling 5). */
+  readonly monitors: MachineMonitor[] = [];
   private sessions = new Map<string, Session>();
   private machines = new Map<MachineId, Machine>();
   private registries = new Map<MachineId, Registry>();
@@ -95,10 +106,18 @@ export class Core {
   private importing: Snapshot['importing'];
   private modelCheck: Promise<void> = Promise.resolve();
   private launched = new Map<string, { machine: MachineId; name: string; until: number }>(); // recently launched sessions for auto-open
+  private kicks = new Map<MachineId, () => Promise<void>>(); // runs a remote machine's loop now
+  private gaps = new Map<string, { n: number; ts: number }>(); // session -> messages read so far in a catch-up after an outage
 
   constructor(private readonly deps: CoreDeps) {
     const { repo } = deps;
     const launcher = new Launcher(deps.runners, deps.now);
+    for (const [id, runner] of deps.runners) {
+      if (id === 'local') continue;
+      const m = new MachineMonitor(id, runner instanceof SshRunner ? runner.prober() : runner, { now: deps.now, backoffMs: deps.backoffMs ?? BACKOFF_MS });
+      m.onChange(() => this.machineChanged(m));
+      this.monitors.push(m);
+    }
     this.api = {
       getSnapshot: async () => this.snapshot(),
       getThread: async (id) => repo.thread(id),
@@ -167,7 +186,8 @@ export class Core {
     // Seed reminder clocks for existing open asks so they don't burst at first poll (Ruling 25)
     for (const a of repo.openAsks()) this.caughtUp.set(a.id, now());
     for (const [id, runner] of this.deps.runners) {
-      const m: Machine = { id, label: id === 'local' ? 'This Mac' : id, state: 'connected', since: now(), enabled: true };
+      const mon = this.monitor(id);
+      const m: Machine = { id, label: id === 'local' ? 'This Mac' : id, state: mon?.state ?? 'connected', since: mon?.since ?? now(), enabled: true };
       this.machines.set(id, m);
       repo.upsertMachine(m);
       this.registries.set(
@@ -182,6 +202,7 @@ export class Core {
     }
     await this.tick();
     this.every('poll', this.deps.pollMs, () => this.tick());
+    for (const m of this.monitors) this.watch(m); // not awaited: a slow machine doesn't hold up the rest
     this.every('screens', SCREEN_MS, () => this.checkScreens());
     this.every('retention', DAY_MS, prune); // spec 6.6
     void this.checkScreens();
@@ -259,16 +280,63 @@ export class Core {
 
   // --- discovery ---
 
+  /** Polls the machines that are always there; remote machines poll in their own loops (watch). */
   private async tick(): Promise<void> {
-    await Promise.all(
-      [...this.registries].map(async ([machine, reg]) => {
-        const live = await reg.poll();
-        if (!live || !this.running) return;
-        this.applyLive(machine, live);
-        reg.follow(live);
-      })
-    );
+    await Promise.all([...this.registries.keys()].filter((m) => !this.monitor(m)).map((m) => this.pollMachine(m)));
     if (this.running) this.remind();
+  }
+
+  /** False if the machine's sessions couldn't be listed. */
+  private async pollMachine(machine: MachineId): Promise<boolean> {
+    const reg = this.registries.get(machine);
+    const live = await reg?.poll();
+    if (!reg || !live || !this.running) return false;
+    this.applyLive(machine, live);
+    await reg.follow(live);
+    return true;
+  }
+
+  // --- remote machines (spec 6.8) ---
+
+  private monitor(id: MachineId): MachineMonitor | undefined {
+    return this.monitors.find((m) => m.id === id);
+  }
+
+  /**
+   * Probe, then poll while connected; offline, retry with backoff. A failed poll may be the connection
+   * going, so it's probed again at once. Coming back (a wake from sleep) runs the loop now.
+   */
+  private watch(mon: MachineMonitor): void {
+    const name = `machine:${mon.id}`;
+    let busy = false;
+    const run = async (): Promise<void> => {
+      if (busy || !this.running) return;
+      busy = true;
+      clearTimeout(this.timers.get(name));
+      try {
+        if ((await mon.probe()) === 'connected' && !(await this.pollMachine(mon.id)) && this.running) await mon.probe();
+      } catch (e) {
+        report(e);
+      }
+      busy = false;
+      if (this.running) this.timers.set(name, setTimeout(run, mon.state === 'connected' ? this.deps.pollMs : mon.nextBackoffMs()));
+    };
+    this.kicks.set(mon.id, run);
+    void run();
+  }
+
+  private machineChanged(mon: MachineMonitor): void {
+    const old = this.machines.get(mon.id);
+    if (!old || !this.running) return;
+    const m: Machine = { ...old, state: mon.state, since: mon.since };
+    this.machines.set(m.id, m);
+    this.deps.repo.upsertMachine(m);
+    // Followers stop with the connection; when it's back they carry on from the stored offsets, as a gap.
+    if (m.state !== 'connected') this.registries.get(m.id)?.stop(true);
+    else void this.kicks.get(m.id)?.();
+    const problem = MACHINE_PROBLEM[m.state];
+    if (problem) this.notify({ event: 'machine', sessionId: null, askId: null, title: m.label, body: problem, options: [] });
+    this.changed();
   }
 
   private applyLive(machine: MachineId, live: LiveSession[]): void {
@@ -329,6 +397,7 @@ export class Core {
       if (entry.toolResultIds.length > 0) this.later(sessionId, () => this.onToolResults(sessionId, entry.toolResultIds));
       const items = this.itemsFor(sessionId, entry);
       if (items.length > 0 && repo.addItems(items) === 0) continue; // already stored: read twice
+      if (catchUp?.gap) this.countGap(sessionId, items);
       for (const it of items) {
         last = Math.max(last, it.ts);
         if (it.kind === 'agent' && !(catchUp && now() - it.ts > QUIET_MS)) this.maybeUpdate(s, it);
@@ -337,9 +406,27 @@ export class Core {
       this.later(sessionId, () => this.detect({ type: 'entry', sessionId, machine: s.machine, entry, item }, catchUp));
       for (const it of items) if (it.kind === 'user' && !entry.isCrossSession) this.later(sessionId, () => this.onUserItem(it));
     }
+    if (catchUp?.gap && catchUp.last) this.closeGap(sessionId);
     repo.setOffset(s.transcriptPath, s.machine, newOffset);
     if (last !== s.lastActivity) this.store({ ...this.sessions.get(sessionId)!, lastActivity: last });
     this.changed();
+  }
+
+  private countGap(sessionId: string, items: ThreadItem[]): void {
+    const msgs = items.filter((i) => i.kind === 'agent' || i.kind === 'user');
+    if (msgs.length === 0) return;
+    const g = this.gaps.get(sessionId) ?? { n: 0, ts: Infinity };
+    this.gaps.set(sessionId, { n: g.n + msgs.length, ts: Math.min(g.ts, ...msgs.map((i) => i.ts)) });
+  }
+
+  /** The "Caught up on N messages" line (spec 6.3), just before the first message it caught up on. */
+  // ponytail: a catch-up cut off by another outage before its last batch is counted again from zero.
+  private closeGap(sessionId: string): void {
+    const g = this.gaps.get(sessionId);
+    this.gaps.delete(sessionId);
+    if (!g) return;
+    const text = `Caught up on ${g.n} message${g.n === 1 ? '' : 's'}`;
+    this.deps.repo.addItems([{ id: `gap-${randomUUID()}`, sessionId, kind: 'gap', ts: g.ts - 1, text }]);
   }
 
   /** Thread items for one entry. A run of tool calls becomes one summary item when the run ends. */
@@ -494,7 +581,7 @@ export class Core {
   private async checkScreen(s: Session): Promise<void> {
     const t = s.target;
     const runner = t.kind === 'none' ? undefined : this.deps.runners.get(t.machine);
-    if (t.kind === 'none' || !runner || !this.running) return;
+    if (t.kind === 'none' || !runner || !this.running || this.machines.get(t.machine)?.state !== 'connected') return;
     if (this.screening.has(s.id)) {
       this.recheck.add(s.id); // a read already under way may predate the prompt
       return;
