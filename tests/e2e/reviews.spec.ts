@@ -33,8 +33,13 @@ test.afterEach(async () => {
 
 type Call = { method: string; args: unknown[] };
 const calls = () => f.window.evaluate(() => (window as unknown as { inbox: { __calls(): Promise<Call[]> } }).inbox.__calls());
-const webViews = () => f.app.evaluate(({ webContents }) => webContents.getAllWebContents()
-  .filter((w) => w.getType() === 'webview' || w.getType() === 'browserView').map((w) => w.getURL()));
+// As the acceptance harness tells them apart: a WebContentsView's contents report type 'window' but own no window.
+const webViews = () => f.app.evaluate(({ webContents, BrowserWindow }) => {
+  const pages = new Set(BrowserWindow.getAllWindows().map((b) => b.webContents));
+  return webContents.getAllWebContents()
+    .filter((w) => w.getType() === 'webview' || w.getType() === 'browserView' || (w.getType() === 'window' && !pages.has(w)))
+    .map((w) => w.getURL());
+});
 const openSession = (name: string) =>
   f.window.locator('.side .item.compact[data-go]').filter({ has: f.window.locator('.name').getByText(name, { exact: true }) }).click();
 const tab = (title: string) => f.window.locator('.tabs').getByRole('button', { name: `Review: ${title}`, exact: true });

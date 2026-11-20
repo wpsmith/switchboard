@@ -263,8 +263,13 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     },
 
     async webViews() {
-      return app!.evaluate(({ webContents }) => webContents.getAllWebContents()
-        .filter((w) => w.getType() === 'webview' || w.getType() === 'browserView').map((w) => w.getURL()));
+      // A WebContentsView's contents report type 'window', so it's told from a window's own page by owning no window.
+      return app!.evaluate(({ webContents, BrowserWindow }) => {
+        const pages = new Set(BrowserWindow.getAllWindows().map((b) => b.webContents));
+        return webContents.getAllWebContents()
+          .filter((w) => w.getType() === 'webview' || w.getType() === 'browserView' || (w.getType() === 'window' && !pages.has(w)))
+          .map((w) => w.getURL());
+      });
     },
 
     async panels() {
