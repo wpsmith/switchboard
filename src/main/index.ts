@@ -68,7 +68,8 @@ function showWindow(hash?: string): BrowserWindow {
       preload: join(__dirname, '../preload/index.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: true
+      sandbox: true,
+      backgroundThrottling: !BACKGROUND // an inactive test window must still run its timers at full speed
     }
   });
   if (process.env.VITE_DEV_SERVER_URL) void mainWindow.loadURL(`${process.env.VITE_DEV_SERVER_URL}${hash ? `#${hash}` : ''}`);
@@ -105,7 +106,7 @@ function openPanel(id: string, n: NotifyRequest, closeMs: number | null): PanelW
     maximizable: false,
     fullscreenable: false,
     show: false,
-    webPreferences: { preload: join(__dirname, '../preload/panel.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true }
+    webPreferences: { preload: join(__dirname, '../preload/panel.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, backgroundThrottling: !BACKGROUND }
   });
   win.setAlwaysOnTop(true, 'status');
   // skipTransformProcessType: otherwise the Dock icon and the main window blink each time a panel opens.
