@@ -70,13 +70,34 @@ test('a held send keeps the text in the composer and shows why', async () => {
   expect(await calls()).toContainEqual({ method: 'send', args: [CLAYMORE, 'hello there'] });
 });
 
+// Task 22b: composer is a textarea (ruling 28)
+test('composer is a textarea that sends multi-line text, Shift+Enter adds a newline', async () => {
+  f = await launchFake();
+  await sessionRow('claymore-b8').click();
+  const box = f.window.getByRole('textbox', { name: 'Message claymore-b8' });
+
+  // Verify it's a textarea by checking the tag name
+  const tagName = await box.evaluate((el) => el.tagName);
+  expect(tagName).toBe('TEXTAREA');
+
+  // Type multi-line text with Shift+Enter
+  await box.fill('line one');
+  await box.press('Shift+Enter');
+  await box.type('line two');
+  await expect(box).toHaveValue('line one\nline two');
+
+  // Enter sends the multi-line text
+  await box.press('Enter');
+  await expect.poll(calls).toContainEqual({ method: 'send', args: [CLAYMORE, 'line one\nline two'] });
+});
+
 test('a session outside tmux and herdr is read-only', async () => {
   f = await launchFake();
   await sessionRow('stretch-81').click();
   await expect(f.window.locator('.compose .readonly')).toHaveText(
     "Read-only. This session isn't running in tmux or herdr, so the app can't type into it. Restart it with your claude function to reply from here."
   );
-  await expect(f.window.locator('.compose input')).toBeDisabled();
+  await expect(f.window.locator('.compose textarea')).toBeDisabled();
   await expect(f.window.locator('.head .via')).toHaveText('Not in tmux or herdr');
 });
 

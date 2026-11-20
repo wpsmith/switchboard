@@ -593,4 +593,38 @@ describe('Core', () => {
       expect(navigations[0]).toEqual({ sessionId: sid });
     });
   });
+
+  // Task 22b: bounded snapshot (ruling 31)
+  describe('bounded snapshot', () => {
+    test('snapshot includes open asks and asks closed in last 24h, omits older closed asks', async () => {
+      const t0 = Date.now();
+      const DAY_MS = 86400000;
+
+      // Create an ask and close it 25 hours ago (should be omitted)
+      w.clock.t = t0 - 25 * 3600000;
+      w.say('Old question?', w.clock.t);
+      const oldAsk = await until(() => openAsks()[0]);
+      await w.core.api.markHandled(oldAsk.id);
+      await until(() => w.repo.ask(oldAsk.id)?.state === 'handled');
+
+      // Create an ask and close it 23 hours ago (should be included)
+      w.clock.t = t0 - 23 * 3600000;
+      w.say('Recent question?', w.clock.t);
+      const recentAsk = await until(() => openAsks().length === 1 && openAsks()[0]);
+      await w.core.api.markHandled(recentAsk.id);
+      await until(() => w.repo.ask(recentAsk.id)?.state === 'handled');
+
+      // Create an open ask (should be included)
+      w.clock.t = t0;
+      w.say('Current question?', t0);
+      const openAsk = await until(() => openAsks().length === 1 && openAsks()[0]);
+
+      // Check snapshot
+      const snap = w.core.snapshot();
+      const askIds = snap.asks.map(a => a.id);
+      expect(askIds).toContain(openAsk.id); // open ask included
+      expect(askIds).toContain(recentAsk.id); // recent closed ask included
+      expect(askIds).not.toContain(oldAsk.id); // old closed ask omitted
+    });
+  });
 });

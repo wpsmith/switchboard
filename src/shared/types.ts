@@ -60,6 +60,7 @@ export interface Ask {
   since: number;
   state: AskState;
   answerItemId: string | null;
+  closedAt: number | null;
 }
 
 export interface Todo {

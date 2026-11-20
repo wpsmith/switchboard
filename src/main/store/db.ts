@@ -107,4 +107,11 @@ function migrate(db: DatabaseSync) {
       PRAGMA user_version = 1;
     `);
   }
+
+  if (current < 2) {
+    db.exec(`
+      ALTER TABLE asks ADD COLUMN closed_at INTEGER;
+      PRAGMA user_version = 2;
+    `);
+  }
 }

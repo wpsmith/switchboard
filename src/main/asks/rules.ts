@@ -74,16 +74,33 @@ export function detectByRules(text: string): DetectResult {
   const colonMatch = text.match(/:\s*([^.!?]+)/);
   const searchText = colonMatch ? colonMatch[1] : result.question || text;
 
+  // Helper to clean option by removing common verb/word prefixes
+  const cleanOption = (opt: string): string => {
+    return opt.trim().replace(/^(?:I\s+use\s+|be\s+|use\s+|have\s+|do\s+)/i, '').trim();
+  };
+
+  // Helper to check if a string looks like a valid option (not question text)
+  const looksLikeOption = (opt: string): boolean => {
+    const cleaned = cleanOption(opt);
+    // An option typically: starts with capital/number, or is very short (1-2 words), and doesn't contain question verbs
+    if (/^[A-Z0-9]/.test(cleaned)) return true; // Starts with capital or number
+    if (cleaned.split(/\s+/).length <= 2 && !/\b(should|it|the|a|an)\b/i.test(cleaned)) return true;
+    return false;
+  };
+
   // Pattern for "X or Y" or "X, Y or Z"
-  // Match sequences like "1025 or 2525" or "CUT or PCD"
-  const simpleOrMatch = searchText.match(/\b([\w-]+)\s+or\s+([\w-]+)\b/i);
-  if (simpleOrMatch) {
-    result.options = [simpleOrMatch[1], simpleOrMatch[2]];
+  // Match whole phrases (1-3 words) like "10 MB" or simple words like "1025"
+  const phrasePattern = '\\w+(?:\\s+\\w+){0,2}';
+
+  // First try "X, Y or Z" pattern (three options)
+  const complexOrMatch = searchText.match(new RegExp(`(${phrasePattern}),\\s+(${phrasePattern})\\s+or\\s+(${phrasePattern})(?:[\\?\\.,]|$)`, 'i'));
+  if (complexOrMatch && looksLikeOption(complexOrMatch[1])) {
+    result.options = [cleanOption(complexOrMatch[1]), cleanOption(complexOrMatch[2]), cleanOption(complexOrMatch[3])];
   } else {
-    // Try to match "X, Y or Z" pattern
-    const complexOrMatch = searchText.match(/\b([\w-]+),\s+([\w-]+)\s+or\s+([\w-]+)\b/i);
-    if (complexOrMatch) {
-      result.options = [complexOrMatch[1], complexOrMatch[2], complexOrMatch[3]];
+    // Try "X or Y" pattern (two options)
+    const simpleOrMatch = searchText.match(new RegExp(`(${phrasePattern})\\s+or\\s+(${phrasePattern})(?:[\\?\\.,]|$)`, 'i'));
+    if (simpleOrMatch) {
+      result.options = [cleanOption(simpleOrMatch[1]), cleanOption(simpleOrMatch[2])];
     }
   }
 

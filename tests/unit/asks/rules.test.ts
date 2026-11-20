@@ -35,6 +35,20 @@ describe('detectByRules', () => {
   it('flags rhetorical questions as asks (lean towards flagging)', () => {
     expect(detectByRules('Should I keep going? (Rhetorical: yes.)').isAsk).toBe(true);
   });
+
+  // Task 22b: whole-phrase options (ruling 29)
+  it('extracts whole phrases with spaces as options', () => {
+    expect(detectByRules('Should the limit be 10 MB or 25 MB?').options).toEqual(['10 MB', '25 MB']);
+  });
+
+  it('preserves single-word options from earlier tests', () => {
+    expect(detectByRules('Which SMTP port should it use locally, 1025 or 2525?').options).toEqual(['1025', '2525']);
+    expect(detectByRules('Let me know which key to use: CUT or PCD.').options).toEqual(['CUT', 'PCD']);
+  });
+
+  it('extracts three whole-phrase options', () => {
+    expect(detectByRules('Should I use Postgres, MySQL or SQLite?').options).toEqual(['Postgres', 'MySQL', 'SQLite']);
+  });
 });
 
 describe('isStatusRequest', () => {
