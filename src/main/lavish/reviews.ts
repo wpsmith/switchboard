@@ -66,7 +66,7 @@ export class Reviews {
       const uuid = hit?.uuid ?? prev?.lastSessionUuid ?? null;
       const review: Review = {
         ...x,
-        title: known ?? prev?.title ?? x.title,
+        title: known || prev?.title || x.title, // a row stored before titles were kept has an empty one
         pendingNotes: x.pendingNotes + (this.unsent.get(x.id)?.n ?? 0),
         lastSessionUuid: uuid,
         lastSessionCwd: hit?.cwd ?? prev?.lastSessionCwd ?? null,
