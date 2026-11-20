@@ -30,8 +30,8 @@ export function renderComposer(root: HTMLElement, s: Session): void {
         ? `<div class="replying" hidden></div><div class="held" role="status" hidden></div>
        <div class="thumbs" hidden></div>
        <form class="crow" id="cform"><button class="attach" type="button" aria-label="Attach image" title="Attach image">${CLIP}</button><input type="file" accept="image/*" multiple hidden>
-       <textarea id="cin" autocomplete="off" aria-label="Message ${esc(s.name)}" rows="1"></textarea><button class="send" type="submit">Send</button></form>
-       <div class="chint">${HINT}</div>`
+       <textarea id="cin" autocomplete="off" aria-label="Message ${esc(s.name)}" aria-describedby="chint" rows="1"></textarea><button class="send" type="submit">Send</button></form>
+       <div class="chint" id="chint">${HINT}</div>`
         : mode === 'none'
           ? `<div class="notice"><div class="readonly">Read-only. This session isn't running in tmux or herdr, so the app can't type into it. Restart it with your claude function to reply from here.</div>
        <div class="acts"><button class="chip" type="button" data-term="1">Show in terminal</button><button class="chip" type="button" data-resume="1">Copy resume command</button></div></div>`
