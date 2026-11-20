@@ -255,7 +255,9 @@ Commands are built with proper shell quoting. A leading `~` is left unquoted so 
 
 ### 6.11 UI
 
-Port the prototype, with the Brand logo from the iX brand theme in the title bar. Version 1 includes prototype markers 1–20 and 26–28. Markers 21–25 (workflows and agents) are hidden until stage 5. Everything else, including the waiting clock, the to-do icon, pinned asks, receipts, read-only states and the notification settings screen, behaves as the prototype and its annotations describe.
+Port the prototype, with the Brand logo from the iX brand theme in the title bar.
+
+**Light and dark mode** (the user, 2026-11-20). The app follows the macOS appearance setting, switching live when it changes. This covers the main window, the floating panels, dialogs and the tray menu. Dark mode uses a dark palette with the same meaning for every colour: the amber-to-red waiting clock, teal for actions and receipts, and red for problems. Text contrast stays at WCAG AA or better in both modes. In dark mode the Brand logo uses the iX dark-theme logo colour (white). Lavish review pages show as they are: the app doesn't restyle other people's pages. Version 1 includes prototype markers 1–20 and 26–28. Markers 21–25 (workflows and agents) are hidden until stage 5. Everything else, including the waiting clock, the to-do icon, pinned asks, receipts, read-only states and the notification settings screen, behaves as the prototype and its annotations describe.
 
 ## 7. Testing
 
