@@ -218,12 +218,34 @@ describe('switchboard-hook script', () => {
     expect(exitCode).toBe(0);
   });
 
-  it('exits 0 within 1000ms when socket does not exist', async () => {
+  it('exits about as fast as bare node when no socket exists', async () => {
     const hookScript = join(
       process.cwd(),
       'src/hook/switchboard-hook.ts'
     );
 
+    // Measure baseline: spawn `node -e 0` three times with same spawn options
+    const baselineTimes: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const start = Date.now();
+      const baselineProc = spawn('node', ['-e', '0'], {
+        env: {
+          ...process.env,
+          SWITCHBOARD_HOOK_SOCKET: '/tmp/nonexistent-socket-' + Math.random()
+        },
+        stdio: ['pipe', 'pipe', 'pipe']
+      });
+      await new Promise<void>((resolve) => {
+        baselineProc.on('exit', () => resolve());
+      });
+      baselineTimes.push(Date.now() - start);
+    }
+
+    // Take median as baseline
+    baselineTimes.sort((a, b) => a - b);
+    const baseline = baselineTimes[1];
+
+    // Measure hook exit time
     const start = Date.now();
     const proc = spawn('node', ['--experimental-strip-types', hookScript], {
       env: {
@@ -248,6 +270,6 @@ describe('switchboard-hook script', () => {
     const elapsed = Date.now() - start;
 
     expect(exitCode).toBe(0);
-    expect(elapsed).toBeLessThan(1000);
+    expect(elapsed).toBeLessThan(baseline + 500);
   });
 });
