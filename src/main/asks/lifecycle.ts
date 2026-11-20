@@ -16,7 +16,7 @@ export function closeOnUserMessage(open: Ask[], item: ThreadItem): Ask[] {
       a.kind !== 'machine'
   );
   if (candidates.length === 0) return [];
-  const newest = candidates.reduce((a, b) => (b.since > a.since ? b : a));
+  const newest = candidates.reduce((a, b) => (b.since >= a.since ? b : a)); // a tie goes to the later-raised ask
   return [{ ...newest, state: 'answered-in-terminal', answerItemId: item.id }];
 }
 

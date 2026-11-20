@@ -21,6 +21,7 @@ import { trayMenu, trayTitle } from './tray';
 
 const POLL_MS = 3_000;
 const MIN_MODEL_CHARS = 40;
+const STOP_MS = 3_000;
 
 const paths = appPaths();
 fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 }); // holds thread text and the hook socket
@@ -247,12 +248,13 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => {});
   app.on('activate', showWindow);
 
+  // Quitting is bounded: Core and the hook server get STOP_MS to stop, then the app quits whatever is pending.
   let quitting = false;
   app.on('before-quit', (e) => {
     if (quitting) return;
     quitting = true;
     e.preventDefault();
-    void stop()
+    void Promise.race([stop(), new Promise((r) => setTimeout(r, STOP_MS))])
       .catch((err) => console.error('switchboard: stopping failed:', err))
       .finally(() => app.quit());
   });

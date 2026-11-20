@@ -173,7 +173,7 @@ export class Core {
     return {
       machines: [...this.machines.values()],
       sessions: [...this.sessions.values()],
-      asks: repo.openAsks(),
+      asks: repo.asks(), // closed ones too: the thread tags them; every consumer of the queue filters to open
       todos: repo.todos(),
       reviews: repo.reviews(),
       settings: repo.settings(),

@@ -146,6 +146,23 @@ describe('Repo', () => {
     }
   });
 
+  test('asks() returns asks in every state, openAsks() only the open ones, both in raise order', () => {
+    const { repo, cleanup } = tempDb();
+    try {
+      const base: Ask = { id: 'a1', sessionId: 's1', machine: 'local', kind: 'text', itemId: 'i1', question: 'q?',
+        context: '', options: [], blocked: false, since: 1, state: 'open', answerItemId: null };
+      repo.upsertAsk({ ...base, id: 'z0', since: 2 });
+      repo.upsertAsk(base);
+      repo.upsertAsk({ ...base, id: 'a2', state: 'answered-in-terminal' });
+      repo.upsertAsk({ ...base, id: 'a0' }); // same since as a1, raised later
+      repo.upsertAsk({ ...base, blocked: true }); // an update keeps a1's place
+      expect(repo.asks().map((a) => [a.id, a.state])).toEqual([['a1', 'open'], ['a2', 'answered-in-terminal'], ['a0', 'open'], ['z0', 'open']]);
+      expect(repo.openAsks().map((a) => a.id), 'raise order: since, then insertion').toEqual(['a1', 'a0', 'z0']);
+    } finally {
+      cleanup();
+    }
+  });
+
   test('items table has no tool input/output columns', () => {
     const { db, cleanup } = tempDb();
     try {
