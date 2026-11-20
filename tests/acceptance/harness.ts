@@ -3,6 +3,10 @@
 // MOCK: tests/stubs/lavish-axi stands in for Lavish Editor; addReview() serves the review page itself (spec 7).
 // tmux is real, on its own socket with no user config. Nothing here touches the user's real state:
 // every SWITCHBOARD_* override points into a temp folder.
+// With { remote: true }, it also starts the Testcontainers sshd + tmux box (tests/integration/harness, real sshd and
+// tmux; its `claude` and `lavish-axi` are the same kind of MOCK stand-ins) and reaches it as host `testbox`
+// through an ssh config of its own, with a per-run key. The box's ~/.claude is a link into ~/.fake, so everything
+// the harness writes there stays under ~/.fake and /tmp, and changes() can show what anything else wrote.
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -11,6 +15,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { startHarness } from '../integration/harness/container';
 
 const run = promisify(execFile);
 const REPO = path.resolve(import.meta.dirname, '../..');
@@ -53,11 +58,25 @@ export interface Review {
   url: string;           // the page, served on a local port as Lavish serves it: http://127.0.0.1:<port>/session/<id>
 }
 
+/** The remote machine `testbox`: a container with real sshd and tmux, user dev (launchAccept({ remote: true })). */
+export interface Remote {
+  host: 'testbox';
+  exec(cmd: string[]): Promise<string>;           // as dev in the container; throws on a non-zero exit
+  tmux(...args: string[]): Promise<string>;       // the container's default tmux server, where its sessions run
+  pause(): Promise<void>;                         // freezes the container: ssh to it hangs, as to a stopped instance
+  unpause(): Promise<void>;
+  changes(): Promise<string[]>;                   // paths written since launch, outside ~/.fake, /tmp, /proc, /sys, /dev, /run and /var/log
+}
+
 export interface Accept {
   window: Page;          // the main window; replaced by restart()
   root: string;          // temp folder holding everything below
   stubState: string;     // STUB_STATE shared by the app and any `claude` the app starts itself
-  addSession(name: string, opts?: { screen?: string; inTmux?: boolean }): Promise<StubSession>;
+  remote?: Remote;       // with { remote: true }
+  // machine 'testbox' runs the stub in tmux on the container; its say() etc. work while the container is paused.
+  addSession(name: string, opts?: { screen?: string; inTmux?: boolean; machine?: 'testbox' }): Promise<StubSession>;
+  // For a review of a testbox session, the page is served in the container on 127.0.0.1:4387, as Lavish serves it,
+  // and the returned url is that remote one.
   addReview(opts: ReviewOpts): Promise<Review>;   // serves the page and adds it to the `lavish-axi` listing
   webViews(): Promise<string[]>;                  // URLs of the app's attached web views (webview tags, WebContentsViews)
   panels(): Promise<Page[]>;
@@ -109,15 +128,60 @@ function transcriptLine(type: 'user' | 'assistant', text: string, s: { id: strin
   return JSON.stringify(line) + '\n';
 }
 
-export async function launchAccept(opts: { remote?: boolean; seedProjects?: SeedFile[] } = {}): Promise<Accept> {
-  if (opts.remote) throw new Error('harness: remote machines arrive with A4');
+// The box's paths. Under ~/.fake, so it's all on the volume execBeside shares.
+const FAKE = '/home/dev/.fake';
+const MARKER = '/tmp/switchboard-accept-marker';
+const LAVISH_PORT = 4387;   // Lavish's own port (findings §3); the app reaches it through a tunnel (spec 6.7)
+// Serves one page as Lavish does: argv[1] is the path, argv[2] the file, read on each request.
+const LAVISH_SERVER = `import http.server, sys
+page, path = sys.argv[1], sys.argv[2]
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != page:
+            self.send_response(404); self.end_headers(); return
+        body = open(path, 'rb').read()
+        self.send_response(200); self.send_header('content-type', 'text/html; charset=utf-8')
+        self.send_header('content-length', str(len(body))); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a): pass
+http.server.HTTPServer(('127.0.0.1', ${LAVISH_PORT}), H).serve_forever()
+`;
 
+type Box = Awaited<ReturnType<typeof startHarness>>;
+
+async function startRemote(sshConfig: string): Promise<{ box: Box; remote: Remote }> {
+  const box = await startHarness({ beside: true });
+  try {
+    fs.writeFileSync(sshConfig, fs.readFileSync(box.configFile, 'utf8').replace(/^Host .*$/m, 'Host testbox'));
+    await box.exec(['sh', '-c', `mkdir -p ${FAKE}/claude/projects ${FAKE}/work ${FAKE}/sessions && ln -s ${FAKE}/claude /home/dev/.claude`
+      + ` && echo '[]' > ${FAKE}/agents.json && touch ${MARKER}`]);
+  } catch (e) {
+    await box.stop();
+    throw e;
+  }
+  const prune = ['/proc', '/sys', '/dev', '/run', '/tmp', '/var/log', FAKE].map((p) => `-path ${p}`).join(' -o ');
+  const remote: Remote = {
+    host: 'testbox',
+    exec: (cmd) => box.exec(cmd),
+    tmux: (...args) => box.exec(['tmux', ...args]),
+    pause: () => box.pause(),
+    unpause: () => box.unpause(),
+    async changes() {
+      // dev can't read every folder, so find's exit code is ignored; what dev can't read, the app (as dev) can't write.
+      const out = await box.exec(['sh', '-c', `find / \\( ${prune} \\) -prune -o -newer ${MARKER} -print 2>/dev/null; true`]);
+      return out.split('\n').filter(Boolean);
+    },
+  };
+  return { box, remote };
+}
+
+export async function launchAccept(opts: { remote?: boolean; seedProjects?: SeedFile[] } = {}): Promise<Accept> {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-accept-')));
   const dirs = { data: path.join(root, 'data'), projects: path.join(root, 'projects'), stub: path.join(root, 'stub'), work: path.join(root, 'work') };
   for (const d of Object.values(dirs)) fs.mkdirSync(d, { recursive: true });
   const sshConfig = path.join(root, 'ssh_config');
   const claudeSettings = path.join(root, 'claude-settings.json');
-  fs.writeFileSync(sshConfig, '');          // no remote hosts in stage 1
+  fs.writeFileSync(sshConfig, '');          // no remote hosts unless { remote: true }
+  const { box, remote } = opts.remote ? await startRemote(sshConfig) : { box: undefined, remote: undefined };
   fs.writeFileSync(claudeSettings, '{}\n');
   const trayHook = path.join(root, 'tray-hook.cjs');
   fs.writeFileSync(trayHook, TRAY_HOOK);
@@ -153,18 +217,28 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
   await tmux('start-server', ';', 'set-option', '-g', 'exit-empty', 'off');
 
   const loose: ChildProcess[] = [];
-  const live = new Map<string, { id: string; cwd: string; transcript: string }>();   // addSession's sessions, by name
+  // addSession's sessions, by name; remote ones run on testbox.
+  const live = new Map<string, { id: string; cwd: string; transcript: string; remote: boolean }>();
   const servers: http.Server[] = [];
-  const reviews: { file: string; url: string; listening: boolean; notes: string[] }[] = [];
+  type Row = { file: string; url: string; listening: boolean; notes: string[] };
+  const reviews: Row[] = [];
+  const remoteReviews: Row[] = [];
   // Rebuilds the listing from the capture, swapping its one row for ours.
   // ponytail: rewritten whole on each addReview, so it drops the stub's after-poll edit of earlier rows; fine for one review per test.
+  const listing = (rs: Row[]) => {
+    const rows = rs.map((r) => `  ${r.file},${r.notes.length ? 'feedback' : 'open'},"${r.url}",${r.notes.length},${r.listening ? 'agent-listener' : 'none'}\n`);
+    return LAVISH_LIST.replace(/^sessions\[\d+\](\{[^}]*\}):\n(?:  .*\n)*/m, (_, cols: string) => `sessions[${rows.length}]${cols}:\n${rows.join('')}`);
+  };
   const writeListing = () => {
-    const rows = reviews.map((r) => `  ${r.file},${r.notes.length ? 'feedback' : 'open'},"${r.url}",${r.notes.length},${r.listening ? 'agent-listener' : 'none'}\n`);
-    const text = LAVISH_LIST.replace(/^sessions\[\d+\](\{[^}]*\}):\n(?:  .*\n)*/m, (_, cols: string) => `sessions[${rows.length}]${cols}:\n${rows.join('')}`);
     const file = path.join(dirs.stub, 'lavish-list.txt');
-    fs.writeFileSync(file + '.tmp', text);
+    fs.writeFileSync(file + '.tmp', listing(reviews));
     fs.renameSync(file + '.tmp', file);
   };
+  // Files on testbox, written from beside it, so they work while it's paused. Content goes as an argument, not through a shell.
+  const remoteWrite = (file: string, text: string) => box!.execBeside(['sh', '-c', 'printf %s "$1" > "$0.tmp" && mv "$0.tmp" "$0"', file, text]);
+  const remoteAppend = (file: string, text: string) => box!.execBeside(['sh', '-c', 'printf %s "$1" >> "$0"', file, text]);
+  const remoteAgents: AgentRow[] = [];
+  const writeRemoteAgents = () => remoteWrite(`${FAKE}/agents.json`, JSON.stringify(remoteAgents, null, 2) + '\n');
   let app: ElectronApplication | undefined;
   const launch = async () => {
     app = await electron.launch({ args: ['-r', trayHook, path.join(REPO, 'out/main/index.js')], cwd: REPO, env });
@@ -177,8 +251,10 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     root,
     stubState: dirs.stub,
     tmux,
+    remote,
 
-    async addSession(name, { screen = 'idle', inTmux = true } = {}) {
+    async addSession(name, { screen = 'idle', inTmux = true, machine } = {}) {
+      if (machine) return addRemoteSession(name, screen);
       const id = randomUUID();
       const cwd = path.join(dirs.work, name);
       const state = path.join(dirs.stub, 'sessions', name);
@@ -205,7 +281,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
       writeAgents();
 
       const s = { id, cwd };
-      live.set(name, { id, cwd, transcript });
+      live.set(name, { id, cwd, transcript, remote: false });
       return {
         id, name, pid,
         async say(text) { fs.appendFileSync(transcript, transcriptLine('assistant', text, s)); },
@@ -223,6 +299,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     async addReview({ file: name, sessionName, listening, notes, lastSessionUuid }) {
       const owner = sessionName === null ? undefined : live.get(sessionName);
       if (sessionName !== null && !owner) throw new Error(`harness: addReview: no session ${sessionName}`);
+      if (owner?.remote) return addRemoteReview(name, owner, listening, notes);
       const cwd = owner?.cwd ?? path.join(dirs.work, lastSessionUuid ? `ended-${lastSessionUuid.slice(0, 8)}` : 'no-session');
       const file = path.join(cwd, '.lavish', name);
       const title = path.basename(name, '.html');
@@ -287,6 +364,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
 
     async close() {
       await app?.close().catch(() => {});
+      await box?.stop().catch(() => {});
       for (const s of servers) s.close();
       for (const c of loose) if (c.pid && c.exitCode === null) { try { process.kill(-c.pid, 'SIGTERM'); } catch { /* already gone */ } }
       await tmux('kill-server').catch(() => {});
@@ -294,6 +372,62 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
       fs.rmSync(root, { recursive: true, force: true });
     },
   };
+
+  async function addRemoteSession(name: string, screen: string): Promise<StubSession> {
+    if (!box) throw new Error('harness: machine testbox needs launchAccept({ remote: true })');
+    const id = randomUUID();
+    const cwd = `${FAKE}/work/${name}`;
+    const state = `${FAKE}/sessions/${name}`;
+    const transcript = `${FAKE}/claude/projects/${cwd.replace(/[^a-zA-Z0-9]/g, '-')}/${id}.jsonl`;   // ~/.claude/projects/...
+    await box.exec(['sh', '-c', 'mkdir -p "$0" "$1" "$(dirname "$2")" && printf %s "$3" > "$1/screen" && : > "$2"', cwd, state, transcript, screen]);
+    await box.exec(['tmux', 'new-session', '-d', '-s', name, '-x', '120', '-y', '50', '-c', cwd,
+      '-e', `STUB_STATE=${state}`, '-e', `STUB_TRANSCRIPT=${transcript}`, 'claude', '--dangerously-skip-permissions', '--verbose', '--chrome']);
+    const pid = Number((await box.exec(['tmux', 'display-message', '-p', '-t', name, '#{pane_pid}'])).trim());
+    const end = Date.now() + 5000;
+    while ((await box.exec(['sh', '-c', `test -f ${state}/argv.log && echo yes; true`])).trim() !== 'yes') {
+      if (Date.now() > end) throw new Error(`harness: timed out waiting for the stub in ${name} to start on testbox`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const row: AgentRow = { pid, cwd, kind: 'interactive', startedAt: Date.now(), sessionId: id, name, status: 'busy' };
+    remoteAgents.push(row);
+    await writeRemoteAgents();
+
+    const s = { id, cwd };
+    live.set(name, { id, cwd, transcript, remote: true });
+    return {
+      id, name, pid,
+      async say(text) { await remoteAppend(transcript, transcriptLine('assistant', text, s)); },
+      async typeInTerminal(text) { await remoteAppend(transcript, transcriptLine('user', text, s)); },
+      async setStatus(status) { row.status = status; await writeRemoteAgents(); },
+      async setScreen(n) { await remoteWrite(`${state}/screen`, n); },
+      async received() {
+        const text = await box.execBeside(['sh', '-c', 'cat "$0" 2>/dev/null; true', `${state}/received.log`]);
+        return text ? text.replace(/\n--\n$/, '').split('\n--\n') : [];
+      },
+    };
+  }
+
+  // ponytail: one Lavish port per box, so one remote review per test.
+  async function addRemoteReview(name: string, owner: { id: string; cwd: string; transcript: string }, listening: boolean, notes: string[]): Promise<Review> {
+    if (notes.length) throw new Error('harness: queued notes on a remote review are not supported yet');
+    if (remoteReviews.length) throw new Error('harness: one remote review per test');
+    const file = `${owner.cwd}/.lavish/${name}`;
+    const title = path.basename(name, '.html');
+    const page = `/session/${randomBytes(8).toString('hex')}`;
+    await box!.exec(['sh', '-c', 'mkdir -p "$(dirname "$0")" && printf %s "$1" > "$0"', file,
+      `<!doctype html><html><head><title>${title}</title></head><body><h1>${title}</h1><p>Served on testbox.</p></body></html>\n`]);
+    await box!.exec(['sh', '-c', 'nohup python3 -c "$0" "$1" "$2" >/dev/null 2>&1 &', LAVISH_SERVER, page, file]);
+    const end = Date.now() + 5000;
+    while ((await box!.exec(['sh', '-c', `python3 -c 'import socket; socket.create_connection(("127.0.0.1", ${LAVISH_PORT}))' 2>/dev/null && echo up; true`])).trim() !== 'up') {
+      if (Date.now() > end) throw new Error('harness: the review server on testbox did not start');
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const url = `http://127.0.0.1:${LAVISH_PORT}${page}`;
+    await remoteAppend(owner.transcript, lavishCallLine(file, owner));
+    remoteReviews.push({ file, url, listening, notes });
+    await remoteWrite(`${FAKE}/lavish-list.txt`, listing(remoteReviews));
+    return { file, title, url };
+  }
 
   // Writes transcripts before the first launch, dated ageHours ago, as an ended session leaves them (no agents.json row).
   const seedProjects = (files: SeedFile[]) => {
@@ -313,6 +447,11 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
   };
   if (opts.seedProjects) seedProjects(opts.seedProjects);
 
-  await launch();
+  try {
+    await launch();
+  } catch (e) {
+    await acc.close();   // don't leave the tmux server or the container behind
+    throw e;
+  }
   return acc;
 }

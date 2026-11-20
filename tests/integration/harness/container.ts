@@ -4,6 +4,7 @@
 // Never touches the user's ~/.ssh: each run makes a fresh key and an ssh config in a temp folder,
 // passed to ssh with -F, so neither his config, his known_hosts nor his agent are used.
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,10 +17,14 @@ const TESTS = path.resolve(import.meta.dirname, '../..');
 const IMAGE = 'switchboard-harness:latest';
 const HOST = 'switchboard-harness';
 
-export async function startHarness(): Promise<{
+/** opts.beside: ~/.fake is a Docker volume shared with a second container, for execBeside. */
+export async function startHarness(opts: { beside?: boolean } = {}): Promise<{
   host: string; // Host alias in configFile: user dev, key auth. `pw@<host>` is the password-only user.
   configFile: string;
   exec(cmd: string[]): Promise<string>; // runs as dev in the container; throws on a non-zero exit
+  // With opts.beside: like exec, but in a second container that shares ~/.fake, so it still works
+  // while this one is paused (a frozen container can't exec). Appends there are real appends to the same file.
+  execBeside(cmd: string[]): Promise<string>;
   pause(): Promise<void>;
   unpause(): Promise<void>;
   stop(): Promise<void>;
@@ -29,7 +34,10 @@ export async function startHarness(): Promise<{
   await run('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'switchboard-harness', '-f', key]);
 
   const image = await GenericContainer.fromDockerfile(TESTS, 'integration/harness/Dockerfile').build(IMAGE, { deleteOnExit: false });
+  // A named volume starts as a copy of the image's ~/.fake (empty, owned by dev).
+  const fake = opts.beside ? [{ source: `sb-harness-fake-${randomUUID().slice(0, 8)}`, target: '/home/dev/.fake' }] : [];
   const c = await image
+    .withBindMounts(fake)
     .withExposedPorts(22)
     .withCopyContentToContainer([{ content: fs.readFileSync(`${key}.pub`, 'utf8'), target: '/home/dev/.ssh/authorized_keys', mode: 0o644 }])
     .withWaitStrategy(Wait.forLogMessage(/Server listening on/))
@@ -53,15 +61,22 @@ export async function startHarness(): Promise<{
     ].join('\n')
   );
 
-  const docker = (await getContainerRuntimeClient()).container.getById(c.getId());
+  const beside = fake.length ? await new GenericContainer(IMAGE).withBindMounts(fake).withCommand(['sleep', 'infinity']).start() : undefined;
+  const client = (await getContainerRuntimeClient()).container;
+  const docker = client.getById(c.getId());
   let paused = false;
+  const execIn = async (box: typeof c, cmd: string[]) => {
+    const r = await box.exec(cmd, { user: 'dev', workingDir: '/home/dev' });
+    if (r.exitCode !== 0) throw new Error(`harness exec ${JSON.stringify(cmd)} exited ${r.exitCode}: ${r.output}`);
+    return r.stdout;
+  };
   return {
     host: HOST,
     configFile,
-    async exec(cmd) {
-      const r = await c.exec(cmd, { user: 'dev', workingDir: '/home/dev' });
-      if (r.exitCode !== 0) throw new Error(`harness exec ${JSON.stringify(cmd)} exited ${r.exitCode}: ${r.output}`);
-      return r.stdout;
+    exec: (cmd) => execIn(c, cmd),
+    async execBeside(cmd) {
+      if (!beside) throw new Error('harness: execBeside needs startHarness({ beside: true })');
+      return execIn(beside, cmd);
     },
     async pause() {
       await docker.pause();
@@ -74,6 +89,8 @@ export async function startHarness(): Promise<{
     async stop() {
       if (paused) await docker.unpause();
       await c.stop();
+      await beside?.stop();
+      for (const v of fake) await client.dockerode.getVolume(v.source).remove();
       fs.rmSync(dir, { recursive: true, force: true });
     }
   };
