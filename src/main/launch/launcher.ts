@@ -15,8 +15,8 @@ export class Launcher {
   ) {}
 
   async launch(form: LaunchForm): Promise<SendResult> {
-    const runner = form.machine === 'local' ? this.runners.get('local') : undefined;
-    if (!runner) return held("Starting sessions on other machines isn't built yet");
+    const runner = this.runners.get(form.machine);
+    if (!runner) return held(`No connection to ${form.machine}`);
 
     const slug = finalSlug(form.name);
     const d = new Date(this.now());
@@ -30,7 +30,7 @@ export class Launcher {
 
     if (form.where === 'herdr') {
       // Step 1: split pane
-      const dir = form.dir.startsWith('~/') ? form.dir.replace(/^~/, os.homedir()) : form.dir;
+      const dir = form.machine === 'local' && form.dir.startsWith('~/') ? form.dir.replace(/^~/, os.homedir()) : form.dir;
       const split = await runner.run(
         ['herdr', 'pane', 'split', '--direction', 'right', '--cwd', dir],
         { timeoutMs: LAUNCH_MS }

@@ -36,11 +36,20 @@ describe('Launcher', () => {
     });
   });
 
-  test('other machines are not started yet, and nothing runs', async () => {
+  test('a machine with no connection is not started, and nothing runs', async () => {
     const { r, calls } = runner();
     const l = new Launcher(new Map([['local', r]]), () => AT);
-    expect(await l.launch({ ...form, machine: 'cutlass' })).toMatchObject({ ok: false, held: 'error' });
+    expect(await l.launch({ ...form, machine: 'cutlass' })).toMatchObject({ ok: false, held: 'error', detail: 'No connection to cutlass' });
     expect(calls).toEqual([]);
+  });
+
+  test('a remote launch runs on its own runner and leaves ~ for the remote shell', async () => {
+    const local = runner();
+    const remote = runner();
+    const l = new Launcher(new Map([['local', local.r], ['cutlass', remote.r]]), () => AT);
+    expect(await l.launch({ ...form, machine: 'cutlass' })).toMatchObject({ ok: true });
+    expect(local.calls).toEqual([]);
+    expect(remote.calls[0]).toEqual(['tmux', 'new-session', '-d', '-s', 'my-fix-session', '-c', '~/Projects/x', 'claude', '--dangerously-skip-permissions', '--verbose', '--chrome', 'hello']);
   });
 
   test('herdr: two-step launch - split pane then start agent', async () => {

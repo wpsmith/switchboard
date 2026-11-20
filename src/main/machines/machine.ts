@@ -38,6 +38,7 @@ export class MachineMonitor {
     let newState: MachineState;
     if (result.code === 0) {
       newState = 'connected';
+      this.backoffIndex = 0; // the next outage backs off from the start again
     } else {
       const classification = classifySshError(result.stderr, result.code);
       if (classification === 'signed-out') {

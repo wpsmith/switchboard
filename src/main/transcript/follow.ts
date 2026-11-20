@@ -85,6 +85,8 @@ export class LocalFollower {
 export class RemoteFollower {
   private handle: { stop(): void } | null = null;
   private out: OffsetLines;
+  /** The stream ended (stopped, or the connection dropped); a new follower carries on from the stored offset. */
+  ended = false;
 
   constructor(private runner: CommandRunner, private path: string, private startOffset: number, onLines: OnLines) {
     this.out = new OffsetLines(startOffset, onLines);
@@ -93,9 +95,11 @@ export class RemoteFollower {
   start(): void {
     if (this.handle) return;
     // tail -c +N is 1-based. The runner decodes stdout as UTF-8 and keeps split characters whole.
-    this.handle = this.runner.stream(['tail', '-c', `+${this.startOffset + 1}`, '-F', this.path], (text) => {
+    const h = this.runner.stream(['tail', '-c', `+${this.startOffset + 1}`, '-F', this.path], (text) => {
       if (this.handle) this.out.push(text);
     });
+    this.handle = h;
+    void h.done.then(() => (this.ended = true));
   }
 
   stop(): void {
