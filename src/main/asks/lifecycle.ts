@@ -5,7 +5,7 @@ import type { Ask, ThreadItem } from '../../shared/types';
  * of that session that was raised before it (spec 6.4). Reviews and machine
  * sign-ins have their own closing rules. Returns the asks it changed.
  */
-export function closeOnUserMessage(open: Ask[], item: ThreadItem): Ask[] {
+export function closeOnUserMessage(open: Ask[], item: ThreadItem, now: number): Ask[] {
   if (item.kind !== 'user' || item.source === 'app') return [];
   const candidates = open.filter(
     (a) =>
@@ -17,27 +17,27 @@ export function closeOnUserMessage(open: Ask[], item: ThreadItem): Ask[] {
   );
   if (candidates.length === 0) return [];
   const newest = candidates.reduce((a, b) => (b.since >= a.since ? b : a)); // a tie goes to the later-raised ask
-  return [{ ...newest, state: 'answered-in-terminal', answerItemId: item.id }];
+  return [{ ...newest, state: 'answered-in-terminal', answerItemId: item.id, closedAt: now }];
 }
 
 /**
  * An AskUserQuestion menu answered with keys in the terminal: the tool_result for its tool use
  * closes the prompt's asks, unless the app answered first (Ruling 20). Returns the asks it changed.
  */
-export function closeOnToolResult(open: Ask[], sessionId: string, promptItemId: string): Ask[] {
+export function closeOnToolResult(open: Ask[], sessionId: string, promptItemId: string, now: number): Ask[] {
   return open
     .filter((a) => a.state === 'open' && a.kind === 'question-prompt' && a.sessionId === sessionId && a.itemId === promptItemId)
-    .map((a) => ({ ...a, state: 'answered-in-terminal' as const }));
+    .map((a) => ({ ...a, state: 'answered-in-terminal' as const, closedAt: now }));
 }
 
-export function answerFromApp(ask: Ask, item: ThreadItem): Ask {
-  return { ...ask, state: 'answered', answerItemId: item.id };
+export function answerFromApp(ask: Ask, item: ThreadItem, now: number): Ask {
+  return { ...ask, state: 'answered', answerItemId: item.id, closedAt: now };
 }
 
-export function markHandled(ask: Ask): Ask {
-  return { ...ask, state: 'handled' };
+export function markHandled(ask: Ask, now: number): Ask {
+  return { ...ask, state: 'handled', closedAt: now };
 }
 
 export function reopen(ask: Ask): Ask {
-  return { ...ask, state: 'open', answerItemId: null };
+  return { ...ask, state: 'open', answerItemId: null, closedAt: null };
 }

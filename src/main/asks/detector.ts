@@ -134,7 +134,7 @@ export class AskDetector {
     machine: MachineId,
     a: Pick<Ask, 'kind' | 'itemId' | 'question' | 'context' | 'options' | 'blocked' | 'since'>
   ): Ask {
-    return { id: this.deps.idGen(), sessionId, machine, ...a, state: 'open', answerItemId: null };
+    return { id: this.deps.idGen(), sessionId, machine, ...a, state: 'open', answerItemId: null, closedAt: null };
   }
 }
 

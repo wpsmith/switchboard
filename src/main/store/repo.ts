@@ -27,6 +27,7 @@ type AskRow = {
   since: number;
   state: string;
   answer_item_id: string | null;
+  closed_at: number | null;
 };
 
 const toAsk = (r: AskRow): Ask => ({
@@ -41,7 +42,8 @@ const toAsk = (r: AskRow): Ask => ({
   blocked: r.blocked === 1,
   since: r.since,
   state: r.state as Ask['state'],
-  answerItemId: r.answer_item_id
+  answerItemId: r.answer_item_id,
+  closedAt: r.closed_at
 });
 
 export class Repo {
@@ -196,8 +198,8 @@ export class Repo {
     this.db
       .prepare(
         `INSERT INTO asks (id, session_id, machine, kind, item_id, question, context,
-                           options, blocked, since, state, answer_item_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           options, blocked, since, state, answer_item_id, closed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            session_id = excluded.session_id,
            machine = excluded.machine,
@@ -209,7 +211,8 @@ export class Repo {
            blocked = excluded.blocked,
            since = excluded.since,
            state = excluded.state,
-           answer_item_id = excluded.answer_item_id`
+           answer_item_id = excluded.answer_item_id,
+           closed_at = excluded.closed_at`
       )
       .run(
         a.id,
@@ -223,7 +226,8 @@ export class Repo {
         a.blocked ? 1 : 0,
         a.since,
         a.state,
-        a.answerItemId
+        a.answerItemId,
+        a.closedAt
       );
   }
 

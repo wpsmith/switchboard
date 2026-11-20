@@ -19,22 +19,35 @@ export function renderComposer(root: HTMLElement, s: Session): void {
     root.innerHTML =
       mode === 'offline'
         ? `<div class="readonly">${esc(M?.label ?? s.machine)} is ${M ? STATE_WORD[M.state] : 'unknown'}. You can read what came in before it went offline. Replies are off until it reconnects.</div>
-       <form class="crow"><input disabled placeholder="Can't send while ${esc(M?.label ?? s.machine)} is offline" aria-label="Message ${esc(s.name)}"><button class="send" disabled>Send</button></form>`
+       <form class="crow"><textarea disabled placeholder="Can't send while ${esc(M?.label ?? s.machine)} is offline" aria-label="Message ${esc(s.name)}" rows="1"></textarea><button class="send" disabled>Send</button></form>`
         : mode === 'none'
           ? `<div class="readonly">Read-only. This session isn't running in tmux or herdr, so the app can't type into it. Restart it with your claude function to reply from here.</div>
-       <form class="crow"><input disabled placeholder="Can't send to this session" aria-label="Message ${esc(s.name)}"><button class="send" disabled>Send</button></form>`
+       <form class="crow"><textarea disabled placeholder="Can't send to this session" aria-label="Message ${esc(s.name)}" rows="1"></textarea><button class="send" disabled>Send</button></form>`
           : `<div class="replying" hidden></div><div class="held" role="status" hidden></div>
-       <form class="crow" id="cform"><input id="cin" autocomplete="off" aria-label="Message ${esc(s.name)}"><button class="send" type="submit">Send</button></form>`;
+       <form class="crow" id="cform"><textarea id="cin" autocomplete="off" aria-label="Message ${esc(s.name)}" rows="1"></textarea><button class="send" type="submit">Send</button></form>`;
     root.querySelector<HTMLFormElement>('#cform')?.addEventListener('submit', (e) => {
       e.preventDefault();
       void submit(s.id, root);
+    });
+    // Ruling 28: Enter sends, Shift+Enter adds newline, textarea grows up to 6 lines
+    root.querySelector<HTMLTextAreaElement>('#cin')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        void submit(s.id, root);
+      }
+    });
+    root.querySelector<HTMLTextAreaElement>('#cin')?.addEventListener('input', (e) => {
+      const textarea = e.target as HTMLTextAreaElement;
+      textarea.rows = 1; // Reset to measure
+      const lines = Math.min(6, Math.max(1, textarea.value.split('\n').length));
+      textarea.rows = lines;
     });
   }
   paint(s);
 }
 
 async function submit(sessionId: string, root: HTMLElement): Promise<void> {
-  const input = root.querySelector<HTMLInputElement>('#cin')!, btn = root.querySelector<HTMLButtonElement>('.send')!;
+  const input = root.querySelector<HTMLTextAreaElement>('#cin')!, btn = root.querySelector<HTMLButtonElement>('.send')!;
   const text = input.value;
   if (!text.trim() || btn.disabled) return;
   const askId = state.replyTo;
@@ -51,6 +64,7 @@ async function submit(sessionId: string, root: HTMLElement): Promise<void> {
   state.held = held;
   if (!held) {
     input.value = '';
+    input.rows = 1;
     state.replyTo = null;
   }
   const s = current();
@@ -62,7 +76,7 @@ function paint(s: Session): void {
   const ask = state.replyTo ? snapshot().asks.find((a) => a.id === state.replyTo && a.state === 'open') : undefined;
   if (!ask) state.replyTo = null;
   const replying = el.querySelector<HTMLElement>('.replying'), held = el.querySelector<HTMLElement>('.held');
-  const input = el.querySelector<HTMLInputElement>('#cin');
+  const input = el.querySelector<HTMLTextAreaElement>('#cin');
   if (!replying || !held || !input) return;
   replying.hidden = !ask;
   replying.innerHTML = ask ? `Replying to: <b>${esc(ask.question)}</b><button class="linkbtn" type="button" data-cancel="1">Cancel</button>` : '';
@@ -76,7 +90,7 @@ export function replyTo(askId: string): void {
   state.replyTo = askId;
   const s = current();
   if (s) paint(s);
-  el?.querySelector<HTMLInputElement>('#cin')?.focus();
+  el?.querySelector<HTMLTextAreaElement>('#cin')?.focus();
 }
 
 /** Shows why a send was held (also used by quick answers). */

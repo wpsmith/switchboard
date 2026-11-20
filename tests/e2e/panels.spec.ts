@@ -116,6 +116,28 @@ test('Reply focuses the reply input, and Enter sends it for the ask', async () =
   await expect.poll(calls).toContainEqual({ method: 'send', args: [CLAYMORE, 'use 1025, and say why', 'a1'] });
 });
 
+// Task 22b: panel reply is a textarea (ruling 28)
+test('panel reply is a textarea that sends multi-line text, Shift+Enter adds a newline', async () => {
+  await notify(BLOCKED);
+  const p = await panelWith('claymore-b8');
+  await p.getByRole('button', { name: 'Reply' }).click();
+  const box = p.getByRole('textbox', { name: 'Reply to claymore-b8' });
+
+  // Verify it's a textarea by checking the tag name
+  const tagName = await box.evaluate((el) => el.tagName);
+  expect(tagName).toBe('TEXTAREA');
+
+  // Type multi-line text with Shift+Enter
+  await box.fill('line one');
+  await box.press('Shift+Enter');
+  await box.type('line two');
+  await expect(box).toHaveValue('line one\nline two');
+
+  // Enter sends the multi-line text
+  await box.press('Enter');
+  await expect.poll(calls).toContainEqual({ method: 'send', args: [CLAYMORE, 'line one\nline two', 'a1'] });
+});
+
 test('Open shows the ask in the app and closes the panel', async () => {
   await notify(WENT_AHEAD);
   const p = await panelWith('stretch-3f');

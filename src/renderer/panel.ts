@@ -34,7 +34,7 @@ function acts(): string {
   if (mode === 'sent') return `<div class="sent">${esc(sent)}</div>`;
   const note = held ? `<div class="held">Not sent: ${esc(held)}</div>` : '';
   if (mode === 'replying')
-    return `${note}<form class="nform"><input aria-label="Reply to ${esc(v.title)}" placeholder="Reply to ${esc(v.title)}…" autocomplete="off"><button class="chip pri" type="submit">Send</button></form>`;
+    return `${note}<form class="nform"><textarea aria-label="Reply to ${esc(v.title)}" placeholder="Reply to ${esc(v.title)}…" autocomplete="off" rows="1"></textarea><button class="chip pri" type="submit">Send</button></form>`;
   const answers = v.askId ? v.options.slice(0, 2).map((o, i) => `<button class="chip" data-answer="${i}">${esc(o)}</button>`).join('') : '';
   const session = v.sessionId
     ? `<button class="chip" data-act="reply">Reply</button><button class="chip ghost" data-act="open">Open</button><button class="chip ghost" data-act="terminal">Show in terminal</button>`
@@ -47,10 +47,25 @@ function render(): void {
     <div class="top"><span>Switchboard</span><span>now</span><button type="button" class="icon-x x" data-act="dismiss" aria-label="Dismiss notification">×</button></div>
     <div class="tt">${esc(WHAT[v.event]?.(v.title) ?? v.title)}</div><div class="bd">${esc(v.body)}</div>${acts()}
     ${counting ? `<div class="countdown" style="animation-duration:${v.closeMs}ms"></div>` : ''}</div>`;
-  document.querySelector<HTMLFormElement>('.nform')?.addEventListener('submit', (e) => {
+  const form = document.querySelector<HTMLFormElement>('.nform');
+  form?.addEventListener('submit', (e) => {
     e.preventDefault();
-    const text = document.querySelector<HTMLInputElement>('.nform input')!.value;
+    const text = document.querySelector<HTMLTextAreaElement>('.nform textarea')!.value;
     if (text.trim()) void answered(text, window.panel.act({ kind: 'send', text }));
+  });
+  // Ruling 28: Enter sends, Shift+Enter adds newline, textarea grows up to 6 lines
+  const textarea = document.querySelector<HTMLTextAreaElement>('.nform textarea');
+  textarea?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      form?.dispatchEvent(new Event('submit'));
+    }
+  });
+  textarea?.addEventListener('input', (e) => {
+    const ta = e.target as HTMLTextAreaElement;
+    ta.rows = 1; // Reset to measure
+    const lines = Math.min(6, Math.max(1, ta.value.split('\n').length));
+    ta.rows = lines;
   });
 }
 
@@ -63,9 +78,9 @@ async function answered(text: string, r: Promise<SendResult | void>): Promise<vo
   }
   if (res && !res.ok) {
     held = res.detail; // spec 6.5: a held answer is never sent later on its own; say why
-    const draft = document.querySelector<HTMLInputElement>('.nform input')?.value;
+    const draft = document.querySelector<HTMLTextAreaElement>('.nform textarea')?.value;
     render();
-    const input = document.querySelector<HTMLInputElement>('.nform input');
+    const input = document.querySelector<HTMLTextAreaElement>('.nform textarea');
     if (input && draft !== undefined) {
       input.value = draft;
       input.focus();
@@ -88,7 +103,7 @@ document.addEventListener('click', (e) => {
     mode = 'replying';
     counting = false; // main holds the auto-close too
     render();
-    void window.panel.act({ kind: 'reply' }).then(() => document.querySelector<HTMLInputElement>('.nform input')?.focus());
+    void window.panel.act({ kind: 'reply' }).then(() => document.querySelector<HTMLTextAreaElement>('.nform textarea')?.focus());
   } else if (b.dataset.act === 'open' || b.dataset.act === 'terminal' || b.dataset.act === 'dismiss') {
     void window.panel.act({ kind: b.dataset.act });
   }

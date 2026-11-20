@@ -170,10 +170,19 @@ export class Core {
 
   snapshot(): Snapshot {
     const { repo } = this.deps;
+    const now = this.deps.now();
+    const DAY_MS = 86400000; // 24 hours in milliseconds
+
+    // Ruling 31: snapshot includes open asks + asks closed in last 24h; older closed asks omitted
+    const allAsks = repo.asks();
+    const boundedAsks = allAsks.filter(a =>
+      a.state === 'open' || (a.closedAt !== null && now - a.closedAt < DAY_MS)
+    );
+
     return {
       machines: [...this.machines.values()],
       sessions: [...this.sessions.values()],
-      asks: repo.asks(), // closed ones too: the thread tags them; every consumer of the queue filters to open
+      asks: boundedAsks,
       todos: repo.todos(),
       reviews: repo.reviews(),
       settings: repo.settings(),
@@ -340,12 +349,13 @@ export class Core {
 
   private onUserItem(item: ThreadItem): void {
     const { repo } = this.deps;
+    const now = this.deps.now();
     if (item.source === 'terminal') {
-      for (const a of closeOnUserMessage(repo.openAsks(), item)) repo.upsertAsk(a);
+      for (const a of closeOnUserMessage(repo.openAsks(), item, now)) repo.upsertAsk(a);
     } else if (item.askId) {
       // The echo of an app reply; it can arrive before or after the receipt.
       const ask = repo.ask(item.askId);
-      if (ask && (ask.state === 'open' || ask.state === 'answered')) repo.upsertAsk(answerFromApp(ask, item));
+      if (ask && (ask.state === 'open' || ask.state === 'answered')) repo.upsertAsk(answerFromApp(ask, item, now));
     }
     this.changed();
   }
@@ -354,11 +364,12 @@ export class Core {
   // closed by its tool_result; storing the tool use id on the ask would fix that.
   private onToolResults(sessionId: string, toolUseIds: string[]): void {
     const { repo } = this.deps;
+    const now = this.deps.now();
     for (const id of toolUseIds) {
       const itemId = this.prompts.get(id);
       if (itemId === undefined) continue;
       this.prompts.delete(id);
-      for (const a of closeOnToolResult(repo.openAsks(), sessionId, itemId)) repo.upsertAsk(a);
+      for (const a of closeOnToolResult(repo.openAsks(), sessionId, itemId, now)) repo.upsertAsk(a);
     }
     this.changed();
   }
@@ -384,7 +395,7 @@ export class Core {
       const old = repo.ask(a.id);
       if (!old) {
         const age = now() - a.since;
-        repo.upsertAsk(catchUp?.fromStart && age > STALE_MS ? markHandled(a) : a);
+        repo.upsertAsk(catchUp?.fromStart && age > STALE_MS ? markHandled(a, now()) : a);
         if (catchUp && age > QUIET_MS) this.caughtUp.set(a.id, now());
         else this.notifyAsk(a.blocked ? 'blocked' : 'went-ahead', a);
       } else if (old.blocked !== a.blocked) {
@@ -396,10 +407,10 @@ export class Core {
     this.changed();
   }
 
-  private updateAsk(id: string, f: (a: Ask) => Ask): void {
+  private updateAsk(id: string, f: (a: Ask, now: number) => Ask): void {
     const ask = this.deps.repo.ask(id);
     if (!ask) return;
-    this.deps.repo.upsertAsk(f(ask));
+    this.deps.repo.upsertAsk(f(ask, this.deps.now()));
     this.changed();
   }
 
@@ -435,8 +446,9 @@ export class Core {
   private async onScreen(s: Session, state: ScreenState, text: string): Promise<void> {
     if (canType(state)) {
       // The prompt is gone, so it was answered with a key press in the terminal (Ruling 16).
+      const now = this.deps.now();
       for (const a of this.deps.repo.openAsks()) {
-        if (a.sessionId === s.id && (a.kind === 'permission' || a.kind === 'trust')) this.deps.repo.upsertAsk({ ...a, state: 'answered-in-terminal' });
+        if (a.sessionId === s.id && (a.kind === 'permission' || a.kind === 'trust')) this.deps.repo.upsertAsk({ ...a, state: 'answered-in-terminal', closedAt: now });
       }
       this.changed();
     }
@@ -479,7 +491,7 @@ export class Core {
     const item: ThreadItem = { id: `receipt-${randomUUID()}`, sessionId: s.id, kind: 'receipt', ts: now(), text, askId };
     repo.addItems([item]);
     const ask = askId ? repo.ask(askId) : null;
-    if (ask?.state === 'open') repo.upsertAsk(answerFromApp(ask, item)); // the echo, when it comes, takes over
+    if (ask?.state === 'open') repo.upsertAsk(answerFromApp(ask, item, now())); // the echo, when it comes, takes over
     this.changed();
   }
 
