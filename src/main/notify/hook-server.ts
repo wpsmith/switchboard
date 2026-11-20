@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'net';
+import { createServer, type Server, type Socket } from 'net';
 import { unlink } from 'fs/promises';
 import type { HookMessage } from '../../shared/types.js';
 
@@ -10,7 +10,10 @@ export async function startHookServer(
   sockPath: string,
   onMessage: (msg: HookMessage) => void
 ): Promise<HookServer> {
+  const sockets = new Set<Socket>();
   const server: Server = createServer((socket) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
     let buffer = '';
 
     socket.on('data', (data) => {
@@ -43,6 +46,8 @@ export async function startHookServer(
   return {
     async close() {
       await new Promise<void>((resolve, reject) => {
+        // server.close() waits for every connection to end; a hook that never hangs up must not hold up quitting.
+        for (const s of sockets) s.destroy();
         server.close((err) => {
           if (err) reject(err);
           else resolve();

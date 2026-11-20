@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { spawn } from 'child_process';
+import { createConnection } from 'net';
 import type { HookMessage } from '../../../src/shared/types.js';
 import { startHookServer } from '../../../src/main/notify/hook-server.js';
 
@@ -76,6 +77,18 @@ describe('startHookServer', () => {
   it('can be closed cleanly', async () => {
     const server = await startHookServer(sockPath, () => {});
     await expect(server.close()).resolves.toBeUndefined();
+  });
+
+  it('close() does not wait for a hook client that keeps its connection open (quit must not hang, T22)', async () => {
+    const server = await startHookServer(sockPath, () => {});
+    const client = createConnection(sockPath);
+    await new Promise((r) => client.once('connect', r));
+    client.on('error', () => {});
+    const t0 = Date.now();
+    const closed = await Promise.race([server.close().then(() => true), new Promise((r) => setTimeout(() => r(false), 1000))]);
+    client.destroy();
+    expect(closed, 'closed within 1 s').toBe(true);
+    expect(Date.now() - t0).toBeLessThan(1000);
   });
 });
 
