@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# MOCK: stand-in for `lavish-axi` (Lavish Editor), so the app under test never reaches the user's real Lavish
+# server. Output follows the real captures tests/fixtures/lavish-list.txt and lavish-poll.txt (findings §3).
+#
+#   lavish-axi                      prints $STUB_STATE/lavish-list.txt (the session listing)
+#   lavish-axi poll <file> ...      if $STUB_STATE/lavish-poll.txt holds notes for <file>: prints it once, then
+#                                   empties it and marks the review's listing row open with 0 notes, as the real
+#                                   poll uses the notes up. Otherwise prints `status: waiting` at once (the real
+#                                   one would wait for --timeout-ms first). --takeover and other flags are ignored.
+#   anything else                   exits 0 with no output
+set -u
+STATE=${STUB_STATE:?STUB_STATE must be set}
+LIST=$STATE/lavish-list.txt
+POLL=$STATE/lavish-poll.txt
+
+if [ $# -eq 0 ]; then
+  cat "$LIST" 2>/dev/null || echo 'sessions[0]:'
+  exit 0
+fi
+
+if [ "$1" = poll ] && [ -n "${2:-}" ]; then
+  file=$2
+  if [ -s "$POLL" ] && grep -qxF "  file: $file" "$POLL"; then
+    cat "$POLL"
+    : > "$POLL"
+    if [ -f "$LIST" ]; then
+      awk -v p="  $file," 'index($0, p) == 1 { n = split($0, a, ","); a[2] = "open"; a[n - 1] = 0; s = a[1]
+        for (i = 2; i <= n; i++) s = s "," a[i]; print s; next } { print }' "$LIST" > "$LIST.tmp" && mv "$LIST.tmp" "$LIST"
+    fi
+  else
+    printf 'session:\n  file: %s\n  status: waiting\n' "$file"
+  fi
+  exit 0
+fi
+exit 0

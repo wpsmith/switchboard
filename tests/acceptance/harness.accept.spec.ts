@@ -52,6 +52,42 @@ test.describe('harness', () => {
     for (const l of lines) expect(l).toMatchObject({ sessionId: s.id, cwd: path.join(acc.root, 'work/paste'), entrypoint: 'cli' });
   });
 
+  // MOCK: tests/stubs/lavish-axi stands in for Lavish Editor; its output follows the real captures (findings §3).
+  test('addReview serves the page, lists it for the stub lavish-axi, and a poll hands its notes over once', async () => {
+    const s = await acc.addSession('rv-self');
+    const r = await acc.addReview({ file: 'self.html', sessionName: 'rv-self', listening: false, notes: ['pick option B, "quoted"'] });
+    expect(r.file).toBe(path.join(acc.root, 'work/rv-self/.lavish/self.html'));
+    expect(r.title).toBe('self');
+    const page = await fetch(r.url);
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('<title>self</title>');
+    expect(r.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/session\/[0-9a-f]{16}$/);
+
+    const env = { ...process.env, PATH: `${path.resolve('tests/stubs')}:${process.env.PATH}`, STUB_STATE: acc.stubState };
+    const lavish = async (...args: string[]) => (await run('lavish-axi', args, { env })).stdout;
+    const fixture = (n: string) => fs.readFileSync(path.resolve('tests/fixtures', n), 'utf8');
+    const list = await lavish();
+    expect(list).toContain(`sessions[1]{file,status,url,pending_prompts,listener}:\n  ${r.file},feedback,"${r.url}",1,none\n`);
+    expect(list.replace(/^sessions[\s\S]*?\nvisual_guidance/m, '')).toBe(fixture('lavish-list.txt').replace(/^sessions[\s\S]*?\nvisual_guidance/m, ''));
+    const poll = await lavish('poll', r.file, '--takeover', '--timeout-ms', '5000');
+    expect(poll).toContain(`session:\n  file: ${r.file}\n  status: feedback\nprompts[1]{uid,prompt,selector,tag,text}:\n  "","pick option B, \\"quoted\\"","",message,Freeform message\nnext_step: `);
+    expect(await lavish('poll', r.file, '--takeover', '--timeout-ms', '5000')).toBe(`session:\n  file: ${r.file}\n  status: waiting\n`);
+    expect(await lavish()).toContain(`  ${r.file},open,"${r.url}",0,none\n`);
+
+    // The transcript records the lavish-axi call, so the app can match the review to its session (spec 6.7).
+    const file = fs.readdirSync(path.join(acc.root, 'projects'), { recursive: true, encoding: 'utf8' }).find((f) => f.endsWith(`${s.id}.jsonl`))!;
+    const line = JSON.parse(fs.readFileSync(path.join(acc.root, 'projects', file), 'utf8').trim());
+    expect(line.message.content[0]).toMatchObject({ type: 'tool_use', name: 'Bash', input: { command: `LAVISH_AXI_NO_OPEN=1 lavish-axi ${r.file}` } });
+
+    // An ended session's review: its transcript is on disk under the given uuid, and nothing lists it as running.
+    const uuid = '30efa232-db81-49e5-85fe-8e0605e18b8c';
+    const ended = await acc.addReview({ file: 'ended.html', sessionName: null, listening: false, notes: [], lastSessionUuid: uuid });
+    expect(ended.file).toBe(path.join(acc.root, 'work/ended-30efa232/.lavish/ended.html'));
+    expect(fs.readdirSync(path.join(acc.root, 'projects'), { recursive: true, encoding: 'utf8' }).some((f) => f.endsWith(`${uuid}.jsonl`))).toBe(true);
+    expect(await lavish()).toContain(`sessions[2]{file,status,url,pending_prompts,listener}:`);
+    expect(await acc.webViews()).toEqual([]);
+  });
+
   test('a session outside tmux, window, panels, tray and restart all work', async () => {
     const s = await acc.addSession('loose', { inTmux: false });
     expect(() => process.kill(s.pid, 0)).not.toThrow();
