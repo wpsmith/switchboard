@@ -1,17 +1,19 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, Tray } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, screen, Tray } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { join } from 'node:path';
-import type { CoreApi } from '../shared/ipc';
+import { PANEL_CHANNEL, type CoreApi, type PanelAction, type PanelView } from '../shared/ipc';
 import type { CommandRunner, MachineId, Snapshot } from '../shared/types';
 import { appPaths } from './app-paths';
 import { createClassifier } from './asks/classifier';
 import { AskDetector } from './asks/detector';
-import { Core } from './core';
+import { Core, type NotifyRequest } from './core';
 import { LocalRunner } from './exec/runner';
 import { FakeCore } from './fake-core';
 import { navigateTo, registerIpc } from './ipc-handlers';
 import { startHookServer, type HookServer } from './notify/hook-server';
+import { deliveryFor, PANEL_WIDTH, PanelManager, type PanelWindow } from './notify/panels';
+import { playSound } from './notify/sounds';
 import { Sender } from './send/sender';
 import { openDb } from './store/db';
 import { Repo } from './store/repo';
@@ -28,6 +30,7 @@ app.setPath('userData', paths.dataDir);
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let stop: () => Promise<void> = async () => {};
+let coreApi: CoreApi | null = null;
 
 function showWindow(): BrowserWindow {
   if (mainWindow) {
@@ -53,8 +56,102 @@ function showWindow(): BrowserWindow {
   else void mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
   mainWindow.on('closed', () => {
     mainWindow = null;
+    void coreApi?.setViewing(null).catch(report); // no window, so no thread on screen
   });
   return mainWindow;
+}
+
+// --- floating panels (spec 6.9) ---
+
+const panelIds = new Map<number, string>(); // panel webContents id -> PanelManager id
+const panels = new PanelManager({
+  open: openPanel,
+  workArea: () => screen.getPrimaryDisplay().workArea,
+  play: (name) => playSound(name)
+});
+
+function openPanel(id: string, n: NotifyRequest, closeMs: number | null): PanelWindow {
+  const win = new BrowserWindow({
+    width: PANEL_WIDTH,
+    height: 140,
+    type: 'panel',
+    frame: false,
+    transparent: true,
+    hasShadow: false, // the page draws its own
+    focusable: false, // until Reply is clicked
+    acceptFirstMouse: true, // a click on a button acts at once, without activating the app first
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    show: false,
+    webPreferences: { preload: join(__dirname, '../preload/panel.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true }
+  });
+  win.setAlwaysOnTop(true, 'status');
+  // skipTransformProcessType: otherwise the Dock icon and the main window blink each time a panel opens.
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  const wcId = win.webContents.id;
+  panelIds.set(wcId, id);
+  win.on('closed', () => {
+    panelIds.delete(wcId);
+    panels.dismiss(id);
+  });
+  const view: PanelView = { event: n.event, sessionId: n.sessionId, askId: n.askId, title: n.title, body: n.body, options: n.options, closeMs };
+  const query = { n: JSON.stringify(view) };
+  if (process.env.VITE_DEV_SERVER_URL) void win.loadURL(`${process.env.VITE_DEV_SERVER_URL}/panel.html?${new URLSearchParams(query)}`);
+  else void win.loadFile(join(__dirname, '../renderer/panel.html'), { query });
+  win.showInactive();
+  return {
+    setBounds: (b) => win.isDestroyed() || win.setBounds(b),
+    close: () => win.isDestroyed() || win.close()
+  };
+}
+
+function onNotify(api: CoreApi, n: NotifyRequest): void {
+  void api
+    .getSnapshot()
+    .then((s) => panels.show(n, deliveryFor(n, s, new Date())))
+    .catch(report);
+}
+
+/** What the user did on a panel; the sender says which panel, so a panel can only act on its own ask. */
+function registerPanelIpc(api: CoreApi): void {
+  ipcMain.handle(PANEL_CHANNEL, async (e, a: PanelAction) => {
+    const id = panelIds.get(e.sender.id), n = id ? panels.get(id) : undefined;
+    if (!id || !n) return;
+    const win = BrowserWindow.fromWebContents(e.sender);
+    switch (a?.kind) {
+      case 'answer':
+        if (!n.askId || !Number.isInteger(a.i)) return;
+        panels.hold(id);
+        return api.answerOption(n.askId, a.i);
+      case 'send':
+        if (!n.sessionId || typeof a.text !== 'string') return;
+        panels.hold(id);
+        return n.askId ? api.send(n.sessionId, a.text, n.askId) : api.send(n.sessionId, a.text);
+      case 'reply':
+        panels.hold(id);
+        win?.setFocusable(true);
+        win?.focus();
+        return;
+      case 'open': {
+        panels.dismiss(id);
+        const main = showWindow();
+        app.focus({ steal: true });
+        if (n.sessionId) navigateTo(main, { sessionId: n.sessionId, askId: n.askId ?? undefined });
+        return;
+      }
+      case 'terminal':
+        panels.dismiss(id);
+        if (n.sessionId) await api.focusTerminal(n.sessionId);
+        return;
+      case 'dismiss':
+        return panels.dismiss(id);
+      case 'height':
+        if (Number.isFinite(a.px) && a.px > 0) panels.resize(id, Math.ceil(a.px));
+        return;
+    }
+  });
 }
 
 /** The real Core, or a FakeCore from SWITCHBOARD_FAKE for e2e tests. */
@@ -63,6 +160,8 @@ async function startCore(): Promise<CoreApi> {
   if (fake) {
     const f = FakeCore.fromFile(fs.readFileSync(fake, 'utf8'));
     ipcMain.handle('inbox:__calls', () => f.calls);
+    ipcMain.on('inbox:__notify', (_e, n: NotifyRequest) => f.emitNotify(n)); // tests emit from main, never a page
+    f.on('notify', (n) => onNotify(f.api, n));
     return f.api;
   }
   const repo = new Repo(openDb(paths.dbPath));
@@ -92,6 +191,7 @@ async function startCore(): Promise<CoreApi> {
   // Only one instance runs (the lock below), so a socket file left here is stale from a crash.
   fs.rmSync(paths.hookSock, { force: true });
   const hooks: HookServer = await startHookServer(paths.hookSock, (m) => core.hookEvent(m));
+  core.on('notify', (n) => onNotify(core.api, n)); // before start: the first poll can raise asks
   await core.start();
   stop = async () => {
     await core.stop();
@@ -155,7 +255,10 @@ if (!app.requestSingleInstanceLock()) {
     .whenReady()
     .then(async () => {
       const api = await startCore();
+      coreApi = api;
       registerIpc(api);
+      registerPanelIpc(api);
+      api.onSnapshot((s) => panels.sync(new Set(s.asks.filter((a) => a.state === 'open').map((a) => a.id))));
       startTray(api);
       showWindow();
     })
@@ -163,4 +266,8 @@ if (!app.requestSingleInstanceLock()) {
       console.error('switchboard: failed to start:', err);
       app.exit(1);
     });
+}
+
+function report(e: unknown): void {
+  console.error('switchboard:', e);
 }

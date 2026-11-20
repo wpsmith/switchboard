@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# MOCK: stand-in for macOS `afplay`, so no test plays a real sound. Appends the sound file it was given
+# to $SWITCHBOARD_DATA_DIR/afplay.log (the test's temp data folder), for the test to check.
+[ -n "${SWITCHBOARD_DATA_DIR:-}" ] && printf '%s\n' "$1" >> "$SWITCHBOARD_DATA_DIR/afplay.log"
+exit 0

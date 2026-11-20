@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { CoreApi } from '../shared/ipc';
 import type { SendResult, Snapshot, ThreadItem } from '../shared/types';
+import type { NotifyRequest } from './core';
 import { launchPreview } from './launch/command';
 import { deepMerge } from './store/repo';
 
@@ -13,6 +14,7 @@ export interface FakeCall {
  * Stands in for Core in e2e tests (SWITCHBOARD_FAKE=<fixture.json>): serves the fixture's Snapshot,
  * plus its optional `threads` keyed by session id, and records every call for the tests to check.
  * An optional `sendResult` is what every send-like call returns (default: sent).
+ * Tests push notify requests in with `emitNotify`, the way Core emits them.
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -39,7 +41,12 @@ export class FakeCore {
       toggleTodo: nothing,
       setTodoDone: nothing,
       saveAnswer: nothing,
-      setMuted: nothing,
+      setMuted: async (id, muted) => {
+        const sessions = this.snap.sessions.map((s) => (s.id === id ? { ...s, muted } : s));
+        this.snap = { ...this.snap, sessions };
+        this.emitter.emit('snapshot', this.snap);
+      },
+      setViewing: nothing,
       endReview: nothing,
       signIn: nothing,
       focusTerminal: nothing,
@@ -66,6 +73,14 @@ export class FakeCore {
       };
     }
     this.api = recorded;
+  }
+
+  on(ev: 'notify', cb: (n: NotifyRequest) => void): void {
+    this.emitter.on(ev, cb);
+  }
+
+  emitNotify(n: NotifyRequest): void {
+    this.emitter.emit('notify', n);
   }
 
   static fromFile(json: string): FakeCore {

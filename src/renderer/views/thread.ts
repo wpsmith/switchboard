@@ -8,6 +8,16 @@ import { renderPins, todoBtn } from './pins';
 // The thread shown, refetched whenever a new Snapshot arrives (the store changed).
 let thread: { id: string; snap: Snapshot | null; items: ThreadItem[]; html: string } = { id: '', snap: null, items: [], html: '' };
 
+const BELL = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2.2a3.6 3.6 0 0 0-3.6 3.6v2.3l-1.2 2.3h9.6l-1.2-2.3V5.8A3.6 3.6 0 0 0 8 2.2zM6.6 12.2a1.4 1.4 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+const BELL_OFF = BELL.replace('</svg>', '<path d="M2.6 2.6l10.8 10.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>');
+
+/** The session mute (prototype marker 28): muted sessions' notifications are badge only. */
+function bell(s: Session): string {
+  const label = s.muted ? 'Notifications muted for this session. Click to unmute' : 'Mute notifications for this session';
+  const tip = s.muted ? 'Muted: badge only. Click to unmute' : 'Mute notifications for this session';
+  return `<button class="bell ${s.muted ? 'muted' : ''}" data-mute="${esc(s.id)}" data-muted="${s.muted}" aria-pressed="${s.muted}" aria-label="${label}" title="${tip}">${s.muted ? BELL_OFF : BELL}</button>`;
+}
+
 const home = (p: string): string => p.replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
 
 function via(s: Session): string {
@@ -65,7 +75,7 @@ registerView('session', (root, v) => {
     root.innerHTML = `<div class="head"></div><div class="tabs"></div><div class="pins"></div><div class="msgs" id="msgs"></div><div class="compose"></div>`;
     thread = { id: s.id, snap: null, items: thread.id === s.id ? thread.items : [], html: '' };
   }
-  root.querySelector('.head')!.innerHTML = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}`;
+  root.querySelector('.head')!.innerHTML = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${bell(s)}`;
   renderPins(root.querySelector('.pins')!, s);
   renderComposer(root.querySelector('.compose')!, s);
   if (thread.snap !== snap) {
@@ -83,4 +93,5 @@ document.addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLButtonElement>('.main button');
   if (b?.dataset.todo) void window.inbox.toggleTodo(b.dataset.todo).catch(console.error);
   else if (b?.dataset.reopen) void window.inbox.reopen(b.dataset.reopen).catch(console.error);
+  else if (b?.dataset.mute) void window.inbox.setMuted(b.dataset.mute, b.dataset.muted !== 'true').catch(console.error);
 });

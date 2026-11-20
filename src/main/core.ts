@@ -22,6 +22,7 @@ import { isStatusRequest } from './asks/rules';
 import { parseLine, toThreadItems, type TranscriptEntry } from './transcript/parse';
 import { canType, classifyScreen, type ScreenState } from './send/screen';
 import { dueReminders } from './notify/reminders';
+import { focusCommands } from './notify/focus';
 import { launchPreview } from './launch/command';
 import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
 
@@ -73,7 +74,7 @@ export class Core {
   private appSent = new Map<string, { text: string; askId?: string }[]>();
   private wantUpdate = new Set<string>();
   private reminded = new Map<string, number[]>();
-  private hookEnv = new Map<string, HookMessage['env']>();
+  private hooks = new Map<string, HookMessage>(); // the last hook message per session: where its terminal is
   private screening = new Set<string>();
   private recheck = new Set<string>();
   private timers = new Map<string, NodeJS.Timeout>();
@@ -115,7 +116,8 @@ export class Core {
       endReview: notYet('endReview'),
       reviewUrl: notYet('reviewUrl'),
       signIn: notYet('signIn'),
-      focusTerminal: notYet('focusTerminal')
+      focusTerminal: (id) => this.focusTerminal(id),
+      setViewing: async (id) => this.setViewing(id)
     };
   }
 
@@ -176,7 +178,7 @@ export class Core {
   }
 
   hookEvent(m: HookMessage): void {
-    this.hookEnv.set(m.sessionId, m.env);
+    this.hooks.set(m.sessionId, m);
     const s = this.sessions.get(m.sessionId);
     if (m.event === 'notification') {
       if (s) void this.checkScreen(s);
@@ -189,7 +191,19 @@ export class Core {
   }
 
   lastHookEnv(sessionId: string): HookMessage['env'] | null {
-    return this.hookEnv.get(sessionId) ?? null;
+    return this.hooks.get(sessionId)?.env ?? null;
+  }
+
+  /** Brings the session's terminal to the front, as notify.sh's panel click did. tmux runs where the session runs. */
+  private async focusTerminal(sessionId: string): Promise<void> {
+    const s = this.sessions.get(sessionId);
+    if (!s) return;
+    const hook = this.hooks.get(sessionId);
+    for (const c of focusCommands(hook?.env ?? {}, hook?.tty ?? null, s.target)) {
+      const runner = this.deps.runners.get(c.cmd === 'tmux' && s.target.kind !== 'none' ? s.target.machine : 'local');
+      const r = await runner?.run([c.cmd, ...c.args], { timeoutMs: CHECK_MS });
+      if (r && r.code !== 0) report(new Error(`${c.cmd} failed: ${r.stderr.trim()}`));
+    }
   }
 
   // --- discovery ---

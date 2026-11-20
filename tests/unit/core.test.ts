@@ -348,6 +348,30 @@ describe('Core', () => {
     expect(delivery).toBe('badge');
   });
 
+  test('api.setViewing is core.setViewing (Ruling 26): a viewed session gets no update panel', async () => {
+    await w.core.api.setViewing(SID);
+    await w.core.api.send(SID, 'give me an update');
+    w.say('Pass 3 is done.');
+    await until(() => thread().some((i) => i.text === 'Pass 3 is done.'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(w.notes.filter((n) => n.event === 'update')).toEqual([]);
+  });
+
+  test('focusTerminal runs the focus commands from the last hook env and tty, tmux on the session machine', async () => {
+    w.core.hookEvent({ event: 'notification', sessionId: SID, message: '', cwd: '', env: { TMUX_PANE: '%0', __CFBundleIdentifier: 'com.microsoft.VSCode' }, tty: '/dev/ttys004' });
+    w.calls.length = 0;
+    await w.core.api.focusTerminal(SID);
+    expect(w.calls).toContainEqual(['tmux', 'select-window', '-t', '%0', ';', 'select-pane', '-t', '%0']);
+    expect(w.calls).toContainEqual(['open', '-b', 'com.microsoft.VSCode']);
+  });
+
+  test('focusTerminal with no hook env still selects the tmux pane it replies to', async () => {
+    w.calls.length = 0;
+    await w.core.api.focusTerminal(SID);
+    expect(w.calls).toContainEqual(['tmux', 'select-window', '-t', '%0', ';', 'select-pane', '-t', '%0']);
+    await w.core.api.focusTerminal('nobody'); // unknown session: nothing, no throw
+  });
+
   test('NotifyRequest has exactly the brief fields', async () => {
     w.say(MAILPIT);
     const n = await until(() => w.notes[0]);
