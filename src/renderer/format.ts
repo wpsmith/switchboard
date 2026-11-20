@@ -1,0 +1,24 @@
+// Time words used across the UI, ported from the prototype. Ages are in minutes.
+import { clockStyle } from '../shared/clock';
+
+export const ago = (m: number): string =>
+  m < 1 ? 'now' : m < 60 ? `${Math.floor(m)}m` : m < 1440 ? `${Math.floor(m / 60)}h ${Math.floor(m % 60)}m` : `${Math.floor(m / 1440)}d`;
+
+export const agoShort = (m: number): string => (m >= 60 && m < 1440 ? `${Math.floor(m / 60)}h` : ago(m));
+
+/** The clock time of an epoch-ms timestamp, 24-hour, as in receipts ("09:18"). */
+export const hhmm = (ts: number): string =>
+  new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** Minutes from `ts` (epoch ms) to now. */
+export const minsSince = (ts: number): number => (Date.now() - ts) / 60_000;
+
+export const esc = (s: unknown): string =>
+  String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** The waiting clock (prototype marker 5): amber for the first hour, then red; the ring fills with clockStyle. */
+export function clock(since: number): string {
+  const m = minsSince(since);
+  const { pct, tone } = clockStyle(m);
+  return `<span class="clock ${tone === 'red' ? 'l' : 'w'}" style="--p:${pct}">${ago(m)}</span>`;
+}

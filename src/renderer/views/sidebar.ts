@@ -1,0 +1,101 @@
+// The sidebar (prototype markers 3, 4, 5, 7), ported from the prototype's renderSide.
+import type { Ask, Session, Snapshot } from '../../shared/types';
+import { agoShort, clock, esc, minsSince } from '../format';
+import { currentView, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
+import { flashAsk } from './pins';
+
+/** Open asks, oldest first. */
+export const openAsks = (s: Snapshot): Ask[] => s.asks.filter((a) => a.state === 'open').sort((x, y) => x.since - y.since);
+
+export const dotClass = (s: Session): string => (!online(s) ? 'off' : s.status === 'busy' ? 'busy' : 'idle');
+
+// Unread agent messages, counted from when each session was last looked at (or first seen).
+// ponytail: kept in the renderer, so a reload marks everything read; move to the store if that matters.
+const seen = new Map<string, number>();
+const unread = new Map<string, { at: number; n: number }>();
+
+function unreadCount(s: Session, viewing: boolean): number {
+  const since = seen.get(s.id);
+  if (since === undefined || viewing) {
+    seen.set(s.id, s.lastActivity);
+    unread.delete(s.id);
+    return 0;
+  }
+  if (s.lastActivity <= since) return 0;
+  const u = unread.get(s.id);
+  if (u?.at !== s.lastActivity) {
+    unread.set(s.id, { at: s.lastActivity, n: u?.n ?? 0 });
+    void window.inbox.getThread(s.id).then((items) => {
+      if (seen.get(s.id) !== since) return; // looked at meanwhile
+      unread.set(s.id, { at: s.lastActivity, n: items.filter((i) => i.kind === 'agent' && i.ts > since).length });
+      refresh();
+    });
+  }
+  return u?.n ?? 0;
+}
+
+export function renderSidebar(root: HTMLElement): void {
+  const snap = snapshot(), v = currentView();
+  const byId = new Map(snap.sessions.map((s) => [s.id, s]));
+  const asks = openAsks(snap);
+  const signedOut = snap.machines.filter((m) => m.state === 'signed-out');
+  const label = (id: string) => snap.machines.find((m) => m.id === id)?.label ?? id;
+
+  let h = `<button class="newbtn" data-new="1">New session</button><div class="grp"><span>Waiting on you (${asks.length + signedOut.length})</span></div>`;
+  h += signedOut
+    .map(
+      (m) => `<div class="item mrow"><span class="top"><span class="name">${esc(m.label)}</span><span class="mlabel">machine</span><span class="end">${clock(m.since)}</span></span>
+      <span class="snip">AWS sign-in expired. Sign in so the app can read and reply to sessions there again.</span></div>`
+    )
+    .join('');
+  const rows = asks.filter((a) => a.sessionId && byId.has(a.sessionId));
+  h += rows.length
+    ? rows
+        .map((a) => {
+          const s = byId.get(a.sessionId!)!;
+          return `<button class="item" data-go="${esc(s.id)}" data-ask="${esc(a.id)}">
+      <span class="top"><span class="dot ${dotClass(s)}"></span><span class="name">${esc(s.name)}</span>${s.machine !== 'local' ? `<span class="mlabel">${esc(label(s.machine))}</span>` : ''}<span class="end">${clock(a.since)}</span></span>
+      <span class="snip">${esc(a.question)}</span>
+    </button>`;
+        })
+        .join('')
+    : signedOut.length
+      ? ''
+      : `<div class="none">Nothing is waiting on you.</div>`;
+
+  for (const M of snap.machines) {
+    const list = snap.sessions
+      .filter((s) => s.machine === M.id)
+      .sort((x, y) => Number(y.status === 'busy') - Number(x.status === 'busy') || y.lastActivity - x.lastActivity);
+    if (!list.length) continue;
+    const bad = M.state === 'signed-out' || M.state === 'unreachable';
+    h += `<div class="grp"><span>${esc(M.label)}</span>${M.id === 'local' ? '' : `<span class="mst ${bad ? 'bad' : M.state === 'connected' ? 'ok' : ''}">${STATE_WORD[M.state]}</span>`}</div>`;
+    h += list
+      .map((s) => {
+        const sel = v?.kind === 'session' && v.id === s.id;
+        const oldest = asks.find((a) => a.sessionId === s.id);
+        const n = unreadCount(s, sel && v.tab === 'thread');
+        const end = oldest ? clock(oldest.since) : n ? `<span class="unread">${n}</span>` : `<span class="when">${agoShort(minsSince(s.lastActivity))}</span>`;
+        return `<button class="item compact ${sel ? 'sel' : ''}" data-go="${esc(s.id)}">
+        <span class="top"><span class="dot ${dotClass(s)}"></span><span class="name ${n || oldest ? '' : 'dim'}">${esc(s.name)}</span><span class="end">${end}</span></span>
+      </button>`;
+      })
+      .join('');
+  }
+  h += `<div class="grp"><span>Settings</span></div>
+    <button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>`;
+  // Spec 6.4.1: when the model can't be reached, the rules' answers stand and the app says so.
+  if (snap.classifierStatus === 'rules-only') h += `<div class="none">Ask detection: rules only</div>`;
+  root.innerHTML = h;
+}
+
+document.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLButtonElement>('.side button');
+  if (!b) return;
+  if (b.dataset.new) return navigate({ kind: 'new' });
+  if (b.dataset.notif) return navigate({ kind: 'notif' });
+  if (b.dataset.go) {
+    if (b.dataset.ask) flashAsk(b.dataset.ask);
+    navigate({ kind: 'session', id: b.dataset.go, tab: 'thread' });
+  }
+});

@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, Menu, nativeImage, Tray } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { join } from 'node:path';
-import type { InboxApi } from '../shared/ipc';
+import type { CoreApi } from '../shared/ipc';
 import type { CommandRunner, MachineId, Snapshot } from '../shared/types';
 import { appPaths } from './app-paths';
 import { createClassifier } from './asks/classifier';
@@ -10,7 +10,7 @@ import { AskDetector } from './asks/detector';
 import { Core } from './core';
 import { LocalRunner } from './exec/runner';
 import { FakeCore } from './fake-core';
-import { registerIpc } from './ipc-handlers';
+import { navigateTo, registerIpc } from './ipc-handlers';
 import { startHookServer, type HookServer } from './notify/hook-server';
 import { Sender } from './send/sender';
 import { openDb } from './store/db';
@@ -29,16 +29,19 @@ let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let stop: () => Promise<void> = async () => {};
 
-function showWindow(): void {
+function showWindow(): BrowserWindow {
   if (mainWindow) {
     mainWindow.show();
     mainWindow.focus();
-    return;
+    return mainWindow;
   }
   mainWindow = new BrowserWindow({
     width: 1180,
     height: 760,
     title: 'Switchboard',
+    // The renderer draws the title bar (Brand logo, spec 6.11); the traffic lights sit in its 38 px.
+    titleBarStyle: 'hidden',
+    trafficLightPosition: { x: 14, y: 13 },
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
       nodeIntegration: false,
@@ -51,10 +54,11 @@ function showWindow(): void {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+  return mainWindow;
 }
 
 /** The real Core, or a FakeCore from SWITCHBOARD_FAKE for e2e tests. */
-async function startCore(): Promise<InboxApi> {
+async function startCore(): Promise<CoreApi> {
   const fake = process.env.SWITCHBOARD_FAKE;
   if (fake) {
     const f = FakeCore.fromFile(fs.readFileSync(fake, 'utf8'));
@@ -96,7 +100,7 @@ async function startCore(): Promise<InboxApi> {
   return core.api;
 }
 
-function startTray(api: InboxApi): void {
+function startTray(api: CoreApi): void {
   // ponytail: a stock AppKit template glyph; a drawn Switchboard icon when there's a brand asset for it.
   const icon = nativeImage.createFromNamedImage('NSTouchBarComposeTemplate').resize({ height: 18 });
   icon.setTemplateImage(true); // follows the menu bar's light and dark appearance
@@ -108,8 +112,12 @@ function startTray(api: InboxApi): void {
     tray?.setContextMenu(
       Menu.buildFromTemplate(
         trayMenu(s, {
-          openAsk: () => showWindow(), // T19's router opens the ask itself
-          open: showWindow,
+          openAsk: (id) => {
+            const sessionId = s.asks.find((a) => a.id === id)?.sessionId;
+            const win = showWindow();
+            if (sessionId) navigateTo(win, { sessionId, askId: id });
+          },
+          open: () => void showWindow(),
           setSoundsOn: (on) => void api.updateSettings({ notify: { soundsOn: on } }),
           quit: () => app.quit()
         })
