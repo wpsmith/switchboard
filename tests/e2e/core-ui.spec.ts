@@ -165,3 +165,14 @@ test('a failing snapshot or thread fetch leaves no unhandled rejection', async (
   await f.window.evaluate(() => new Promise((r) => setTimeout(r, 500)));
   expect(errors).toEqual([]);
 });
+
+test('the sidebar footer shows import progress while the first-launch import runs (Ruling 33)', async () => {
+  f = await launchFake(fixtureWith({ importing: { done: 3, total: 12 } }));
+  await expect(f.window.locator('.side .importing')).toHaveText('Importing history… 3 of 12 files');
+});
+
+test('no import progress line once the import is done', async () => {
+  f = await launchFake();
+  await expect(f.window.locator('.side .grp', { hasText: 'Waiting on you' })).toBeVisible();
+  await expect(f.window.locator('.side')).not.toContainText('Importing history');
+});

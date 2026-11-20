@@ -160,8 +160,11 @@ function registerPanelIpc(api: CoreApi): void {
   });
 }
 
-/** The real Core, or a FakeCore from SWITCHBOARD_FAKE for e2e tests. */
-async function startCore(): Promise<CoreApi> {
+/**
+ * The real Core, or a FakeCore from SWITCHBOARD_FAKE for e2e tests. `started` settles when Core's start
+ * (the first-launch import, then the first poll) is done; the window needn't wait for it (Ruling 33).
+ */
+async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   const fake = process.env.SWITCHBOARD_FAKE;
   if (fake) {
     // The fake only edits a settings.json the test made; without one, nothing needs replacing.
@@ -172,7 +175,7 @@ async function startCore(): Promise<CoreApi> {
     f.on('navigate', (n) => {
       if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
     });
-    return f.api;
+    return { api: f.api, started: Promise.resolve() };
   }
   const repo = new Repo(openDb(paths.dbPath));
   // Test-only: SWITCHBOARD_CLASSIFIER=off keeps acceptance runs off the real model (Ruling 11).
@@ -206,12 +209,11 @@ async function startCore(): Promise<CoreApi> {
   core.on('navigate', (n) => {
     if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
   });
-  await core.start();
   stop = async () => {
     await core.stop();
     await hooks.close();
   };
-  return core.api;
+  return { api: core.api, started: core.start() };
 }
 
 /** First run (no hooksOffered flag): true if the window should open on the hook-setup view; if nothing needs replacing, sets the flag. */
@@ -275,10 +277,15 @@ if (!app.requestSingleInstanceLock()) {
       .finally(() => app.quit());
   });
 
+  const fail = (err: unknown): void => {
+    console.error('switchboard: failed to start:', err);
+    app.exit(1);
+  };
   void app
     .whenReady()
     .then(async () => {
-      const api = await startCore();
+      const { api, started } = await startCore();
+      started.catch(fail);
       coreApi = api;
       registerIpc(api);
       registerPanelIpc(api);
@@ -286,10 +293,7 @@ if (!app.requestSingleInstanceLock()) {
       startTray(api);
       showWindow((await offerHookSetup(api)) ? 'hook-setup' : undefined);
     })
-    .catch((err) => {
-      console.error('switchboard: failed to start:', err);
-      app.exit(1);
-    });
+    .catch(fail);
 }
 
 function report(e: unknown): void {

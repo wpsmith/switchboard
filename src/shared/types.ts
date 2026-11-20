@@ -131,6 +131,8 @@ export interface Snapshot {
   reviews: Review[];
   settings: Settings;
   classifierStatus: 'model' | 'rules-only';
+  /** First-launch import progress in transcript files; absent when no import is running. */
+  importing?: { done: number; total: number };
 }
 
 export interface LaunchForm {

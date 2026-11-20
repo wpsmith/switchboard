@@ -35,6 +35,11 @@ export class AskDetector {
     return this.onEntry(ev.sessionId, ev.machine, ev.entry, ev.item, ev.rulesOnly);
   }
 
+  /** The shortest agent message the model is asked about, or null when there's no model. */
+  get modelMinChars(): number | null {
+    return this.deps.classify ? this.deps.minModelChars : null;
+  }
+
   /** Asks the model about an agent message the rules didn't flag. */
   async modelYes(sessionId: string, item: ThreadItem): Promise<Ask | null> {
     const { classify, minModelChars } = this.deps;

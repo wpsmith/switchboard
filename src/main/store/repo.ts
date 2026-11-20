@@ -169,9 +169,28 @@ export class Repo {
   }
 
   thread(sessionId: string, limit = 500): ThreadItem[] {
-    const rows = this.db
-      .prepare('SELECT * FROM items WHERE session_id = ? ORDER BY ts ASC LIMIT ?')
-      .all(sessionId, limit) as Array<{
+    return this.items('SELECT * FROM items WHERE session_id = ? ORDER BY ts ASC LIMIT ?', sessionId, limit);
+  }
+
+  /** Agent items newer than `since`, at least `minChars` long, that no ask came from; newest first. */
+  unaskedAgentItems(since: number, minChars: number, limit: number): ThreadItem[] {
+    return this.items(
+      `SELECT * FROM items i WHERE kind = 'agent' AND ts > ? AND length(text) >= ?
+       AND NOT EXISTS (SELECT 1 FROM asks a WHERE a.item_id = i.id) ORDER BY ts DESC LIMIT ?`,
+      since, minChars, limit
+    );
+  }
+
+  /** The first user item typed in the terminal in a session at or after `ts`, if any. */
+  firstTerminalReply(sessionId: string, ts: number): ThreadItem | null {
+    return this.items(
+      `SELECT * FROM items WHERE session_id = ? AND kind = 'user' AND source = 'terminal' AND ts >= ? ORDER BY ts ASC LIMIT 1`,
+      sessionId, ts
+    )[0] ?? null;
+  }
+
+  private items(sql: string, ...params: (string | number)[]): ThreadItem[] {
+    const rows = this.db.prepare(sql).all(...params) as Array<{
       id: string;
       session_id: string;
       kind: string;
