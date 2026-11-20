@@ -35,6 +35,7 @@ import type { HookSetup } from './hooks/install-flow';
 import { MachineMonitor, signInCommand } from './machines/machine';
 import { SshRunner } from './exec/ssh';
 import { pageTitle, Reviews } from './lavish/reviews';
+import { openTunnel } from './machines/tunnel';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -58,7 +59,7 @@ export interface CoreDeps {
   hookSetup?: HookSetup;
   /** Retry delays for an offline remote machine (spec 6.8); tests shorten them. */
   backoffMs?: number[];
-  /** A local review page's <title> (default: fetched); tests pass a fake so no real Lavish server is read. */
+  /** A review page's <title>, locally or through its tunnel (default: fetched); tests pass a fake so no real Lavish server is read. */
   pageTitle?: (url: string) => Promise<string | null>;
   /** Every remote host from ~/.ssh/config and whether it's on when Settings don't say (spec 6.8); `connect` makes its runner. */
   hosts?: { host: MachineId; defaultEnabled: boolean }[];
@@ -226,7 +227,6 @@ export class Core {
           onLines: (sid, lines, off, catchUp) => this.ingest(sid, lines, off, catchUp)
         })
       );
-      const title = id === 'local' ? (this.deps.pageTitle ?? pageTitle) : async () => null; // a remote page needs its tunnel (stage 4)
       this.reviews.set(
         id,
         new Reviews({
@@ -236,7 +236,8 @@ export class Core {
           sessions: () => [...this.sessions.values()].filter((s) => s.machine === id && s.status !== 'ended'),
           send: (sid, text) => this.send(sid, text),
           now,
-          title,
+          title: this.deps.pageTitle ?? pageTitle,
+          ...(runner instanceof SshRunner ? { tunnel: (port: number) => openTunnel(runner, port) } : {}),
           onAsk: (a) => this.notifyAsk('blocked', a)
         })
       );
@@ -249,6 +250,7 @@ export class Core {
     this.timers.clear();
     for (const r of this.registries.values()) r.stop();
     await Promise.all([...this.queues.values(), this.modelCheck, this.reviewPoll.catch(() => {})]);
+    await Promise.all([...this.reviews.values()].map((r) => r.close()));
   }
 
   snapshot(): Snapshot {
