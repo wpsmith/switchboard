@@ -20,6 +20,16 @@ export function closeOnUserMessage(open: Ask[], item: ThreadItem): Ask[] {
   return [{ ...newest, state: 'answered-in-terminal', answerItemId: item.id }];
 }
 
+/**
+ * An AskUserQuestion menu answered with keys in the terminal: the tool_result for its tool use
+ * closes the prompt's asks, unless the app answered first (Ruling 20). Returns the asks it changed.
+ */
+export function closeOnToolResult(open: Ask[], sessionId: string, promptItemId: string): Ask[] {
+  return open
+    .filter((a) => a.state === 'open' && a.kind === 'question-prompt' && a.sessionId === sessionId && a.itemId === promptItemId)
+    .map((a) => ({ ...a, state: 'answered-in-terminal' as const }));
+}
+
 export function answerFromApp(ask: Ask, item: ThreadItem): Ask {
   return { ...ask, state: 'answered', answerItemId: item.id };
 }

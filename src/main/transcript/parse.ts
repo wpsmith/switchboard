@@ -17,6 +17,8 @@ export interface TranscriptEntry {
   text: string;
   toolUses: ToolUse[];
   isToolResult: boolean;
+  /** The `tool_use_id` of each tool_result block in a user entry. */
+  toolResultIds: string[];
   isSidechain: boolean;
   isCrossSession: boolean;
   isSystemOrigin: boolean;
@@ -67,6 +69,7 @@ export function parseLine(line: string): TranscriptEntry | null {
   let text = '';
   let toolUses: ToolUse[] = [];
   let isToolResult = false;
+  const toolResultIds: string[] = [];
   let isCrossSession = false;
   let isSystemOrigin = false;
 
@@ -95,9 +98,10 @@ export function parseLine(line: string): TranscriptEntry | null {
     // Check if this is a tool result
     const content = obj.message?.content;
     if (Array.isArray(content)) {
-      const hasToolResult = content.some((block: any) => block.type === 'tool_result');
-      if (hasToolResult) {
+      for (const block of content) {
+        if (block?.type !== 'tool_result') continue;
         isToolResult = true;
+        if (typeof block.tool_use_id === 'string') toolResultIds.push(block.tool_use_id);
       }
     }
 
@@ -145,6 +149,7 @@ export function parseLine(line: string): TranscriptEntry | null {
     text,
     toolUses,
     isToolResult,
+    toolResultIds,
     isSidechain,
     isCrossSession,
     isSystemOrigin,
