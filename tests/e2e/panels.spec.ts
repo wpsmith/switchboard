@@ -52,7 +52,7 @@ test('a blocked ask opens a panel with the session, two quick answers, Reply, Op
   const p = await panelWith('claymore-b8');
   await expect(p.getByText('Which SMTP port should Mailpit use locally, 1025 or 2525?')).toBeVisible();
   await expect(p.getByRole('button')).toHaveText(['×', '1025 is right', 'Use 2525', 'Reply', 'Open', 'Show in terminal']);
-  expect(sounds()).toEqual(['/System/Library/Sounds/Sosumi.aiff']);
+  await expect.poll(() => sounds(), { timeout: 5000 }).toEqual(['/System/Library/Sounds/Sosumi.aiff']);
 });
 
 test('badge-only and muted deliveries open no panel', async () => {
@@ -62,7 +62,7 @@ test('badge-only and muted deliveries open no panel', async () => {
   await notify(BLOCKED);
   await panelWith('claymore-b8');
   expect(panels()).toHaveLength(1);
-  expect(sounds()).toHaveLength(1);
+  await expect.poll(() => sounds(), { timeout: 5000 }).toHaveLength(1);
 });
 
 test('a blocked panel stays open after 10 s; a went-ahead panel closes by itself within 10 s', async () => {

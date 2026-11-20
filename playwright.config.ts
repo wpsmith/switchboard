@@ -14,6 +14,7 @@ export default defineConfig({
       name: 'e2e',
       testMatch: /.*\.spec\.ts/,
       testIgnore: /.*\.accept\.spec\.ts/,
+      workers: 4,
     },
     {
       name: 'accept',
