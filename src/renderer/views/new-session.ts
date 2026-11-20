@@ -60,6 +60,7 @@ registerView('new', (root) => {
     </form>`;
   const f = root.querySelector<HTMLFormElement>('#nsf')!;
   const field = (n: string) => f.elements.namedItem(n) as HTMLInputElement; // not f.dir/f.name: those are form properties
+  form.machine = field('machine').value; // the machine picked last time may since have been turned off
 
   const setDir = (dir: string): void => {
     form.dir = dir;
