@@ -17,7 +17,7 @@
 - Commit messages must **not** contain `Co-Authored-By` or any other AI attribution. Use conventional commit prefixes. Work on branch `v1`, never on `main`.
 - Never read `~/.ssh` key files or AWS credential files. Reading `~/.ssh/config` is allowed (the user said so). SSH and AWS CLI calls use the user's own config.
 - Tests must never touch the user's real state:
-  - tmux tests use a private server (`tmux -L switchboard-test-<random>`);
+  - tmux tests use a private server started with no user config (`tmux -L switchboard-test-<random> -f /dev/null`), because the user's `~/.tmux.conf` sets `base-index 1`;
   - file tests use temp dirs;
   - the hook installer is tested on copies.
 
@@ -26,6 +26,7 @@
 - Launch flags are exactly `--dangerously-skip-permissions --verbose --chrome`.
 - App data folder: `~/Library/Application Support/Switchboard/` (SQLite file `inbox.db`, hook socket `hook.sock`, SSH control sockets `ssh/`).
 - Ask-classifier model: Claude Haiku 5.5. On Bedrock that's `anthropic.claude-haiku-5-5` through `AnthropicBedrockMantle`; on the Anthropic API or a gateway it's `claude-haiku-5-5`. Before writing code that calls the model, read the `claude-api` skill's `typescript/claude-api/README.md`.
+- **Real formats win.** The fixtures in `tests/fixtures/` and `docs/superpowers/spikes/2026-11-19-findings.md`, both captured from Claude Code 2.1.329, override example values in this plan. Where a task's example value disagrees with a fixture, use the fixture.
 - UI copy follows the prototype. Use sentence case, and no "→" in buttons.
 - **Test-only overrides** (read in `appPaths()`, T18; ignored when unset):
   - `SWITCHBOARD_DATA_DIR`
@@ -305,7 +306,7 @@ test('defaults match spec 6.9 and 6.6', () => {
     - writes a user transcript line for it to `$STUB_TRANSCRIPT`.
 - **`harness.ts`:** `launchAccept(opts?: { remote?: boolean }): Promise<Accept>`. It:
   - builds a temp root;
-  - starts a private tmux server (`-L switchboard-accept-<rand>`);
+  - starts a private tmux server with no user config (`-L switchboard-accept-<rand> -f /dev/null`);
   - sets every override listed in Global Constraints;
   - puts `tests/stubs` first on `PATH`;
   - launches the built app with Playwright's Electron support.
@@ -419,7 +420,7 @@ export function parseLine(line: string): TranscriptEntry | null;           // nu
 export function toThreadItems(entries: TranscriptEntry[], sessionId: string): ThreadItem[];
 export function summarizeTools(names: string[]): string;
 export function askUserQuestions(e: TranscriptEntry): { question: string; options: string[] }[];
-export function lavishFiles(e: TranscriptEntry): string[];                // files passed to `lavish-axi` in Bash tool uses
+export function lavishFiles(e: TranscriptEntry): string[];                // files passed to `lavish-axi` in Bash tool uses, also when prefixed by env assignments such as `LAVISH_AXI_NO_OPEN=1 lavish-axi <file>`
 ```
 
 - [ ] **Step 1: Write the failing tests.**
@@ -430,9 +431,9 @@ export function lavishFiles(e: TranscriptEntry): string[];                // fil
     - turns user text (not tool results) into `'user'`;
     - turns every run of consecutive tool uses into exactly one `'tools'` item, whose text matches `/^Ran \d+ tools?/`;
     - keeps each item's `id` equal to the transcript `uuid` of its first line;
-    - drops tool results and sidechain lines.
+    - drops tool results, and drops sidechain lines. The fixtures contain none, so add one synthetic `isSidechain: true` line inline in the test.
   - Cross-session wrapper messages become `'user'` items with the text prefixed `From another session: `.
-  - On `transcript-askuserquestion.jsonl`, `askUserQuestions` returns the captured question with options `['red','green','blue']`.
+  - On `transcript-askuserquestion.jsonl`, `askUserQuestions` returns the captured question with options `['Red','Green','Blue']` (labels keep the agent's casing; see the findings).
   - On `transcript-lavish.jsonl`, `lavishFiles` returns the reviewed file path.
 - [ ] **Step 2:** Run `npx vitest run tests/unit/transcript/parse.test.ts`. Expected: FAIL.
 - [ ] **Step 3:** Implement. Field names come from the fixtures. `ts` is `Date.parse(timestamp)`.
@@ -452,7 +453,7 @@ export function lavishFiles(e: TranscriptEntry): string[];                // fil
 ```ts
 export interface DiscoveredSession { id: string; name: string; cwd: string; pid: number | null; status: 'busy' | 'idle';
   tmuxPaneHint: string | null; entrypoint: string | null }
-export function parseAgentsJson(stdout: string): DiscoveredSession[];      // skips entrypoint starting with 'sdk'
+export function parseAgentsJson(stdout: string): DiscoveredSession[];      // claude 2.1.329's JSON has no pane or entrypoint fields, so tmuxPaneHint and entrypoint are null; headless sessions are filtered from the transcript's entrypoint by T16
 export interface PaneRow { paneId: string; panePid: number; label: string; command: string }
 export function parseListPanes(stdout: string): PaneRow[];
 export function parsePs(stdout: string): Map<number, number>;              // pid → ppid
@@ -463,11 +464,11 @@ export function resolveTarget(s: DiscoveredSession, machine: MachineId, panes: P
 
 - [ ] **Step 1: Write the failing tests.** Use `agents.json`, `tmux-list-panes.txt` and `ps.txt`.
   - `parseAgentsJson` returns a session named `pa-fx-tmux` with `cwd: '/private/tmp/pa-fx'`.
-  - `resolveTarget` for that session returns `{ kind: 'tmux', pane: <its %id>, label: 'pa-fx-tmux:0.0' }`, matching the fixture's label format.
+  - `resolveTarget` for that session returns `{ kind: 'tmux', pane: <its %id>, label: 'pa-fx-tmux:1.1' }`, matching the fixture, which was captured with `base-index 1`.
   - A session whose pid isn't descended from any pane returns `{ kind: 'none' }`.
   - `isDescendant` returns `false` for an unrelated pid, and returns `false` rather than looping forever on a cycle in the tree.
 - [ ] **Step 2:** Run `npx vitest run tests/unit/sessions`. Expected: FAIL.
-- [ ] **Step 3:** Implement. `resolveTarget` prefers `tmuxPaneHint` when it's present and checks it against the process tree.
+- [ ] **Step 3:** Implement. `resolveTarget` uses the process tree, matching the session's pid to a pane's pid ancestry. It never matches on `pane_current_command`, which reports Claude's version string (for example `2.1.329`), not `claude`. It uses `tmuxPaneHint` only when it isn't null.
 - [ ] **Step 4:** Run it again. Expected: PASS.
 - [ ] **Step 5:** Commit with `feat: parse claude agents, tmux panes and process tree`.
 
@@ -686,7 +687,7 @@ export async function startHarness(): Promise<{ host: string; configFile: string
   - `class Sender { constructor(deps: { runnerFor(m: MachineId): CommandRunner; machineState(m: MachineId): MachineState; tmuxPrefix?: string[]; now?: () => Date }) }`
     - `send(s: Session, text: string): Promise<SendResult>`
     - `pickOption(s: Session, optionIndex: number): Promise<SendResult>`
-  - `optionKeys(index: number): string[]` in `keys.ts`, using the keystrokes recorded in the findings.
+  - `optionKeys(index: number): string[]` in `keys.ts`. Per the findings, a question-prompt option is its digit alone with no Enter (`optionKeys(1)` is `['2']`). Trust and held-message prompts have no numbers and take `Down` then `Enter` from the default option; expose that as `menuChoiceKeys(index: number): string[]`.
   - `Sender.recent(sessionId)`, which returns the last 20 sent texts with timestamps, so the detector can mark items as `source: 'app'`.
   - Receipt text: `` `Typed into ${label} at ${HH:MM}` ``, where `label` is `tmux pane <target.label>` or `herdr pane <target.label>`.
 
@@ -696,10 +697,10 @@ export async function startHarness(): Promise<{ host: string; configFile: string
   - The pane's pid has no descendant equal to `session.pid`: `held: 'wrong-process'`, and no paste commands are run (Review Focus 3).
   - The pane no longer exists, because `display-message` fails: `held: 'pane-gone'`.
   - The screen is a menu: `held: 'menu-showing'`, and the text is never queued for later (spec 6.5).
-  - With an idle or busy screen, the runner receives exactly `tmuxPasteSteps(pane, text)`, in order. The receipt is `Typed into tmux pane pa-fx-tmux:0.0 at 09:18` with `now` fixed at 09:18.
+  - With an idle or busy screen, the runner receives exactly `tmuxPasteSteps(pane, text)`, in order. The receipt is `Typed into tmux pane pa-fx-tmux:1.1 at 09:18` with `now` fixed at 09:18.
   - `pickOption` with an `ask-menu` screen sends `optionKeys(1)` and never pastes.
 - [ ] **Step 2: Write the failing integration test**, against a private local tmux server. tmux is a real dependency already on the Mac; this doesn't need a container.
-  - Start `tmux -L switchboard-test-<rand>` running `tests/stubs/claude` (from A1).
+  - Start `tmux -L switchboard-test-<rand> -f /dev/null` running `tests/stubs/claude` (from A1).
   - **Review Focus 1:** send `` It's "quoted" $HOME `x`; rm -rf / && echo hi\nsecond line 🚀 `` and assert `received.log` contains it byte for byte, with exactly one submit.
 - [ ] **Step 3:** Run `npx vitest run tests/unit/send/sender.test.ts`, then `npm run test:int -- send-local`. Expected: FAIL.
 - [ ] **Step 4:** Implement.
@@ -801,7 +802,7 @@ export function markHandled(ask: Ask): Ask; export function reopen(ask: Ask): As
   - After `api.send(sessionId, 'use 1025', askId)`, the transcript echo of `use 1025` is stored with `source: 'app'`, and the ask is `answered`.
   - A terminal-typed user line closes the newest ask as `answered-in-terminal`.
   - After a status request ("give me an update") was sent from the app, the next agent item fires `notify` with `event: 'update'`, but only when that session isn't marked as viewed (`core.setViewing(sessionId | null)`).
-  - Sessions with entrypoint `sdk-*` never appear.
+  - Sessions whose transcript's `entrypoint` starts with `sdk` never appear. `claude agents --json` doesn't report it, so the check reads the first transcript line.
   - `Stop` hook input (`core.hookEvent({ event: 'stop', sessionId, ... })`) produces the `status idle` detector event.
   - A `notification` hook message triggers an immediate screen check for that session. A `permission` screen raises a blocked ask within 1 s.
   - **Reminders:** with fake time, an open ask that has waited 31 minutes fires `notify` with `event: 'reminder'` once, and not again until 30 more minutes have passed (`dueReminders`, T10).
