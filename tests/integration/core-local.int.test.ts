@@ -88,7 +88,7 @@ describe('Core with real local tmux', () => {
     expect(echo).toMatchObject({ source: 'app', askId: ask.id });
     await until(() => repo.ask(ask.id)?.answerItemId === echo.id);
     expect(repo.ask(ask.id)?.state).toBe('answered');
-    expect(core.snapshot().asks).toEqual([]);
+    expect(core.snapshot().asks.filter((a) => a.state === 'open')).toEqual([]); // closed asks stay in the snapshot (T22)
     expect(repo.thread(id).some((i) => i.kind === 'receipt')).toBe(true);
     expect(Date.now() - t0).toBeLessThan(10_000);
   });

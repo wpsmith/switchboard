@@ -35,6 +35,12 @@ describe('closeOnUserMessage', () => {
     expect(closeOnUserMessage([ask('A', 100)], noSource)).toHaveLength(1);
   });
 
+  it('two asks raised in the same millisecond: the later one in raise order is the newest (T22)', () => {
+    const A = ask('A', 100);
+    const B = ask('B', 100);
+    expect(closeOnUserMessage([A, B], typed)).toEqual([{ ...B, state: 'answered-in-terminal', answerItemId: 'm1' }]);
+  });
+
   it('ignores items that are not user messages, or were sent from the app', () => {
     const open = [ask('A', 100)];
     expect(closeOnUserMessage(open, { ...typed, kind: 'agent' })).toEqual([]);

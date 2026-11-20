@@ -133,7 +133,7 @@ function prompt(ts = Date.now()): { ask: string; result: string; toolUseId: stri
   return { ask: JSON.stringify(a) + '\n', result: JSON.stringify(r) + '\n', toolUseId };
 }
 
-const openAsks = () => w.core.snapshot().asks;
+const openAsks = () => w.core.snapshot().asks.filter((a) => a.state === 'open');
 const thread = () => w.repo.thread(SID);
 const session = () => w.core.snapshot().sessions.find((s) => s.id === SID) as Session | undefined;
 
@@ -193,6 +193,24 @@ describe('Core', () => {
     expect(openAsks()[0].question).toContain('upload size limit');
     expect(w.repo.ask(newest.id)).toMatchObject({ state: 'answered-in-terminal' });
     expect(thread().find((i) => i.text === 'use 2525')).toMatchObject({ source: 'terminal' });
+  });
+
+  test('two asks with the same timestamp: typing in the terminal closes the later one (T22)', async () => {
+    const t0 = Date.now();
+    w.say('Should the upload size limit be 10 MB or 25 MB?', t0);
+    w.say(MAILPIT, t0);
+    await until(() => openAsks().length === 2);
+    w.type('use 2525', t0 + 1000);
+    await until(() => openAsks().length === 1);
+    expect(openAsks()[0].question).toContain('upload size limit');
+  });
+
+  test('the snapshot keeps closed asks, so the thread can tag one "Answered in terminal" (T22, spec 6.4)', async () => {
+    w.say('Which SMTP port should it use locally, 1025 or 2525?');
+    const ask = await until(() => openAsks()[0]);
+    w.type('use 2525');
+    await until(() => w.repo.ask(ask.id)?.state === 'answered-in-terminal');
+    expect(w.core.snapshot().asks.find((a) => a.id === ask.id)).toMatchObject({ state: 'answered-in-terminal' });
   });
 
   test('an agent question and the terminal reply read in one batch still close the ask', async () => {

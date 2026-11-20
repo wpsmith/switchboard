@@ -13,6 +13,37 @@ import type {
 } from '../../shared/types';
 import { DEFAULT_SETTINGS } from '../../shared/defaults';
 
+// A type, not an interface: node:sqlite rows are Records, and only a type literal converts from one.
+type AskRow = {
+  id: string;
+  session_id: string | null;
+  machine: string;
+  kind: string;
+  item_id: string | null;
+  question: string;
+  context: string;
+  options: string;
+  blocked: number;
+  since: number;
+  state: string;
+  answer_item_id: string | null;
+};
+
+const toAsk = (r: AskRow): Ask => ({
+  id: r.id,
+  sessionId: r.session_id,
+  machine: r.machine,
+  kind: r.kind as Ask['kind'],
+  itemId: r.item_id,
+  question: r.question,
+  context: r.context,
+  options: JSON.parse(r.options),
+  blocked: r.blocked === 1,
+  since: r.since,
+  state: r.state as Ask['state'],
+  answerItemId: r.answer_item_id
+});
+
 export class Repo {
   private db: DatabaseSync;
 
@@ -196,72 +227,19 @@ export class Repo {
       );
   }
 
+  /** Open asks in raise order: by since, then the order they were stored (ties are same-millisecond lines). */
   openAsks(): Ask[] {
-    const rows = this.db.prepare("SELECT * FROM asks WHERE state = 'open'").all() as Array<{
-      id: string;
-      session_id: string | null;
-      machine: string;
-      kind: string;
-      item_id: string | null;
-      question: string;
-      context: string;
-      options: string;
-      blocked: number;
-      since: number;
-      state: string;
-      answer_item_id: string | null;
-    }>;
+    return (this.db.prepare("SELECT * FROM asks WHERE state = 'open' ORDER BY since, rowid").all() as AskRow[]).map(toAsk);
+  }
 
-    return rows.map(r => ({
-      id: r.id,
-      sessionId: r.session_id,
-      machine: r.machine,
-      kind: r.kind as Ask['kind'],
-      itemId: r.item_id,
-      question: r.question,
-      context: r.context,
-      options: JSON.parse(r.options),
-      blocked: r.blocked === 1,
-      since: r.since,
-      state: r.state as Ask['state'],
-      answerItemId: r.answer_item_id
-    }));
+  /** Every stored ask, closed ones too (the thread tags them); retention prunes the closed ones. */
+  asks(): Ask[] {
+    return (this.db.prepare('SELECT * FROM asks ORDER BY since, rowid').all() as AskRow[]).map(toAsk);
   }
 
   ask(id: string): Ask | null {
-    const row = this.db.prepare('SELECT * FROM asks WHERE id = ?').get(id) as
-      | {
-          id: string;
-          session_id: string | null;
-          machine: string;
-          kind: string;
-          item_id: string | null;
-          question: string;
-          context: string;
-          options: string;
-          blocked: number;
-          since: number;
-          state: string;
-          answer_item_id: string | null;
-        }
-      | undefined;
-
-    if (!row) return null;
-
-    return {
-      id: row.id,
-      sessionId: row.session_id,
-      machine: row.machine,
-      kind: row.kind as Ask['kind'],
-      itemId: row.item_id,
-      question: row.question,
-      context: row.context,
-      options: JSON.parse(row.options),
-      blocked: row.blocked === 1,
-      since: row.since,
-      state: row.state as Ask['state'],
-      answerItemId: row.answer_item_id
-    };
+    const row = this.db.prepare('SELECT * FROM asks WHERE id = ?').get(id) as AskRow | undefined;
+    return row ? toAsk(row) : null;
   }
 
   setOffset(path: string, machine: MachineId, offset: number): void {
