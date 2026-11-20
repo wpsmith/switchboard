@@ -146,6 +146,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .pinnote { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; border-radius: 50%; background: var(--wait); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
 .rv-foot { border-top: 1px solid var(--line); padding: 10px 14px; display: flex; gap: 10px; align-items: center; font-size: 12.5px; color: var(--ink-2); flex-wrap: wrap; }
 .rv-foot .end { margin-left: auto; display: flex; gap: 8px; }
+.rv-foot .made { flex-basis: 100%; }
+.rv-foot .rv-msg { color: var(--ink); }
+.rv-page { padding: 0; } /* the web view covers this box */
+.unread.rvn { background: var(--wait); }
+dialog.confirm { border: 0; border-radius: 10px; padding: 18px 20px; max-width: 420px; box-shadow: 0 18px 40px -16px rgba(20,30,45,.45); font-size: 13px; color: var(--ink); }
+dialog.confirm::backdrop { background: rgba(20,30,45,.25); }
+dialog.confirm h3 { margin: 0 0 8px; font-size: 14px; }
+dialog.confirm p { margin: 0 0 14px; color: var(--ink-2); }
+dialog.confirm .acts { display: flex; gap: 8px; justify-content: flex-end; }
 
 .newbtn { font: inherit; font-size: 12.5px; font-weight: 600; margin: 12px 14px 0; width: calc(100% - 28px); border: 1px dashed #B9C0C8; background: #fff; border-radius: 8px; padding: 7px; color: var(--ink); }
 .newbtn:hover { border-color: var(--teal); color: var(--teal); }

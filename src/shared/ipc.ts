@@ -85,6 +85,22 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   onSnapshot: 'inbox:onSnapshot'
 };
 
+/**
+ * The review tab's web view (spec 6.7): a WebContentsView main lays over the page's `.rv-page` box.
+ * Main loads `reviewUrl(id)` in it, so the page never picks the URL.
+ */
+export interface ReviewViewApi {
+  showReview(reviewId: string, bounds: { x: number; y: number; width: number; height: number }): Promise<void>;
+  hideReview(): Promise<void>;
+  openReviewInBrowser(reviewId: string): Promise<void>;
+}
+
+export const REVIEW_CHANNELS: { [K in keyof ReviewViewApi]: `review:${K}` } = {
+  showReview: 'review:showReview',
+  hideReview: 'review:hideReview',
+  openReviewInBrowser: 'review:openReviewInBrowser'
+};
+
 /** What a floating panel shows (spec 6.9): the notify request, and when it closes by itself. */
 export interface PanelView {
   event: NotifyEvent;

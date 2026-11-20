@@ -1,9 +1,9 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
-import { CHANNELS, NAVIGATE_CHANNEL, type InboxApi, type NavigateTo } from '../shared/ipc';
+import { CHANNELS, NAVIGATE_CHANNEL, REVIEW_CHANNELS, type InboxApi, type NavigateTo } from '../shared/ipc';
 import type { Snapshot } from '../shared/types';
 
 const api: Record<string, unknown> = {};
-for (const [k, ch] of Object.entries(CHANNELS)) api[k] = (...args: unknown[]) => ipcRenderer.invoke(ch, ...args);
+for (const [k, ch] of Object.entries({ ...CHANNELS, ...REVIEW_CHANNELS })) api[k] = (...args: unknown[]) => ipcRenderer.invoke(ch, ...args);
 api.onSnapshot = (cb: (s: Snapshot) => void) => {
   const h = (_e: IpcRendererEvent, s: Snapshot) => cb(s);
   ipcRenderer.on(CHANNELS.onSnapshot, h);

@@ -18,7 +18,7 @@ test.beforeEach(async () => {
   const reviews = [
     ...BASE.reviews.map((r: { id: string }) => ({ ...r, url: `${base}/session/${r.id}` })),
     { id: 'r3', machine: 'local', file: '/Users/me/Projects/agents/demo-agents/.lavish/issue-506-a11y-wcag-aa.html', title: 'Issue 506: WCAG AA fixes',
-      url: `${base}/session/r3`, status: 'feedback', pendingNotes: 8, listening: false, sessionId: null, lastSessionUuid: ENDED }
+      url: `${base}/session/r3`, status: 'feedback', pendingNotes: 8, listening: false, sessionId: null, lastSessionUuid: ENDED, lastSessionCwd: '/Users/me/Projects/agents/demo-agents' }
   ];
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-reviews-'));
   fs.writeFileSync(path.join(dir, 'snapshot.json'), JSON.stringify({ ...BASE, reviews }));

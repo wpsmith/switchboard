@@ -13,6 +13,9 @@ export const hhmm = (ts: number): string =>
 /** Minutes from `ts` (epoch ms) to now. */
 export const minsSince = (ts: number): number => (Date.now() - ts) / 60_000;
 
+/** A path under the home folder, shown with ~. */
+export const home = (p: string): string => p.replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
+
 export const esc = (s: unknown): string =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
