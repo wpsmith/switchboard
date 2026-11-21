@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { CoreApi } from '../../shared/ipc';
 import { applyHookEdit, planHookEdit } from './settings-edit';
+
+/** The built hook beside `mainDir` (out/main); packaged, the copy unpacked from the asar, since Claude Code's Node can't read inside it. */
+export function hookScript(mainDir: string): string {
+  return join(mainDir, '../hook/switchboard-hook.js').replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');
+}
 
 /** The command settings.json runs: the hook under the app's own Electron as Node, so Homebrew node isn't needed (Ruling 30). */
 export function hookCommand(appExe: string, hookJs: string): string {

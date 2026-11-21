@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { build } from 'vite';
 import type { HookMessage } from '../../../src/shared/types';
 import { startHookServer } from '../../../src/main/notify/hook-server';
-import { hookCommand, hookSetup } from '../../../src/main/hooks/install-flow';
+import { hookCommand, hookScript, hookSetup } from '../../../src/main/hooks/install-flow';
 
 const REPO = path.resolve(import.meta.dirname, '../../..');
 const FIXTURE = fs.readFileSync(path.join(REPO, 'tests/fixtures/settings-hooks.json'), 'utf8');
@@ -21,6 +21,17 @@ beforeAll(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'install-flow-'));
 });
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+describe('hookScript', () => {
+  it('packaged, is the copy unpacked beside app.asar, so Claude Code can run it', () => {
+    expect(hookScript('/Applications/Switchboard.app/Contents/Resources/app.asar/out/main'))
+      .toBe('/Applications/Switchboard.app/Contents/Resources/app.asar.unpacked/out/hook/switchboard-hook.js');
+  });
+
+  it('in a dev build, sits beside out/main', () => {
+    expect(hookScript('/repo/out/main')).toBe('/repo/out/hook/switchboard-hook.js');
+  });
+});
 
 describe('hookCommand', () => {
   it('runs the hook with the app itself as Node, each path double-quoted', () => {

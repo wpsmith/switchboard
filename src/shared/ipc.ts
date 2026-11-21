@@ -50,10 +50,12 @@ export interface InboxApi {
   onNavigate(cb: (v: NavigateTo) => void): () => void;
 }
 
+/** A session (on `askId`, or a tab), or with `signin` the Sign in to AWS dialog for that machine. */
 export interface NavigateTo {
-  sessionId: string;
+  sessionId?: string;
   askId?: string;
   tab?: string;
+  signin?: MachineId;
 }
 
 /** What Core serves; onNavigate is sent by main itself (see navigateTo). */
