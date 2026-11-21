@@ -51,7 +51,7 @@ test('a blocked ask opens a panel with the session, two quick answers, Reply, Op
   await notify(BLOCKED);
   const p = await panelWith('claymore-b8');
   await expect(p.getByText('Which SMTP port should Mailpit use locally, 1025 or 2525?')).toBeVisible();
-  await expect(p.getByRole('button')).toHaveText(['×', '1025 is right', 'Use 2525', 'Reply', 'Open', 'Show in terminal']);
+  await expect(p.getByRole('button')).toHaveText(['', '×', '1025 is right', 'Use 2525', 'Reply', 'Open', 'Show in terminal']);
   await expect.poll(() => sounds(), { timeout: 5000 }).toEqual(['/System/Library/Sounds/Sosumi.aiff']);
 });
 
@@ -152,6 +152,59 @@ test('Show in terminal focuses the session terminal', async () => {
   const p = await panelWith('claymore-b8');
   await p.getByRole('button', { name: 'Show in terminal' }).click();
   await expect.poll(calls).toContainEqual({ method: 'focusTerminal', args: [CLAYMORE] });
+});
+
+/** The panel window's height, as main set it. */
+const panelHeight = (title: string) =>
+  f.app.evaluate(({ BrowserWindow }, title) => {
+    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('panel.html') && x.webContents.getURL().includes(encodeURIComponent(title)))!;
+    return w.getBounds().height;
+  }, title);
+
+test('a blocked panel minimizes to one line and stays up; the line and Expand restore it', async () => {
+  await notify(BLOCKED);
+  const p = await panelWith('claymore-b8');
+  const full = await panelHeight('claymore-b8');
+  await p.getByRole('button', { name: 'Minimize notification' }).click();
+  const line = p.locator('.ntf.min');
+  await expect(line).toBeVisible();
+  await expect(line).toContainText('claymore-b8 is blocked on you');
+  await expect(line.locator('.clock')).toHaveText('now');
+  await expect(p.getByText('Which SMTP port should Mailpit use locally, 1025 or 2525?')).toHaveCount(0);
+  expect(Math.round((await line.boundingBox())!.height)).toBe(36);
+  await expect.poll(() => panelHeight('claymore-b8')).toBe(52); // the line plus the body's 8 px padding
+  await expect(p.getByRole('button', { name: 'Dismiss notification' })).toBeVisible();
+  await p.getByRole('button', { name: 'Expand notification' }).click();
+  await expect(p.getByText('Which SMTP port should Mailpit use locally, 1025 or 2525?')).toBeVisible();
+  await expect.poll(() => panelHeight('claymore-b8')).toBe(full);
+  await p.getByRole('button', { name: 'Minimize notification' }).click();
+  await line.locator('.tt').click();
+  await expect(p.getByRole('button', { name: 'Reply' })).toBeVisible();
+  expect(p.isClosed()).toBe(false);
+  expect(await calls()).not.toContainEqual(expect.objectContaining({ method: 'markHandled' }));
+});
+
+test('an auto-closing panel has no minimize button', async () => {
+  await notify(WENT_AHEAD);
+  const p = await panelWith('stretch-3f');
+  await expect(p.getByRole('button', { name: 'Dismiss notification' })).toBeVisible();
+  await expect(p.getByRole('button', { name: 'Minimize notification' })).toHaveCount(0);
+});
+
+test("the countdown bar pauses on main's 'paused' message and runs again on 'resumed'", async () => {
+  await notify(WENT_AHEAD);
+  const p = await panelWith('stretch-3f');
+  const bar = p.locator('.countdown');
+  const state = () => bar.evaluate((el) => getComputedStyle(el).animationPlayState);
+  const send = (msg: string) =>
+    f.app.evaluate(({ BrowserWindow }, msg) => {
+      for (const w of BrowserWindow.getAllWindows()) if (w.webContents.getURL().includes('panel.html')) w.webContents.send('panel:state', msg);
+    }, msg);
+  await expect.poll(state).toBe('running');
+  await send('paused');
+  await expect.poll(state).toBe('paused');
+  await send('resumed');
+  await expect.poll(state).toBe('running');
 });
 
 test('the dismiss button closes the panel', async () => {

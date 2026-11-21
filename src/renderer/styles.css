@@ -361,7 +361,12 @@ html.panel body { padding: 8px; }
 @media (prefers-reduced-motion: reduce) { .ntf { animation: none; } }
 .ntf .ic { width: 32px; height: 32px; border-radius: 8px; background: var(--brand); display: grid; place-items: center; grid-row: span 3; }
 .ntf .top { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--ink-3); }
-.ntf .top .x { margin-left: auto; }
+.ntf .top .x, .ntf .top .mz { margin-left: auto; }
+.ntf .top .mz + .x { margin-left: 0; }
+.ntf .top .icon-x svg, .ntf.min .icon-x svg { display: block; }
+/* Minimized (spec 6.9): one line, the session and what happened, the ask's clock, Expand and ×. */
+.ntf.min { display: flex; align-items: center; gap: 8px; height: 36px; box-sizing: border-box; padding: 0 6px 0 12px; cursor: pointer; }
+.ntf.min .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ntf .tt { font-weight: 700; }
 .ntf .bd { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ntf .acts { grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }

@@ -2,7 +2,7 @@ import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme,
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { join } from 'node:path';
-import { PANEL_CHANNEL, REVIEW_CHANNELS, type CoreApi, type PanelAction, type PanelView } from '../shared/ipc';
+import { PANEL_CHANNEL, PANEL_STATE_CHANNEL, REVIEW_CHANNELS, type CoreApi, type PanelAction, type PanelView } from '../shared/ipc';
 import type { CommandRunner, MachineId, Snapshot } from '../shared/types';
 import { appPaths } from './app-paths';
 import { createClassifier } from './asks/classifier';
@@ -181,7 +181,8 @@ const panelIds = new Map<number, string>(); // panel webContents id -> PanelMana
 const panels = new PanelManager({
   open: openPanel,
   workArea: () => screen.getPrimaryDisplay().workArea,
-  play: (name) => playSound(name)
+  play: (name) => playSound(name),
+  cursor: () => screen.getCursorScreenPoint()
 });
 
 function openPanel(id: string, n: NotifyRequest, closeMs: number | null): PanelWindow {
@@ -218,7 +219,8 @@ function openPanel(id: string, n: NotifyRequest, closeMs: number | null): PanelW
   win.showInactive();
   return {
     setBounds: (b) => win.isDestroyed() || win.setBounds(b),
-    close: () => win.isDestroyed() || win.close()
+    close: () => win.isDestroyed() || win.close(),
+    send: (msg) => win.isDestroyed() || win.webContents.send(PANEL_STATE_CHANNEL, msg)
   };
 }
 
