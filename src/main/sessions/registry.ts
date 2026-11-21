@@ -67,7 +67,7 @@ export class Registry {
     if (!results) return null;
     const [agents, panes, ps, herdr] = results;
     if (agents.code !== 0) {
-      if (!failed(agents)) this.problem = agents.stderr.trim() || `claude agents --json exited ${agents.code}`;
+      if (!failed(agents)) this.problem = agents.stderr.trim().slice(-500) || `claude agents --json exited ${agents.code}`; // the end says what failed
       return null;
     }
     this.problem = null;
