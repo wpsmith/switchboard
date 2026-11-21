@@ -16,6 +16,8 @@ import type {
   ThreadItem
 } from '../shared/types';
 import type { CoreApi } from '../shared/ipc';
+import type { RunCommand } from '../shared/commands';
+import { argsOf, CommandRegistry } from './commands/registry';
 import type { Repo } from './store/repo';
 import type { Sender } from './send/sender';
 import type { AskDetector, DetectorEvent } from './asks/detector';
@@ -132,6 +134,8 @@ const notYet = (what: string) => async (): Promise<never> => {
  */
 export class Core {
   readonly api: CoreApi;
+  /** Every command; Core emits 'runCommand' for the ones that run in the window. */
+  readonly commands: CommandRegistry = new CommandRegistry((c) => this.emitter.emit('runCommand', c));
   /** One per remote machine; main passes them to installWakeHandler (Ruling 5). */
   readonly monitors: MachineMonitor[] = [];
   private sessions = new Map<string, Session>();
@@ -228,6 +232,8 @@ export class Core {
       cancelPull: async () => deps.models?.cancel(),
       focusTerminal: (id) => this.focusTerminal(id),
       setViewing: async (id) => this.setViewing(id),
+      listCommands: async () => this.commands.list(),
+      executeCommand: (id, args) => this.commands.execute(id, argsOf(args), { kind: 'ui' }, repo.settings()),
       ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply') })
     };
     deps.updates?.onChange(() => this.changed());
@@ -346,6 +352,7 @@ export class Core {
 
   on(ev: 'notify', cb: (n: NotifyRequest) => void): void;
   on(ev: 'navigate', cb: (n: { sessionId: string }) => void): void;
+  on(ev: 'runCommand', cb: (c: RunCommand) => void): void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   on(ev: any, cb: any): void {
     this.emitter.on(ev, cb);
