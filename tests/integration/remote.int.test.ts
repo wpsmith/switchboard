@@ -18,6 +18,7 @@ import { openDb } from '../../src/main/store/db';
 import { trayTitle } from '../../src/main/tray';
 import type { CommandRunner, MachineId } from '../../src/shared/types';
 import { startHarness } from './harness/container';
+import { tempSettings } from '../helpers/settings';
 
 type Harness = Awaited<ReturnType<typeof startHarness>>;
 
@@ -84,6 +85,7 @@ describe('Core with a remote machine over ssh', () => {
     );
     core = new Core({
       repo,
+      settings: tempSettings(root),
       runners,
       sender: new Sender({ runnerFor: (m) => runners.get(m)!, machineState: (m) => machine(m)?.state ?? 'unreachable' }),
       detector: new AskDetector({ classify: null, minModelChars: 40, idGen: randomUUID }),

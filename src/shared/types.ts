@@ -136,6 +136,16 @@ export interface Settings {
   };
   hosts: Record<MachineId, boolean>;
   launchAtLogin: boolean;
+  /** The `switchboard` terminal command (spec 5.5, 5.6). */
+  cli: {
+    installed?: boolean;
+    /** A shorter name for the command, such as `sb`. */
+    shortName?: string;
+    /** Short names for subcommands: alias -> subcommand. */
+    aliases: Record<string, string>;
+    /** Whether the terminal command may send text to agents (capability `agents.send`). */
+    allowSend: boolean;
+  };
   /** Set once the hook-setup view has been offered (or wasn't needed); unset means first run (spec 6.9). */
   hooksOffered?: boolean;
   /** Set once the first-launch import has read every transcript; unset means it hasn't finished (spec 6.2). */
@@ -162,6 +172,14 @@ export interface Snapshot {
   version?: string;
   /** Why the last update check failed (gh missing, signed out, no access, offline); shown in Settings. */
   updateProblem?: string;
+  /** settings.json errors and warnings (spec 5.4); empty when it reads cleanly. */
+  configProblems: ConfigProblem[];
+}
+
+export interface ConfigProblem {
+  file: string;
+  line?: number;
+  message: string;
 }
 
 /** Where Ollama stands, checked in this order (spec 6.4.1). */

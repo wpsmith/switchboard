@@ -16,6 +16,7 @@ import { Sender } from '../../src/main/send/sender';
 import { decide } from '../../src/main/notify/policy';
 import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
 import type { ClassifyFn, CommandRunner, Delivery, RunResult, Session } from '../../src/shared/types';
+import { tempSettings } from '../helpers/settings';
 
 const fx = (p: string) => fs.readFileSync(path.join(__dirname, '../fixtures', p), 'utf8');
 const screen = (name: string) => fx(`screens/${name}.txt`);
@@ -122,6 +123,7 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
   let n = 0;
   const core = new Core({
     repo,
+    settings: tempSettings(tmp),
     runners: new Map([['local', runner]]),
     sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected' }),
     detector: new AskDetector({ classify: opts.modelOff ? null : classify, minModelChars: 10, idGen: () => `ask-${++n}` }),
@@ -490,6 +492,28 @@ describe('Core', () => {
     await w.core.start();
     expect(w.repo.thread(later).map((i) => i.text)).toEqual(['Imported on the second start']);
     expect(w.repo.settings().imported).toBe(true);
+  });
+
+  // Spec 5.4: preferences live in settings.json, app state in the database; the snapshot shows both.
+  test('updateSettings writes preferences to settings.json and app state to the database', async () => {
+    const file = path.join(tmp, 'User', 'settings.json');
+    await w.core.api.updateSettings({ notify: { soundsOn: false }, classifier: { setupDismissed: true }, hooksOffered: true });
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ 'notify.soundsOn': false });
+    expect(w.repo.settings()).toMatchObject({ hooksOffered: true, classifier: { setupDismissed: true } });
+    const s = w.core.snapshot();
+    expect(s.settings.notify.soundsOn).toBe(false);
+    expect(s.settings.hooksOffered).toBe(true);
+    expect(s.settings.classifier).toEqual({ provider: 'ollama', setupDismissed: true });
+    expect(s.settings).not.toHaveProperty('preferencesMoved');
+    expect(s.configProblems).toEqual([]);
+
+    // A broken file: the call still settles, the app state is still saved, and the snapshot says what's wrong.
+    fs.writeFileSync(file, '{ "notify.soundsOn": false,, }');
+    await w.core.api.updateSettings({ retentionDays: 30, imported: true });
+    expect(fs.readFileSync(file, 'utf8')).toBe('{ "notify.soundsOn": false,, }');
+    expect(w.repo.settings().imported).toBe(true);
+    expect(w.core.snapshot().settings.notify.soundsOn).toBe(false);
+    expect(w.core.snapshot().configProblems[0].message).toMatch(/^settings\.json has an error on line 1/);
   });
 
   test('snapshot classifierStatus follows classifier.status()', () => {

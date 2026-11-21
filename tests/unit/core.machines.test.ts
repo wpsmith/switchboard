@@ -12,6 +12,7 @@ import { openDb } from '../../src/main/store/db';
 import { AskDetector } from '../../src/main/asks/detector';
 import { Sender } from '../../src/main/send/sender';
 import type { CommandRunner, MachineId, RunResult } from '../../src/shared/types';
+import { tempSettings } from '../helpers/settings';
 
 const EXPIRED = 'An error occurred (ExpiredToken) when calling the StartSession operation: The security token included in the request is expired';
 const ok = (stdout = ''): RunResult => ({ code: 0, stdout, stderr: '' });
@@ -76,10 +77,12 @@ function world(opts: { hosts?: { host: string; defaultEnabled: boolean; awsProfi
   };
   const runners = new Map<MachineId, CommandRunner>([['local', local], ...(opts.remote ?? []).map((h) => [h, connect(h)] as [MachineId, CommandRunner])]);
   const repo = new Repo(openDb(':memory:'));
-  if (opts.setting) repo.updateSettings({ hosts: opts.setting });
+  const settings = tempSettings(tmp);
+  if (opts.setting) settings.update({ hosts: opts.setting });
   const copied: string[] = [];
   core = new Core({
     repo,
+    settings,
     runners,
     sender: new Sender({ runnerFor: (m) => runners.get(m)!, machineState: () => 'connected' }),
     detector: new AskDetector({ classify: null, minModelChars: 40, idGen: () => 'x' }),
