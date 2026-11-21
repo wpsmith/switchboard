@@ -7,6 +7,7 @@ type Rect = { x: number; y: number; width: number; height: number };
 
 export const PANEL_WIDTH = 440;
 const START_HEIGHT = 140; // until the panel reports its own height
+const POLL_MS = 100; // how often the cursor is checked while an auto-closing panel is up
 
 /**
  * Where each panel goes, bottom-right of the work area, in screen coordinates measured from the top.
@@ -38,6 +39,8 @@ export function deliveryFor(n: NotifyRequest, snap: Snapshot, now: Date): Delive
 export interface PanelWindow {
   setBounds(b: Rect): void;
   close(): void;
+  /** Tells the panel's page to stop or restart its countdown bar. */
+  send(msg: 'paused' | 'resumed'): void;
 }
 
 export interface PanelDeps {
@@ -45,6 +48,8 @@ export interface PanelDeps {
   open(id: string, n: NotifyRequest, closeMs: number | null): PanelWindow;
   workArea(): Rect;
   play(sound: string): void;
+  /** The pointer, in screen coordinates; polled, since panels never take focus. */
+  cursor(): { x: number; y: number };
 }
 
 interface Panel {
@@ -55,11 +60,17 @@ interface Panel {
   height: number;
   held: boolean;
   timer?: NodeJS.Timeout;
+  /** Countdown left when the timer was last (re)started, and when that was; paused while the pointer is over it. */
+  left: number;
+  since: number;
+  paused: boolean;
+  rect?: Rect;
 }
 
 /** The floating panels (spec 6.9). Oldest first, so the newest sits on top of the stack, as with notify.sh. */
 export class PanelManager {
   private panels: Panel[] = [];
+  private poll?: NodeJS.Timeout;
 
   constructor(private readonly deps: PanelDeps) {}
 
@@ -72,9 +83,9 @@ export class PanelManager {
     if (delivery === 'panel+sound') this.deps.play(soundFor(n.event) ?? 'Glass');
     for (const x of same) this.dismiss(x.id); // one panel per ask: the newest replaces it
     const id = randomUUID();
-    const p: Panel = { id, n, closeMs, win: this.deps.open(id, n, closeMs), height: START_HEIGHT, held: false };
-    if (closeMs !== null) p.timer = setTimeout(() => this.dismiss(id), closeMs);
+    const p: Panel = { id, n, closeMs, win: this.deps.open(id, n, closeMs), height: START_HEIGHT, held: false, left: closeMs ?? 0, since: 0, paused: false };
     this.panels.push(p);
+    if (closeMs !== null) this.start(p);
     this.layout();
   }
 
@@ -85,6 +96,7 @@ export class PanelManager {
     clearTimeout(p.timer);
     p.win.close();
     this.layout();
+    this.watch();
   }
 
   get(id: string): NotifyRequest | undefined {
@@ -97,6 +109,7 @@ export class PanelManager {
     if (!p) return;
     clearTimeout(p.timer);
     p.held = true;
+    this.watch();
   }
 
   /** Closes the panels of asks no longer open: answered in the app or the terminal, or marked handled. */
@@ -114,6 +127,42 @@ export class PanelManager {
 
   private layout(): void {
     const pos = stackPositions(this.panels.map((p) => p.height), this.deps.workArea());
-    this.panels.forEach((p, i) => p.win.setBounds({ ...pos[i], width: PANEL_WIDTH, height: p.height }));
+    this.panels.forEach((p, i) => p.win.setBounds((p.rect = { ...pos[i], width: PANEL_WIDTH, height: p.height })));
+  }
+
+  private start(p: Panel): void {
+    p.since = Date.now();
+    p.timer = setTimeout(() => this.dismiss(p.id), p.left);
+    this.watch();
+  }
+
+  /** Polls the cursor only while a panel that closes by itself, and isn't held, is up. */
+  private watch(): void {
+    const counting = this.panels.some((p) => p.closeMs !== null && !p.held);
+    if (counting && !this.poll) this.poll = setInterval(() => this.hover(), POLL_MS);
+    if (!counting && this.poll) {
+      clearInterval(this.poll);
+      this.poll = undefined;
+    }
+  }
+
+  /** Hover pauses (spec 6.9): over the panel, the countdown stops; off it, it resumes with what was left. */
+  private hover(): void {
+    const c = this.deps.cursor();
+    for (const p of this.panels) {
+      if (p.closeMs === null || p.held || !p.rect) continue;
+      const r = p.rect;
+      const over = c.x >= r.x && c.x < r.x + r.width && c.y >= r.y && c.y < r.y + r.height;
+      if (over && !p.paused) {
+        clearTimeout(p.timer);
+        p.left -= Date.now() - p.since;
+        p.paused = true;
+        p.win.send('paused');
+      } else if (!over && p.paused) {
+        p.paused = false;
+        p.win.send('resumed');
+        this.start(p);
+      }
+    }
   }
 }

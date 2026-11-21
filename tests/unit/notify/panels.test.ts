@@ -44,10 +44,11 @@ describe('PanelManager', () => {
       open: (id, n, closeMs): PanelWindow => {
         const w = { id, n, closeMs, bounds: null as unknown, closed: false };
         opened.push(w);
-        return { setBounds: (b) => (w.bounds = b), close: () => (w.closed = true) };
+        return { setBounds: (b) => (w.bounds = b), close: () => (w.closed = true), send: () => {} };
       },
       workArea: () => AREA,
-      play: (name) => sounds.push(name)
+      play: (name) => sounds.push(name),
+      cursor: () => ({ x: 0, y: 0 })
     });
   });
   afterEach(() => vi.useRealTimers());

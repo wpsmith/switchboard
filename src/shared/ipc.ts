@@ -134,7 +134,10 @@ export type PanelAction =
   | { kind: 'height'; px: number };
 
 export const PANEL_CHANNEL = 'panel:act';
+/** main -> panel: the pointer is over the panel ('paused') or has left it ('resumed'). */
+export const PANEL_STATE_CHANNEL = 'panel:state';
 
 export interface PanelApi {
   act(a: PanelAction): Promise<SendResult | void>;
+  onState(cb: (s: 'paused' | 'resumed') => void): void;
 }
