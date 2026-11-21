@@ -804,12 +804,9 @@ export class Core {
    */
   private closeHookAsks(sessionId: string, after: number): void {
     const now = this.deps.now();
-    for (const a of this.deps.repo.openAsks()) {
-      if (a.sessionId === sessionId && a.kind === 'permission' && a.options.length === 0 && a.since < after) {
-        this.deps.repo.upsertAsk({ ...a, state: 'answered-in-terminal', closedAt: now });
-      }
-    }
-    this.changed();
+    const done = this.deps.repo.openAsks().filter((a) => a.sessionId === sessionId && a.kind === 'permission' && a.options.length === 0 && a.since < after);
+    for (const a of done) this.deps.repo.upsertAsk({ ...a, state: 'answered-in-terminal', closedAt: now });
+    if (done.length) this.changed();
   }
 
   // --- sending ---
