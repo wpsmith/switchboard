@@ -25,7 +25,7 @@ function take(s: Snapshot): void {
   if (started) return;
   started = true;
   if (currentView()) return; // main already asked for a session
-  const id = openAsks(s).find((a) => a.sessionId)?.sessionId ?? s.sessions[0]?.id;
+  const id = openAsks(s).find((a) => a.sessionId)?.sessionId ?? s.sessions.find((x) => x.trashedAt == null)?.id;
   if (id) navigate({ kind: 'session', id, tab: 'thread' });
 }
 

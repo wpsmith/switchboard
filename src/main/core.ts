@@ -185,6 +185,8 @@ export class Core {
         const s = this.sessions.get(id);
         if (s) this.store({ ...s, muted });
       },
+      trashSession: async (id) => this.trash(id),
+      restoreSession: async (id) => this.untrash(id),
       updateSettings: async (patch) => {
         repo.updateSettings(patch);
         if (patch.hosts && this.running) this.applyHosts();
@@ -571,7 +573,7 @@ export class Core {
     for (const old of ended) this.setStatus({ ...old, status: 'ended' }, old);
     for (const l of live) {
       const old = this.sessions.get(l.id);
-      this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now() }, old);
+      this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now(), trashedAt: old?.trashedAt ?? null }, old);
       // Auto-open newly discovered sessions that match a recent launch (T21b)
       if (!old) this.checkLaunchedMatch(l);
     }
@@ -751,7 +753,10 @@ export class Core {
       if (!this.running) return;
       const old = repo.ask(a.id);
       if (!old) {
-        repo.upsertAsk(catchUp?.fromStart ? fromHistory(a, now()) : a);
+        const stored = catchUp?.fromStart ? fromHistory(a, now()) : a;
+        repo.upsertAsk(stored);
+        // A missed ask is what the app exists to prevent: a removed agent that asks comes back (spec 6.11).
+        if (stored.state === 'open' && stored.sessionId) this.untrash(stored.sessionId);
         if (catchUp && now() - a.since > QUIET_MS) this.caughtUp.set(a.id, now());
         else this.notifyAsk(a.blocked ? 'blocked' : 'went-ahead', a, asks);
       } else if (old.blocked !== a.blocked) {
@@ -801,6 +806,22 @@ export class Core {
     if (!ask) return;
     this.deps.repo.upsertAsk(f(ask, this.deps.now()));
     this.changed();
+  }
+
+  // --- removing agents (spec 6.11) ---
+
+  /** Hidden in Switchboard only: nothing under ~/.claude is touched. Its to-dos and saved answers stay. */
+  private trash(id: string): void {
+    const s = this.sessions.get(id);
+    if (!s) return;
+    const now = this.deps.now();
+    for (const a of this.deps.repo.openAsks()) if (a.sessionId === id) this.deps.repo.upsertAsk(markHandled(a, now));
+    this.store({ ...s, trashedAt: now });
+  }
+
+  private untrash(id: string): void {
+    const s = this.sessions.get(id);
+    if (s?.trashedAt != null) this.store({ ...s, trashedAt: null });
   }
 
   // --- to-dos and saved answers (spec 6.6) ---
@@ -953,6 +974,7 @@ export class Core {
 
   /** `batch`: asks found with this one and maybe not stored yet, such as the other questions of its prompt. */
   private notifyAsk(event: NotifyEvent, a: Ask, batch: Ask[] = []): void {
+    if (a.sessionId && a.state === 'open') this.untrash(a.sessionId); // any ask, a Lavish review's too, brings a removed agent back (spec 6.11)
     const s = a.sessionId ? this.sessions.get(a.sessionId) : undefined;
     const [shown] = noQuickAnswers([a], [...this.deps.repo.openAsks(), ...batch]);
     this.notify({ event, sessionId: a.sessionId, askId: a.id, title: s?.name ?? a.machine, body: a.question, options: shown.options });
@@ -963,6 +985,7 @@ export class Core {
   }
 
   private notify(n: NotifyRequest): void {
+    if (n.sessionId && this.sessions.get(n.sessionId)?.trashedAt != null) return; // removed: no panels (an ask brings it back first)
     this.emitter.emit('notify', n);
   }
 

@@ -10,7 +10,8 @@ export type View =
   | { kind: 'asks' }
   | { kind: 'hook' }
   | { kind: 'review'; id: string }
-  | { kind: 'signin'; machine: string };
+  | { kind: 'signin'; machine: string }
+  | { kind: 'empty' }; // no agents left to show (spec 6.11)
 
 type Render = (root: HTMLElement, v: View) => void;
 

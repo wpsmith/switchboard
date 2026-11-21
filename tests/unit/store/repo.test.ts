@@ -174,4 +174,26 @@ describe('Repo', () => {
       cleanup();
     }
   });
+  test('migration 4 adds sessions.trashed_at to an existing database file, keeping its rows (Task G5)', () => {
+    const { path, db, repo, cleanup } = tempDb();
+    try {
+      const s: Session = {
+        id: 's1', machine: 'local', name: 'keeper', cwd: '/tmp/keeper', transcriptPath: '/tmp/keeper/s1.jsonl', pid: null,
+        status: 'idle', target: { kind: 'none' }, muted: true, lastActivity: 1_000
+      };
+      repo.upsertSession(s);
+      // Back to the version 3 file an older build left behind.
+      db.exec('ALTER TABLE sessions DROP COLUMN trashed_at; PRAGMA user_version = 3;');
+      db.close();
+      const again = openDb(path);
+      expect((again.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4);
+      const r = new Repo(again);
+      expect(r.listSessions()).toEqual([{ ...s, trashedAt: null }]);
+      r.upsertSession({ ...s, trashedAt: 5_000 });
+      expect(r.listSessions()[0].trashedAt).toBe(5_000);
+      again.close();
+    } finally {
+      cleanup();
+    }
+  });
 });

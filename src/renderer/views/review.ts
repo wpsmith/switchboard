@@ -78,7 +78,7 @@ registerView('review', (root, v) => {
 // --- the web view: main lays it over `.rv-page`, and closes it when that box goes or a dialog covers it ---
 
 let shown = '';
-function syncView(): void {
+export function syncView(): void {
   const page = document.querySelector<HTMLElement>('#main .rv-page');
   if (!page?.dataset.rv || document.querySelector('dialog[open]')) {
     if (shown) void window.inbox.hideReview().catch(console.error);

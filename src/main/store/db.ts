@@ -122,4 +122,11 @@ function migrate(db: DatabaseSync) {
       PRAGMA user_version = 3;
     `);
   }
+
+  if (current < 4) {
+    db.exec(`
+      ALTER TABLE sessions ADD COLUMN trashed_at INTEGER;
+      PRAGMA user_version = 4;
+    `);
+  }
 }
