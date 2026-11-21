@@ -43,6 +43,8 @@ interface Token {
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 const WORD = /[A-Za-z_$][\w$]*/y;
 const LITERALS: Record<string, unknown> = { true: true, false: false, null: null };
+// Deeper nesting would overflow the stack (a RangeError, not a ParseError). No real config gets close.
+const MAX_DEPTH = 256;
 
 /** Throws ParseError. `root` is the top-level object or array, if that's what the text holds. */
 function parse(text: string): { value: unknown; root?: Container } {
@@ -105,13 +107,14 @@ function parse(text: string): { value: unknown; root?: Container } {
         : `Unexpected '${text.slice(tok.start, tok.end)}'${expected ? `, expected ${expected}` : ''}`,
     );
 
-  function value(top: boolean): unknown {
+  function value(depth: number): unknown {
     if (type() === 'string' || type() === 'literal') {
       const v = tok.value;
       advance();
       return v;
     }
     if (type() !== '{' && type() !== '[') throw unexpected('a value');
+    if (depth >= MAX_DEPTH) throw new ParseError(tok.start, 'Nested too deeply');
     const isArray = type() === '[';
     const close = isArray ? ']' : '}';
     const open = tok.start;
@@ -129,7 +132,7 @@ function parse(text: string): { value: unknown; root?: Container } {
         advance();
       }
       const valueStart = tok.start;
-      const v = value(false);
+      const v = value(depth + 1);
       const end = prevEnd;
       if (Array.isArray(out)) out.push(v);
       // defineProperty, not assignment: a "__proto__" key stays an ordinary key.
@@ -141,13 +144,13 @@ function parse(text: string): { value: unknown; root?: Container } {
       } else if (type() !== close) throw unexpected(`',' or '${close}'`);
       entries.push({ key, start, valueStart, end, comma });
     }
-    if (top) root = { isArray, open, close: tok.start, entries };
+    if (depth === 0) root = { isArray, open, close: tok.start, entries };
     advance();
     return out;
   }
 
   if (type() === 'eof') return { value: undefined };
-  const v = value(true);
+  const v = value(0);
   if (type() !== 'eof') throw unexpected();
   return { value: v, root };
 }

@@ -56,6 +56,13 @@ describe('parseJsonc', () => {
     }
   });
 
+  test('very deep nesting is an error, not a stack overflow', () => {
+    const r = parseJsonc('['.repeat(100000));
+    expect(r.errors).toHaveLength(1);
+    expect(r.errors[0].message).toBe('Nested too deeply');
+    expect(value('['.repeat(200) + ']'.repeat(200))).toBeDefined();
+  });
+
   test('__proto__ is an ordinary key', () => {
     const v = value('{"__proto__": {"polluted": true}}') as Record<string, unknown>;
     expect(Object.keys(v)).toEqual(['__proto__']);
