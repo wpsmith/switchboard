@@ -6,10 +6,10 @@ export interface DetectResult {
   question: string;
 }
 
-/** Request cues in prose (spec 6.4.1): each asks the user for something. Conditional offers ("if you want me to") don't count. */
+/** Request cues in prose (spec 6.4.1): each asks the user for something. An offer ("I can fix it if you want") has none. */
 const ASK_PATTERNS = [
   /\bshould\s+I\b/i,
-  /(?<!\bif\s)\b(?:do|would)\s+you\s+(?:want|like|prefer)\b/i,
+  /\bdo\s+you\s+(?:want|prefer)\b/i,
   /\b(?:can|could|would)\s+you\b/i,
   /\bI\s+need\s+(?:you|your|the|a|an|to\s+know)\b/i,
   /\bI\s+(?:don't|do\s+not)\s+know\s+(?:your|which|what|whether)\b/i,
