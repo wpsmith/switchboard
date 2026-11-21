@@ -1,5 +1,5 @@
 // Images sent with a reply (spec 6.5 "Images"). A pasted image path is not attached by Claude Code
-// (docs/superpowers/spikes/2026-11-19-findings.md, "Images"), so each path goes on its own "Read this image" line.
+// (docs/spikes/2026-11-19-findings.md, "Images"), so each path goes on its own "Read this image" line.
 import { nativeImage } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';

@@ -1,4 +1,4 @@
-/* Ported from .lavish/app-designs.html (the prototype is part of the spec). Left out: the page around the
+/* Ported from docs/designs/app-designs.html (the prototype is part of the spec). Left out: the page around the
    prototype, the demo bar, the menu bar mock (the real one is the tray), and annotation markers. The
    notification banners became the floating panels' styles, at the end. */
 *, *::before, *::after { box-sizing: border-box; }

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Electron and TypeScript (electron-vite), Vitest for unit tests, Testcontainers for Node (sshd with tmux in Docker) for integration tests, Playwright for Electron UI tests, `node:sqlite` for the store, `@anthropic-ai/bedrock-sdk` and `@anthropic-ai/sdk` for the ask classifier, and electron-builder to build an unsigned app folder.
 
-**Spec:** `docs/superpowers/specs/2026-11-19-agent-inbox-design.md`. The clickable prototype is `.lavish/app-designs.html`; its "How the prototype works" annotations are part of the spec. Executors read both. Where they disagree, the spec wins.
+**Spec:** `docs/specs/2026-11-19-agent-inbox-design.md`. The clickable prototype is `docs/designs/app-designs.html`; its "How the prototype works" annotations are part of the spec. Executors read both. Where they disagree, the spec wins.
 
 ## Global Constraints
 
@@ -26,7 +26,7 @@
 - Launch flags are exactly `--dangerously-skip-permissions --verbose --chrome`.
 - App data folder: `~/Library/Application Support/Switchboard/` (SQLite file `inbox.db`, hook socket `hook.sock`, SSH control sockets in `/tmp/switchboard-<uid>/ssh`, see Ruling 14).
 - Ask-classifier model: Claude Haiku 5.5. On Bedrock that's `anthropic.claude-haiku-5-5` through `AnthropicBedrockMantle`; on the Anthropic API or a gateway it's `claude-haiku-5-5`. Before writing code that calls the model, read the `claude-api` skill's `typescript/claude-api/README.md`.
-- **Real formats win.** The fixtures in `tests/fixtures/` and `docs/superpowers/spikes/2026-11-19-findings.md`, both captured from Claude Code 2.1.329, override example values in this plan. Where a task's example value disagrees with a fixture, use the fixture.
+- **Real formats win.** The fixtures in `tests/fixtures/` and `docs/spikes/2026-11-19-findings.md`, both captured from Claude Code 2.1.329, override example values in this plan. Where a task's example value disagrees with a fixture, use the fixture.
 - UI copy follows the prototype. Use sentence case, and no "→" in buttons.
 - **Test-only overrides** (read in `appPaths()`, T18; ignored when unset):
   - `SWITCHBOARD_DATA_DIR`
@@ -246,7 +246,7 @@ test('defaults match spec 6.9 and 6.6', () => {
   - `tests/fixtures/lavish-list.txt`
   - `tests/fixtures/lavish-poll.txt`
   - `tests/fixtures/ssh_config`
-  - `docs/superpowers/spikes/2026-11-19-findings.md`
+  - `docs/spikes/2026-11-19-findings.md`
 
 **Interfaces:**
 - Produces: the fixture files above. Later tasks assert on the scratch session names they contain: `pa-fx-tmux` in `/private/tmp/pa-fx`, and `pa-fx-perm` in `/private/tmp/pa-fx-perm`.
@@ -992,7 +992,7 @@ export function markHandled(ask: Ask): Ask; export function reopen(ask: Ask): As
 
 **Files:**
 - Modify: the files owned by T13–T21 (fixes only, in their owners' files)
-- Create: `docs/superpowers/checklists/stage1-smoke.md`
+- Create: `docs/checklists/stage1-smoke.md`
 
 - [ ] **Step 1:** Run `npm run build && npm run test:accept -- stage1`. Expected: PASS. For each failure, add a failing unit test that reproduces it in the owning task's test file, then fix it there. Don't change an acceptance assertion unless the spec reviewer agrees it misreads the spec.
 - [ ] **Step 2:** Write the smoke checklist for the user's real sessions:
@@ -1283,7 +1283,7 @@ test('nothing was installed on the remote', async () => { /* after the run, the 
 **Spec:** all of it. Traceability is below.
 
 **Files:**
-- Create: `docs/superpowers/checklists/v1-acceptance.md`, `electron-builder.yml`
+- Create: `docs/checklists/v1-acceptance.md`, `electron-builder.yml`
 - Test: the full suites
 
 - [ ] **Step 1:** Run `npm run typecheck && npm test && npm run test:int && npm run test:e2e && npm run test:accept`. Expected: all PASS, including all four stage acceptance suites.

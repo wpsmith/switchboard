@@ -2,7 +2,7 @@
 
 Date: 2026-11-21. Approved by the first user 2026-11-21 in Lavish. Builds on the main design (`2026-11-19-agent-inbox-design.md`, "the main spec" below) and fits the commands and config plan (`2026-11-21-commands-config-cli-plugins-design.md`, "the commands plan" below).
 
-Clickable mockup: `.lavish/home-feed.html`. Its sample data is made up. Where this document and the mockup disagree, this document wins.
+Clickable mockup: `docs/designs/home-feed.html`. Its sample data is made up. Where this document and the mockup disagree, this document wins.
 
 ## 1. Why
 
@@ -368,7 +368,7 @@ Then the question or request, with the ask's context as Markdown (`renderInline`
 - The views are switched by three icons at the far right of the title bar.
 - Focus's queue is blocked first, then went ahead, oldest first within each.
 - An Oldest first / Newest first toggle for the feed. Blocked asks always lead Needs you.
-- The mockup (`.lavish/home-feed.html`) as approved, including Overview's Waiting tile opening Focus.
+- The mockup (`docs/designs/home-feed.html`) as approved, including Overview's Waiting tile opening Focus.
 
 ## 8. The builder's calls (for the first user to review)
 

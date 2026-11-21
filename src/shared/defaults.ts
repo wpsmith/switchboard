@@ -35,7 +35,7 @@ export const MIN_MODEL_CHARS = 40;
 
 /**
  * The local model listed first in the picker (spec 6.4.1), picked by scripts/eval-classifier.ts against Haiku on the
- * labelled corpus: docs/superpowers/spikes/2026-11-21-local-model.md.
+ * labelled corpus: docs/spikes/2026-11-21-local-model.md.
  */
 export const RECOMMENDED_MODEL = {
   model: 'qwen3',

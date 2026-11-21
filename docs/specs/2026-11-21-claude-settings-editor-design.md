@@ -73,7 +73,7 @@ The first user's words:
 - **Already in the codebase:**
   - `src/main/config/jsonc.ts` (commands spec, stage 1, task 1): `parseJsonc` with line and column errors, and comment-preserving edits.
   - The Ollama client path in `src/main/asks/classifier.ts` (`makeClient`, `OLLAMA_URL`, lenient JSON parsing), and the setup card in `src/main/models/setup.ts`.
-  - The local model spike (`docs/superpowers/spikes/2026-11-21-local-model.md`). Ollama's Anthropic API ignores `output_config.format`, so a prompt asks for JSON and the reply is parsed leniently. `thinking: {type: "disabled"}` is honoured and turns an 11.8 s qwen3 call into about 1 s. The recommended model is `qwen3` (`RECOMMENDED_MODEL`).
+  - The local model spike (`docs/spikes/2026-11-21-local-model.md`). Ollama's Anthropic API ignores `output_config.format`, so a prompt asks for JSON and the reply is parsed leniently. `thinking: {type: "disabled"}` is honoured and turns an 11.8 s qwen3 call into about 1 s. The recommended model is `qwen3` (`RECOMMENDED_MODEL`).
 - **Claude Code itself writes `.claude/settings.local.json`** when the user picks "don't ask again" at a prompt, so a file can change while it's open in the editor.
 - **Order of work (the builder's call):** this starts after the commands spec's stage 1 is in `main`. It needs the command registry, the palette, `jsonc.ts` and the settings registry's schema.
 - **Rules carried over:** Testcontainers for integration tests; no personal names, hosts or paths in code or fixtures (main spec decision 11); no AI attribution in commit messages.

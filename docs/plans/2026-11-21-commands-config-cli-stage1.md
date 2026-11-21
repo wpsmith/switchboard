@@ -11,7 +11,7 @@
 
 **Tech Stack:** Electron 45, TypeScript, Vitest, Playwright, `node:sqlite`. No new dependencies; JSONC and the fuzzy match are hand-written.
 
-**Spec:** `docs/superpowers/specs/2026-11-21-commands-config-cli-plugins-design.md`, sections 5.1–5.6 and 6. The main spec is `docs/superpowers/specs/2026-11-19-agent-inbox-design.md`.
+**Spec:** `docs/specs/2026-11-21-commands-config-cli-plugins-design.md`, sections 5.1–5.6 and 6. The main spec is `docs/specs/2026-11-19-agent-inbox-design.md`.
 
 **Precondition:** wave G (G1–G4) and G5 are merged into `main`, and the branch `collapse-count` is merged. Branch from `main` after that. Names from G1 (ask detection), G2 (`installUpdate`, `checkForUpdates`) and G5 (`trashSession`, `restoreSession`, undo) are wrapped as commands here. Read their merged code for the exact handler names.
 
