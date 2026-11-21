@@ -62,3 +62,35 @@ describe('isStatusRequest', () => {
     expect(isStatusRequest('update the README')).toBe(false);
   });
 });
+
+// Final review Critical 3: the false positives it measured, and the asks that must still come through.
+describe('detectByRules: noise', () => {
+  it.each([
+    ['"which" as a relative pronoun', 'I wrote `render.sh`, which renders any song with any engine.'],
+    ['"which" mid-sentence', 'Staging is stamped 1.0.168, which includes #156.'],
+    ['a "?" inside an inline code span', 'The router now matches `/items?page=2` before the catch-all.'],
+    ['a "?" inside a code fence', 'Done:\n```\nconst x = a ? b : c;\n```\nAll tests pass.'],
+    ['a "?" inside a URL', 'The report is at https://example.com/report?id=7 and it is green.'],
+    ['a quoted question', 'Today the list answers "does it fit in our capacity?" one item at a time.'],
+    ['waiting for something other than the user', "Build is reviewing the slice, and I'm waiting for its reply."],
+    ['"before I continue" with no ask', 'The backup copy failed. Checking what happened before I continue with the tools:'],
+    ['"I need to" narration', 'I need to check the logs first.'],
+    ['a conditional offer', 'I left them alone; I can fix them if you want.']
+  ])('does not flag %s', (_, text) => {
+    expect(detectByRules(text).isAsk).toBe(false);
+  });
+
+  it.each([
+    ['a sentence-initial "Which"', 'Which do you want: A, B or C'],
+    ['a command for the user to run', "I can't reach the box until you sign in to AWS again (`! aws sso login`)."],
+    ['"please"', 'Your AWS session has expired. Please run the login again.'],
+    ['missing information', "I set the footer to the team name because I don't know your department code."],
+    ['"say when"', 'The next step is the build plan. Say when you want me to start it.']
+  ])('flags %s', (_, text) => {
+    expect(detectByRules(text).isAsk).toBe(true);
+  });
+
+  it('takes the question from the prose, not from code', () => {
+    expect(detectByRules('Ran `ls -d */?`. Should I delete the old folder?').question).toBe('Should I delete the old folder?');
+  });
+});
