@@ -18,7 +18,8 @@
     "test:e2e": "playwright test --project=e2e",
     "test:accept": "playwright test --project=accept",
     "pack": "electron-builder --mac dir",
-    "release": "bash scripts/release.sh"
+    "release": "bash scripts/release.sh",
+    "ship": "scripts/ship.sh"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

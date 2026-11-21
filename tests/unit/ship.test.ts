@@ -1,0 +1,105 @@
+// `npm run ship`, only ever with --dry-run: it prints each step instead of running it.
+// Runs scripts/ship.sh for real in a throwaway git repo (a copy of the script and a package.json), so the
+// clean-tree and branch checks see real git. HOME is a temp dir. No mocks; nothing is built or installed.
+import { afterEach, describe, expect, test } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const SCRIPT = path.resolve(__dirname, '../../scripts/ship.sh');
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+});
+
+const GIT_ENV = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+
+function tmp(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-ship-'));
+  dirs.push(dir);
+  return dir;
+}
+
+const git = (dir: string, ...a: string[]) => spawnSync('git', a, { cwd: dir, env: { ...process.env, ...GIT_ENV }, encoding: 'utf8' });
+
+function repo(branch = 'main'): string {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, 'scripts'));
+  fs.copyFileSync(SCRIPT, path.join(dir, 'scripts/ship.sh'));
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', version: '0.1.0' }));
+  git(dir, 'init', '-q', '-b', branch);
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-q', '-m', 'init');
+  return dir;
+}
+
+function ship(dir: string, args: string[]) {
+  const env = { ...process.env, ...GIT_ENV, HOME: tmp() };
+  delete env.npm_config_dry_run;
+  const r = spawnSync('bash', [path.join(dir, 'scripts/ship.sh'), ...args], { cwd: dir, env, encoding: 'utf8' });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
+describe('ship.sh --dry-run', () => {
+  test('refuses on a dirty tree', () => {
+    const dir = repo();
+    fs.writeFileSync(path.join(dir, 'stray.txt'), 'x');
+    const r = ship(dir, ['--dry-run']);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/uncommitted changes/);
+    expect(r.out).not.toMatch(/npm version|ditto/);
+  });
+
+  test('refuses off main', () => {
+    const r = ship(repo('feature'), ['--dry-run']);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/only from main; this is feature/);
+    expect(r.out).not.toMatch(/npm version|ditto/);
+  });
+
+  test('allows untracked design drafts under docs/', () => {
+    const dir = repo();
+    fs.mkdirSync(path.join(dir, 'docs/designs'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'docs/designs/draft.html'), 'x');
+    expect(ship(dir, ['--dry-run']).code).toBe(0);
+  });
+
+  test('on a clean main, prints every step with the next minor version, and changes nothing', () => {
+    const dir = repo();
+    const r = ship(dir, ['--dry-run']);
+    expect(r.code).toBe(0);
+    const cmds = r.out.split('\n').filter((l) => /^(npm|npx|git|osascript|ditto|xattr|open) /.test(l));
+    expect(cmds).toEqual([
+      'npm version minor --no-git-tag-version',
+      'git add package.json package-lock.json',
+      "git commit -q -m 'chore: version 0.2.0'",
+      'npm run build',
+      'npx electron-builder --mac dir',
+      `osascript -e 'tell application "/Applications/Switchboard.app" to quit'`,
+      'ditto dist/mac-arm64/Switchboard.app /Applications/Switchboard.app',
+      'xattr -dr com.apple.quarantine /Applications/Switchboard.app',
+      'open /Applications/Switchboard.app'
+    ]);
+    expect(r.out).toMatch(/^mv \/Applications\/Switchboard\.app '.*\/Library\/Application Support\/Switchboard\/app-backups\/Switchboard \S+ \d{4}-\d\d-\d\d \d{4}\.app'$/m);
+    expect(r.out).toContain('/tmp/switchboard-ship.lock');
+    expect(r.out).toMatch(/Shipped Switchboard 0\.2\.0 \(\w+\) to \/Applications/);
+    expect(r.out).not.toMatch(/git tag|kill/);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version).toBe('0.1.0');
+    expect(git(dir, 'rev-list', '--count', 'HEAD').stdout.trim()).toBe('1');
+  });
+
+  test('--no-bump skips the bump and ships the current version', () => {
+    const r = ship(repo(), ['--dry-run', '--no-bump']);
+    expect(r.code).toBe(0);
+    expect(r.out).not.toMatch(/npm version|git commit/);
+    expect(r.out).toContain('npx electron-builder --mac dir');
+    expect(r.out).toMatch(/Shipped Switchboard 0\.1\.0 /);
+  });
+
+  test('rejects an unknown argument', () => {
+    const r = ship(repo(), ['--dry-run', '--force']);
+    expect(r.code).toBe(2);
+    expect(r.err).toMatch(/usage/);
+  });
+});
