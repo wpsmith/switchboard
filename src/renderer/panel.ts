@@ -4,6 +4,7 @@ import './styles.css';
 import type { PanelApi, PanelView } from '../shared/ipc';
 import type { NotifyEvent, SendResult } from '../shared/types';
 import { clock, esc } from './format';
+import { renderInline } from './markdown';
 
 declare global {
   interface Window {
@@ -62,7 +63,7 @@ function render(): void {
   const mz = v.closeMs === null ? `<button type="button" class="icon-x mz" data-act="minimize" aria-label="Minimize notification">${MINIMIZE}</button>` : '';
   document.body.innerHTML = `<div class="ntf" role="status"><span class="ic">${APPICON}</span>
     <div class="top"><span>Switchboard</span><span>now</span>${mz}${x}</div>
-    <div class="tt">${what}</div><div class="bd">${esc(v.body)}</div>${acts()}
+    <div class="tt">${what}</div><div class="bd">${renderInline(v.body)}</div>${acts()}
     ${counting ? `<div class="countdown" style="animation-duration:${v.closeMs}ms;animation-play-state:${paused ? 'paused' : 'running'}"></div>` : ''}</div>`;
   const form = document.querySelector<HTMLFormElement>('.nform');
   form?.addEventListener('submit', (e) => {

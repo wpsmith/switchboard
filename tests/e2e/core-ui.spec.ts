@@ -42,6 +42,13 @@ test('the sidebar lists what is waiting on you, oldest first', async () => {
   await expect(f.window.locator('.side')).not.toContainText('Ask detection: rules only');
 });
 
+test('the title bar shows the version next to the app name', async () => {
+  f = await launchFake(fixtureWith({ version: '9.8.7-dev' }));
+  await expect(f.window.locator('.bar .title')).toHaveText('Switchboard');
+  await expect(f.window.locator('.bar .ver')).toHaveText('9.8.7-dev');
+  await expect(f.window.locator('.bar .ver')).toHaveAttribute('title', 'Switchboard version 9.8.7-dev');
+});
+
 test('clicking an ask opens its session with the ask pinned', async () => {
   f = await launchFake();
   await sessionRow('stretch-81').click();

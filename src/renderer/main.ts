@@ -19,6 +19,9 @@ let started = false;
 /** Takes each Snapshot; the first one also opens the oldest ask's session, or the first session. */
 function take(s: Snapshot): void {
   setSnapshot(s);
+  const ver = document.querySelector<HTMLElement>('.bar .ver')!;
+  ver.textContent = s.version ?? '';
+  ver.title = s.version ? `Switchboard version ${s.version}` : '';
   if (started) return;
   started = true;
   if (currentView()) return; // main already asked for a session

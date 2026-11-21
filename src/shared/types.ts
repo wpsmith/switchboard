@@ -152,6 +152,8 @@ export interface Snapshot {
   update?: { version: string; state: 'ready' | 'on-quit' };
   /** The local model's setup (spec 6.4.1), while the provider is 'ollama': what's missing, and a download in progress. */
   modelSetup?: ModelSetup;
+  /** The app's version (package.json); dev runs add "-dev". Shown after the title bar's name. */
+  version?: string;
   /** Why the last update check failed (gh missing, signed out, no access, offline); shown in Settings. */
   updateProblem?: string;
 }
