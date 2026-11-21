@@ -293,7 +293,7 @@ There's no Apple Developer ID, so Electron's built-in updater (Squirrel.Mac need
 - **Checking:** the packaged app checks 1 minute after start, then every 6 hours, and from "Check for updates" in the menu bar item.
   - It checks with `gh release view --repo <the repo in package.json>`, using the login-shell PATH the app already resolves.
   - A newer version than the running one is downloaded with `gh release download` and unpacked into the data folder.
-  - It is checked before it's offered: the bundle ID must be `com.wpsmith.switchboard` and the version must match the tag.
+  - It is checked before it's offered: the bundle ID must be `com.switchboard.app` and the version must match the tag.
   - If `gh` is missing, not signed in, or offline, the check fails quietly, and Settings shows why.
   - The dev build (`electron .`) never checks.
 - **Asking:** a downloaded update is offered as "Switchboard X is ready", with **Restart now**, **Install when I quit** and **Later**. The offer shows in the sidebar and the menu bar item.
