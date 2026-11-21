@@ -1,7 +1,7 @@
 import type { Ask, AskKind, CommandRunner, HeldReason, MachineId, MachineState, SendResult, Session } from '../../shared/types';
 import { herdrPromptArgv, tmuxPasteSteps } from './commands';
 import { menuChoiceKeys, optionKeys } from './keys';
-import { canType, classifyScreen, inputDraft, promptOptions, type ScreenState } from './screen';
+import { canType, classifyScreen, inputDraft, menuOf, promptOptions, promptText, unnumbered, type ScreenState } from './screen';
 import { isDescendant, parsePs } from '../sessions/panes';
 
 const CHECK_MS = 5_000;
@@ -9,9 +9,6 @@ const SEND_MS = 10_000;
 const RECENT_MAX = 20;
 const ECHO_WAIT_MS = 2_000; // how long the pasted text gets to show up in the box before Enter
 const NOT_SENT = "Your text is in Claude's input box but wasn't sent: ";
-/** Trust and held-message prompts have no numbers: they take arrow keys. */
-const unnumbered = (state: ScreenState, screen: string): boolean =>
-  state === 'trust' || (state === 'menu' && screen.includes('Held message from another session'));
 
 type Live = Extract<Session['target'], { kind: 'tmux' | 'herdr' }>;
 type Held = { ok: false; held: HeldReason; detail: string };
@@ -177,29 +174,18 @@ const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 /**
  * True when the menu on screen is this ask's: the right kind, its options first in the menu's own list,
- * and (question prompts) the same question, or (others) the ask's question and context in the prompt.
+ * and (question prompts) the same question, or (others) the ask's question in the prompt and each line of its
+ * context a whole line of it. Read the way the detector reads it (`promptOptions`, `promptText`), so its own asks match.
  */
 function showsAsk(ask: Ask, screen: string, state: ScreenState): boolean {
   if (!ASK_SCREENS[ask.kind]?.includes(state)) return false;
-  const { prompt, menu } = menuOf(screen, state);
-  const shown = promptOptions(menu);
+  const shown = promptOptions(screen);
   if (ask.options.some((o, i) => norm(o) !== norm(shown[i] ?? ''))) return false;
-  if (ask.kind === 'question-prompt') return norm(prompt.filter((l) => !/^\s*[☐☒✔←]/.test(l)).join(' ')) === norm(ask.question);
-  const text = ` ${norm(prompt.join(' '))} `;
-  return [ask.question, ask.context].every((x) => !norm(x) || text.includes(` ${norm(x)} `));
-}
-
-/**
- * The menu at the bottom of the screen, from the rule above it: `prompt` is its lines above the first
- * option, `menu` all of it. Earlier output (numbered lists, the user's own ❯ line) is left out.
- */
-function menuOf(screen: string, state: ScreenState): { prompt: string[]; menu: string } {
-  const lines = screen.split('\n');
-  const first = unnumbered(state, screen) ? /^\s*❯\s/ : /^\s*(❯\s*)?1\.\s/;
-  let opt = lines.length - 1;
-  while (opt >= 0 && !first.test(lines[opt])) opt--;
-  if (opt < 0) return { prompt: [], menu: screen };
-  let top = opt;
-  while (top > 0 && !/^─{20,}/.test(lines[top])) top--;
-  return { prompt: lines.slice(top + 1, opt), menu: lines.slice(top).join('\n') };
+  if (ask.kind === 'question-prompt') {
+    return norm(menuOf(screen, state).prompt.filter((l) => !/^\s*[☐☒✔←]/.test(l)).join(' ')) === norm(ask.question);
+  }
+  const p = promptText(screen);
+  const lines = [p.question, ...p.context.split('\n')].map(norm);
+  const inQuestion = !norm(ask.question) || ` ${lines.join(' ')} `.includes(` ${norm(ask.question)} `);
+  return inQuestion && ask.context.split('\n').every((l) => !norm(l) || lines.includes(norm(l)));
 }

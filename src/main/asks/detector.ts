@@ -1,7 +1,7 @@
 import type { Ask, ClassifyFn, MachineId, SessionStatus, ThreadItem } from '../../shared/types';
 import { askUserQuestions, type TranscriptEntry } from '../transcript/parse';
 import { detectByRules } from './rules';
-import { promptOptions, promptText, type ScreenState } from '../send/screen';
+import { promptOptions, promptText, unnumbered, type ScreenState } from '../send/screen';
 
 export type DetectorEvent =
   // rulesOnly: never ask the model (the first-launch import, which would otherwise make thousands of calls)
@@ -124,7 +124,7 @@ export class AskDetector {
 
   private onScreen(ev: Extract<DetectorEvent, { type: 'screen' }>): Ask[] {
     // A held message waits on the user like a permission prompt; a question prompt's ask comes from the transcript.
-    const kind = ev.state === 'menu' && ev.text.includes('Held message from another session') ? 'permission' : ev.state;
+    const kind = ev.state === 'menu' && unnumbered(ev.state, ev.text) ? 'permission' : ev.state;
     if (kind !== 'permission' && kind !== 'trust') {
       this.screens.delete(ev.sessionId);
       return [];
