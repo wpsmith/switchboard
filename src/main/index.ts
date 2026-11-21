@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, screen, shell, Tray, WebContentsView, type Rectangle } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme, screen, shell, Tray, WebContentsView, type Rectangle } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { join } from 'node:path';
@@ -50,6 +50,11 @@ let tray: Tray | null = null;
 let stop: () => Promise<void> = async () => {};
 let coreApi: CoreApi | null = null;
 
+// The window's colour before the page paints, so dark mode has no white flash; matches --win in styles.css.
+// nativeTheme.themeSource stays 'system' (the default), so the app follows the macOS appearance (spec 6.11).
+const windowBackground = (): string => (nativeTheme.shouldUseDarkColors ? '#181B20' : '#FFFFFF');
+nativeTheme.on('updated', () => mainWindow?.setBackgroundColor(windowBackground()));
+
 /** `hash` picks the first view of a new window ('hook-setup'). */
 function showWindow(hash?: string): BrowserWindow {
   if (mainWindow) {
@@ -65,6 +70,7 @@ function showWindow(hash?: string): BrowserWindow {
     width: 1180,
     height: 760,
     title: 'Switchboard',
+    backgroundColor: windowBackground(),
     // The renderer draws the title bar (Brand logo, spec 6.11); the traffic lights sit in its 38 px.
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 14, y: 13 },

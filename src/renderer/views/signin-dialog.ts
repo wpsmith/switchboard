@@ -21,7 +21,7 @@ registerView('signin', (root, v: View) => {
     </div>
     <div style="padding: 18px">
       <p>Run this command to sign in again:</p>
-      <pre class="mono" style="background: rgba(0,0,0,.05); padding: 10px; border-radius: 6px; margin: 12px 0">${esc(command)}</pre>
+      <pre class="mono" style="background: var(--tint); padding: 10px; border-radius: 6px; margin: 12px 0">${esc(command)}</pre>
       <div style="display: flex; gap: 10px; margin-top: 18px">
         <button class="send" id="run-signin">Run it</button>
         <button id="copy-signin">I'll run it myself</button>
