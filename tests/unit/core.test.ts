@@ -967,6 +967,15 @@ describe('Core', () => {
       await until(() => w.notes.find((n) => n.askId === ask.id));
     });
 
+    test('a Lavish review ask from a trashed agent brings it back too, with its panel', async () => {
+      await w.core.api.trashSession(SID);
+      w.lavish.list = fx('lavish-list.txt').replace(',1,none', ',0,agent-listener');
+      const ask = await until(() => openAsks().find((a) => a.kind === 'review'));
+      expect(ask.sessionId).toBe(SID);
+      await until(() => w.notes.find((n) => n.askId === ask.id));
+      expect(session()?.trashedAt ?? null).toBeNull();
+    });
+
     test('a new message without an ask leaves it in Trash', async () => {
       await w.core.api.trashSession(SID);
       w.say('All done. The tests pass.');

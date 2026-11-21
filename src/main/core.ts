@@ -946,6 +946,7 @@ export class Core {
 
   /** `batch`: asks found with this one and maybe not stored yet, such as the other questions of its prompt. */
   private notifyAsk(event: NotifyEvent, a: Ask, batch: Ask[] = []): void {
+    if (a.sessionId && a.state === 'open') this.untrash(a.sessionId); // any ask, a Lavish review's too, brings a removed agent back (spec 6.11)
     const s = a.sessionId ? this.sessions.get(a.sessionId) : undefined;
     const [shown] = noQuickAnswers([a], [...this.deps.repo.openAsks(), ...batch]);
     this.notify({ event, sessionId: a.sessionId, askId: a.id, title: s?.name ?? a.machine, body: a.question, options: shown.options });
