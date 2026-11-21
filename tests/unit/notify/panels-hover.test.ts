@@ -92,9 +92,9 @@ describe('PanelManager hover and minimize', () => {
     pm.show(req({ event: 'blocked' }), 'panel');
     pm.show(req({ event: 'blocked', askId: 'a2' }), 'panel');
     const [older, newer] = wins;
-    expect(newer.bounds!.y).toBe(884 - 140 - 8 - 140);
+    expect(newer.bounds!.y).toBe(884 - 140 + 8 - 140); // windows overlap by their insets, leaving 8 px between cards
     pm.resize(older.id, 52); // minimized: a 36 px line plus the body's 8 px padding above and below
     expect(older.bounds).toEqual({ x: 984, y: 884 - 52, width: 440, height: 52 });
-    expect(newer.bounds!.y).toBe(884 - 52 - 8 - 140);
+    expect(newer.bounds!.y).toBe(884 - 52 + 8 - 140);
   });
 });

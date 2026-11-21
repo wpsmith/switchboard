@@ -6,19 +6,23 @@ import { autoCloseMs, decide, soundFor } from './policy';
 type Rect = { x: number; y: number; width: number; height: number };
 
 export const PANEL_WIDTH = 440;
+/** The panel body's padding (html.panel body in styles.css): transparent room around the card for its shadow. */
+export const PANEL_INSET = 8;
+const CARD_GAP = 8; // between the visible cards, as in macOS notification stacks
 const START_HEIGHT = 140; // until the panel reports its own height
 const POLL_MS = 100; // how often the cursor is checked while an auto-closing panel is up
 
 /**
  * Where each panel goes, bottom-right of the work area, in screen coordinates measured from the top.
- * Index 0 is at the bottom; the rest stack upwards.
+ * Index 0 is at the bottom; the rest stack upwards. Heights are whole windows, the card plus PANEL_INSET on
+ * each side, so neighbouring windows overlap by their transparent insets and the cards sit CARD_GAP apart.
  */
 export function stackPositions(
   heights: number[],
   workArea: { x: number; y: number; width: number; height: number },
   width = PANEL_WIDTH,
   margin = 16,
-  gap = 8
+  gap = CARD_GAP - 2 * PANEL_INSET
 ): { x: number; y: number }[] {
   const x = workArea.x + workArea.width - width - margin;
   let bottom = workArea.y + workArea.height - margin;

@@ -92,7 +92,14 @@ test('panels sit bottom-right, newest on top', async () => {
   const older = await bounds('claymore-b8'), newer = await bounds('stretch-3f');
   expect(older.b.x + older.b.width).toBe(older.area.x + older.area.width - 16);
   expect(older.b.y + older.b.height).toBe(older.area.y + older.area.height - 16);
-  expect(newer.b.y + newer.b.height).toBe(older.b.y - 8);
+  // The windows overlap by their transparent shadow room, so the cards themselves are 8 px apart.
+  expect(newer.b.y + newer.b.height).toBe(older.b.y + 8);
+  const card = async (title: string, y: number) => {
+    const box = (await (await panelWith(title)).locator('.ntf').boundingBox())!;
+    return { top: y + box.y, bottom: y + box.y + box.height };
+  };
+  const lower = await card('claymore-b8', older.b.y), upper = await card('stretch-3f', newer.b.y);
+  expect(lower.top - upper.bottom).toBeCloseTo(8, 0);
   expect(older.top).toBe(true);
   expect(older.focusable).toBe(false);
 });
