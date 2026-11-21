@@ -14,6 +14,7 @@ import { Sender } from '../../src/main/send/sender';
 import { AskDetector } from '../../src/main/asks/detector';
 import { Repo } from '../../src/main/store/repo';
 import { openDb } from '../../src/main/store/db';
+import { tempSettings } from '../helpers/settings';
 
 const SOCK = `switchboard-test-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
 const STUBS = path.resolve(__dirname, '../stubs');
@@ -55,6 +56,7 @@ describe('Core with real local tmux', () => {
     ]));
     core = new Core({
       repo,
+      settings: tempSettings(root),
       runners: new Map([['local', runner]]),
       sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected' }),
       detector: new AskDetector({ classify: null, minModelChars: 40, idGen: randomUUID }),

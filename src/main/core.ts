@@ -14,13 +14,15 @@ import type {
   NotifyEvent,
   SendResult,
   Session,
+  Settings,
   Snapshot,
   ThreadItem
 } from '../shared/types';
 import type { CoreApi } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
 import { argsOf, CommandRegistry } from './commands/registry';
-import type { Repo } from './store/repo';
+import { deepMerge, type Repo } from './store/repo';
+import type { SettingsStore } from './config/settings-store';
 import type { Sender } from './send/sender';
 import type { AskDetector, DetectorEvent } from './asks/detector';
 import { answerFromApp, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
@@ -56,6 +58,8 @@ export interface NotifyRequest {
 
 export interface CoreDeps {
   repo: Repo;
+  /** Preferences, from settings.json (spec 5.4); the repo keeps only app state. */
+  settings: SettingsStore;
   runners: Map<MachineId, CommandRunner>;
   sender: Sender;
   detector: AskDetector;
@@ -190,8 +194,15 @@ export class Core {
         const s = this.sessions.get(id);
         if (s) this.store({ ...s, muted });
       },
+      trashSession: async (id) => this.trash(id),
+      restoreSession: async (id) => this.untrash(id),
       updateSettings: async (patch) => {
-        repo.updateSettings(patch);
+        repo.updateSettings(patch); // its app state
+        try {
+          deps.settings.update(patch); // its preferences
+        } catch {
+          // settings.json doesn't parse: it's left alone, and the snapshot's configProblems says why
+        }
         if (patch.hosts && this.running) this.applyHosts();
         if (patch.classifier) void deps.models?.check().catch(report);
         this.changed();
@@ -247,7 +258,7 @@ export class Core {
       focusTerminal: (id) => this.focusTerminal(id),
       setViewing: async (id) => this.setViewing(id),
       listCommands: async () => this.commands.list(),
-      executeCommand: (id, args) => this.commands.execute(id, argsOf(args), { kind: 'ui' }, repo.settings()),
+      executeCommand: (id, args) => this.commands.execute(id, argsOf(args), { kind: 'ui' }, this.settings()),
       ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply') })
     };
     deps.updates?.onChange(() => this.changed());
@@ -270,7 +281,7 @@ export class Core {
       this.importing = undefined;
       this.changed();
     }
-    const prune = async (): Promise<void> => void pruneRetention(repo, repo.settings().retentionDays, now());
+    const prune = async (): Promise<void> => void pruneRetention(repo, this.settings().retentionDays, now());
     await prune();
     this.running = true;
     if (firstLaunch && this.deps.detector.modelMinChars !== null)
@@ -341,6 +352,19 @@ export class Core {
     await Promise.all([...this.reviews.values()].map((r) => r.close()));
   }
 
+  /** settings.json changed on disk: apply it as an app write would. Main passes this to the SettingsStore. */
+  settingsChanged(): void {
+    if (this.running) this.applyHosts();
+    void this.deps.models?.check().catch(report);
+    this.changed();
+  }
+
+  /** The preferences, with the app state the database keeps. */
+  private settings(): Settings {
+    const { preferencesMoved: _, ...state } = this.deps.repo.settings();
+    return deepMerge(this.deps.settings.get(), state);
+  }
+
   snapshot(): Snapshot {
     const { repo } = this.deps;
     const now = this.deps.now();
@@ -360,7 +384,8 @@ export class Core {
       asks: noQuickAnswers(boundedAsks, allAsks),
       todos: repo.todos(),
       reviews: repo.reviews(),
-      settings: repo.settings(),
+      settings: this.settings(),
+      configProblems: this.deps.settings.problems(),
       classifierStatus: this.modelReady() ? 'model' : 'rules-only',
       ...(classifierModel && { classifierModel }),
       ...(modelSetup && { modelSetup }),
@@ -465,7 +490,7 @@ export class Core {
 
   /** Settings win; a host they don't mention is on unless it's off by default (spec 6.8). */
   private hostOn(host: MachineId): boolean {
-    return this.deps.repo.settings().hosts[host] ?? this.deps.hosts?.find((h) => h.host === host)?.defaultEnabled ?? true;
+    return this.settings().hosts[host] ?? this.deps.hosts?.find((h) => h.host === host)?.defaultEnabled ?? true;
   }
 
   /** A host turned on or off in Settings starts or stops at once, without a restart. */
@@ -582,7 +607,7 @@ export class Core {
     for (const old of ended) this.setStatus({ ...old, status: 'ended' }, old);
     for (const l of live) {
       const old = this.sessions.get(l.id);
-      this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now() }, old);
+      this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now(), trashedAt: old?.trashedAt ?? null }, old);
       // Auto-open newly discovered sessions that match a recent launch (T21b)
       if (!old) this.checkLaunchedMatch(l);
     }
@@ -762,7 +787,10 @@ export class Core {
       if (!this.running) return;
       const old = repo.ask(a.id);
       if (!old) {
-        repo.upsertAsk(catchUp?.fromStart ? fromHistory(a, now()) : a);
+        const stored = catchUp?.fromStart ? fromHistory(a, now()) : a;
+        repo.upsertAsk(stored);
+        // A missed ask is what the app exists to prevent: a removed agent that asks comes back (spec 6.11).
+        if (stored.state === 'open' && stored.sessionId) this.untrash(stored.sessionId);
         if (catchUp && now() - a.since > QUIET_MS) this.caughtUp.set(a.id, now());
         else this.notifyAsk(a.blocked ? 'blocked' : 'went-ahead', a, asks);
       } else if (old.blocked !== a.blocked) {
@@ -812,6 +840,22 @@ export class Core {
     if (!ask) return;
     this.deps.repo.upsertAsk(f(ask, this.deps.now()));
     this.changed();
+  }
+
+  // --- removing agents (spec 6.11) ---
+
+  /** Hidden in Switchboard only: nothing under ~/.claude is touched. Its to-dos and saved answers stay. */
+  private trash(id: string): void {
+    const s = this.sessions.get(id);
+    if (!s) return;
+    const now = this.deps.now();
+    for (const a of this.deps.repo.openAsks()) if (a.sessionId === id) this.deps.repo.upsertAsk(markHandled(a, now));
+    this.store({ ...s, trashedAt: now });
+  }
+
+  private untrash(id: string): void {
+    const s = this.sessions.get(id);
+    if (s?.trashedAt != null) this.store({ ...s, trashedAt: null });
   }
 
   // --- to-dos and saved answers (spec 6.6) ---
@@ -956,7 +1000,7 @@ export class Core {
     const { repo, now } = this.deps;
     // A caught-up ask's reminders count from when it was read, or the first would fire at once.
     const open = repo.openAsks().map((a) => ({ ...a, since: Math.max(a.since, this.caughtUp.get(a.id) ?? 0) }));
-    for (const id of dueReminders(open, this.reminded, now(), repo.settings().notify)) {
+    for (const id of dueReminders(open, this.reminded, now(), this.settings().notify)) {
       this.reminded.set(id, [...(this.reminded.get(id) ?? []), now()]);
       this.notifyAsk('reminder', open.find((a) => a.id === id)!);
     }
@@ -964,6 +1008,7 @@ export class Core {
 
   /** `batch`: asks found with this one and maybe not stored yet, such as the other questions of its prompt. */
   private notifyAsk(event: NotifyEvent, a: Ask, batch: Ask[] = []): void {
+    if (a.sessionId && a.state === 'open') this.untrash(a.sessionId); // any ask, a Lavish review's too, brings a removed agent back (spec 6.11)
     const s = a.sessionId ? this.sessions.get(a.sessionId) : undefined;
     const [shown] = noQuickAnswers([a], [...this.deps.repo.openAsks(), ...batch]);
     this.notify({ event, sessionId: a.sessionId, askId: a.id, title: s?.name ?? a.machine, body: a.question, options: shown.options });
@@ -974,6 +1019,7 @@ export class Core {
   }
 
   private notify(n: NotifyRequest): void {
+    if (n.sessionId && this.sessions.get(n.sessionId)?.trashedAt != null) return; // removed: no panels (an ask brings it back first)
     this.emitter.emit('notify', n);
   }
 

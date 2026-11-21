@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switchboard: five logo directions</title>
+<style>
+  /* Page chrome follows the system appearance. The panels set their own light or dark palette, from src/renderer/styles.css. */
+  *, *::before, *::after { box-sizing: border-box; }
+  :root { color-scheme: light dark; --page:#F4F5F7; --card:#FFFFFF; --ink:#1D2228; --ink-2:#5B6470; --ink-3:#646C76; --line:#E3E5E8; --teal:#0E7C74; --teal-soft:#E1F2F0;
+    --ui: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; --disp: -apple-system, "SF Pro Display", "Helvetica Neue", system-ui, sans-serif; }
+  @media (prefers-color-scheme: dark) { :root { --page:#0D1014; --card:#181B20; --ink:#E4E7EB; --ink-2:#A3ACB7; --ink-3:#959EA9; --line:#2E333B; --teal:#3DBDB0; --teal-soft:#16302E; } }
+  body { margin:0; background:var(--page); color:var(--ink); font:14px/1.5 var(--ui); -webkit-font-smoothing:antialiased; }
+  header { padding:28px 32px 4px; max-width:1180px; }
+  h1 { margin:0 0 6px; font-size:22px; }
+  header p { margin:0 0 6px; color:var(--ink-2); max-width:820px; }
+  nav { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 0; }
+  nav a { color:var(--teal); background:var(--teal-soft); text-decoration:none; font-weight:600; font-size:12.5px; padding:3px 10px; border-radius:999px; }
+  main { display:grid; gap:22px; padding:18px 32px 40px; max-width:1180px; }
+  .opt, .rec { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px 22px; min-width:0; }
+  .head { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin-bottom:12px; }
+  h2 { margin:0; font-size:18px; display:flex; align-items:center; gap:10px; }
+  .num { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--teal-soft); color:var(--teal); font-size:13px; }
+  .font { color:var(--ink-3); font-size:12px; }
+  h3 { margin:16px 0 8px; font-size:12px; font-weight:600; color:var(--ink-2); text-transform:uppercase; letter-spacing:.06em; }
+  h3 .note { text-transform:none; letter-spacing:0; font-weight:400; color:var(--ink-3); margin-left:8px; }
+  .grid2 { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:12px; }
+  .grid4 { display:grid; grid-template-columns:max-content max-content minmax(0,1fr); gap:16px; }
+  .row { display:flex; gap:10px; }
+  .why { margin-top:14px; padding-top:12px; border-top:1px solid var(--line); color:var(--ink-2); display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:18px; }
+  .why p { margin:0; } .why b { color:var(--ink); }
+  .minline { margin:6px 0 0; color:var(--ink-2); font-size:12.5px; }
+  code { font:12px ui-monospace, "SF Mono", Menlo, monospace; }
+
+  /* ---- Contexts: each sets the logo colours and the app palette it sits in ---- */
+  .lt { --bg:#FFFFFF; --side:#EEEFF2; --line-c:#E3E5E8; --w-ink:#1D2228; --w-ink2:#5B6470; --w-ink3:#646C76; --logo:#009999; --divider:#C9CED4;
+        --teal:#0E7C74; --amber:#D4900F; --jf:#E9ECEF; --jr:#A3AAB3;
+        --tile:#232830; --tile-edge:transparent; --sfg:#E4E7EB; --tteal:#3DBDB0; --tamber:#F2B84B; }
+  .dk { --bg:#181B20; --side:#1F2329; --line-c:#2E333B; --w-ink:#E4E7EB; --w-ink2:#A3ACB7; --w-ink3:#959EA9; --logo:#FFFFFF; --divider:#3A4048;
+        --teal:#3DBDB0; --amber:#F2B84B; --jf:#0A0D10; --jr:#6B737D;
+        --tile:#2A3038; --tile-edge:rgba(255,255,255,.16); --sfg:#E4E7EB; --tteal:#3DBDB0; --tamber:#F2B84B; }
+  /* One colour: everything currentColor; the monogram tile is solid and its S is knocked out to the background. */
+  .mono { --teal:currentColor; --amber:currentColor; --jf:none; --jr:currentColor; --tile:currentColor; --tile-edge:none; --sfg:var(--bg); --tteal:var(--bg); --tamber:var(--bg); --w-ink:currentColor; --w-ink2:currentColor; }
+  .mono.ink { --bg:#FFFFFF; color:#1D2228; }
+  .mono.emb { --bg:#C9CED4; color:#8A929C; box-shadow: inset 0 1px 2px rgba(0,0,0,.18); }
+  .mono.emb svg { filter: drop-shadow(0 1px 0 rgba(255,255,255,.7)) drop-shadow(0 -1px 0 rgba(0,0,0,.18)); }
+
+  .pn { background:var(--bg); border-radius:10px; box-shadow:0 0 0 1px var(--line); display:flex; align-items:center; justify-content:center; min-width:0; }
+  .pn.big { height:170px; }
+  .pn.sq { width:120px; height:120px; flex:none; }
+  .pn.wide { height:120px; }
+  .mk96 { width:72px; height:72px; display:block; } .mk96.tall { width:48px; }
+
+  /* ---- Lockups: font-size drives everything ---- */
+  .lock { display:inline-flex; align-items:center; gap:.36em; color:var(--w-ink); white-space:nowrap; line-height:1; }
+  .lock .mk { width:1.2em; height:1.2em; flex:none; display:block; }
+  .w { font-family:var(--disp); font-weight:600; letter-spacing:-.012em; }
+  .w3 { letter-spacing:-.018em; }
+  .l-m4 .mk { width:1.15em; height:1.15em; }
+  .w4 { font-family:var(--ui); text-transform:uppercase; letter-spacing:.16em; font-size:.78em; margin-right:-.16em; }
+  .w5 span { font-weight:400; color:var(--w-ink2); }
+  .w2 { display:inline-flex; align-items:baseline; }
+  .w2 .s2 { width:.52em; height:.78em; align-self:baseline; margin-right:.02em; transform:translateY(.035em); }
+  .l-m2 { gap:0; }
+
+  /* ---- The app's title bar, copied from src/renderer/styles.css ---- */
+  .bars { display:grid; gap:10px; }
+  .bar { height:38px; display:flex; align-items:center; gap:8px; padding:0 14px; background:var(--side); border:1px solid var(--line-c); border-radius:10px 10px 0 0; font:13px/1.42 var(--ui); max-width:560px; }
+  .lights { display:flex; gap:8px; margin-right:10px; }
+  .lights i { width:12px; height:12px; border-radius:50%; display:block; }
+  .lights i:nth-child(1){background:#FF5F57}.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+  .brand { display:flex; align-items:center; gap:10px; }
+  .brand .brand { color:var(--logo); display:block; }
+  .bdiv { width:1px; height:16px; background:var(--divider); }
+  .bar .ver { margin-left:-4px; font-size:11px; color:var(--w-ink3); }
+  .lock.inbar { padding:2px 6px; gap:6px; }
+  .lock.inbar .mk:not(.s2) { width:var(--bm); height:var(--bm); }
+  .lock.inbar.l-m2 { gap:0; }
+
+  /* ---- Minimum size strips ---- */
+  .min { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; }
+  .pn.strip { justify-content:flex-start; gap:18px; padding:14px 16px; flex-wrap:wrap; align-items:flex-end; }
+  figure { margin:0; display:grid; justify-items:center; gap:6px; }
+  figure svg { display:block; }
+  figcaption { font-size:10.5px; color:#646C76; }
+  .below { opacity:.35; }
+  .below figcaption, figure:has(> .below) figcaption { text-decoration:line-through; }
+
+  .rec h2 { margin-bottom:8px; } .rec p { margin:0 0 8px; color:var(--ink-2); max-width:900px; } .rec b { color:var(--ink); }
+  .err { color:#fff; background:#BA3E0C; padding:6px 12px; font:12px ui-monospace, Menlo, monospace; }
+  @media (max-width: 900px) { .grid2, .grid4, .why, .min { grid-template-columns:minmax(0,1fr); } }
+</style>
+<script>
+  // Lavish runs this in a sandboxed iframe. The page is static; this only makes any error visible.
+  window.addEventListener('error', function (e) {
+    try { var d = document.createElement('div'); d.className = 'err'; d.textContent = 'Error: ' + (e.message || e); (document.body || document.documentElement).prepend(d); } catch (_) {}
+  });
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="m1" viewBox="0 0 24 24">
+  <g stroke-width="1.5"><circle cx="6" cy="6" r="4" style="fill:var(--jf);stroke:var(--jr)"/><circle cx="18" cy="6" r="4" style="fill:var(--jf);stroke:var(--jr)"/><circle cx="6" cy="18" r="4" style="fill:var(--jf);stroke:var(--jr)"/><circle cx="18" cy="18" r="4" style="fill:var(--jf);stroke:var(--jr)"/></g>
+  <path d="M6 6C6 13 18 11 18 18" fill="none" stroke-width="3" stroke-linecap="round" style="stroke:var(--teal)"/>
+  <circle cx="6" cy="6" r="2.6" style="fill:var(--teal)"/><circle cx="18" cy="18" r="2.6" style="fill:var(--teal)"/>
+  <circle cx="18" cy="6" r="2.3" style="fill:var(--amber)"/>
+</symbol>
+<symbol id="m2" viewBox="0 0 16 24">
+  <path d="M12.6 5.4C11.6 3.2 9.8 2.2 7.8 2.2 5.2 2.2 3.3 3.9 3.3 6.4 3.3 12.2 12.7 10.6 12.7 16.9 12.7 20 10.5 21.8 7.9 21.8 5.9 21.8 4.2 20.9 3.2 19" fill="none" stroke-width="3.1" stroke-linecap="round" style="stroke:var(--teal)"/>
+  <circle cx="12.9" cy="5.6" r="2.3" style="fill:var(--teal)"/><circle cx="3" cy="18.8" r="2.3" style="fill:var(--amber)"/>
+</symbol>
+<symbol id="m3" viewBox="0 0 24 24">
+  <rect x=".5" y=".5" width="23" height="23" rx="5.5" style="fill:var(--tile);stroke:var(--tile-edge)"/>
+  <path d="M15.46 6A4 4 0 1 0 12 12 4 4 0 1 1 8.54 18" fill="none" stroke-width="2" stroke-linecap="round" style="stroke:var(--sfg)"/>
+  <circle cx="12" cy="8" r="1.6" style="fill:var(--tteal)"/><circle cx="12" cy="16" r="1.6" style="fill:var(--tamber)"/>
+</symbol>
+<symbol id="m4" viewBox="0 0 16 16">
+  <g stroke-width="1"><rect x="6.5" y="1.5" width="3" height="3" rx=".75" style="fill:var(--jf);stroke:var(--jr)"/><rect x="1.5" y="11.5" width="3" height="3" rx=".75" style="fill:var(--jf);stroke:var(--jr)"/><rect x="6.5" y="11.5" width="3" height="3" rx=".75" style="fill:var(--jf);stroke:var(--jr)"/></g>
+  <path d="M3 3V8H13V13" fill="none" stroke-width="2" style="stroke:var(--teal)"/>
+  <rect x="1" y="1" width="4" height="4" rx="1" style="fill:var(--teal)"/><rect x="11" y="11" width="4" height="4" rx="1" style="fill:var(--teal)"/>
+  <rect x="11" y="1" width="4" height="4" rx="1" style="fill:var(--amber)"/>
+</symbol>
+<symbol id="m5" viewBox="0 0 24 24">
+  <rect x="3" y="3" width="18" height="13" rx="4.5" fill="none" stroke-width="2" style="stroke:var(--teal)"/>
+  <path d="M8.5 16C8.5 19.4 6.6 20.6 4.4 20.6" fill="none" stroke-width="2" stroke-linecap="round" style="stroke:var(--teal)"/>
+  <circle cx="4.2" cy="20.6" r="2.1" style="fill:var(--teal)"/>
+  <circle cx="12" cy="9.5" r="2.3" style="fill:var(--amber)"/>
+</symbol>
+<symbol id="brand" viewBox="0 0 76 12"><path fill="currentColor" fill-rule="evenodd" d="M0 0h76v12H0z"/></symbol></defs></svg>
+<header>
+  <h1>Switchboard logo: five directions</h1>
+  <p>A mark and wordmark for Switchboard itself, for the title bar next to the Brand logo, the README and release pages, the DMG background and an About window. All five start from the chosen Patch Panel icon: teal for a connected line, amber for "waiting on you". Each panel sets its own light or dark palette, so both show whatever your system appearance is.</p>
+  <p>Wordmarks are set in the macOS system font (SF Pro) for review; the final files would have them outlined to paths so they look the same everywhere.</p>
+  <nav><a href="#opt1">1. Jack and cable</a><a href="#opt2">2. Patched S</a><a href="#opt3">3. Two-jack monogram</a><a href="#opt4">4. Patch grid</a><a href="#opt5">5. Plugged-in message</a><a href="#rec">Recommendation</a></nav>
+</header>
+<main>
+
+<section class="opt" id="opt1">
+  <div class="head"><h2><span class="num">1</span>Jack and cable</h2><span class="font">Wordmark: SF Pro Display Semibold (system font; outline to paths for production)</span></div>
+  <div class="grid2">
+    <div class="pn lt big"><span class="lock l-m1" style="font-size:52px"><svg class="mk" aria-hidden="true"><use href="#m1"/></svg><span class="w w1">Switchboard</span></span></div>
+    <div class="pn dk big"><span class="lock l-m1" style="font-size:52px"><svg class="mk" aria-hidden="true"><use href="#m1"/></svg><span class="w w1">Switchboard</span></span></div>
+  </div>
+  <div class="grid4">
+    <div><h3>Mark alone</h3><div class="row"><div class="pn lt sq"><svg class="mk96" aria-hidden="true"><use href="#m1"/></svg></div><div class="pn dk sq"><svg class="mk96" aria-hidden="true"><use href="#m1"/></svg></div></div></div>
+    <div><h3>One colour</h3><div class="row"><div class="pn mono ink sq"><svg class="mk96" aria-hidden="true"><use href="#m1"/></svg></div><div class="pn mono emb sq"><svg class="mk96" aria-hidden="true"><use href="#m1"/></svg></div></div></div>
+    <div class="span2"><h3>One-colour lockup</h3><div class="pn mono ink wide"><span class="lock l-m1" style="font-size:30px"><svg class="mk" aria-hidden="true"><use href="#m1"/></svg><span class="w w1">Switchboard</span></span></div></div>
+  </div>
+  <h3>Title bar, real size</h3>
+  <div class="bars"><div class="bar lt"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand"><use href="#brand"/></svg><span class="bdiv" aria-hidden="true"></span><span class="lock l-m1 inbar" style="font-size:13px;--bm:18px"><svg class="mk" aria-hidden="true"><use href="#m1"/></svg><span class="w w1">Switchboard</span></span><span class="ver">0.1.0</span></span></div><div class="bar dk"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand"><use href="#brand"/></svg><span class="bdiv" aria-hidden="true"></span><span class="lock l-m1 inbar" style="font-size:13px;--bm:18px"><svg class="mk" aria-hidden="true"><use href="#m1"/></svg><span class="w w1">Switchboard</span></span><span class="ver">0.1.0</span></span></div></div>
+  <h3>Minimum size <span class="note">struck through = below the minimum</span></h3>
+  <div class="min"><div class="pn lt strip"><figure><svg width="48" height="48" class=""><use href="#m1"/></svg><figcaption>48</figcaption></figure><figure><svg width="32" height="32" class=""><use href="#m1"/></svg><figcaption>32</figcaption></figure><figure><svg width="24" height="24" class=""><use href="#m1"/></svg><figcaption>24</figcaption></figure><figure><svg width="20" height="20" class=""><use href="#m1"/></svg><figcaption>20</figcaption></figure><figure><svg width="16" height="16" class=""><use href="#m1"/></svg><figcaption>16</figcaption></figure><figure><svg width="14" height="14" class="below"><use href="#m1"/></svg><figcaption>14</figcaption></figure><figure><svg width="12" height="12" class="below"><use href="#m1"/></svg><figcaption>12</figcaption></figure></div><div class="pn lt strip"><figure class=""><span class="lock l-m1" style="font-size:18px"><svg class="mk" aria-hidden="true"><use href="#m1"/></svg><span class="w w1">Switchboard</span></span><figcaption>18 px text</figcaption></figure><figure class=""><span class="lock l-m1" style="font-size:13px"><svg class="mk" aria-hidden="true"><use href="#m1"/></svg><span class="w w1">Switchboard</span></span><figcaption>13 px text</figcaption></figure><figure class=""><span class="lock l-m1" style="font-size:11px"><svg class="mk" aria-hidden="true"><use href="#m1"/></svg><span class="w w1">Switchboard</span></span><figcaption>11 px text</figcaption></figure><figure class="below"><span class="lock l-m1" style="font-size:9px"><svg class="mk" aria-hidden="true"><use href="#m1"/></svg><span class="w w1">Switchboard</span></span><figcaption>9 px text</figcaption></figure></div></div>
+  <p class="minline">Mark reads down to <b>16 px</b>; the lockup down to <b>11 px</b> text.</p>
+  <div class="why"><p>The app icon with the rounded square taken off and the 3×3 grid cut to 2×2, the same cut the 16 px icon (<code>build/icon-small.svg</code>) already makes. Teal cable from top left to bottom right, amber "waiting on you" jack top right. Plain semibold wordmark beside it.</p><p><b>Gains.</b> Closest to the chosen icon, so the Dock, title bar and About window all say the same thing. Easiest to explain and to keep consistent.</p><p><b>Costs.</b> Four rings plus a cable is a lot of detail for 18 px: the empty jacks turn into grey smudges below 16 px. The wordmark itself carries no idea.</p></div>
+</section>
+
+<section class="opt" id="opt2">
+  <div class="head"><h2><span class="num">2</span>Patched S</h2><span class="font">Wordmark: SF Pro Display Semibold (system font; outline to paths for production)</span></div>
+  <div class="grid2">
+    <div class="pn lt big"><span class="lock l-m2" style="font-size:52px"><span class="w w2"><svg class="mk s2" aria-hidden="true"><use href="#m2"/></svg><span>witchboard</span></span></span></div>
+    <div class="pn dk big"><span class="lock l-m2" style="font-size:52px"><span class="w w2"><svg class="mk s2" aria-hidden="true"><use href="#m2"/></svg><span>witchboard</span></span></span></div>
+  </div>
+  <div class="grid4">
+    <div><h3>Mark alone</h3><div class="row"><div class="pn lt sq"><svg class="mk96 tall" aria-hidden="true"><use href="#m2"/></svg></div><div class="pn dk sq"><svg class="mk96 tall" aria-hidden="true"><use href="#m2"/></svg></div></div></div>
+    <div><h3>One colour</h3><div class="row"><div class="pn mono ink sq"><svg class="mk96 tall" aria-hidden="true"><use href="#m2"/></svg></div><div class="pn mono emb sq"><svg class="mk96 tall" aria-hidden="true"><use href="#m2"/></svg></div></div></div>
+    <div class="span2"><h3>One-colour lockup</h3><div class="pn mono ink wide"><span class="lock l-m2" style="font-size:30px"><span class="w w2"><svg class="mk s2" aria-hidden="true"><use href="#m2"/></svg><span>witchboard</span></span></span></div></div>
+  </div>
+  <h3>Title bar, real size</h3>
+  <div class="bars"><div class="bar lt"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand"><use href="#brand"/></svg><span class="bdiv" aria-hidden="true"></span><span class="lock l-m2 inbar" style="font-size:15px"><span class="w w2"><svg class="mk s2" aria-hidden="true"><use href="#m2"/></svg><span>witchboard</span></span></span><span class="ver">0.1.0</span></span></div><div class="bar dk"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand"><use href="#brand"/></svg><span class="bdiv" aria-hidden="true"></span><span class="lock l-m2 inbar" style="font-size:15px"><span class="w w2"><svg class="mk s2" aria-hidden="true"><use href="#m2"/></svg><span>witchboard</span></span></span><span class="ver">0.1.0</span></span></div></div>
+  <h3>Minimum size <span class="note">struck through = below the minimum</span></h3>
+  <div class="min"><div class="pn lt strip"><figure><svg width="32" height="48" class=""><use href="#m2"/></svg><figcaption>48</figcaption></figure><figure><svg width="21" height="32" class=""><use href="#m2"/></svg><figcaption>32</figcaption></figure><figure><svg width="16" height="24" class=""><use href="#m2"/></svg><figcaption>24</figcaption></figure><figure><svg width="13" height="20" class=""><use href="#m2"/></svg><figcaption>20</figcaption></figure><figure><svg width="11" height="16" class="below"><use href="#m2"/></svg><figcaption>16</figcaption></figure><figure><svg width="9" height="14" class="below"><use href="#m2"/></svg><figcaption>14</figcaption></figure><figure><svg width="8" height="12" class="below"><use href="#m2"/></svg><figcaption>12</figcaption></figure></div><div class="pn lt strip"><figure class=""><span class="lock l-m2" style="font-size:18px"><span class="w w2"><svg class="mk s2" aria-hidden="true"><use href="#m2"/></svg><span>witchboard</span></span></span><figcaption>18 px text</figcaption></figure><figure class=""><span class="lock l-m2" style="font-size:13px"><span class="w w2"><svg class="mk s2" aria-hidden="true"><use href="#m2"/></svg><span>witchboard</span></span></span><figcaption>13 px text</figcaption></figure><figure class="below"><span class="lock l-m2" style="font-size:11px"><span class="w w2"><svg class="mk s2" aria-hidden="true"><use href="#m2"/></svg><span>witchboard</span></span></span><figcaption>11 px text</figcaption></figure><figure class="below"><span class="lock l-m2" style="font-size:9px"><span class="w w2"><svg class="mk s2" aria-hidden="true"><use href="#m2"/></svg><span>witchboard</span></span></span><figcaption>9 px text</figcaption></figure></div></div>
+  <p class="minline">Mark reads down to <b>20 px</b>; the lockup down to <b>13 px</b> text.</p>
+  <div class="why"><p>The S is a patch cable: a teal plug in at the top, the cord bends into the letter, and the free end is the amber jack still waiting for an answer. The rest of the name is set plain so the S does all the work. The S alone is the mark.</p><p><b>Gains.</b> One idea, in the name itself. Reads as a word first and a picture second, which suits README headers and the DMG. No separate mark needed in tight spaces.</p><p><b>Costs.</b> In the title bar the S is only as tall as a capital, about 10 px, so the plugs become dots and it reads as a coloured S. The drawn S has to be redrawn to match the font's weight when the wordmark is outlined.</p></div>
+</section>
+
+<section class="opt" id="opt3">
+  <div class="head"><h2><span class="num">3</span>Two-jack monogram</h2><span class="font">Wordmark: SF Pro Display Semibold, lowercase (system font; outline to paths for production)</span></div>
+  <div class="grid2">
+    <div class="pn lt big"><span class="lock l-m3" style="font-size:52px"><svg class="mk" aria-hidden="true"><use href="#m3"/></svg><span class="w w3">switchboard</span></span></div>
+    <div class="pn dk big"><span class="lock l-m3" style="font-size:52px"><svg class="mk" aria-hidden="true"><use href="#m3"/></svg><span class="w w3">switchboard</span></span></div>
+  </div>
+  <div class="grid4">
+    <div><h3>Mark alone</h3><div class="row"><div class="pn lt sq"><svg class="mk96" aria-hidden="true"><use href="#m3"/></svg></div><div class="pn dk sq"><svg class="mk96" aria-hidden="true"><use href="#m3"/></svg></div></div></div>
+    <div><h3>One colour</h3><div class="row"><div class="pn mono ink sq"><svg class="mk96" aria-hidden="true"><use href="#m3"/></svg></div><div class="pn mono emb sq"><svg class="mk96" aria-hidden="true"><use href="#m3"/></svg></div></div></div>
+    <div class="span2"><h3>One-colour lockup</h3><div class="pn mono ink wide"><span class="lock l-m3" style="font-size:30px"><svg class="mk" aria-hidden="true"><use href="#m3"/></svg><span class="w w3">switchboard</span></span></div></div>
+  </div>
+  <h3>Title bar, real size</h3>
+  <div class="bars"><div class="bar lt"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand"><use href="#brand"/></svg><span class="bdiv" aria-hidden="true"></span><span class="lock l-m3 inbar" style="font-size:13px;--bm:18px"><svg class="mk" aria-hidden="true"><use href="#m3"/></svg><span class="w w3">switchboard</span></span><span class="ver">0.1.0</span></span></div><div class="bar dk"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand"><use href="#brand"/></svg><span class="bdiv" aria-hidden="true"></span><span class="lock l-m3 inbar" style="font-size:13px;--bm:18px"><svg class="mk" aria-hidden="true"><use href="#m3"/></svg><span class="w w3">switchboard</span></span><span class="ver">0.1.0</span></span></div></div>
+  <h3>Minimum size <span class="note">struck through = below the minimum</span></h3>
+  <div class="min"><div class="pn lt strip"><figure><svg width="48" height="48" class=""><use href="#m3"/></svg><figcaption>48</figcaption></figure><figure><svg width="32" height="32" class=""><use href="#m3"/></svg><figcaption>32</figcaption></figure><figure><svg width="24" height="24" class=""><use href="#m3"/></svg><figcaption>24</figcaption></figure><figure><svg width="20" height="20" class=""><use href="#m3"/></svg><figcaption>20</figcaption></figure><figure><svg width="16" height="16" class=""><use href="#m3"/></svg><figcaption>16</figcaption></figure><figure><svg width="14" height="14" class=""><use href="#m3"/></svg><figcaption>14</figcaption></figure><figure><svg width="12" height="12" class="below"><use href="#m3"/></svg><figcaption>12</figcaption></figure></div><div class="pn lt strip"><figure class=""><span class="lock l-m3" style="font-size:18px"><svg class="mk" aria-hidden="true"><use href="#m3"/></svg><span class="w w3">switchboard</span></span><figcaption>18 px text</figcaption></figure><figure class=""><span class="lock l-m3" style="font-size:13px"><svg class="mk" aria-hidden="true"><use href="#m3"/></svg><span class="w w3">switchboard</span></span><figcaption>13 px text</figcaption></figure><figure class=""><span class="lock l-m3" style="font-size:11px"><svg class="mk" aria-hidden="true"><use href="#m3"/></svg><span class="w w3">switchboard</span></span><figcaption>11 px text</figcaption></figure><figure class="below"><span class="lock l-m3" style="font-size:9px"><svg class="mk" aria-hidden="true"><use href="#m3"/></svg><span class="w w3">switchboard</span></span><figcaption>9 px text</figcaption></figure></div></div>
+  <p class="minline">Mark reads down to <b>14 px</b>; the lockup down to <b>11 px</b> text.</p>
+  <div class="why"><p>An S built from two jacks stacked on top of each other: each half of the letter is a jack ring opened up, with its centre lit, teal on top (connected) and amber below (waiting). It sits in a small dark tile that echoes the app icon. Lowercase wordmark to keep it quiet next to the uppercase Brand logo.</p><p><b>Gains.</b> The tile is a self-contained badge: it works on any background, as a favicon, in a menu bar, as an embossed seal. Strongest at small sizes of the five because it is one thick stroke and two dots.</p><p><b>Costs.</b> A dark tile is heavy next to the Brand logo in the light title bar; two logos in boxes compete. The jack idea is subtle: most people will see "S in a box with two dots".</p></div>
+</section>
+
+<section class="opt" id="opt4">
+  <div class="head"><h2><span class="num">4</span>Patch grid</h2><span class="font">Wordmark: SF Pro Text Semibold, caps, +16% tracking (system font; outline to paths for production)</span></div>
+  <div class="grid2">
+    <div class="pn lt big"><span class="lock l-m4" style="font-size:52px"><svg class="mk" aria-hidden="true"><use href="#m4"/></svg><span class="w w4">Switchboard</span></span></div>
+    <div class="pn dk big"><span class="lock l-m4" style="font-size:52px"><svg class="mk" aria-hidden="true"><use href="#m4"/></svg><span class="w w4">Switchboard</span></span></div>
+  </div>
+  <div class="grid4">
+    <div><h3>Mark alone</h3><div class="row"><div class="pn lt sq"><svg class="mk96" aria-hidden="true"><use href="#m4"/></svg></div><div class="pn dk sq"><svg class="mk96" aria-hidden="true"><use href="#m4"/></svg></div></div></div>
+    <div><h3>One colour</h3><div class="row"><div class="pn mono ink sq"><svg class="mk96" aria-hidden="true"><use href="#m4"/></svg></div><div class="pn mono emb sq"><svg class="mk96" aria-hidden="true"><use href="#m4"/></svg></div></div></div>
+    <div class="span2"><h3>One-colour lockup</h3><div class="pn mono ink wide"><span class="lock l-m4" style="font-size:30px"><svg class="mk" aria-hidden="true"><use href="#m4"/></svg><span class="w w4">Switchboard</span></span></div></div>
+  </div>
+  <h3>Title bar, real size</h3>
+  <div class="bars"><div class="bar lt"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand"><use href="#brand"/></svg><span class="bdiv" aria-hidden="true"></span><span class="lock l-m4 inbar" style="font-size:13px;--bm:16px"><svg class="mk" aria-hidden="true"><use href="#m4"/></svg><span class="w w4">Switchboard</span></span><span class="ver">0.1.0</span></span></div><div class="bar dk"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand"><use href="#brand"/></svg><span class="bdiv" aria-hidden="true"></span><span class="lock l-m4 inbar" style="font-size:13px;--bm:16px"><svg class="mk" aria-hidden="true"><use href="#m4"/></svg><span class="w w4">Switchboard</span></span><span class="ver">0.1.0</span></span></div></div>
+  <h3>Minimum size <span class="note">struck through = below the minimum</span></h3>
+  <div class="min"><div class="pn lt strip"><figure><svg width="48" height="48" class=""><use href="#m4"/></svg><figcaption>48</figcaption></figure><figure><svg width="32" height="32" class=""><use href="#m4"/></svg><figcaption>32</figcaption></figure><figure><svg width="24" height="24" class=""><use href="#m4"/></svg><figcaption>24</figcaption></figure><figure><svg width="20" height="20" class=""><use href="#m4"/></svg><figcaption>20</figcaption></figure><figure><svg width="16" height="16" class=""><use href="#m4"/></svg><figcaption>16</figcaption></figure><figure><svg width="14" height="14" class="below"><use href="#m4"/></svg><figcaption>14</figcaption></figure><figure><svg width="12" height="12" class="below"><use href="#m4"/></svg><figcaption>12</figcaption></figure></div><div class="pn lt strip"><figure class=""><span class="lock l-m4" style="font-size:18px"><svg class="mk" aria-hidden="true"><use href="#m4"/></svg><span class="w w4">Switchboard</span></span><figcaption>18 px text</figcaption></figure><figure class=""><span class="lock l-m4" style="font-size:13px"><svg class="mk" aria-hidden="true"><use href="#m4"/></svg><span class="w w4">Switchboard</span></span><figcaption>13 px text</figcaption></figure><figure class=""><span class="lock l-m4" style="font-size:11px"><svg class="mk" aria-hidden="true"><use href="#m4"/></svg><span class="w w4">Switchboard</span></span><figcaption>11 px text</figcaption></figure><figure class=""><span class="lock l-m4" style="font-size:9px"><svg class="mk" aria-hidden="true"><use href="#m4"/></svg><span class="w w4">Switchboard</span></span><figcaption>9 px text</figcaption></figure></div></div>
+  <p class="minline">Mark reads down to <b>16 px</b>; the lockup down to <b>9 px</b> text.</p>
+  <div class="why"><p>The icon on a pixel grid: square jacks, and the cable routed at right angles like a wire on a panel, top left to bottom right, amber top right. Drawn on a 16-unit grid so at 16 px every edge lands on a whole pixel. Tracked capitals read like a label engraved on hardware.</p><p><b>Gains.</b> The crispest at title-bar size, by construction. The capitals are short, so the lockup sits low and calm next to the Brand logo, and it reads like equipment, which fits a tool for engineers.</p><p><b>Costs.</b> Loses the curve of the icon's cable, so the family link is in layout and colour only. Pixel-perfect only at 16, 32 and 48 px; at other sizes it is merely clean. Tracked caps take more width.</p></div>
+</section>
+
+<section class="opt" id="opt5">
+  <div class="head"><h2><span class="num">5</span>Plugged-in message</h2><span class="font">Wordmark: SF Pro Display, Semibold + Regular (system font; outline to paths for production)</span></div>
+  <div class="grid2">
+    <div class="pn lt big"><span class="lock l-m5" style="font-size:52px"><svg class="mk" aria-hidden="true"><use href="#m5"/></svg><span class="w w5">Switch<span>board</span></span></span></div>
+    <div class="pn dk big"><span class="lock l-m5" style="font-size:52px"><svg class="mk" aria-hidden="true"><use href="#m5"/></svg><span class="w w5">Switch<span>board</span></span></span></div>
+  </div>
+  <div class="grid4">
+    <div><h3>Mark alone</h3><div class="row"><div class="pn lt sq"><svg class="mk96" aria-hidden="true"><use href="#m5"/></svg></div><div class="pn dk sq"><svg class="mk96" aria-hidden="true"><use href="#m5"/></svg></div></div></div>
+    <div><h3>One colour</h3><div class="row"><div class="pn mono ink sq"><svg class="mk96" aria-hidden="true"><use href="#m5"/></svg></div><div class="pn mono emb sq"><svg class="mk96" aria-hidden="true"><use href="#m5"/></svg></div></div></div>
+    <div class="span2"><h3>One-colour lockup</h3><div class="pn mono ink wide"><span class="lock l-m5" style="font-size:30px"><svg class="mk" aria-hidden="true"><use href="#m5"/></svg><span class="w w5">Switch<span>board</span></span></span></div></div>
+  </div>
+  <h3>Title bar, real size</h3>
+  <div class="bars"><div class="bar lt"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand"><use href="#brand"/></svg><span class="bdiv" aria-hidden="true"></span><span class="lock l-m5 inbar" style="font-size:13px;--bm:18px"><svg class="mk" aria-hidden="true"><use href="#m5"/></svg><span class="w w5">Switch<span>board</span></span></span><span class="ver">0.1.0</span></span></div><div class="bar dk"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand"><use href="#brand"/></svg><span class="bdiv" aria-hidden="true"></span><span class="lock l-m5 inbar" style="font-size:13px;--bm:18px"><svg class="mk" aria-hidden="true"><use href="#m5"/></svg><span class="w w5">Switch<span>board</span></span></span><span class="ver">0.1.0</span></span></div></div>
+  <h3>Minimum size <span class="note">struck through = below the minimum</span></h3>
+  <div class="min"><div class="pn lt strip"><figure><svg width="48" height="48" class=""><use href="#m5"/></svg><figcaption>48</figcaption></figure><figure><svg width="32" height="32" class=""><use href="#m5"/></svg><figcaption>32</figcaption></figure><figure><svg width="24" height="24" class=""><use href="#m5"/></svg><figcaption>24</figcaption></figure><figure><svg width="20" height="20" class=""><use href="#m5"/></svg><figcaption>20</figcaption></figure><figure><svg width="16" height="16" class=""><use href="#m5"/></svg><figcaption>16</figcaption></figure><figure><svg width="14" height="14" class="below"><use href="#m5"/></svg><figcaption>14</figcaption></figure><figure><svg width="12" height="12" class="below"><use href="#m5"/></svg><figcaption>12</figcaption></figure></div><div class="pn lt strip"><figure class=""><span class="lock l-m5" style="font-size:18px"><svg class="mk" aria-hidden="true"><use href="#m5"/></svg><span class="w w5">Switch<span>board</span></span></span><figcaption>18 px text</figcaption></figure><figure class=""><span class="lock l-m5" style="font-size:13px"><svg class="mk" aria-hidden="true"><use href="#m5"/></svg><span class="w w5">Switch<span>board</span></span></span><figcaption>13 px text</figcaption></figure><figure class=""><span class="lock l-m5" style="font-size:11px"><svg class="mk" aria-hidden="true"><use href="#m5"/></svg><span class="w w5">Switch<span>board</span></span></span><figcaption>11 px text</figcaption></figure><figure class="below"><span class="lock l-m5" style="font-size:9px"><svg class="mk" aria-hidden="true"><use href="#m5"/></svg><span class="w w5">Switch<span>board</span></span></span><figcaption>9 px text</figcaption></figure></div></div>
+  <p class="minline">Mark reads down to <b>16 px</b>; the lockup down to <b>11 px</b> text.</p>
+  <div class="why"><p>A speech bubble whose tail keeps going as a cable and ends in a plug, with an amber light inside: a message from an agent, on a line, waiting for you. The wordmark splits the name by weight, "Switch" strong and "board" lighter.</p><p><b>Gains.</b> Says what the app does (messages and asks) rather than how the name came about. A speech bubble is understood at any size and in any culture.</p><p><b>Costs.</b> Furthest from the chosen icon, so the Dock icon and the title bar no longer match. Chat bubbles are common in other products' logos, so this one depends on the cable tail to stand apart.</p></div>
+</section>
+<section class="rec" id="rec">
+  <h2>Recommendation: 4, Patch grid, with 1 as the runner-up</h2>
+  <p><b>Patch grid</b> is the only one built for the place it will be seen most, the 38 px title bar: drawn on a 16-unit grid, every edge lands on a pixel at 16 px, so it stays sharp on non-Retina screens too. The tracked capitals sit low next to the Brand logo instead of competing with it, and keep the "equipment label" feel of a switchboard. It keeps the icon's layout and colours (teal top left to bottom right, amber top right), so it still belongs with the Dock icon.</p>
+  <p><b>If the curved cable matters more than crispness</b>, take <b>1, Jack and cable</b>: it is the icon itself, simplified, and the most obviously related. Its weak spot is detail below 16 px.</p>
+  <p><b>Patched S</b> is the best-looking wordmark on the README and DMG, but the weakest in the title bar. It could be the big-size wordmark alongside 4's mark for small sizes, at the cost of running two marks.</p>
+</section>
+</main>
+</body>
+</html>

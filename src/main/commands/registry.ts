@@ -1,12 +1,7 @@
 import type { Caller, CommandInfo, CommandResult, RunCommand } from '../../shared/commands';
+import type { Settings } from '../../shared/types';
 
 export type Command = CommandInfo & { run?: (args: Record<string, unknown>) => Promise<unknown> };
-
-/**
- * What execute reads from settings, structurally, so Settings fits before and after it gains `cli` (Task 2).
- * `& object` stops TypeScript's all-optional "weak type" check rejecting a Settings that has no `cli` yet.
- */
-export type CommandSettings = { cli?: { allowSend?: boolean } } & object;
 
 /** IPC args are untrusted: anything but a plain object becomes `{}`. */
 export function argsOf(x: unknown): Record<string, unknown> {
@@ -43,7 +38,7 @@ export class CommandRegistry {
     return this.short.get(name);
   }
 
-  async execute(id: string, args: Record<string, unknown>, caller: Caller, settings: CommandSettings): Promise<CommandResult> {
+  async execute(id: string, args: Record<string, unknown>, caller: Caller, settings: Settings): Promise<CommandResult> {
     const c = this.cmds.get(id);
     if (!c) return { ok: false, error: `There's no command ${id}.` };
     const denied = this.denied(c, caller, settings);
@@ -67,11 +62,11 @@ export class CommandRegistry {
   }
 
   /** Why `caller` may not run `c` (spec 5.6), or undefined when it may. */
-  private denied(c: Command, caller: Caller, settings: CommandSettings): string | undefined {
+  private denied(c: Command, caller: Caller, settings: Settings): string | undefined {
     const cap = c.capability;
     if (!cap || caller.kind === 'ui') return undefined;
     if (caller.kind === 'plugin') return caller.granted.includes(cap) ? undefined : `The plugin ${caller.id} hasn't been granted ${cap}.`;
-    if (cap === 'agents.send' && settings.cli?.allowSend !== true) return SEND_OFF;
+    if (cap === 'agents.send' && settings.cli.allowSend !== true) return SEND_OFF;
     return undefined;
   }
 }

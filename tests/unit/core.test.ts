@@ -16,6 +16,7 @@ import { Sender } from '../../src/main/send/sender';
 import { decide } from '../../src/main/notify/policy';
 import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
 import type { ClassifyFn, CommandRunner, Delivery, RunResult, Session } from '../../src/shared/types';
+import { tempSettings } from '../helpers/settings';
 
 const fx = (p: string) => fs.readFileSync(path.join(__dirname, '../fixtures', p), 'utf8');
 const screen = (name: string) => fx(`screens/${name}.txt`);
@@ -122,6 +123,7 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
   let n = 0;
   const core = new Core({
     repo,
+    settings: tempSettings(tmp),
     runners: new Map([['local', runner]]),
     sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected' }),
     detector: new AskDetector({ classify: opts.modelOff ? null : classify, minModelChars: 10, idGen: () => `ask-${++n}` }),
@@ -491,6 +493,28 @@ describe('Core', () => {
     await w.core.start();
     expect(w.repo.thread(later).map((i) => i.text)).toEqual(['Imported on the second start']);
     expect(w.repo.settings().imported).toBe(true);
+  });
+
+  // Spec 5.4: preferences live in settings.json, app state in the database; the snapshot shows both.
+  test('updateSettings writes preferences to settings.json and app state to the database', async () => {
+    const file = path.join(tmp, 'User', 'settings.json');
+    await w.core.api.updateSettings({ notify: { soundsOn: false }, classifier: { setupDismissed: true }, hooksOffered: true });
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ 'notify.soundsOn': false });
+    expect(w.repo.settings()).toMatchObject({ hooksOffered: true, classifier: { setupDismissed: true } });
+    const s = w.core.snapshot();
+    expect(s.settings.notify.soundsOn).toBe(false);
+    expect(s.settings.hooksOffered).toBe(true);
+    expect(s.settings.classifier).toEqual({ provider: 'ollama', setupDismissed: true });
+    expect(s.settings).not.toHaveProperty('preferencesMoved');
+    expect(s.configProblems).toEqual([]);
+
+    // A broken file: the call still settles, the app state is still saved, and the snapshot says what's wrong.
+    fs.writeFileSync(file, '{ "notify.soundsOn": false,, }');
+    await w.core.api.updateSettings({ retentionDays: 30, imported: true });
+    expect(fs.readFileSync(file, 'utf8')).toBe('{ "notify.soundsOn": false,, }');
+    expect(w.repo.settings().imported).toBe(true);
+    expect(w.core.snapshot().settings.notify.soundsOn).toBe(false);
+    expect(w.core.snapshot().configProblems[0].message).toMatch(/^settings\.json has an error on line 1/);
   });
 
   test('snapshot classifierStatus follows classifier.status()', () => {
@@ -973,6 +997,69 @@ describe('Core', () => {
       await until(() => progress.length >= 2 && progress.at(-1) === undefined);
       expect(progress).toContainEqual({ done: 1, total: 2 });
       expect(w.core.snapshot().importing).toBeUndefined();
+    });
+  });
+  // Spec 6.11 "Removing agents", Task G5: removing is a flag in the app's own database; no file is touched.
+  describe('removing agents', () => {
+    /** Every file under the projects dir with its size and mtime. */
+    const files = (dir: string): string[] =>
+      fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((d) => d.isFile())
+        .map((d) => { const p = path.join(d.parentPath, d.name); const st = fs.statSync(p); return `${p} ${st.size} ${st.mtimeMs}`; }).sort();
+    const polls = () => w.calls.filter((c) => c[0] === 'claude' && c[1] === 'agents').length;
+
+    test('trash closes open asks as handled and keeps to-dos; restore brings it back; no transcript file changes', async () => {
+      const projects = path.dirname(path.dirname(w.transcriptOf(SID)));
+      w.say(MAILPIT);
+      const ask = await until(() => openAsks()[0]);
+      const before = files(projects);
+      await w.core.api.toggleTodo(ask.itemId!);
+      w.clock.t += 1000;
+      await w.core.api.trashSession(SID);
+      expect(session()?.trashedAt).toBe(w.clock.t);
+      expect(w.repo.ask(ask.id)).toMatchObject({ state: 'handled', closedAt: w.clock.t });
+      expect(w.core.snapshot().todos.map((t) => t.itemId)).toEqual([ask.itemId]);
+      expect(w.repo.listSessions().find((s) => s.id === SID)?.trashedAt).toBe(w.clock.t); // survives a restart
+      await w.core.api.restoreSession(SID);
+      expect(session()?.trashedAt ?? null).toBeNull();
+      expect(w.repo.listSessions().find((s) => s.id === SID)?.trashedAt ?? null).toBeNull();
+      expect(files(projects)).toEqual(before);
+    });
+
+    test('a new ask from a trashed agent brings it back, and the ask shows as usual', async () => {
+      await w.core.api.trashSession(SID);
+      w.say(MAILPIT);
+      const ask = await until(() => openAsks()[0]);
+      expect(ask.sessionId).toBe(SID);
+      expect(session()?.trashedAt ?? null).toBeNull();
+      await until(() => w.notes.find((n) => n.askId === ask.id));
+    });
+
+    test('a Lavish review ask from a trashed agent brings it back too, with its panel', async () => {
+      await w.core.api.trashSession(SID);
+      w.lavish.list = fx('lavish-list.txt').replace(',1,none', ',0,agent-listener');
+      const ask = await until(() => openAsks().find((a) => a.kind === 'review'));
+      expect(ask.sessionId).toBe(SID);
+      await until(() => w.notes.find((n) => n.askId === ask.id));
+      expect(session()?.trashedAt ?? null).toBeNull();
+    });
+
+    test('a new message without an ask leaves it in Trash', async () => {
+      await w.core.api.trashSession(SID);
+      w.say('All done. The tests pass.');
+      await until(() => thread().some((i) => i.text === 'All done. The tests pass.'));
+      await new Promise((r) => setTimeout(r, 100));
+      expect(openAsks()).toEqual([]);
+      expect(session()?.trashedAt).toBe(w.clock.t);
+    });
+
+    test('discovery seeing the session again does not un-trash it', async () => {
+      await w.core.api.trashSession(SID);
+      const n = polls();
+      w.agents[0] = { ...AGENT, status: 'idle' }; // a changed session, stored again
+      await until(() => polls() >= n + 3);
+      expect(session()).toMatchObject({ status: 'idle', trashedAt: w.clock.t });
+      expect(w.notes.filter((x) => x.event === 'turn-finished'), 'a removed agent shows no panels').toEqual([]);
+      expect(w.repo.listSessions().find((s) => s.id === SID)?.trashedAt).toBe(w.clock.t);
     });
   });
 });

@@ -24,6 +24,7 @@ export interface FakeCall {
  * To-dos and saved answers are kept in memory, so the to-do icon, the sidebar list and the Saved answers view work.
  * Optional `checks` (machine -> state) is what checkMachine finds; connected closes the machine's ask, as Core does.
  * A `hosts` settings change turns machines on or off, as Core does.
+ * trashSession flags the session and closes its open asks as handled, as Core does; restoreSession clears the flag.
  * Local models (Task G1): each checkModels call moves Snapshot.modelSetup to the next of the optional `setups`;
  * searchModels serves `hfModels`, modelQuants serves `quants` (model id -> quantizations), and pullModel shows
  * half its progress, then finishes: the model is set, and the state is ready.
@@ -81,6 +82,11 @@ export class FakeCore {
         this.snap = { ...this.snap, sessions };
         this.emitter.emit('snapshot', this.snap);
       },
+      trashSession: async (id) => {
+        const asks = this.snap.asks.map((a) => (a.sessionId === id && a.state === 'open' ? { ...a, state: 'handled' as const, closedAt: Date.now() } : a));
+        this.set({ asks, sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, trashedAt: Date.now() } : s)) });
+      },
+      restoreSession: async (id) => this.set({ sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, trashedAt: null } : s)) }),
       setViewing: nothing,
       checkForUpdates: nothing,
       installUpdate: nothing,
@@ -181,6 +187,6 @@ export class FakeCore {
       claudeFiles?: string[];
     };
     const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore(snap, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles);
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles);
   }
 }

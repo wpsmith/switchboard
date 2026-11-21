@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { openDb } from '../../../src/main/store/db';
 import { Repo } from '../../../src/main/store/repo';
-import { DEFAULT_SETTINGS } from '../../../src/shared/defaults';
 import type { ThreadItem, Session, Ask, SavedAnswer, Review } from '../../../src/shared/types';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -129,18 +128,14 @@ describe('Repo', () => {
     }
   });
 
-  test('settings() defaults to DEFAULT_SETTINGS and updateSettings merges', () => {
+  test('settings() holds only app state: preferences in a patch are ignored (they live in settings.json)', () => {
     const { repo, cleanup } = tempDb();
     try {
-      const settings1 = repo.settings();
-      expect(settings1).toEqual(DEFAULT_SETTINGS);
-
-      repo.updateSettings({ notify: { reminderEveryMin: 15 } });
-      const settings2 = repo.settings();
-      expect(settings2.notify.reminderEveryMin).toBe(15);
-      expect(settings2.notify.delivery).toEqual(DEFAULT_SETTINGS.notify.delivery);
-      expect(settings2.notify.reminderMax).toBe(DEFAULT_SETTINGS.notify.reminderMax);
-      expect(settings2.retentionDays).toBe(DEFAULT_SETTINGS.retentionDays);
+      expect(repo.settings()).toEqual({});
+      repo.updateSettings({ notify: { reminderEveryMin: 15 }, hooksOffered: true });
+      repo.updateSettings({ classifier: { provider: 'bedrock', setupDismissed: true }, imported: true });
+      expect(repo.settings()).toEqual({ hooksOffered: true, imported: true, classifier: { setupDismissed: true } });
+      expect(repo.settingsBlob()).toEqual({ hooksOffered: true, imported: true, classifier: { setupDismissed: true } });
     } finally {
       cleanup();
     }
@@ -170,6 +165,28 @@ describe('Repo', () => {
       const columns = stmt.all() as Array<{ name: string }>;
       const columnNames = columns.map(c => c.name);
       expect(columnNames).toEqual(['id', 'session_id', 'kind', 'ts', 'text', 'source', 'ask_id', 'review_id']);
+    } finally {
+      cleanup();
+    }
+  });
+  test('migration 4 adds sessions.trashed_at to an existing database file, keeping its rows (Task G5)', () => {
+    const { path, db, repo, cleanup } = tempDb();
+    try {
+      const s: Session = {
+        id: 's1', machine: 'local', name: 'keeper', cwd: '/tmp/keeper', transcriptPath: '/tmp/keeper/s1.jsonl', pid: null,
+        status: 'idle', target: { kind: 'none' }, muted: true, lastActivity: 1_000
+      };
+      repo.upsertSession(s);
+      // Back to the version 3 file an older build left behind.
+      db.exec('ALTER TABLE sessions DROP COLUMN trashed_at; PRAGMA user_version = 3;');
+      db.close();
+      const again = openDb(path);
+      expect((again.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4);
+      const r = new Repo(again);
+      expect(r.listSessions()).toEqual([{ ...s, trashedAt: null }]);
+      r.upsertSession({ ...s, trashedAt: 5_000 });
+      expect(r.listSessions()[0].trashedAt).toBe(5_000);
+      again.close();
     } finally {
       cleanup();
     }

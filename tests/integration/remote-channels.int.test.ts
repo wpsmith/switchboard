@@ -18,6 +18,7 @@ import { Repo } from '../../src/main/store/repo';
 import { openDb } from '../../src/main/store/db';
 import type { CommandRunner, MachineId, RunResult } from '../../src/shared/types';
 import { startHarness } from './harness/container';
+import { tempSettings } from '../helpers/settings';
 
 type Harness = Awaited<ReturnType<typeof startHarness>>;
 
@@ -84,6 +85,7 @@ describe('six sessions on one remote host', () => {
     fs.mkdirSync(path.join(root, 'ssh'), { mode: 0o700 });
     core = new Core({
       repo,
+      settings: tempSettings(root),
       runners,
       sender: new Sender({ runnerFor: (m) => runners.get(m)!, machineState: () => 'connected' }),
       detector: new AskDetector({ classify: null, minModelChars: 40, idGen: randomUUID }),

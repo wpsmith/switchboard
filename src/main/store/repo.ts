@@ -11,7 +11,6 @@ import type {
   DeepPartial,
   MachineId
 } from '../../shared/types';
-import { DEFAULT_SETTINGS } from '../../shared/defaults';
 
 // A type, not an interface: node:sqlite rows are Records, and only a type literal converts from one.
 type AskRow = {
@@ -72,8 +71,8 @@ export class Repo {
       .prepare(
         `INSERT INTO sessions (id, machine, name, cwd, transcript_path, pid, status,
                                target_kind, target_machine, target_pane, target_label,
-                               muted, last_activity)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                               muted, last_activity, trashed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            machine = excluded.machine,
            name = excluded.name,
@@ -86,7 +85,8 @@ export class Repo {
            target_pane = excluded.target_pane,
            target_label = excluded.target_label,
            muted = excluded.muted,
-           last_activity = excluded.last_activity`
+           last_activity = excluded.last_activity,
+           trashed_at = excluded.trashed_at`
       )
       .run(
         s.id,
@@ -101,7 +101,8 @@ export class Repo {
         s.target.kind !== 'none' ? s.target.pane : null,
         s.target.kind !== 'none' ? s.target.label : null,
         s.muted ? 1 : 0,
-        s.lastActivity
+        s.lastActivity,
+        s.trashedAt ?? null
       );
   }
 
@@ -120,6 +121,7 @@ export class Repo {
       target_label: string | null;
       muted: number;
       last_activity: number;
+      trashed_at: number | null;
     }>;
 
     return rows.map(r => ({
@@ -140,7 +142,8 @@ export class Repo {
               label: r.target_label!
             },
       muted: r.muted === 1,
-      lastActivity: r.last_activity
+      lastActivity: r.last_activity,
+      trashedAt: r.trashed_at
     }));
   }
 
@@ -456,28 +459,53 @@ export class Repo {
     }));
   }
 
-  settings(): Settings {
-    const row = this.db.prepare('SELECT data FROM settings WHERE id = 1').get() as
-      | { data: string }
-      | undefined;
-
-    if (!row) return DEFAULT_SETTINGS;
-
-    const stored = JSON.parse(row.data);
-    return deepMerge(DEFAULT_SETTINGS, stored);
+  /** The settings row as stored: app state, plus the preferences of builds before settings.json (spec 5.4). */
+  settingsBlob(): Record<string, unknown> | undefined {
+    const row = this.db.prepare('SELECT data FROM settings WHERE id = 1').get() as { data: string } | undefined;
+    return row && JSON.parse(row.data);
   }
 
-  updateSettings(patch: DeepPartial<Settings>): void {
-    const current = this.settings();
-    const merged = deepMerge(current, patch);
+  setSettingsBlob(data: Record<string, unknown>): void {
     this.db
       .prepare(
         `INSERT INTO settings (id, data)
          VALUES (1, ?)
          ON CONFLICT (id) DO UPDATE SET data = excluded.data`
       )
-      .run(JSON.stringify(merged));
+      .run(JSON.stringify(data));
   }
+
+  /** App state only; preferences are in settings.json (config/settings-store.ts). */
+  settings(): AppState {
+    return appState(this.settingsBlob() ?? {});
+  }
+
+  /** Merges the app state in `patch` into the row; anything else in it is ignored. */
+  updateSettings(patch: DeepPartial<Settings> & { preferencesMoved?: true }): void {
+    this.setSettingsBlob(deepMerge(this.settingsBlob() ?? {}, appState(patch)));
+  }
+}
+
+/** What the database keeps of Settings (spec 5.4): first-run and setup flags, never preferences. */
+// A type, not an interface, so it fits the row's Record type.
+export type AppState = {
+  hooksOffered?: boolean;
+  imported?: boolean;
+  classifier?: { setupDismissed?: boolean };
+  /** Set once the preferences in this row were moved to settings.json. */
+  preferencesMoved?: true;
+};
+
+/** The app state in `o`, leaving out what isn't set. */
+export function appState(o: DeepPartial<Settings> & { preferencesMoved?: true }): AppState {
+  const { hooksOffered, imported, preferencesMoved } = o;
+  const setupDismissed = o.classifier?.setupDismissed;
+  return {
+    ...(hooksOffered !== undefined && { hooksOffered }),
+    ...(imported !== undefined && { imported }),
+    ...(setupDismissed !== undefined && { classifier: { setupDismissed } }),
+    ...(preferencesMoved && { preferencesMoved })
+  };
 }
 
 export function deepMerge<T>(target: T, source: DeepPartial<T>): T {

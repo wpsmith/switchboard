@@ -11,6 +11,7 @@ import { openDb } from '../../src/main/store/db';
 import { AskDetector } from '../../src/main/asks/detector';
 import { Sender } from '../../src/main/send/sender';
 import type { Ask, Session } from '../../src/shared/types';
+import { tempSettings } from '../helpers/settings';
 
 const SESSION: Session = {
   id: 's1', machine: 'local', name: 'keeper', cwd: '/tmp/keeper', transcriptPath: '/tmp/keeper/s1.jsonl', pid: null,
@@ -35,6 +36,7 @@ beforeEach(async () => {
   const classify = async () => null;
   core = new Core({
     repo,
+    settings: tempSettings(tmp),
     runners: new Map(),
     sender: new Sender({ runnerFor: () => undefined as never, machineState: () => 'connected' }),
     detector: new AskDetector({ classify, minModelChars: 10, idGen: () => 'x' }),

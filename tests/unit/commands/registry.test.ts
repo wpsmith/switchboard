@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CommandRegistry } from '../../../src/main/commands/registry';
+import { DEFAULT_SETTINGS } from '../../../src/shared/defaults';
+
+const SEND_ON = { ...DEFAULT_SETTINGS, cli: { ...DEFAULT_SETTINGS.cli, allowSend: true } };
 
 const SEND_OFF = 'Sending text from the terminal is off. Set cli.allowSend to true to allow it.';
 const send = (reg: CommandRegistry) => {
@@ -14,49 +17,48 @@ describe('CommandRegistry', () => {
   it('blocks agents.send from the CLI unless cli.allowSend is true', async () => {
     const reg = new CommandRegistry(() => {});
     const run = send(reg);
-    expect(await reg.execute('agent.send', {}, { kind: 'cli' }, {})).toEqual({ ok: false, error: SEND_OFF });
-    expect(await reg.execute('agent.send', {}, { kind: 'cli' }, { cli: { allowSend: false } })).toEqual({ ok: false, error: SEND_OFF });
+    expect(await reg.execute('agent.send', {}, { kind: 'cli' }, DEFAULT_SETTINGS)).toEqual({ ok: false, error: SEND_OFF });
     expect(run).not.toHaveBeenCalled();
-    expect(await reg.execute('agent.send', { text: 'hi' }, { kind: 'cli' }, { cli: { allowSend: true } })).toEqual({ ok: true, value: 'typed' });
+    expect(await reg.execute('agent.send', { text: 'hi' }, { kind: 'cli' }, SEND_ON)).toEqual({ ok: true, value: 'typed' });
     expect(run).toHaveBeenCalledWith({ text: 'hi' });
   });
 
   it('lets the CLI run asks.answer commands', async () => {
     const reg = new CommandRegistry(() => {});
     reg.register({ id: 'asks.answerOption', title: 'Asks: Answer', category: 'Asks', capability: 'asks.answer', runsIn: 'main', run: async () => 1 });
-    expect(await reg.execute('asks.answerOption', {}, { kind: 'cli' }, {})).toEqual({ ok: true, value: 1 });
+    expect(await reg.execute('asks.answerOption', {}, { kind: 'cli' }, DEFAULT_SETTINGS)).toEqual({ ok: true, value: 1 });
   });
 
   it('always runs a capability command for the UI', async () => {
     const reg = new CommandRegistry(() => {});
     send(reg);
-    expect(await reg.execute('agent.send', {}, { kind: 'ui' }, { cli: { allowSend: false } })).toEqual({ ok: true, value: 'typed' });
+    expect(await reg.execute('agent.send', {}, { kind: 'ui' }, DEFAULT_SETTINGS)).toEqual({ ok: true, value: 'typed' });
   });
 
   it('needs the capability granted to a plugin', async () => {
     const reg = new CommandRegistry(() => {});
     const run = send(reg);
-    const r = await reg.execute('agent.send', {}, { kind: 'plugin', id: 'p', granted: ['asks.answer'] }, {});
+    const r = await reg.execute('agent.send', {}, { kind: 'plugin', id: 'p', granted: ['asks.answer'] }, DEFAULT_SETTINGS);
     expect(r.ok).toBe(false);
     expect(run).not.toHaveBeenCalled();
-    expect(await reg.execute('agent.send', {}, { kind: 'plugin', id: 'p', granted: ['agents.send'] }, {})).toEqual({ ok: true, value: 'typed' });
+    expect(await reg.execute('agent.send', {}, { kind: 'plugin', id: 'p', granted: ['agents.send'] }, DEFAULT_SETTINGS)).toEqual({ ok: true, value: 'typed' });
   });
 
   it('returns ok:false for an unknown id', async () => {
-    expect((await new CommandRegistry(() => {}).execute('nope', {}, { kind: 'ui' }, {})).ok).toBe(false);
+    expect((await new CommandRegistry(() => {}).execute('nope', {}, { kind: 'ui' }, DEFAULT_SETTINGS)).ok).toBe(false);
   });
 
   it('turns a thrown handler into ok:false with its message', async () => {
     const reg = new CommandRegistry(() => {});
     reg.register({ id: 'x', title: 'X', category: 'App', runsIn: 'main', run: async () => { throw new Error('boom'); } });
-    expect(await reg.execute('x', {}, { kind: 'ui' }, {})).toEqual({ ok: false, error: 'boom' });
+    expect(await reg.execute('x', {}, { kind: 'ui' }, DEFAULT_SETTINGS)).toEqual({ ok: false, error: 'boom' });
   });
 
   it('gives up on a handler after 30 s', async () => {
     vi.useFakeTimers();
     const reg = new CommandRegistry(() => {});
     reg.register({ id: 'slow', title: 'Slow', category: 'App', runsIn: 'main', run: () => new Promise(() => {}) });
-    const p = reg.execute('slow', {}, { kind: 'ui' }, {});
+    const p = reg.execute('slow', {}, { kind: 'ui' }, DEFAULT_SETTINGS);
     await vi.advanceTimersByTimeAsync(29_999);
     let settled = false;
     void p.then(() => (settled = true));
@@ -70,7 +72,7 @@ describe('CommandRegistry', () => {
     const toRenderer = vi.fn();
     const reg = new CommandRegistry(toRenderer);
     reg.register({ id: 'app.showCommands', title: 'App: Show All Commands', category: 'App', runsIn: 'renderer' });
-    expect(await reg.execute('app.showCommands', { a: 1 }, { kind: 'ui' }, {})).toEqual({ ok: true });
+    expect(await reg.execute('app.showCommands', { a: 1 }, { kind: 'ui' }, DEFAULT_SETTINGS)).toEqual({ ok: true });
     expect(toRenderer).toHaveBeenCalledWith({ id: 'app.showCommands', args: { a: 1 } });
   });
 
