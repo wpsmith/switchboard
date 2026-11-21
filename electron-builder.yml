@@ -1,5 +1,5 @@
 # Unsigned macOS build for this Mac: `npm run pack` (--mac dir) makes dist/mac*/Switchboard.app.
-appId: com.wpsmith.switchboard
+appId: com.switchboard.app
 productName: Switchboard
 directories:
   output: dist

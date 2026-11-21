@@ -28,7 +28,7 @@ async function launch(checks: Record<string, MachineState> = {}, args: string[] 
   const snap = {
     ...BASE,
     machines: [BASE.machines[0], machine('cutlass', 'connected'), machine('claymore', 'connected'), machine('stretch-dev', 'signed-out'),
-      machine('stretch-ws', 'unreachable'), machine('ftp.example.net', 'unreachable', false), ...more],
+      machine('stretch-ws', 'unreachable'), machine('ftp.example.com', 'unreachable', false), ...more],
     sessions: [...BASE.sessions, session(1, 'cutlass', 'cutlass-api'), session(2, 'claymore', 'claymore-web'),
       session(3, 'stretch-dev', 'permits-dev'), session(4, 'stretch-ws', 'permits-ws')],
     asks: [...BASE.asks, REMOTE_ASK, SIGNED_OUT],
@@ -57,7 +57,7 @@ test('the sidebar groups sessions by machine, with each remote machine\'s state'
   await expect(group('cutlass').locator('.mst')).toHaveText('connected');
   await expect(group('stretch-dev').locator('.mst')).toHaveText('signed out');
   await expect(group('stretch-ws').locator('.mst')).toHaveText('unreachable');
-  await expect(group('ftp.example.net'), 'a host turned off has no group').toHaveCount(0);
+  await expect(group('ftp.example.com'), 'a host turned off has no group').toHaveCount(0);
   // Prototype marker 8: the problem notices under the heading.
   await expect(f.window.locator('.side .mprob', { hasText: 'AWS sign-in for profile qa-dev expired' })).toBeVisible();
   await expect(f.window.locator('.side .mprob', { hasText: 'The instance may be stopped' }).getByRole('button', { name: 'Try again' })).toBeVisible();
@@ -152,11 +152,11 @@ test('the New session Machine picker greys out machines that are not connected, 
 test('Settings list every host with an on/off switch', async () => {
   await launch();
   await f.window.getByRole('button', { name: 'Notification settings' }).click();
-  const ftp = f.window.getByRole('checkbox', { name: 'ftp.example.net' });
+  const ftp = f.window.getByRole('checkbox', { name: 'ftp.example.com' });
   await expect(f.window.getByRole('checkbox', { name: 'cutlass' })).toBeChecked();
   await expect(ftp).not.toBeChecked();
   await ftp.check();
-  await expect.poll(calls).toContainEqual({ method: 'updateSettings', args: [{ hosts: { 'ftp.example.net': true } }] });
+  await expect.poll(calls).toContainEqual({ method: 'updateSettings', args: [{ hosts: { 'ftp.example.com': true } }] });
   await expect(ftp).toBeChecked();
   await f.window.getByRole('checkbox', { name: 'cutlass' }).uncheck();
   await expect.poll(calls).toContainEqual({ method: 'updateSettings', args: [{ hosts: { cutlass: false } }] });
@@ -173,4 +173,13 @@ test('Open on a machine-problem panel opens Sign in to AWS for that machine (spe
   await expect(dialog().getByText('AWS sign-in for stretch-dev has expired')).toBeVisible();
   await expect(dialog().getByRole('button', { name: 'Run it', exact: true })).toBeVisible();
   expect((await calls()).some((c) => c.method === 'signIn'), 'opening the dialog runs nothing').toBe(false);
+});
+
+test('an icon in the sidebar says whether each agent is local or remote', async () => {
+  await launch();
+  const row = (name: string) => f.window.locator('.side .item.compact[data-go]', { hasText: name });
+  await expect(row('cutlass-api').locator('.where')).toHaveAttribute('aria-label', 'Remote agent on cutlass');
+  await expect(row('claymore-b8').locator('.where')).toHaveAttribute('aria-label', 'Local agent on this Mac');
+  await expect(f.window.locator('.side [data-ask="ra"] .where')).toHaveAttribute('aria-label', 'Remote agent on cutlass');
+  await expect(f.window.locator('.side .where svg')).not.toHaveCount(0);
 });

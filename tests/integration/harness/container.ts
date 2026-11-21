@@ -2,7 +2,7 @@
 // MOCK: the container's `claude` (tests/stubs/claude) and `lavish-axi` (fake-lavish-axi.sh) are
 // stand-ins, because the real ones need accounts (spec 7).
 // Never touches the user's ~/.ssh: each run makes a fresh key and an ssh config in a temp folder,
-// passed to ssh with -F, so neither his config, his known_hosts nor his agent are used.
+// passed to ssh with -F, so neither their config, their known_hosts nor their agent are used.
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';

@@ -150,7 +150,12 @@ An ask is anything that is waiting on the user. The kinds:
    - **Model:** Claude Haiku 5.5. The user chose the fast-model option. If accuracy turns out poor, Claude Opus 5.5 is the step up.
    - **How it's called:** the Anthropic TypeScript SDK. On Bedrock that's the `AnthropicBedrockMantle` client from `@anthropic-ai/bedrock-sdk` with model `anthropic.claude-haiku-5-5`, using the AWS profile and region Claude Code uses.
    - **What it returns:** structured output (`output_config.format`) with `is_ask`, `blocked` and `options`. It runs at low effort with a small `max_tokens`.
-3. **Settings:** the provider (Bedrock by default, an Anthropic-compatible gateway such as the LiteLLM one, or the Anthropic API), its credentials, and an off switch.
+3. **Settings:** the provider (Bedrock by default, an Anthropic-compatible gateway such as the LiteLLM one, the Anthropic API, or a local model through Ollama), its credentials, and an off switch.
+   - **Local model (the user, 2026-11-21):** Ollama's Anthropic-compatible API at `http://127.0.0.1:11434`. Nothing leaves the Mac.
+     - **Choosing a model:** Settings has a model picker. It lists the models Ollama already has, and searches Hugging Face for GGUF models (the public `huggingface.co/api/models` search, no account). Choosing one pulls it through Ollama (`hf.co/<owner>/<repo>[:<quant>]`), showing progress, and makes it the model.
+     - **Don't assume Ollama:** on first launch, and whenever no model is set up, the app shows a setup card. It checks in order and says what's missing: Ollama installed (link to ollama.com/download), Ollama running ("Open Ollama"), and a model pulled (the picker, with the recommended model first). Until then, ask detection is rules only, and the app says so. The app never installs Ollama itself.
+     - **Defaults:** new installs use the local provider. An existing settings file keeps its provider.
+     - **Recommended model:** chosen by scoring candidates against Haiku on the hand-labelled corpus (`tests/fixtures/agent-messages-corpus.json`). It must have recall within 0.02 of Haiku's, a flag rate no more than 3 points higher, and a median call under 2 s on Apple silicon. The comparison is recorded in `docs/superpowers/spikes/`.
 4. **Privacy:** the text of agent messages is sent to that provider. The user's own messages and tool output are never sent.
 5. **If the model can't be reached** or returns an error, the rules' answer stands, and the app shows "Ask detection: rules only". Nothing is held back while waiting for the model; a model "yes" can raise an ask a moment later.
 
@@ -220,6 +225,8 @@ A false alarm costs one click ("Mark handled"). A missed ask is the failure this
   - The prototype draws them top-right inside its mock window. The real app puts them bottom-right.
 - **Sounds:** the same macOS system sounds as now: Sosumi for blocked asks and failures, Glass for updates and finished turns. A mute switch in the menu bar item turns sounds off, replacing `notify.sh beep off`.
 - **How long they stay:** blocked asks and failures stay until the user acts or dismisses them. Everything else closes after about 9 seconds with a countdown bar; finished turns close after 15 seconds, as now. The menu bar count still holds everything.
+  - **Minimize (the user, 2026-11-21):** a panel that stays has a minimize button next to ×. Minimized, it shrinks to one line in the stack: the session name, what happened, and the ask's clock. It is not closed, and the ask stays open. Clicking the line expands it again. A new panel for the same ask replaces it, expanded.
+  - **Hover pauses (the user, 2026-11-21):** while the pointer is over a panel that closes by itself, its countdown pauses (the bar stops too). It resumes from where it stopped when the pointer leaves. This works without the panel having focus.
 - **Event types and defaults** (from the prototype's settings screen):
 
   | Event | Default |
@@ -258,6 +265,33 @@ Commands are built with proper shell quoting. A leading `~` is left unquoted so 
 Port the prototype, with the Brand logo from the iX brand theme in the title bar.
 
 **Light and dark mode** (the user, 2026-11-20). The app follows the macOS appearance setting, switching live when it changes. This covers the main window, the floating panels, dialogs and the tray menu. Dark mode uses a dark palette with the same meaning for every colour: the amber-to-red waiting clock, teal for actions and receipts, and red for problems. Text contrast stays at WCAG AA or better in both modes. In dark mode the Brand logo uses the iX dark-theme logo colour (white). Lavish review pages show as they are: the app doesn't restyle other people's pages. Version 1 includes prototype markers 1–20 and 26–28. Markers 21–25 (workflows and agents) are hidden until stage 5. Everything else, including the waiting clock, the to-do icon, pinned asks, receipts, read-only states and the notification settings screen, behaves as the prototype and its annotations describe.
+
+### 6.12 Updates (the user, 2026-11-21)
+
+There's no Apple Developer ID, so Electron's built-in updater (Squirrel.Mac needs a signed app) can't be used. The app updates itself from the private repo's GitHub releases through the user's own `gh` login, and stores no token.
+
+- **Who gets updates:** releases stay in the private repo. Anyone with access to it who is signed in with `gh` can install and update; anyone else is told so in Settings.
+- **Installer:** each release has a DMG (`Switchboard-<version>-arm64.dmg`, the app plus an Applications link) for first installs, and the zip the updater uses.
+- **Signing:** none for now. The README and release notes explain the first open: System Settings → Privacy & Security → Open Anyway. The release script has a signing and notarization step that runs only when a Developer ID identity and notary credentials are configured.
+- **Releases:** `npm run release [patch|minor|major]`.
+  - It requires a clean tree on `main`, then runs the typecheck and unit tests.
+  - It bumps the version (a commit and a `v<version>` tag), builds and packs the app, and zips it as `Switchboard-<version>-arm64.zip`, and builds the DMG.
+  - It pushes `main` and the tag, then creates the GitHub release with the zip and the DMG using `gh release create`.
+- **Checking:** the packaged app checks 1 minute after start, then every 6 hours, and from "Check for updates" in the menu bar item.
+  - It checks with `gh release view --repo <the repo in package.json>`, using the login-shell PATH the app already resolves.
+  - A newer version than the running one is downloaded with `gh release download` and unpacked into the data folder.
+  - It is checked before it's offered: the bundle ID must be `com.wpsmith.switchboard` and the version must match the tag.
+  - If `gh` is missing, not signed in, or offline, the check fails quietly, and Settings shows why.
+  - The dev build (`electron .`) never checks.
+- **Asking:** a downloaded update is offered as "Switchboard X is ready", with **Restart now**, **Install when I quit** and **Later**. The offer shows in the sidebar and the menu bar item.
+  - "Later" offers it again at the next check.
+  - "Install when I quit" swaps the app in when Switchboard quits, and doesn't reopen it.
+- **Installing:** a small detached script waits for the app to exit, then:
+  1. moves the current bundle aside, to `updates/previous.app` in the data folder;
+  2. copies the new bundle into the same place (usually `/Applications/Switchboard.app`);
+  3. reopens it for "Restart now".
+
+  If the copy fails, it puts the previous bundle back.
 
 ## 7. Testing
 
@@ -299,6 +333,11 @@ Port the prototype, with the Brand logo from the iX brand theme in the title bar
 5. **notify.sh:** replaced entirely by the app (4, 6.9).
 6. **The `claude` shell function:** in place, in `~/.dotfiles/.autoload/.functions` (4).
 7. **Name:** Switchboard (the user, 2026-11-19). The app, window, data folder (`~/Library/Application Support/Switchboard/`), hook and test settings all use it. The doc and plan file names keep their original `agent-inbox` names.
+8. **Local model:** a local model through Ollama, any GGUF model from Hugging Face. New installs are walked through setting up Ollama and a model; a recommended model is chosen by scoring against Haiku (the user, 2026-11-21; 6.4.1).
+9. **Updates:** the app's own updater, using `gh` and GitHub releases. It asks first, offering restart now or install on quit, and releases come from a local `npm run release` with a DMG installer. Releases stay in the private repo, so other people need repo access and a `gh` login. Signing and notarization are left ready for a future Developer ID (the user, 2026-11-21; 6.12).
+10. **Panels:** panels that stay can be minimized, and hovering pauses the countdown of panels that close by themselves (the user, 2026-11-21; 6.9).
+11. **Used by others:** no personal names, hosts, AWS profiles or paths in the code or fixtures. Machine settings (which hosts, which AWS profile) come from each user's own `~/.ssh/config` (the user, 2026-11-21; 6.8).
+12. **Sidebar:** sections collapse from their headers, a bar divides them, and an icon marks each agent as local (laptop) or remote (globe) (the user, 2026-11-21; 6.11).
 
 ## 10. Left to the builder
 

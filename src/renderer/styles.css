@@ -84,6 +84,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .item.sel { background: var(--teal-soft); box-shadow: inset 3px 0 0 var(--teal); }
 .item.compact { border-bottom: 0; padding: 7px 14px; }
 .item .top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.where { display: inline-flex; flex: none; color: var(--ink-3); }
+.where.remote { color: var(--folder); }
 .item .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item .name.dim { font-weight: 500; }
 .item .end { margin-left: auto; display: flex; gap: 6px; align-items: center; }

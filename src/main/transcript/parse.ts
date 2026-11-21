@@ -27,7 +27,7 @@ export interface TranscriptEntry {
 /** Claude Code's wrappers for command output, notifications and other sessions: never a message the user typed. */
 const NOT_TYPED = /^(?:<(?:bash-|local-command-|command-|task-notification|teammate-message)|\[Request interrupted|Another Claude session sent a message:)/;
 
-/** A user line is the user's own message only if he typed (or queued) it (final review Critical 1). */
+/** A user line is the user's own message only if they typed (or queued) it (final review Critical 1). */
 function typedByUser(obj: any, text: string): boolean {
   if (obj.isMeta === true || obj.isCompactSummary === true || NOT_TYPED.test(text.trimStart())) return false;
   if (obj.turnOrigin === undefined && obj.promptSource === undefined) return true; // older lines carry no origin

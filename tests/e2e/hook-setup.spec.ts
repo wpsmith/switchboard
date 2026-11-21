@@ -1,7 +1,7 @@
 // Replacing notify.sh on first run (spec 6.9): the hook-setup view, its backup, and the way back to it.
 // MOCK: FakeCore stands in for the real Core (see ./app.ts); its hookPlan/hookApply are the real ones,
 // pointed by SWITCHBOARD_CLAUDE_SETTINGS at a temp copy of tests/fixtures/settings-hooks.json, so
-// the user's real ~/.claude/settings.json is never read or written.
+// The user's real ~/.claude/settings.json is never read or written.
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';

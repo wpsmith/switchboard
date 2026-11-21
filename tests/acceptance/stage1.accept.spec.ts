@@ -27,7 +27,7 @@ async function panelsShowing(n: number, timeout = DETECT_MS) {
 }
 
 test.describe('stage 1', () => {
-  // Spec 1: "Success: no ask goes unseen, ... and he can answer any session without hunting for its terminal."
+  // Spec 1: "Success: no ask goes unseen, ... and they can answer any session without hunting for its terminal."
   // Spec 6.4: "An ask went ahead if the session kept working after asking, as with "I'm going with 1025 for now and carrying on"."
   // Spec 6.9: "Asked and went ahead | panel"; "Each panel shows the session, what happened, up to two quick answers".
   // Spec 6.5: "Every sent message gets a receipt in the thread ("Typed into tmux pane claymore:1 at 09:18")."
@@ -58,9 +58,9 @@ test.describe('stage 1', () => {
     expect(await acc.trayTitle()).toBe('1');
   });
 
-  // Spec 1: "an update he asked for is always findable".
-  // Spec 6.9: "Update you asked for arrived, and you've moved on | panel"; "the user sent a message that asks for status
-  //           ("update", "status", "where are you" and similar), and the next agent text reply arrives while he isn't
+  // Spec 1: "an update they asked for is always findable".
+  // Spec 6.9: "Update you asked for arrived, and you've moved on | panel"; "The user sent a message that asks for status
+  //           ("update", "status", "where are you" and similar), and the next agent text reply arrives while they aren't
   //           looking at that session's thread."
   // Prototype marker 13: "This is where an update you asked for lands and stays".
   test('an update you asked for is findable after you move on', async () => {
@@ -114,7 +114,7 @@ test.describe('stage 1', () => {
     await expect(acc.window.locator('.compose textarea')).toHaveCount(0);
   });
 
-  // Spec 6.4: "the user types a message into the session's terminal after the ask. This closes only the most recent
+  // Spec 6.4: "The user types a message into the session's terminal after the ask. This closes only the most recent
   //           open ask, marked "answered in terminal", and one click reopens it. Older open asks stay open."
   test('typing in the terminal closes only the newest ask', async () => {
     const a = await acc.addSession('asks-a');
@@ -144,7 +144,7 @@ test.describe('stage 1', () => {
   });
 
   // Spec 2 (stage 1): "start a new local session".
-  // Spec 4: "the user wants every interactive claude launch to run inside tmux or herdr with
+  // Spec 4: "The user wants every interactive claude launch to run inside tmux or herdr with
   //         --dangerously-skip-permissions --verbose --chrome".
   // Spec 6.10: "folder ...; session name, made into a slug from the folder name; optional first message; tmux or herdr".
   test('a new session starts in tmux with the three flags', async () => {

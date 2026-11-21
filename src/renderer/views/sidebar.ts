@@ -74,6 +74,15 @@ function section(key: string, head: string, body: string): string {
   return `<button class="grp" data-sec="${esc(key)}" aria-expanded="${open}">${head}</button>${open ? body : ''}`;
 }
 
+const LAPTOP = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="3.5" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 12.5h13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+const GLOBE = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.4 8h11.2M8 2.2c-2 2.2-2 9.4 0 11.6M8 2.2c2 2.2 2 9.4 0 11.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>';
+
+/** The icon saying whether an agent runs on this Mac or on a remote machine. */
+const where = (s: Session, machineLabel: string): string =>
+  s.machine === 'local'
+    ? `<span class="where" role="img" aria-label="Local agent on this Mac" title="Local agent on this Mac">${LAPTOP}</span>`
+    : `<span class="where remote" role="img" aria-label="Remote agent on ${esc(machineLabel)}" title="Remote agent on ${esc(machineLabel)}">${GLOBE}</span>`;
+
 export function renderSidebar(root: HTMLElement): void {
   const snap = snapshot(), v = currentView();
   const byId = new Map(snap.sessions.map((s) => [s.id, s]));
@@ -97,7 +106,7 @@ export function renderSidebar(root: HTMLElement): void {
           // Clicking a review ask opens its review tab directly (prototype marker 3).
           const rv = a.kind === 'review' ? snap.reviews.find((r) => r.sessionId === s.id && r.listening) : undefined;
           return `<button class="item" data-go="${esc(s.id)}" data-ask="${esc(a.id)}"${rv ? ` data-rv="${esc(rv.id)}"` : ''}>
-      <span class="top"><span class="dot ${dotClass(s)}"></span><span class="name">${esc(s.name)}</span>${s.machine !== 'local' ? `<span class="mlabel">${esc(label(s.machine))}</span>` : ''}<span class="end">${clock(a.since)}</span></span>
+      <span class="top"><span class="dot ${dotClass(s)}"></span>${where(s, label(s.machine))}<span class="name">${esc(s.name)}</span>${s.machine !== 'local' ? `<span class="mlabel">${esc(label(s.machine))}</span>` : ''}<span class="end">${clock(a.since)}</span></span>
       <span class="snip">${esc(a.question)}</span>
     </button>`;
         })
@@ -124,7 +133,7 @@ export function renderSidebar(root: HTMLElement): void {
         const n = unreadCount(s, sel && v.tab === 'thread');
         const end = oldest ? clock(oldest.since) : n ? `<span class="unread">${n}</span>` : `<span class="when">${agoShort(minsSince(s.lastActivity))}</span>`;
         return `<button class="item compact ${sel ? 'sel' : ''}" data-go="${esc(s.id)}">
-        <span class="top"><span class="dot ${dotClass(s)}"></span><span class="name ${n || oldest ? '' : 'dim'}">${esc(s.name)}</span><span class="end">${end}</span></span>
+        <span class="top"><span class="dot ${dotClass(s)}"></span>${where(s, M.label)}<span class="name ${n || oldest ? '' : 'dim'}">${esc(s.name)}</span><span class="end">${end}</span></span>
       </button>`;
       })
       .join(''));

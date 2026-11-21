@@ -1,6 +1,6 @@
 // Final review Critical 3: the ask rules against 195 real agent messages from the user's transcripts (Claude Code
 // 2.1.31x-2.1.329), scrubbed of paths, names, hosts and ids, each hand-labelled: isAsk is true when the message asks
-// the user a question, asks him to do, approve or decide something, or says it is waiting on him. Optional offers
+// the user a question, asks them to do, approve or decide something, or says it is waiting on them. Optional offers
 // ("I can do X if you want", "tell me if you want X") are labelled false: nothing waits on them.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';

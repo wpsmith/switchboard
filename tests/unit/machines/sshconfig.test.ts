@@ -16,7 +16,7 @@ describe('parseSshConfig', () => {
     expect(result).toContainEqual({ host: 'stretch-ws', defaultEnabled: true });
 
     // Should include this host with defaultEnabled: false
-    expect(result).toContainEqual({ host: 'ftp.example.net', defaultEnabled: false });
+    expect(result).toContainEqual({ host: 'ftp.example.com', defaultEnabled: false });
 
     // Should have exactly 5 hosts
     expect(result).toHaveLength(5);

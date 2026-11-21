@@ -35,7 +35,7 @@ const BLOCKED_CUES = [
   /I'll\s+wait\b/i
 ];
 
-/** A command for the user to run at Claude's prompt (`! aws sso login`): Claude Code's way of asking him to run it. */
+/** A command for the user to run at Claude's prompt (`! aws sso login`): Claude Code's way of asking them to run it. */
 const RUN_THIS = /(?:^|`)!\s[a-z]/m;
 
 /** The message without code, URLs and quoted lines: those can hold a "?" or "which" that asks nothing. */

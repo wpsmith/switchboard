@@ -186,33 +186,33 @@ describe('signIn (spec 6.8)', () => {
 describe('host toggles (spec 6.8)', () => {
   const HOSTS = [
     { host: 'cutlass', defaultEnabled: true },
-    { host: 'ftp.example.net', defaultEnabled: false }
+    { host: 'ftp.example.com', defaultEnabled: false }
   ];
 
   test('every host is in the snapshot; one that is off has enabled false and no connection', async () => {
     const w = world({ hosts: HOSTS });
     await w.core.start();
     expect(w.machine('cutlass')).toMatchObject({ enabled: true });
-    expect(w.machine('ftp.example.net')).toMatchObject({ enabled: false });
-    expect(w.runners.has('ftp.example.net')).toBe(false);
-    expect(w.made.has('ftp.example.net')).toBe(false);
+    expect(w.machine('ftp.example.com')).toMatchObject({ enabled: false });
+    expect(w.runners.has('ftp.example.com')).toBe(false);
+    expect(w.made.has('ftp.example.com')).toBe(false);
   });
 
   test('the Settings value wins over the default', async () => {
-    const w = world({ hosts: HOSTS, setting: { cutlass: false, 'ftp.example.net': true } });
+    const w = world({ hosts: HOSTS, setting: { cutlass: false, 'ftp.example.com': true } });
     await w.core.start();
     expect(w.machine('cutlass')?.enabled).toBe(false);
-    expect(w.machine('ftp.example.net')?.enabled).toBe(true);
+    expect(w.machine('ftp.example.com')?.enabled).toBe(true);
   });
 
   test('turning hosts on and off applies without a restart', async () => {
     const w = world({ hosts: HOSTS });
     await w.core.start();
 
-    await w.core.api.updateSettings({ hosts: { 'ftp.example.net': true } });
-    expect(w.machine('ftp.example.net')?.enabled).toBe(true);
-    await until(() => w.made.get('ftp.example.net')?.calls.some((c) => c[0] === 'true'));
-    await until(() => w.machine('ftp.example.net')?.state === 'connected');
+    await w.core.api.updateSettings({ hosts: { 'ftp.example.com': true } });
+    expect(w.machine('ftp.example.com')?.enabled).toBe(true);
+    await until(() => w.made.get('ftp.example.com')?.calls.some((c) => c[0] === 'true'));
+    await until(() => w.machine('ftp.example.com')?.state === 'connected');
 
     const cut = w.made.get('cutlass')!;
     cut.probe = { code: 255, stdout: '', stderr: EXPIRED };

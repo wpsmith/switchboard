@@ -27,7 +27,7 @@ import { askTarget, trayMenu, trayTitle } from './tray';
 const POLL_MS = 3_000;
 const MIN_MODEL_CHARS = 40;
 const STOP_MS = 3_000;
-const OFF_BY_DEFAULT = ['ftp.example.net']; // spec 6.8
+const OFF_BY_DEFAULT = ['ftp.example.com']; // spec 6.8
 
 const paths = appPaths();
 const settingsHooks = hookSetup(paths.claudeSettings, hookCommand(process.execPath, hookScript(__dirname)));

@@ -45,17 +45,17 @@ Host someone.github.com
 
 Host work.github.com
   HostName github.com
-  User wpsmith
+  User someone
   PreferredAuthentications publickey
   IdentitiesOnly yes
 
 Host personal.github.com
   HostName github.com
-  User wpsmith
+  User someone
   PreferredAuthentications publickey
   IdentitiesOnly yes
 
-Host ftp.example.net
+Host ftp.example.com
   Hostname 104.193.111.12
   User root
   IdentitiesOnly yes

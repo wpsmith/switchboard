@@ -237,7 +237,7 @@ describe('lavishFiles', () => {
   });
 });
 
-// Final review Critical 1: only lines the user typed are his messages. The fixture holds one scrubbed line of each
+// Final review Critical 1: only lines the user typed are their messages. The fixture holds one scrubbed line of each
 // kind seen in real transcripts (Claude Code 2.1.322-2.1.329).
 describe('user line kinds', () => {
   const entries = parseFixture('transcript-user-kinds.jsonl');
