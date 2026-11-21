@@ -35,6 +35,8 @@ export interface Session {
   target: ReplyTarget;
   muted: boolean;
   lastActivity: number;
+  /** When it was removed from Switchboard (spec 6.11); null or missing while it shows. Its ~/.claude files stay. */
+  trashedAt?: number | null;
 }
 
 export type ThreadItemKind = 'agent' | 'user' | 'tools' | 'receipt' | 'review' | 'gap';

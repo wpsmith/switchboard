@@ -28,6 +28,10 @@ export interface InboxApi {
   saveAnswer(askId: string): Promise<void>;
   searchSaved(q: string): Promise<SavedAnswer[]>;
   setMuted(sessionId: string, muted: boolean): Promise<void>;
+  /** Removes the agent from Switchboard (spec 6.11): a database flag only; its open asks close as handled. */
+  trashSession(sessionId: string): Promise<void>;
+  /** Brings a removed agent back. */
+  restoreSession(sessionId: string): Promise<void>;
   updateSettings(patch: DeepPartial<Settings>): Promise<void>;
   previewLaunch(form: LaunchForm): Promise<string>;
   launch(form: LaunchForm): Promise<SendResult>;
@@ -97,6 +101,8 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   saveAnswer: 'inbox:saveAnswer',
   searchSaved: 'inbox:searchSaved',
   setMuted: 'inbox:setMuted',
+  trashSession: 'inbox:trashSession',
+  restoreSession: 'inbox:restoreSession',
   updateSettings: 'inbox:updateSettings',
   previewLaunch: 'inbox:previewLaunch',
   launch: 'inbox:launch',

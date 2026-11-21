@@ -932,4 +932,58 @@ describe('Core', () => {
       expect(w.core.snapshot().importing).toBeUndefined();
     });
   });
+  // Spec 6.11 "Removing agents", Task G5: removing is a flag in the app's own database; no file is touched.
+  describe('removing agents', () => {
+    /** Every file under the projects dir with its size and mtime. */
+    const files = (dir: string): string[] =>
+      fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((d) => d.isFile())
+        .map((d) => { const p = path.join(d.parentPath, d.name); const st = fs.statSync(p); return `${p} ${st.size} ${st.mtimeMs}`; }).sort();
+    const polls = () => w.calls.filter((c) => c[0] === 'claude' && c[1] === 'agents').length;
+
+    test('trash closes open asks as handled and keeps to-dos; restore brings it back; no transcript file changes', async () => {
+      const projects = path.dirname(path.dirname(w.transcriptOf(SID)));
+      w.say(MAILPIT);
+      const ask = await until(() => openAsks()[0]);
+      const before = files(projects);
+      await w.core.api.toggleTodo(ask.itemId!);
+      w.clock.t += 1000;
+      await w.core.api.trashSession(SID);
+      expect(session()?.trashedAt).toBe(w.clock.t);
+      expect(w.repo.ask(ask.id)).toMatchObject({ state: 'handled', closedAt: w.clock.t });
+      expect(w.core.snapshot().todos.map((t) => t.itemId)).toEqual([ask.itemId]);
+      expect(w.repo.listSessions().find((s) => s.id === SID)?.trashedAt).toBe(w.clock.t); // survives a restart
+      await w.core.api.restoreSession(SID);
+      expect(session()?.trashedAt ?? null).toBeNull();
+      expect(w.repo.listSessions().find((s) => s.id === SID)?.trashedAt ?? null).toBeNull();
+      expect(files(projects)).toEqual(before);
+    });
+
+    test('a new ask from a trashed agent brings it back, and the ask shows as usual', async () => {
+      await w.core.api.trashSession(SID);
+      w.say(MAILPIT);
+      const ask = await until(() => openAsks()[0]);
+      expect(ask.sessionId).toBe(SID);
+      expect(session()?.trashedAt ?? null).toBeNull();
+      await until(() => w.notes.find((n) => n.askId === ask.id));
+    });
+
+    test('a new message without an ask leaves it in Trash', async () => {
+      await w.core.api.trashSession(SID);
+      w.say('All done. The tests pass.');
+      await until(() => thread().some((i) => i.text === 'All done. The tests pass.'));
+      await new Promise((r) => setTimeout(r, 100));
+      expect(openAsks()).toEqual([]);
+      expect(session()?.trashedAt).toBe(w.clock.t);
+    });
+
+    test('discovery seeing the session again does not un-trash it', async () => {
+      await w.core.api.trashSession(SID);
+      const n = polls();
+      w.agents[0] = { ...AGENT, status: 'idle' }; // a changed session, stored again
+      await until(() => polls() >= n + 3);
+      expect(session()).toMatchObject({ status: 'idle', trashedAt: w.clock.t });
+      expect(w.notes.filter((x) => x.event === 'turn-finished'), 'a removed agent shows no panels').toEqual([]);
+      expect(w.repo.listSessions().find((s) => s.id === SID)?.trashedAt).toBe(w.clock.t);
+    });
+  });
 });
