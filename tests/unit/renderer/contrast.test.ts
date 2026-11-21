@@ -34,6 +34,7 @@ function contrast(a: string, b: string): number {
 // [text, background]
 const PAIRS: [string, string][] = [
   ['ink', 'page'], ['ink', 'win'], ['ink-2', 'win'], ['ink-2', 'side'], ['teal', 'win'],
+  ['ink-3', 'win'], ['ink-3', 'side'], ['ink-3', 'fill'], // timestamps, group headings, paths, the stepper (final review must-fix)
   ['late', 'late-soft'], ['wait', 'wait-soft'], ['on-teal', 'teal'], ['on-teal', 'wait']
 ];
 
