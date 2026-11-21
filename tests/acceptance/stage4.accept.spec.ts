@@ -17,7 +17,7 @@ async function openSession(name: string, machine = 'testbox') {
   const row = acc.window.locator('.side .item.compact', { hasText: name }).first();
   await expect(row, `session ${name} is listed`).toBeVisible({ timeout: 15_000 });
   const heading = await row.evaluate((el) => {
-    let p = el.previousElementSibling;
+    let p = (el.closest('.swipe') ?? el).previousElementSibling; // a machine-group row sits in its swipe wrapper (Task G5)
     while (p && !p.classList.contains('grp')) p = p.previousElementSibling;
     return p?.querySelector('span')?.textContent ?? null;
   });
