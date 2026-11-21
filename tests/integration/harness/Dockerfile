@@ -17,6 +17,7 @@ RUN printf '%s\n' \
     'PasswordAuthentication yes' \
     'KbdInteractiveAuthentication no' \
     'PermitRootLogin no' \
+    'MaxSessions 10' \
     'SetEnv STUB_STATE=/home/dev/.fake STUB_SCREENS=/opt/switchboard/screens' \
     > /etc/ssh/sshd_config.d/harness.conf
 
