@@ -330,3 +330,21 @@ test('no import progress line once the import is done', async () => {
   await expect(f.window.locator('.side .grp', { hasText: 'Waiting on you' })).toBeVisible();
   await expect(f.window.locator('.side')).not.toContainText('Importing history');
 });
+
+test('a sidebar section collapses and expands from its header, and sections are divided by a bar', async () => {
+  f = await launchFake();
+  const head = f.window.locator('.side .grp', { hasText: 'Waiting on you' });
+  const asks = f.window.locator('.side [data-ask]');
+  await expect(asks).toHaveCount(4);
+  await expect(head).toHaveAttribute('aria-expanded', 'true');
+  await head.click();
+  await expect(asks).toHaveCount(0);
+  await expect(head).toHaveAttribute('aria-expanded', 'false');
+  await expect(head, 'the count stays on a collapsed header').toHaveText('Waiting on you (4)');
+  await expect(sessionRow('claymore'), 'other sections stay open').toBeVisible();
+  await head.press('Enter');
+  await expect(asks).toHaveCount(4);
+  const bars = await f.window.locator('.side .grp').evaluateAll((els) => els.map((e) => getComputedStyle(e).borderTopStyle));
+  expect(bars[0], 'no bar above the first section').toBe('none');
+  expect(bars.slice(1).every((b) => b === 'solid'), 'a bar above every other section').toBe(true);
+});

@@ -64,6 +64,16 @@ function machineNotice(M: Machine): string {
   return '';
 }
 
+// Collapsed sections, remembered across launches.
+const SHUT_KEY = 'sidebar.collapsed';
+const shut = new Set<string>(JSON.parse(localStorage.getItem(SHUT_KEY) ?? '[]') as string[]);
+
+/** A sidebar section: a header that collapses or expands it, then its body unless collapsed. */
+function section(key: string, head: string, body: string): string {
+  const open = !shut.has(key);
+  return `<button class="grp" data-sec="${esc(key)}" aria-expanded="${open}">${head}</button>${open ? body : ''}`;
+}
+
 export function renderSidebar(root: HTMLElement): void {
   const snap = snapshot(), v = currentView();
   const byId = new Map(snap.sessions.map((s) => [s.id, s]));
@@ -73,15 +83,14 @@ export function renderSidebar(root: HTMLElement): void {
 
   // A signed-out machine is an ask (spec 6.4); clicking it, or Sign in to AWS, opens the confirmation.
   const machineAsks = asks.filter((a) => a.kind === 'machine');
-  let h = `<button class="newbtn" data-new="1">New session</button><div class="grp"><span>Waiting on you (${asks.length})</span></div>`;
-  h += machineAsks
+  let w = machineAsks
     .map(
       (a) => `<div class="item mrow" data-signin="${esc(a.machine)}"><span class="top"><span class="name">${esc(label(a.machine))}</span><span class="mlabel">machine</span><span class="end">${clock(a.since)}</span></span>
       <span class="snip">${esc(a.question)}</span>${still(a.machine)}${signInButtons(a.machine)}</div>`
     )
     .join('');
   const rows = asks.filter((a) => a.sessionId && byId.has(a.sessionId));
-  h += rows.length
+  w += rows.length
     ? rows
         .map((a) => {
           const s = byId.get(a.sessionId!)!;
@@ -96,7 +105,9 @@ export function renderSidebar(root: HTMLElement): void {
     : machineAsks.length
       ? ''
       : `<div class="none">Nothing is waiting on you.</div>`;
-  h += todoGroup(snap);
+  let h = `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w);
+  const todo = todoGroup(snap);
+  if (todo) h += section('todo', todo[0], todo[1]);
 
   for (const M of snap.machines) {
     const list = snap.sessions
@@ -105,9 +116,8 @@ export function renderSidebar(root: HTMLElement): void {
     if (!list.length && !M.problem) continue; // a machine whose sessions can't be listed still says why
     const bad = M.state === 'signed-out' || M.state === 'unreachable';
     const remote = M.id !== 'local' && M.enabled; // a host turned off in Settings has no state to show
-    h += `<div class="grp"><span>${esc(M.label)}</span>${remote ? `<span class="mst ${bad ? 'bad' : M.state === 'connected' ? 'ok' : ''}">${STATE_WORD[M.state]}</span>` : ''}</div>`;
-    if (remote || M.problem) h += machineNotice(M);
-    h += list
+    const head = `<span>${esc(M.label)}</span>${remote ? `<span class="mst ${bad ? 'bad' : M.state === 'connected' ? 'ok' : ''}">${STATE_WORD[M.state]}</span>` : ''}`;
+    h += section(`machine:${M.id}`, head, (remote || M.problem ? machineNotice(M) : '') + list
       .map((s) => {
         const sel = v?.kind === 'session' && v.id === s.id;
         const oldest = asks.find((a) => a.sessionId === s.id);
@@ -117,22 +127,21 @@ export function renderSidebar(root: HTMLElement): void {
         <span class="top"><span class="dot ${dotClass(s)}"></span><span class="name ${n || oldest ? '' : 'dim'}">${esc(s.name)}</span><span class="end">${end}</span></span>
       </button>`;
       })
-      .join('');
+      .join(''));
   }
   // Prototype marker 9: reviews whose session isn't running; the badge counts notes that never reached an agent.
   const orphans = snap.reviews.filter((r) => !r.sessionId).sort((x, y) => x.title.localeCompare(y.title));
   if (orphans.length) {
-    h += `<div class="grp"><span>Reviews with no session</span></div>`;
-    h += orphans
+    h += section('orphans', `<span>Reviews with no session</span>`, orphans
       .map((r) => `<button class="item compact ${v?.kind === 'review' && v.id === r.id ? 'sel' : ''}" data-orv="${esc(r.id)}">
       <span class="top"><span class="name dim">${esc(r.title)}</span><span class="end">${r.pendingNotes ? `<span class="unread rvn">${r.pendingNotes}</span>` : ''}</span></span></button>`)
-      .join('');
+      .join(''));
   }
   const nSaved = savedAnswers().length;
-  h += `<div class="grp"><span>Saved answers</span></div>
-    <button class="item compact ${v?.kind === 'saved' ? 'sel' : ''}" data-saved="1"><span class="top"><span class="name dim">${nSaved} saved answer${nSaved === 1 ? '' : 's'}</span></span></button>`;
-  h += `<div class="grp"><span>Settings</span></div>
-    <button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>`;
+  h += section('saved', `<span>Saved answers</span>`,
+    `<button class="item compact ${v?.kind === 'saved' ? 'sel' : ''}" data-saved="1"><span class="top"><span class="name dim">${nSaved} saved answer${nSaved === 1 ? '' : 's'}</span></span></button>`);
+  h += section('settings', `<span>Settings</span>`,
+    `<button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>`);
   // Spec 6.4.1: when the model can't be reached, the rules' answers stand and the app says so.
   if (snap.classifierStatus === 'rules-only') h += `<div class="none">Ask detection: rules only</div>`;
   // Ruling 33: the window opens while the first-launch import runs.
@@ -146,6 +155,11 @@ document.addEventListener('click', (e) => {
   if (m?.dataset.signin) return navigate({ kind: 'signin', machine: m.dataset.signin });
   const b = (e.target as Element).closest<HTMLButtonElement>('.side button');
   if (!b) return;
+  if (b.dataset.sec) {
+    if (!shut.delete(b.dataset.sec)) shut.add(b.dataset.sec);
+    localStorage.setItem(SHUT_KEY, JSON.stringify([...shut]));
+    return refresh();
+  }
   if (b.dataset.new) return navigate({ kind: 'new' });
   if (b.dataset.notif) return navigate({ kind: 'notif' });
   if (b.dataset.saved) return navigate({ kind: 'saved' });
