@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Switchboard — app icon options</title>
+<style>
+  :root { --ink:#1D2228; --ink-2:#5B6470; --line:#E3E5E8; --page:#F4F5F7; --card:#fff; --teal:#0E7C74; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#E4E7EB; --ink-2:#A3ACB7; --line:#2E333B; --page:#0D1014; --card:#181B20; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 -apple-system, "SF Pro Text", system-ui, sans-serif; color:var(--ink); background:var(--page); }
+  header { padding:28px 32px 8px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  header p { margin:0; color:var(--ink-2); max-width:760px; }
+  main { display:grid; gap:20px; padding:20px 32px 40px; }
+  .opt { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; display:grid; grid-template-columns:240px 1fr; gap:24px; align-items:center; }
+  .big svg { width:220px; height:220px; display:block; filter: drop-shadow(0 10px 18px rgba(0,0,0,.28)); }
+  h2 { margin:0 0 6px; font-size:17px; }
+  .opt p { margin:0 0 12px; color:var(--ink-2); max-width:620px; }
+  .sizes { display:flex; gap:18px; align-items:flex-end; flex-wrap:wrap; }
+  .tile { display:grid; justify-items:center; gap:6px; font-size:11px; color:var(--ink-2); }
+  .bg { display:flex; gap:10px; align-items:center; padding:10px 12px; border-radius:10px; }
+  .bg.light { background:#ECEEF1; } .bg.dark { background:#1E2126; }
+  .bg svg { display:block; }
+  .dock { display:flex; gap:8px; padding:8px 12px; border-radius:16px; background:rgba(128,128,128,.25); backdrop-filter: blur(8px); }
+  .dock svg { width:48px; height:48px; }
+  .tag { display:inline-block; font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; background:#E1F2F0; color:#0E7C74; margin-left:8px; vertical-align:2px; }
+  @media (prefers-color-scheme: dark) { .tag { background:#16302E; color:#3DBDB0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Switchboard app icon — 5 options</h1>
+  <p>Original concepts in the app's own palette: teal for actions, amber for "waiting on you". Each is shown at Dock size, at the small sizes macOS uses (16, 32 and 64 px), and on light and dark backgrounds. Comment on any of them, or mix parts of several.</p>
+</header>
+
+<!-- shared defs: the macOS rounded square ("squircle") mask -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <path id="sq" d="M512 0C860 0 1024 164 1024 512S860 1024 512 1024 0 860 0 512 164 0 512 0z" transform="translate(0 0)"/>
+  </defs>
+</svg>
+
+<main id="opts"></main>
+
+<template id="i1"><!-- Patch panel -->
+<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Patch panel icon">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A3038"/><stop offset="1" stop-color="#14181D"/></linearGradient>
+    <linearGradient id="c1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3DBDB0"/><stop offset="1" stop-color="#0E7C74"/></linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#g1)"/>
+  <g fill="#0A0D10" stroke="#3A414B" stroke-width="10">
+    <circle cx="292" cy="312" r="54"/><circle cx="512" cy="312" r="54"/><circle cx="732" cy="312" r="54"/>
+    <circle cx="292" cy="532" r="54"/><circle cx="512" cy="532" r="54"/><circle cx="732" cy="532" r="54"/>
+    <circle cx="292" cy="752" r="54"/><circle cx="512" cy="752" r="54"/><circle cx="732" cy="752" r="54"/>
+  </g>
+  <path d="M292 312 C 292 520, 732 420, 732 752" fill="none" stroke="url(#c1)" stroke-width="46" stroke-linecap="round"/>
+  <circle cx="292" cy="312" r="40" fill="#3DBDB0"/><circle cx="732" cy="752" r="40" fill="#3DBDB0"/>
+  <circle cx="732" cy="312" r="30" fill="#F2B84B"/>
+</svg></template>
+
+<template id="i2"><!-- Threads into one -->
+<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Threads converging icon">
+  <defs>
+    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16A396"/><stop offset="1" stop-color="#0B5F59"/></linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#g2)"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" opacity=".55">
+    <path d="M220 280 C 420 280, 460 512, 600 512"/>
+    <path d="M220 744 C 420 744, 460 512, 600 512"/>
+  </g>
+  <path d="M220 512 H600" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" opacity=".55"/>
+  <circle cx="220" cy="280" r="46" fill="#FFFFFF"/><circle cx="220" cy="512" r="46" fill="#F2B84B"/><circle cx="220" cy="744" r="46" fill="#FFFFFF"/>
+  <rect x="580" y="380" width="260" height="210" rx="56" fill="#FFFFFF"/>
+  <path d="M640 590 L640 660 L712 590 Z" fill="#FFFFFF"/>
+  <g stroke="#0E7C74" stroke-width="26" stroke-linecap="round"><path d="M640 455 H780"/><path d="M640 515 H740"/></g>
+</svg></template>
+
+<template id="i3"><!-- Hub with a waiting node -->
+<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Hub icon">
+  <defs>
+    <radialGradient id="g3" cx=".5" cy=".4" r=".75"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DDE3E8"/></radialGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#g3)"/>
+  <g stroke="#0E7C74" stroke-width="30" stroke-linecap="round">
+    <path d="M512 512 L270 300"/><path d="M512 512 L754 300"/><path d="M512 512 L250 640"/><path d="M512 512 L512 800"/><path d="M512 512 L774 650"/>
+  </g>
+  <circle cx="270" cy="300" r="62" fill="#0E7C74"/><circle cx="250" cy="640" r="62" fill="#0E7C74"/>
+  <circle cx="512" cy="800" r="62" fill="#0E7C74"/><circle cx="774" cy="650" r="62" fill="#0E7C74"/>
+  <circle cx="754" cy="300" r="78" fill="#F2B84B"/><circle cx="754" cy="300" r="112" fill="none" stroke="#F2B84B" stroke-width="18" opacity=".45"/>
+  <circle cx="512" cy="512" r="118" fill="#1D2228"/><circle cx="512" cy="512" r="52" fill="#3DBDB0"/>
+</svg></template>
+
+<template id="i4"><!-- Switches -->
+<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Switches icon">
+  <defs>
+    <linearGradient id="g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7F8FA"/><stop offset="1" stop-color="#D8DDE3"/></linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#g4)"/>
+  <g>
+    <rect x="200" y="230" width="150" height="564" rx="75" fill="#C8CED6"/><circle cx="275" cy="719" r="58" fill="#FFFFFF" stroke="#AEB6C0" stroke-width="8"/>
+    <rect x="437" y="230" width="150" height="564" rx="75" fill="#0E7C74"/><circle cx="512" cy="305" r="58" fill="#FFFFFF"/>
+    <rect x="674" y="230" width="150" height="564" rx="75" fill="#F2B84B"/><circle cx="749" cy="305" r="58" fill="#FFFFFF"/>
+  </g>
+</svg></template>
+
+<template id="i5"><!-- S cable and plug -->
+<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="S-shaped cable icon">
+  <defs>
+    <linearGradient id="g5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1F2A33"/><stop offset="1" stop-color="#0E7C74"/></linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#g5)"/>
+  <path d="M700 300 C 700 210, 330 200, 330 360 C 330 520, 700 470, 700 650 C 700 820, 330 810, 330 730" fill="none" stroke="#FFFFFF" stroke-width="64" stroke-linecap="round"/>
+  <g transform="translate(700 300)">
+    <rect x="-46" y="-120" width="92" height="96" rx="18" fill="#F2B84B"/>
+    <rect x="-24" y="-170" width="14" height="56" rx="6" fill="#F2B84B"/><rect x="10" y="-170" width="14" height="56" rx="6" fill="#F2B84B"/>
+  </g>
+  <circle cx="330" cy="730" r="54" fill="#3DBDB0" stroke="#FFFFFF" stroke-width="16"/>
+</svg></template>
+
+<script>
+const OPTS = [
+  ['i1', 'Patch panel', 'An old telephone switchboard: a grid of jacks with one teal cable patching two agents together. One amber jack is waiting on you. It reads well at large sizes; the jacks blur into texture at 16 px.'],
+  ['i2', 'Threads into one', 'Three agents (one amber, waiting) flowing into a single message bubble: many sessions, one place to answer. Bright teal stands out in the Dock and the menu bar, and the shape holds at 32 px.'],
+  ['i3', 'Hub', 'A central node with agents around it, one of them amber with a ring, asking for you. The light background suits macOS Sonoma or Tahoe icon styling. It\'s the clearest of the five at small sizes.'],
+  ['i4', 'Switches', 'Three toggle switches: off, on (teal) and waiting (amber), the "switchboard" idea in its simplest form. It\'s very legible small, but more generic.'],
+  ['i5', 'S cable', 'A patch cable bent into an S, plugged in with an amber plug: the app\'s initial and its job in one mark. It\'s distinctive, but the S needs 32 px or more to read.'],
+];
+const main = document.getElementById('opts');
+for (const [id, name, text] of OPTS) {
+  const svg = () => document.getElementById(id).content.firstElementChild.cloneNode(true);
+  const sized = (px) => { const s = svg(); s.setAttribute('width', px); s.setAttribute('height', px); return s; };
+  const el = document.createElement('section');
+  el.className = 'opt'; el.id = 'opt-' + id;
+  el.innerHTML = `<div class="big"></div><div><h2>${OPTS.indexOf(OPTS.find(o => o[0] === id)) + 1}. ${name}</h2><p>${text}</p><div class="sizes"></div></div>`;
+  el.querySelector('.big').append(svg());
+  const sizes = el.querySelector('.sizes');
+  for (const tone of ['light', 'dark']) {
+    const t = document.createElement('div'); t.className = 'tile';
+    const bg = document.createElement('div'); bg.className = 'bg ' + tone;
+    for (const px of [16, 32, 64]) bg.append(sized(px));
+    t.append(bg, tone === 'light' ? '16 · 32 · 64 px, light' : '16 · 32 · 64 px, dark');
+    sizes.append(t);
+  }
+  const d = document.createElement('div'); d.className = 'tile';
+  const dock = document.createElement('div'); dock.className = 'dock';
+  dock.append(sized(48));
+  d.append(dock, 'in the Dock');
+  sizes.append(d);
+  main.append(el);
+}
+</script>
+</body>
+</html>

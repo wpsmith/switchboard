@@ -1,0 +1,916 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switchboard: the home feed, three directions</title>
+<style>
+  /* ---- The app's own styles (src/renderer/styles.css), the parts the home pane and the sidebar use ---- */
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    color-scheme: light dark;
+    --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #646C76;
+    --win: #FFFFFF; --side: #EEEFF2; --line: #E3E5E8;
+    --teal: #0E7C74; --teal-soft: #E1F2F0; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
+    --wait: #996102; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
+    --late: #BA3E0C; --late-soft: #FFE7DA; --late-line: #F6C9B0;
+    --logo: #009999; --brand: #009999; --focus: #7CC4BD; --divider: #C9CED4;
+    --light-red: #FF5F57; --light-yellow: #FEBC2E; --light-green: #28C840;
+    --edge: rgba(0,0,0,.2); --shadow: rgba(20,30,45,.45); --shadow-soft: rgba(20,30,45,.4);
+    --track: rgba(0,0,0,.12); --hover: rgba(0,0,0,.035); --hover-2: rgba(0,0,0,.04); --tint: rgba(0,0,0,.05); --tint-2: rgba(0,0,0,.06);
+    --idle: #B6BCC4; --off-ring: #A3AAB3; --dash: #B9C0C8; --folder: #6E93C2;
+    --field: #FFFFFF; --field-line: #D5D8DD; --field-off: #F5F6F7; --chip-line: rgba(0,0,0,.14); --send-off: #A9B0B8;
+    --todo-bg: #E6E8EE; --bar-2: #FAFAFB; --card: #FCFCFD; --fill: #EEF0F2; --fill-2: #D9DDE2; --fill-3: #E6E8EB;
+    --conn: #E9ECEF; --code-bg: #1D2228; --code-ink: #E6E8EB;
+    --ui: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0D1014; --ink: #E4E7EB; --ink-2: #A3ACB7; --ink-3: #959EA9;
+      --win: #181B20; --side: #1F2329; --line: #2E333B;
+      --teal: #3DBDB0; --teal-soft: #16302E; --on-teal: #0A1A18; --on-ink: #181B20;
+      --wait: #F2B84B; --wait-soft: #33270D; --wait-line: #574215;
+      --late: #FF8F66; --late-soft: #3A1E12; --late-line: #66331C;
+      --logo: #FFFFFF; --focus: #5CC2B8; --divider: #3A4048;
+      --edge: rgba(255,255,255,.14); --shadow: rgba(0,0,0,.6); --shadow-soft: rgba(0,0,0,.55);
+      --track: rgba(255,255,255,.18); --hover: rgba(255,255,255,.04); --hover-2: rgba(255,255,255,.05); --tint: rgba(255,255,255,.07); --tint-2: rgba(255,255,255,.08);
+      --idle: #5C646E; --off-ring: #6B737D; --dash: #4A515A; --folder: #7FA6D6;
+      --field: #23272D; --field-line: #3A4048; --field-off: #1F2328; --chip-line: rgba(255,255,255,.16); --send-off: #4A515A;
+      --todo-bg: #2C3138; --bar-2: #1D2126; --card: #1E2227; --fill: #2A2F36; --fill-2: #363C44; --fill-3: #2E333A;
+      --conn: #2A2F36; --code-bg: #0E1115; --code-ink: #E4E7EB;
+    }
+  }
+  html { background: var(--page); color: var(--ink); }
+  body { margin: 0; font: 15px/1.55 var(--ui); -webkit-font-smoothing: antialiased; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+
+  .win { background: var(--win); border-radius: 12px; overflow: hidden; font: 13px/1.42 var(--ui);
+    box-shadow: 0 0 0 .5px var(--edge), 0 24px 60px -18px var(--shadow); }
+  .bar { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--side); border-bottom: 1px solid var(--line); }
+  .lights { display: flex; gap: 8px; margin-right: 10px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1){background:var(--light-red)}.lights i:nth-child(2){background:var(--light-yellow)}.lights i:nth-child(3){background:var(--light-green)}
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .brand { color: var(--logo); display: block; }
+  .bdiv { width: 1px; height: 16px; background: var(--divider); }
+  .bar .title { font: inherit; font-weight: 600; color: var(--ink-2); border: 0; background: none; padding: 2px 6px; border-radius: 5px; }
+  .bar .title:hover { background: var(--tint-2); color: var(--ink); }
+  .bar .ver { margin-left: -4px; font-size: 11px; color: var(--ink-3); }
+  /* The view switcher: Home, Overview, Focus. Far right of the title bar; in the app these are -webkit-app-region: no-drag like every .bar button. */
+  .views { margin-left: auto; display: inline-flex; gap: 1px; padding: 2px; border-radius: 8px; background: var(--fill-2); }
+  .views button { width: 30px; height: 24px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); display: grid; place-items: center; padding: 0; line-height: 0; }
+  .views button:hover { color: var(--ink); background: var(--tint-2); }
+  .views button[aria-pressed="true"] { background: var(--win); color: var(--teal); box-shadow: 0 0 0 1px var(--teal), 0 1px 2px var(--tint-2); }
+  .body { display: grid; grid-template-columns: 300px minmax(0,1fr); height: 670px; }
+  .side { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; }
+  .grp { font: 600 11px var(--ui); color: var(--ink-3); padding: 14px 14px 6px; display: flex; justify-content: space-between; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; }
+  .grp:hover { color: var(--ink-2); }
+  .grp .cnt { margin-left: 6px; margin-right: auto; background: var(--fill-2); color: var(--ink-2); border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
+  .grp > span:first-child::before { content: "▾"; display: inline-block; width: 12px; }
+  .grp[aria-expanded="false"] > span:first-child::before { content: "▸"; }
+  .side .grp ~ .grp { border-top: 1px solid var(--divider); margin-top: 6px; }
+  .mono { font-family: var(--mono); font-size: 11.5px; }
+
+  .clock { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 8px 2px 4px; white-space: nowrap; }
+  .clock::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(currentColor calc(var(--p) * 1%), var(--track) 0); }
+  .clock.w { color: var(--wait); background: var(--wait-soft); }
+  .clock.l { color: var(--late); background: var(--late-soft); }
+
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .dot.busy { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+  .dot.idle { background: var(--idle); }
+  .dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--off-ring); }
+
+  .item { display: grid; gap: 3px; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+  .item:hover { background: var(--hover); }
+  .item.sel { background: var(--teal-soft); box-shadow: inset 3px 0 0 var(--teal); }
+  .item.compact { border-bottom: 0; padding: 7px 14px; }
+  .item .top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .where { display: inline-flex; flex: none; color: var(--ink-3); }
+  .where.remote { color: var(--folder); }
+  .item .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .name.dim { font-weight: 500; }
+  .item .end { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .item .when { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+  .item .snip { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .side .none { padding: 6px 14px 10px; color: var(--ink-3); }
+  .unread { background: var(--teal); color: var(--on-teal); border-radius: 999px; font-size: 10.5px; font-weight: 700; padding: 0 6px; }
+
+  .head { padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .head .ttl { display: grid; min-width: 0; line-height: 1.3; }
+  .head .name { font-weight: 700; font-size: 14px; white-space: nowrap; }
+  .head .path { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .via { margin-left: auto; font-size: 11.5px; color: var(--ink-2); background: var(--tint); border-radius: 5px; padding: 2px 7px; white-space: nowrap; }
+  .tdbtn { border: 0; background: none; padding: 2px; border-radius: 5px; color: var(--ink-3); display: inline-grid; place-items: center; vertical-align: middle; line-height: 0; }
+  .tdbtn:hover { color: var(--teal); background: var(--teal-soft); }
+  .tdbtn.on { color: var(--teal); }
+  .tdbtn.on svg { animation: tdpop .25s ease-out 1; }
+  @keyframes tdpop { from { transform: scale(.6); } to { transform: scale(1); } }
+  .tag { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 5px; }
+  .tag.new { color: var(--teal); background: var(--teal-soft); }
+  .todo-row { display: flex; align-items: flex-start; padding-left: 14px; }
+  .todo-row input { margin: 10px 0 0; flex: none; accent-color: var(--teal); }
+  .todo-row .item { padding-left: 8px; border: 0; }
+  .todo-row.done .name, .todo-row.done .snip { text-decoration: line-through; color: var(--ink-3); }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .chip { font: inherit; font-size: 12px; border: 1px solid var(--chip-line); background: var(--field); border-radius: 6px; padding: 3px 9px; color: var(--ink); }
+  .chip:hover { border-color: var(--teal); }
+  .chip.pri { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
+  .chip.ghost { background: transparent; color: var(--ink-2); }
+  .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+  .md p, .md ul, .md ol, .md .tbl { margin: 0 0 6px; }
+  .md h4 { margin: 2px 0 4px; font-size: 13px; line-height: 1.3; }
+  .md ul, .md ol { padding-left: 20px; }
+  .md .tbl { overflow-x: auto; }
+  .md table { border-collapse: collapse; font-size: 12.5px; }
+  .md th, .md td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
+  .md th { background: var(--tint); font-weight: 600; }
+  .md td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .md code, .fc code, .fcard code { font: .92em var(--mono); background: var(--tint-2); padding: 1px 4px; border-radius: 4px; }
+  .tools { font-size: 11.5px; color: var(--ink-3); border-left: 2px solid var(--line); padding-left: 9px; }
+  .send { font: inherit; font-weight: 600; font-size: 12.5px; background: var(--teal); color: var(--on-teal); border: 0; border-radius: 7px; padding: 0 14px; height: 34px; }
+  .mlabel { font-size: 10.5px; font-weight: 500; color: var(--ink-2); background: var(--tint-2); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  .mst { font-weight: 500; } .mst.ok { color: var(--teal); } .mst.bad { color: var(--late); }
+  .mprob { margin: 0 14px 6px; padding: 8px 10px; border-radius: 8px; background: var(--late-soft); font-size: 12px; display: grid; gap: 6px; justify-items: start; }
+  .macts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .mrow { cursor: pointer; }
+  .newbtn { font: inherit; font-size: 12.5px; font-weight: 600; margin: 12px 14px 0; width: calc(100% - 28px); border: 1px dashed var(--dash); background: var(--field); border-radius: 8px; padding: 7px; color: var(--ink); }
+  .newbtn:hover { border-color: var(--teal); color: var(--teal); }
+  .restore { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--teal); padding: 0; }
+
+  /* ---- The page around the mockups ---- */
+  .page { max-width: 1320px; margin: 0 auto; padding: 16px 28px 80px; }
+  h1 { font-size: 22px; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 3px; }
+  .lede { color: var(--ink-2); margin: 0 0 12px; font-size: 14px; }
+  .ctrl { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .ctrl .hint { font-size: 13px; color: var(--ink-2); }
+  .lavish-hint { margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; background: var(--wait-soft); border: 1px solid var(--wait-line); color: var(--ink); font-size: 13px; }
+  .ctrl kbd, .annos kbd { font: 12px var(--ui); border: 1px solid var(--chip-line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--field); color: var(--ink); }
+  .demo { margin-left: auto; display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--ink-2); flex-wrap: wrap; }
+  .demo button { font: inherit; font-size: 12.5px; border: 1px solid var(--chip-line); background: var(--field); color: var(--ink); border-radius: 7px; padding: 4px 10px; }
+  .demo button:hover { border-color: var(--teal); }
+  .demo button[aria-pressed="true"] { background: var(--teal-soft); border-color: var(--teal); color: var(--teal); font-weight: 600; }
+  .annos { margin-top: 22px; display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: 16px; }
+  .annos > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; font-size: 14px; }
+  .annos h2 { font-size: 15px; margin: 0 0 6px; }
+  .annos ol, .annos ul { margin: 0; padding-left: 20px; color: var(--ink-2); }
+  .annos li { margin: 4px 0; }
+  .annos li b { color: var(--ink); }
+
+  /* ---- Home pane, shared ---- */
+  .main { position: relative; display: grid; grid-template-rows: auto minmax(0,1fr); min-width: 0; height: 670px; }
+  .main.b { grid-template-rows: auto auto auto minmax(0,1fr); }
+  .main.c { grid-template-rows: auto minmax(0,1fr) auto; }
+  .hhead { padding: 12px 22px; }
+  .hhead .name { font-size: 15px; }
+  .hhead .sum { color: var(--ink-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hhead .sum b { color: var(--ink); }
+  .hhead .sum .lt { color: var(--late); }
+  .hhead .end { margin-left: auto; display: flex; gap: 6px; align-items: center; flex: none; }
+  .lnk { font: inherit; font-size: 12px; border: 0; background: none; color: var(--ink-2); padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
+  .lnk:hover { background: var(--tint-2); color: var(--ink); }
+  .lnk.t { color: var(--teal); }
+  /* The feed's sort toggle (setting home.sortOrder): a two-option segmented control in the header. */
+  .sortseg { display: inline-flex; padding: 2px; gap: 1px; border-radius: 7px; background: var(--fill); margin-right: 4px; }
+  .sortseg button { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--ink-2); border-radius: 5px; padding: 2px 8px 2px 6px; display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+  .sortseg button:hover { color: var(--ink); }
+  .sortseg button[aria-pressed="true"] { background: var(--win); color: var(--teal); font-weight: 600; box-shadow: 0 0 0 1px var(--teal); }
+  .sp { flex: 1; }
+  .feed { overflow-y: auto; padding: 2px 22px 24px; min-height: 0; }
+  .fgrp { font: 600 11.5px var(--ui); color: var(--ink-3); display: flex; gap: 8px; align-items: center; margin: 16px 0 8px; }
+  .fgrp::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .fgrp .cnt { background: var(--fill-2); color: var(--ink-2); border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
+  .fgrp .cnt.hot { background: var(--late-soft); color: var(--late); }
+  .fsub { font-size: 11px; color: var(--ink-3); margin: 12px 0 6px; display: flex; gap: 6px; align-items: center; }
+
+  .fc { border: 1px solid var(--line); border-left: 3px solid var(--fill-2); border-radius: 10px; background: var(--card); padding: 9px 12px 10px; margin-bottom: 8px; }
+  .fc.w { border-left-color: var(--wait); }
+  .fc.l { border-left-color: var(--late); }
+  .fc.t { border-left-color: var(--teal); }
+  .fc.flash { animation: flash .9s ease-out 2; }
+  @keyframes flash { from { box-shadow: 0 0 0 3px var(--teal); } to { box-shadow: 0 0 0 0 transparent; } }
+  .who { display: flex; gap: 7px; align-items: center; min-width: 0; font-size: 12px; color: var(--ink-2); }
+  .who b { color: var(--ink); font-size: 13px; white-space: nowrap; }
+  .who .path { font: 11px var(--mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .who .end { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; padding-left: 8px; }
+  .who .tm { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+  .kind { font-size: 11.5px; font-weight: 700; margin: 6px 0 2px; display: flex; gap: 6px; align-items: center; color: var(--ink-2); }
+  .kind svg { flex: none; }
+  .fc.w .kind { color: var(--wait); } .fc.l .kind { color: var(--late); } .fc.t .kind { color: var(--teal); }
+  .kind .why { font-weight: 500; color: var(--ink-3); }
+  .q { font-weight: 600; font-size: 13.5px; }
+  .ctx { color: var(--ink-2); }
+  .asked { font-size: 12px; color: var(--ink-3); margin: 0 0 4px; }
+  .fc .md { margin-top: 4px; }
+  .long { max-height: 132px; overflow: hidden; position: relative; }
+  .long::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: linear-gradient(transparent, var(--card)); }
+  .long.open { max-height: none; } .long.open::after { display: none; }
+  .fc.mini { padding: 7px 12px; }
+  .fc.mini .line { display: flex; gap: 6px; align-items: baseline; margin-top: 2px; min-width: 0; color: var(--ink-2); }
+  .fc.mini .line .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+  .fc.mini .line .lbl { font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .fc.mini .line .lnk, .fc.mini .line .tdbtn { flex: none; }
+  .fr { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; color: var(--ink-2); min-width: 0; }
+  .fr:hover { background: var(--hover-2); }
+  .fr svg { flex: none; }
+  .fr b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .fr .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+  .fr .tm { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+  .fr.rc { color: var(--teal); border: 1px dashed var(--teal); background: var(--teal-soft); margin-bottom: 8px; }
+  .fr.rc b { color: var(--teal); }
+  .reply { display: flex; gap: 8px; margin-top: 8px; align-items: flex-end; }
+  .reply textarea, .composer textarea { flex: 1; min-width: 0; font: inherit; line-height: 20px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--field-line); background: var(--field); color: var(--ink); resize: none; height: 34px; max-height: 172px; }
+  .cmd { margin-top: 8px; display: grid; gap: 6px; padding: 9px 10px; border-radius: 8px; background: var(--fill); font-size: 12.5px; }
+  .cmd pre, .scr { margin: 0; background: var(--code-bg); color: var(--code-ink); border-radius: 7px; padding: 7px 10px; font: 11.5px/1.5 var(--mono); white-space: pre-wrap; }
+  .err { margin-top: 4px; font: 12px/1.45 var(--mono); color: var(--late); background: var(--late-soft); border-radius: 6px; padding: 5px 8px; }
+  .opts { display: grid; gap: 5px; margin-top: 6px; }
+  .calm { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); margin-bottom: 6px; }
+  .calm b { color: var(--ink); display: block; font-size: 14px; }
+  .okbadge { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--teal-soft); color: var(--teal); }
+  .toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--ink); color: var(--on-ink); border-radius: 8px; padding: 7px 12px; font-size: 12.5px; max-width: 80%; box-shadow: 0 8px 20px -8px var(--shadow); z-index: 4; }
+  .stub { padding: 30px 22px; color: var(--ink-2); display: grid; gap: 12px; justify-items: start; max-width: 60ch; }
+
+  /* ---- B: tiles ---- */
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; padding: 14px 22px 4px; }
+  .tile { font: inherit; text-align: left; color: inherit; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 10px 12px; display: grid; grid-template-columns: minmax(0,1fr); gap: 5px; align-content: start; min-width: 0; height: 150px; overflow: hidden; }
+  .tile:hover { border-color: var(--teal); }
+  .tile[aria-pressed="true"] { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); background: var(--teal-soft); }
+  .tile .tl { font-size: 12px; font-weight: 600; color: var(--ink-2); display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .tile .tl .go { color: var(--ink-3); font-weight: 500; font-size: 11px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .tile .tl { white-space: nowrap; }
+  .tile .big { font-size: 28px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; display: flex; gap: 8px; align-items: center; }
+  .tile .big small { font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; }
+  .tile.hot .big > span:first-child { color: var(--late); }
+  .tile .ls { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 11.5px; color: var(--ink-2); min-width: 0; }
+  .tile .ls li { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  .tile .ls svg, .tile .ls .dot { flex: none; }
+  .tile .ls .t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+  .tile .ls b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .tile .ls .bad { color: var(--late); font-weight: 600; }
+  .wbar { display: flex; gap: 2px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--fill); }
+  .wbar i { display: block; }
+  .wbar .l { background: var(--late); } .wbar .w { background: var(--wait); }
+  .filt { padding: 8px 22px 0; font-size: 12px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; min-height: 8px; }
+  .filt:empty { padding: 0; }
+  .filt b { color: var(--ink); }
+
+  /* ---- C: focus ---- */
+  .fwrap { overflow-y: auto; padding: 14px 22px 14px; min-height: 0; }
+  .fwrap.focus { overflow: hidden; display: flex; flex-direction: column; }
+  .fcard { max-width: 840px; margin: 0 auto; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 14px 34px -24px var(--shadow); overflow: hidden; width: 100%; flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0,1fr) auto; }
+  .fcard.in { animation: slidein .38s cubic-bezier(.2,.8,.2,1) 1; }
+  @keyframes slidein { from { transform: translateX(56px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .fh { padding: 13px 18px 12px; display: grid; gap: 6px; background: var(--wait-soft); border-bottom: 1px solid var(--wait-line); }
+  .fh.l { background: var(--late-soft); border-bottom-color: var(--late-line); }
+  .fh .r1 { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .fh .r1 b { font-size: 16px; }
+  .fh .r1 .path { font: 11.5px var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .fh .r1 .end { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
+  .fh .clock { font-size: 13px; padding: 3px 10px 3px 5px; } .fh .clock::before { width: 14px; height: 14px; }
+  .fh .st { font-size: 12.5px; font-weight: 700; color: var(--wait); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .fh.l .st { color: var(--late); }
+  .fh .st span { font-weight: 500; color: var(--ink-2); }
+  .ctxs { padding: 12px 18px 14px; display: grid; gap: 10px; align-content: start; overflow-y: auto; min-height: 0; }
+  .cm { display: grid; gap: 2px; max-width: 92%; }
+  .cm .meta { font-size: 11px; color: var(--ink-3); }
+  .cm.ask .txt { border-left: 3px solid var(--wait); padding: 2px 0 2px 10px; font-size: 14px; font-weight: 500; }
+  .fcard.lt .cm.ask .txt { border-left-color: var(--late); }
+  .cm.me { justify-self: end; text-align: right; }
+  .cm.me .txt { background: var(--ink); color: var(--on-ink); border-radius: 12px 12px 4px 12px; padding: 6px 11px; text-align: left; display: inline-block; }
+  .since { font-size: 11px; font-weight: 600; color: var(--ink-3); display: flex; gap: 8px; align-items: center; }
+  .since::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .fans { padding: 12px 18px 14px; border-top: 1px solid var(--line); display: grid; gap: 9px; background: var(--win); }
+  .fans .big { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fans .big .chip { font-size: 13.5px; padding: 6px 16px; border-radius: 8px; }
+  .fans .big .chip small { display: block; font-size: 11.5px; opacity: .8; font-weight: 400; }
+  .composer { display: flex; gap: 8px; align-items: flex-end; }
+  .chint { font-size: 11px; color: var(--ink-3); }
+  .fans .row { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .banner { max-width: 840px; width: 100%; flex: none; margin: 0 auto 10px; display: flex; gap: 8px; align-items: center; padding: 7px 12px; border-radius: 9px; background: var(--teal-soft); color: var(--teal); font-size: 12.5px; }
+  .banner b { white-space: nowrap; }
+  .queue { border-top: 1px solid var(--line); padding: 9px 22px 12px; background: var(--bar-2); min-width: 0; }
+  .qhd { font-size: 11.5px; font-weight: 600; color: var(--ink-3); margin-bottom: 6px; display: flex; gap: 8px; align-items: center; }
+  .qs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+  .qc { font: inherit; text-align: left; color: inherit; flex: 0 0 214px; border: 1px solid var(--line); border-left: 3px solid var(--wait); border-radius: 9px; background: var(--card); padding: 6px 9px 7px; display: grid; gap: 2px; min-width: 0; }
+  .qc.l { border-left-color: var(--late); }
+  .qc:hover { border-color: var(--teal); border-left-color: var(--teal); }
+  .qc .top { display: flex; gap: 6px; align-items: center; font-size: 12px; min-width: 0; }
+  .qc .top b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .qc .top .clock { margin-left: auto; }
+  .qc .s { font-size: 11.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qempty { font-size: 12px; color: var(--ink-3); padding: 4px 0; }
+  .clear { max-width: 840px; margin: 0 auto; padding: 22px 0 6px; }
+  .clear .hero { display: flex; gap: 14px; align-items: center; margin-bottom: 18px; }
+  .clear .hero .okbadge { width: 46px; height: 46px; }
+  .clear h2 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+  .clear .hero p { margin: 0; color: var(--ink-2); }
+  .clear .cols { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap: 14px; align-items: start; }
+  .box { border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 10px 8px 8px; min-width: 0; }
+  .box h3 { margin: 0 6px 6px; font-size: 12px; color: var(--ink-3); font-weight: 600; }
+  .box .none { padding: 4px 8px 6px; color: var(--ink-3); }
+  .box .more { padding: 0 10px 8px 34px; }
+  @media (prefers-reduced-motion: reduce) { .fcard.in, .fc.flash, .tdbtn.on svg { animation: none; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <h1>Switchboard: Home, Overview and Focus</h1>
+  <p class="lede">The main pane when no agent is selected. The sidebar is the app's as it is today. Everything is clickable: answer an ask (it turns into a receipt), mark things handled, add to-dos, click tiles and the queue. <b>Switchboard</b> in the title bar comes back home. The chosen view is remembered across reloads. Notes for each view are below the window. The data is made up.</p>
+  <p class="lavish-hint" id="lavish-hint" hidden>In Lavish, buttons work while Annotate is on. Turn <b>Annotate</b> off (top right, or <kbd>⌘I</kbd>) to click anything without opening a note; turn it back on to leave notes.</p>
+  <div class="ctrl">
+    <span class="hint">Views: the buttons at the right of the title bar, or <kbd>⌘1</kbd>–<kbd>⌘3</kbd> (<kbd>Ctrl</kbd> in a browser).</span>
+    <div class="demo">
+      <span>Sample data:</span>
+      <button type="button" data-scn="busy" aria-pressed="true">Busy morning</button>
+      <button type="button" data-scn="empty" aria-pressed="false">Nothing waiting, nothing new</button>
+      <button type="button" id="sim">Simulate a new ask</button>
+      <button type="button" id="reset">Reset</button>
+    </div>
+  </div>
+  <div class="win">
+    <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand" viewBox="0 0 76 12" xmlns="http://www.w3.org/2000/svg"> <path fill="currentColor" d="M0 0h76v12H0z" fill-rule="evenodd" /> </svg><span class="bdiv" aria-hidden="true"></span><button class="title" data-act="home" title="Back to Home or Overview, whichever you used last">Switchboard</button><span class="ver" title="Switchboard version 0.1.0">0.1.0</span></span>
+      <div class="views" role="group" aria-label="View">
+        <button type="button" data-view="a" aria-label="Home" title="Home (⌘1)" aria-pressed="true"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 7.3L8 2.8l5.5 4.5V13a.7.7 0 0 1-.7.7H9.6V10H6.4v3.7H3.2a.7.7 0 0 1-.7-.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
+        <button type="button" data-view="b" aria-label="Overview" title="Overview (⌘2)" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.3" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2.3" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+        <button type="button" data-view="c" aria-label="Focus" title="Focus (⌘3)" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 5.5v-2a1 1 0 0 1 1-1h2M10.5 2.5h2a1 1 0 0 1 1 1v2M13.5 10.5v2a1 1 0 0 1-1 1h-2M5.5 13.5h-2a1 1 0 0 1-1-1v-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="2.1" fill="currentColor"/></svg></button>
+      </div></div>
+    <div class="body">
+      <nav class="side" id="side" aria-label="Asks and sessions"></nav>
+      <section class="main" id="main" aria-live="polite"></section>
+    </div>
+  </div>
+  <section class="annos" id="annos" aria-label="Notes on this direction"></section>
+</main>
+
+<script>
+// ---------- errors ----------
+// If anything throws, say so in the window instead of leaving the panes blank.
+function showError(msg) {
+  const m = document.getElementById('main');
+  if (m && !m.querySelector('.err-box')) m.insertAdjacentHTML('afterbegin', `<div class="err-box" role="alert" style="margin:16px 22px;padding:10px 12px;border-radius:8px;background:var(--late-soft);color:var(--late);font:12px/1.5 var(--mono)">The mockup hit an error: ${String(msg).replace(/[<&]/g, c => c === '<' ? '&lt;' : '&amp;')}. Reload the page; if it stays, send this line to the agent.</div>`);
+}
+window.addEventListener('error', e => showError(e.message));
+window.addEventListener('unhandledrejection', e => showError(e.reason));
+
+// ---------- storage ----------
+// Lavish shows this page in a sandboxed iframe without allow-same-origin, where touching localStorage throws a
+// SecurityError. Every read and write goes through here and falls back to memory, so the page still works there
+// (the choice then lasts until reload).
+const store = (() => {
+  const mem = {};
+  let ls = null;
+  try { ls = window.localStorage; ls.getItem('probe'); } catch { ls = null; }
+  return {
+    persistent: !!ls,
+    get(k) { if (k in mem) return mem[k]; try { return ls ? ls.getItem(k) : null; } catch { return null; } },
+    set(k, v) { mem[k] = v; try { ls?.setItem(k, v); } catch {} },
+  };
+})();
+
+// ---------- time ----------
+// The mock's clock reads 11:42 when the page loads, so groups and times are the same every time. Waiting clocks tick for real.
+const BASE = (() => { const d = new Date(); d.setHours(11, 42, 0, 0); return d.getTime(); })();
+const LOAD = Date.now(), MIN = 60000;
+const nowMin = () => (Date.now() - LOAD) / MIN;
+const DAY0 = -(11 * 60 + 42);          // midnight, in minutes from load
+let LAST = -45;                          // when you last looked: 10:57
+const hhmm = t => new Date(BASE + t * MIN).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const ago = m => m < 1 ? 'now' : m < 60 ? Math.floor(m) + 'm' : m < 1440 ? Math.floor(m / 60) + 'h ' + Math.floor(m % 60) + 'm' : Math.floor(m / 1440) + 'd';
+const agoShort = m => m >= 60 && m < 1440 ? Math.floor(m / 60) + 'h' : ago(m);
+const when = t => t < DAY0 ? 'yesterday ' + hhmm(t) : agoShort(nowMin() - t);
+const tone = t => nowMin() - t >= 60 ? 'l' : 'w';
+const pct = m => Math.min(100, Math.round(25 / Math.sqrt(30) * Math.sqrt(Math.max(0, m))));
+const clock = t => { const m = nowMin() - t; return `<span class="clock ${m >= 60 ? 'l' : 'w'}" data-t="${t}" style="--p:${pct(m)}">${ago(m)}</span>`; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const strip = s => String(s).replace(/<[^>]+>/g, '');
+
+// ---------- icons (the app's own) ----------
+const LAPTOP = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="3.5" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 12.5h13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+const GLOBE = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.4 8h11.2M8 2.2c-2 2.2-2 9.4 0 11.6M8 2.2c2 2.2 2 9.4 0 11.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>';
+const TODO_OFF = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5.4v5.2M5.4 8h5.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
+const TODO_ON = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="3" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.8-4" fill="none" stroke="var(--card)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const I = {
+  check: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  bigcheck: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2 8.8-9.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  ask: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5V11h-.5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+  key: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="7" width="10" height="6.5" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.3 7V5a2.7 2.7 0 0 1 5.4 0v2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
+  review: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 6h6M5 8.5h6M5 11h3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+  fail: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.8v3.8M8 10.8v.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  update: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 13V4M4.5 7.2L8 3.7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  done: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.3 8.2l1.9 1.9 3.6-3.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  plug: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6 2.5v3M10 2.5v3M4.5 5.5h7v2a3.5 3.5 0 0 1-7 0zM8 11v2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+
+// ---------- sample data ----------
+const MACHINES = [
+  { id: 'local', label: 'This Mac', state: 'connected', how: 'local' },
+  { id: 'cutlass', label: 'cutlass', state: 'connected', how: 'EC2 over AWS SSM' },
+  { id: 'claymore', label: 'claymore', state: 'connected', how: 'EC2 over AWS SSM' },
+  { id: 'stretch-dev', label: 'stretch-dev', state: 'signed-out', how: 'EC2 over AWS SSM, profile qa-dev' },
+];
+const AGENTS = [
+  { id: 'stretch-3f', m: 'local', path: '~/Projects/work/stretch', busy: true, via: 'tmux pane sw-dispatch:0', act: 'Checking the export totals against last month', last: -2 },
+  { id: 'claymore-b8', m: 'local', path: '~/Projects/security/Claymore', busy: true, via: 'tmux pane claymore:1', act: 'Writing the upload size rejection tests', last: -1 },
+  { id: 'product-cutlass-dashboard', m: 'local', path: '~/Projects/product/Product-Cutlass-Dashboard', busy: false, via: 'tmux pane pcd:0', act: 'Waiting for the Jira project key', last: -6 },
+  { id: 'ae-d2', m: 'local', path: '~/Projects/ae', busy: false, via: 'herdr pane 4', act: 'Waiting at a permission prompt', last: -3 },
+  { id: 'infra-tf-5e', m: 'local', path: '~/Projects/platform/infra', busy: false, via: 'tmux pane infra:0', act: 'Plan is ready; nothing applied', last: -20 },
+  { id: 'song-7e', m: 'local', path: '~/Projects/personal/song', busy: false, via: 'tmux pane song:0', act: 'Waiting at a question prompt', last: -22 },
+  { id: 'cutlass', m: 'cutlass', path: '~/Projects/product/cutlass', busy: false, via: 'herdr pane 2', act: 'Waiting for your review notes', last: -14 },
+  { id: 'docs-91', m: 'cutlass', path: '~/Projects/product/docs', busy: true, via: 'tmux pane docs:0', act: 'Rewriting the onboarding guide, section 3 of 5', last: -1 },
+  { id: 'ingest-4c', m: 'claymore', path: '~/Projects/data/ingest', busy: false, via: 'tmux pane ingest:0', act: 'Stopped after an API error', last: -9 },
+  { id: 'eval-runner-12', m: 'claymore', path: '~/Projects/data/evals', busy: true, via: 'tmux pane evals:0', act: 'Running eval batch 7 of 12 (58%)', last: 0 },
+  { id: 'sw-api-2a', m: 'stretch-dev', path: '~/Projects/work/stretch-api', busy: false, via: 'tmux pane api:0', act: 'Not known: its machine is signed out', last: -80 },
+];
+const TRASH = ['scratch-0a', 'old-spike-77'];
+
+const UPDATE_HTML = `<h4>Permit export: where it stands</h4>
+<p>All 3 passes are built. The full run against the staging snapshot took <b>41 s</b>.</p>
+<div class="tbl"><table><thead><tr><th>Pass</th><th>What it builds</th><th>Rows</th><th>State</th></tr></thead><tbody>
+<tr><td>1</td><td>Works</td><td class="n">4,812</td><td>Done, tested</td></tr>
+<tr><td>2</td><td>Sites</td><td class="n">3,907</td><td>Done, tested</td></tr>
+<tr><td>3</td><td>Contacts</td><td class="n">6,140</td><td>Done; dedupe removed 212</td></tr></tbody></table></div>
+<p>Next:</p>
+<ul><li>Checking the totals against last month's export (in progress)</li>
+<li>Cancelled works are still <b>excluded</b>, as I said at ${hhmm(-112)}. That's 318 rows. Tell me if they should go in.</li>
+<li>Then the README section for <code>npm run export:permits</code></li></ul>
+<p>I expect to be done in about 25 minutes.</p>`;
+
+// kind: ask | prompt | perm | review | signin | fail (these need you) · update | finished | done | machine | sent (these don't)
+const ITEMS = [
+  { id: 'n1', kind: 'ask', agent: 'stretch-3f', t: -112, blocked: false, q: 'Should the permit export include <b>cancelled works</b>?', ctx: "I'm excluding them until you say otherwise, and carrying on with the totals check.", opts: ['Exclude them', 'Include them'], next: 'Re-running the export with your answer',
+    before: [{ who: 'claude', t: -118, html: 'Pass 1 (works) and pass 2 (sites) are done and tested. Starting pass 3 (contacts).' }, { who: 'tools', t: -117, html: 'Ran 9 tools: Edit ×4, Bash ×5' }],
+    ask: "Should the permit export include <b>cancelled works</b>? I'm excluding them until you say otherwise, and carrying on with the totals check.",
+    after: [{ who: 'tools', t: -100, html: 'Ran 31 tools: Bash ×18, Edit ×9, Read ×4' }, { who: 'me', t: -14, html: 'Give me an update on the permit export.' }, { who: 'claude', t: -12, html: UPDATE_HTML, long: true }] },
+  { id: 'n2', kind: 'signin', machine: 'stretch-dev', t: -80, q: 'AWS sign-in for profile <code>qa-dev</code> expired.', ctx: "sw-api-2a runs there. What it writes meanwhile shows up when you're back." },
+  { id: 'n3', kind: 'ask', agent: 'claymore-b8', t: -38, blocked: false, q: 'Which SMTP port should Mailpit use locally, 1025 or 2525?', ctx: "I'm going with 1025 for now and carrying on.", opts: ['1025 is right', 'Use 2525'], next: 'Writing the upload size rejection tests',
+    before: [{ who: 'claude', t: -44, html: 'Storage is wired to MinIO through the generic container. Moving on to the mail tests.' }, { who: 'tools', t: -43, html: 'Ran 6 tools: Edit ×3, Bash ×2, Read' }],
+    ask: "Mailpit is up. Which SMTP port should it use locally, 1025 or 2525? I'm going with 1025 for now and carrying on.",
+    after: [{ who: 'tools', t: -30, html: 'Ran 14 tools' }, { who: 'claude', t: -4, html: 'Mail tests pass on 1025. Next is the upload size limit.' }] },
+  { id: 'n4', kind: 'prompt', agent: 'song-7e', t: -22, q: 'Where should the bridge go?', opts: ['Up to D major', 'Down to E minor', 'Stay in G'], descs: ['Brighter, lifts into the last chorus', 'Darker; the chords in bridge-options.md, option 2', 'Keeps the key; change the rhythm instead'], next: 'Writing the bridge',
+    before: [{ who: 'claude', t: -24, html: 'The verse and chorus are in G. I worked out three ways into the bridge in <code>bridge-options.md</code>.' }],
+    ask: 'Question prompt: <b>Where should the bridge go?</b>' },
+  { id: 'n5', kind: 'review', agent: 'cutlass', t: -14, q: 'Filters panel layouts', file: '~/Projects/product/cutlass/.lavish/filters-panel.html', ctx: 'Waiting for your notes before building it. Three layouts to pick from.',
+    before: [{ who: 'claude', t: -15, html: '14 of 22 dashboard tiles are on the new grid. Tests pass. Before I build the filters panel, I put three layouts in a review for you.' }],
+    ask: 'Opened a review: <b>Filters panel layouts</b>. Waiting for your notes.' },
+  { id: 'n6', kind: 'fail', agent: 'ingest-4c', t: -9, q: 'The turn stopped with an error.', err: 'API Error: 529 overloaded. Retried 10 times, then stopped.', ctx: 'Last step: migration <code>0042_backfill_sources</code>, at row 18,400 of 52,000. It runs in batches, so it can resume.', next: 'Resuming migration 0042',
+    before: [{ who: 'claude', t: -16, html: 'Backfilling sources with migration 0042. It runs in batches of 200 and records where it is.' }, { who: 'tools', t: -15, html: 'Ran 3 tools: Bash ×3' }],
+    ask: '<span style="color:var(--late)">API Error: 529 overloaded. Retried 10 times, then stopped.</span>' },
+  { id: 'n7', kind: 'ask', agent: 'product-cutlass-dashboard', t: -6, blocked: true, q: 'Which Jira project key should the epic links use, CUT or PCD?', ctx: 'Linking is paused until I know.', opts: ['CUT', 'PCD'], next: 'Linking the epics',
+    before: [{ who: 'claude', t: -20, html: 'Feature cards now read from the roadmap JSON. Linking each one to its Jira epic next.' }],
+    ask: 'I need the Jira project key for the epic links. The ones I can see are <code>CUT</code> and <code>PCD</code>. Which one? Linking is paused until I know.' },
+  { id: 'n8', kind: 'perm', agent: 'ae-d2', t: -3, q: 'Allow Bash: <code>gh pr merge 412 --squash --delete-branch</code>?', opts: ['Yes', 'No'], next: 'Merging PR #412',
+    screen: 'Bash command\n  gh pr merge 412 --squash --delete-branch\n  Merge PR #412 into main\n\nDo you want to proceed?\n❯ 1. Yes\n  2. Yes, and don\'t ask again for gh pr merge commands\n  3. No, and tell Claude what to do differently (esc)',
+    before: [{ who: 'claude', t: -4, html: 'CI is green on #412 and it has one approval. Merging it now.' }],
+    ask: 'Permission prompt on screen: <b>run <code>gh pr merge 412 --squash --delete-branch</code>?</b>' },
+
+  { id: 'u1', kind: 'update', agent: 'stretch-3f', t: -12, asked: 'Give me an update on the permit export.', askedAt: -14, html: UPDATE_HTML },
+  { id: 'u2', kind: 'update', agent: 'docs-91', t: -5, asked: 'Where are you with the guide?', askedAt: -6, html: '<p>Sections 1 and 2 are rewritten and checked against the current installer. Section 3 (SSO setup) is next. I expect to finish the guide in about 40 minutes.</p>' },
+  { id: 'f1', kind: 'finished', agent: 'infra-tf-5e', t: -20, text: "Plan shows 3 to add, 0 to change, 0 to destroy. I haven't applied anything." },
+
+  { id: 'e1', kind: 'finished', agent: 'claymore-b8', t: -70, text: 'Storage layer is wired to MinIO. Moving on to the mail tests.' },
+  { id: 'e2', kind: 'done', agent: 'product-cutlass-dashboard', t: -95, text: 'You answered “Use the roadmap JSON”. Typed into tmux pane pcd:0 at ' + hhmm(-95) },
+  { id: 'e3', kind: 'machine', machine: 'cutlass', t: -130, text: 'Connected again after 2h 5m. Caught up on 14 messages.' },
+  { id: 'e4', kind: 'update', agent: 'eval-runner-12', t: -160, asked: 'How is the eval run going?', askedAt: -161, html: '<p>Batch 6 of 12 is done: 94.1% pass, 3 regressions. They are listed in <code>evals/regressions.md</code>.</p>', seen: true },
+  { id: 'e5', kind: 'sent', agent: 'cutlass', t: -205, text: 'Your 4 notes on “Tile grid spacing” were sent to the agent.' },
+
+  { id: 'y1', kind: 'finished', agent: 'song-7e', t: DAY0 - 375, text: 'Bridge chords are done in the chart file. That finishes the list.' },
+  { id: 'y2', kind: 'update', agent: 'ae-d2', t: DAY0 - 420, asked: 'Status on the import fix?', askedAt: DAY0 - 421, html: '<p>PR #412 is open with the asset import fix. CI passed; it needs one review.</p>', seen: true },
+  { id: 'y3', kind: 'done', agent: 'docs-91', t: DAY0 - 480, text: 'You marked handled: “Keep the old screenshots?”' },
+];
+const SIM = { id: 'n9', kind: 'ask', agent: 'eval-runner-12', blocked: false, q: 'Batch 7 has 2 new failures in the date parser. Stop the run and fix them, or finish the batches first?', ctx: "I'm finishing the batches for now.", opts: ['Finish first', 'Stop and fix'], next: 'Finishing the batches',
+  before: [{ who: 'claude', t: -1, html: 'Batch 7 is 58% through.' }], ask: "Batch 7 has 2 new failures in the date parser. Should I stop the run and fix them, or finish the batches first? I'm finishing the batches for now.", after: [] };
+
+const NEED = new Set(['ask', 'prompt', 'perm', 'review', 'signin', 'fail']);
+
+// ---------- state ----------
+const VIEW_KEY = 'switchboard.homeView';
+let lastHome = 'a';
+const SORT_KEY = 'home.sortOrder';               // "oldest" | "newest"; settings.json in the app
+let sortOrder = store.get(SORT_KEY) === 'newest' ? 'newest' : 'oldest';
+const byTime = (x, y) => sortOrder === 'oldest' ? x.t - y.t : y.t - x.t;
+const SORT_UP = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 13V3.5M4.5 7L8 3.5 11.5 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SORT_DOWN = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 3v9.5M4.5 9L8 12.5 11.5 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const sortToggle = () => `<span class="sortseg" role="group" aria-label="Sort the feed">
+  <button type="button" data-act="sort" data-v="oldest" aria-pressed="${sortOrder === 'oldest'}" aria-label="Oldest first" title="Oldest first: the longest wait at the top of each group">${SORT_UP}Oldest first</button>
+  <button type="button" data-act="sort" data-v="newest" aria-pressed="${sortOrder === 'newest'}" aria-label="Newest first" title="Newest first: the latest at the top of each group. Blocked asks still lead Needs you.">${SORT_DOWN}Newest first</button></span>`;
+let S, dir = 'a', scenario = 'busy', view = { kind: 'home' }, filter = null, focusId = null, banner = null, slide = false, toastMsg = null, toastTimer;
+const openReply = new Set(), openLong = new Set(), signinOpen = new Set(), flash = new Set();
+const shut = new Set(['trash']);
+
+function seed() {
+  S = { agents: structuredClone(AGENTS), machines: structuredClone(MACHINES), items: structuredClone(ITEMS), todos: [] };
+  if (scenario === 'empty') {
+    S.items = S.items.filter(i => !NEED.has(i.kind) && i.t < LAST);
+    S.machines.forEach(m => m.state = 'connected');
+    const idle = { 'product-cutlass-dashboard': 'Epic links are in', 'ae-d2': 'PR #412 merged', 'song-7e': 'Bridge written', cutlass: 'Building the filters panel', 'ingest-4c': 'Migration 0042 done', 'sw-api-2a': 'Idle' };
+    S.agents.forEach(a => { if (idle[a.id]) { a.act = idle[a.id]; a.last = -50; } });
+    S.agents.find(a => a.id === 'cutlass').busy = true;
+  }
+  openReply.clear(); openLong.clear(); signinOpen.clear(); flash.clear(); focusId = null; banner = null; filter = null; view = { kind: 'home' };
+}
+const ag = id => S.agents.find(a => a.id === id);
+const mach = id => S.machines.find(m => m.id === id);
+const item = id => S.items.find(i => i.id === id);
+const online = a => mach(a.m).state === 'connected';
+const dotc = a => !online(a) ? 'off' : a.busy ? 'busy' : 'idle';
+const blocked = i => i.kind !== 'ask' || i.blocked;
+const focusQueue = () => needs().sort((x, y) => blocked(y) - blocked(x) || x.t - y.t);
+const needs = () => S.items.filter(i => NEED.has(i.kind) && i.state !== 'answered' && i.state !== 'handled').sort((x, y) => x.t - y.t);
+const busy = () => S.agents.filter(a => a.busy && online(a));
+const fresh = () => S.items.filter(i => !NEED.has(i.kind) && i.t >= LAST).sort((x, y) => y.t - x.t);
+const justDone = () => S.items.filter(i => NEED.has(i.kind) && i.receipt);
+
+// ---------- shared bits ----------
+const where = a => a.m === 'local'
+  ? `<span class="where" role="img" aria-label="Local agent on this Mac" title="Local agent on this Mac">${LAPTOP}</span>`
+  : `<span class="where remote" role="img" aria-label="Remote agent on ${esc(a.m)}" title="Remote agent on ${esc(mach(a.m).label)}">${GLOBE}</span>`;
+const todoBtn = i => { const on = S.todos.includes(i.id); return `<button class="tdbtn ${on ? 'on' : ''}" data-act="todo" data-id="${i.id}" aria-pressed="${on}" title="${on ? 'On your to-do list. Click to take it off.' : 'Add to to-do'}" aria-label="${on ? 'Remove from to-do' : 'Add to to-do'}">${on ? TODO_ON : TODO_OFF}</button>`; };
+const openBtn = (a, label = 'Open thread') => `<button class="lnk" data-act="open" data-agent="${a}">${label}</button>`;
+const handledBtn = i => `<button class="lnk" data-act="handled" data-id="${i.id}">Mark handled</button>`;
+
+function who(i, end) {
+  if (!i.agent) { const M = mach(i.machine); return `<div class="who"><span class="where remote" role="img" aria-label="Remote machine">${GLOBE}</span><b>${esc(M.label)}</b><span class="mlabel">machine</span><span class="path">${esc(M.how)}</span><span class="end">${end}</span></div>`; }
+  const a = ag(i.agent), M = mach(a.m);
+  return `<div class="who"><span class="dot ${dotc(a)}"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(M.label)}</span><span class="path" title="${esc(a.path)}">${esc(a.path)}</span><span class="end">${end}</span></div>`;
+}
+function needMeta(i) {
+  const tn = i.kind === 'fail' ? 'l' : tone(i.t);
+  const label = { ask: i.blocked ? 'Blocked on you' : 'Asked and carried on', prompt: 'Question prompt', perm: 'Permission prompt', review: 'Review waiting for your notes', signin: 'Machine signed out', fail: 'Turn failed' }[i.kind];
+  const why = { ask: i.blocked ? 'the agent stopped and is waiting' : 'it went ahead with a guess', prompt: 'blocked until you pick', perm: 'blocked until you choose', review: 'the agent is listening', signin: "its agents can't be read", fail: 'the agent is idle' }[i.kind];
+  const icon = { ask: I.ask, prompt: I.ask, perm: I.key, review: I.review, signin: I.plug, fail: I.fail }[i.kind];
+  return { tn, label, why, icon };
+}
+function quick(i, big) {
+  const dis = '';
+  if (i.kind === 'ask' || i.kind === 'perm') return i.opts.map((o, n) => `<button class="chip ${n === 0 ? 'pri' : ''}" data-act="answer" data-id="${i.id}" data-n="${n}"${dis}>${esc(o)}</button>`).join('');
+  if (i.kind === 'prompt') return i.opts.map((o, n) => `<button class="chip ${n === 0 ? 'pri' : ''}" data-act="answer" data-id="${i.id}" data-n="${n}">${n + 1}. ${esc(o)}${big ? `<small>${esc(i.descs[n])}</small>` : ''}</button>`).join('');
+  if (i.kind === 'review') return `<button class="chip pri" data-act="review" data-id="${i.id}">Open review</button>`;
+  if (i.kind === 'fail') return `<button class="chip pri" data-act="answer" data-id="${i.id}" data-text="continue">Tell it to continue</button><button class="chip" data-act="term" data-agent="${i.agent}">Show in terminal</button>`;
+  if (i.kind === 'signin') return signinOpen.has(i.id) ? '' : `<button class="chip pri" data-act="signin" data-id="${i.id}">Sign in to AWS</button><button class="chip" data-act="signedin" data-id="${i.id}">I've signed in</button>`;
+  return '';
+}
+const signinBox = i => signinOpen.has(i.id) ? `<div class="cmd"><span>Switchboard will run this on this Mac, and your browser sign-in opens:</span><pre>aws sso login --profile qa-dev</pre><div class="acts" style="margin-top:2px"><button class="chip pri" data-act="runit" data-id="${i.id}">Run it</button><button class="chip" data-act="self" data-id="${i.id}">I'll run it myself</button><button class="lnk" data-act="signin" data-id="${i.id}">Cancel</button></div></div>` : '';
+const replyBox = i => openReply.has(i.id) ? `<div class="reply"><textarea data-for="${i.id}" rows="1" aria-label="Reply to ${esc(i.agent)}" placeholder="Reply to ${esc(i.agent)}. Enter to send, Shift+Enter for a new line"></textarea><button class="send" data-act="send" data-id="${i.id}">Send</button></div>` : '';
+
+// ---------- feed cards (A and B) ----------
+function needCard(i) {
+  if (i.receipt) return `<div class="fr rc" role="status">${I.check}<b>${esc(i.agent ?? i.machine)}</b><span class="txt">${esc(i.receipt)}</span>${i.agent ? openBtn(i.agent) : ''}</div>`;
+  const { tn, label, why, icon } = needMeta(i);
+  const end = i.kind === 'fail' ? `<span class="tm">${when(i.t)} ago</span>` : clock(i.t);
+  let body = `<div class="q">${i.q}</div>`;
+  if (i.kind === 'ask') body += `<div class="ctx">${i.ctx}</div>`;
+  if (i.kind === 'review') body += `<div class="ctx">${esc(i.ctx)} <span class="mono" style="color:var(--ink-3)">${esc(i.file)}</span></div>`;
+  if (i.kind === 'fail') body += `<div class="err">${esc(i.err)}</div><div class="ctx" style="margin-top:4px">${i.ctx}</div>`;
+  if (i.kind === 'signin') body += `<div class="ctx">${esc(i.ctx)}</div>`;
+  const reply = i.kind === 'ask' || i.kind === 'fail' ? `<button class="chip ghost" data-act="reply" data-id="${i.id}">${openReply.has(i.id) ? 'Close reply' : 'Reply…'}</button>` : '';
+  return `<article class="fc ${tn} ${flash.has(i.id) ? 'flash' : ''}" data-card="${i.id}">${who(i, end)}
+    <div class="kind">${icon}${label}<span class="why">· ${why}</span></div>${body}${signinBox(i)}
+    <div class="acts">${quick(i)}${reply}<span class="sp"></span>${i.agent ? openBtn(i.agent) : ''}${handledBtn(i)}${todoBtn(i)}</div>${replyBox(i)}</article>`;
+}
+function infoCard(i) {
+  if (i.kind === 'update') {
+    const isNew = !i.seen && i.t >= LAST, long = strip(i.html).length > 260;
+    return `<article class="fc t">${who(i, `<span class="tm">${when(i.t)}</span>`)}
+      <div class="kind">${I.update}Update you asked for${isNew ? '<span class="tag new">New</span>' : ''}</div>
+      <div class="asked">You asked “${esc(i.asked)}” at ${hhmm(i.askedAt)}</div>
+      <div class="md ${long ? 'long' : ''} ${openLong.has(i.id) ? 'open' : ''}">${i.html}</div>
+      <div class="acts">${long ? `<button class="chip ghost" data-act="long" data-id="${i.id}">${openLong.has(i.id) ? 'Show less' : 'Show all'}</button>` : ''}<span class="sp"></span>${openBtn(i.agent)}${isNew ? `<button class="lnk" data-act="seen" data-id="${i.id}">Mark read</button>` : ''}${todoBtn(i)}</div></article>`;
+  }
+  if (i.kind === 'finished') {
+    return `<article class="fc mini">${who(i, `<span class="tm">${when(i.t)}</span>`)}
+      <div class="line">${I.done}<span class="lbl">Finished its turn:</span><span class="txt" title="${esc(i.text)}">${esc(i.text)}</span>${openBtn(i.agent, 'Open')}${todoBtn(i)}</div></article>`;
+  }
+  const icon = i.kind === 'machine' ? I.plug : I.check;
+  const name = i.agent ?? i.machine;
+  return `<div class="fr">${icon}<b>${esc(name)}</b>${i.agent ? where(ag(i.agent)) : ''}<span class="txt">${esc(i.text)}</span><span class="tm">${when(i.t)}</span>${i.agent ? openBtn(i.agent, 'Open') : ''}</div>`;
+}
+const grp = (label, n, hot) => `<div class="fgrp">${label}${n != null ? `<span class="cnt ${hot ? 'hot' : ''}">${n}</span>` : ''}</div>`;
+
+function feed(only) {
+  // Within each group, time order follows home.sortOrder. Needs you keeps blocked before went-ahead in both orders.
+  const nd = needs(), rc = justDone(), fr = fresh().sort(byTime);
+  const nowNeeds = [...nd, ...rc].sort((x, y) => blocked(y) - blocked(x) || byTime(x, y));
+  const older = S.items.filter(i => !NEED.has(i.kind) && i.t < LAST);
+  const earlier = older.filter(i => i.t >= DAY0).sort(byTime), yday = older.filter(i => i.t < DAY0).sort(byTime);
+  let h = '';
+  if (only === 'finished') return fr.length ? grp(`Since you last looked at ${hhmm(LAST)}`, fr.length) + fr.map(infoCard).join('') : calm(`Nothing new since ${hhmm(LAST)}.`, 'Finished turns and updates you asked for show here.');
+  if (only === 'running') {
+    const b = busy();
+    return grp('Running now', b.length) + (b.length ? b.map(a => `<article class="fc mini">${who({ agent: a.id }, `<span class="tm">${agoShort(nowMin() - a.last)}</span>`)}<div class="line"><span class="dot busy" style="align-self:center"></span><span class="txt">${esc(a.act)}</span>${openBtn(a.id, 'Open')}</div></article>`).join('') : calm('Nothing is running.', ''));
+  }
+  if (only === 'machines') {
+    const si = nowNeeds.filter(i => i.kind === 'signin');
+    return grp('Machines', S.machines.length) + si.map(needCard).join('') + S.machines.map(M => {
+      const n = S.agents.filter(a => a.m === M.id).length, ok = M.state === 'connected';
+      return `<div class="fr"><span class="dot ${ok ? 'busy' : 'off'}"></span>${M.id === 'local' ? LAPTOP : GLOBE}<b>${esc(M.label)}</b><span class="mst ${ok ? 'ok' : 'bad'}">${ok ? 'Connected' : 'Signed out'}</span><span class="txt">${esc(M.how)} · ${n} agent${n === 1 ? '' : 's'}${ok ? ' · checked 4s ago' : ''}</span></div>`;
+    }).join('') + older.filter(i => i.kind === 'machine').map(infoCard).join('');
+  }
+  h += grp('Now', null);
+  if (nowNeeds.length) h += `<div class="fsub">Needs you · ${nd.length} · blocked first, then the ones that went ahead; ${sortOrder} first in each</div>` + nowNeeds.map(needCard).join('');
+  if (fr.length) h += `<div class="fsub">New since you last looked at ${hhmm(LAST)} · ${fr.length} · ${sortOrder} first</div>` + fr.map(infoCard).join('');
+  if (!nowNeeds.length && !fr.length) h += calm('Nothing needs you.', `Nothing new since ${hhmm(LAST)}. ${busy().length} agents are running; you'll see them here when they finish or ask.`);
+  else if (!nd.length) h += `<div class="fsub">${I.check} Nothing else is waiting on you.</div>`;
+  if (earlier.length) h += grp('Earlier today', null) + earlier.map(infoCard).join('');
+  if (yday.length) h += grp('Yesterday', null) + yday.map(infoCard).join('');
+  return h;
+}
+const calm = (b, s) => `<div class="calm"><span class="okbadge">${I.bigcheck}</span><div><b>${b}</b>${s}</div></div>`;
+
+function summary() {
+  const nd = needs(), red = nd.filter(i => tone(i.t) === 'l').length, fr = fresh().length, b = busy().length;
+  return `${nd.length ? `<b>${nd.length} waiting on you</b>${red ? ` · <span class="lt">${red} over an hour</span>` : ''}` : '<b>Nothing waiting</b>'} · ${fr ? fr + ' new' : 'nothing new'} since ${hhmm(LAST)} · ${b} running · ${S.agents.length} agents on ${S.machines.length} machines`;
+}
+const homeHead = (title, extra = '') => `<div class="head hhead"><div class="ttl"><span class="name">${title}</span><span class="sum">${summary()}</span></div><span class="end">${extra}<button class="lnk" data-act="allseen">Mark all as seen</button></span></div>`;
+
+// ---------- A ----------
+function renderA() { return homeHead('Home', sortToggle()) + `<div class="feed" id="scroll">${feed()}</div>`; }
+
+// ---------- B ----------
+function renderB() {
+  const nd = needs(), red = nd.filter(i => tone(i.t) === 'l').length, b = busy(), fr = fresh();
+  const okM = S.machines.filter(m => m.state === 'connected').length;
+  const pressed = k => `aria-pressed="${filter === k}"`;
+  const tiles = `<div class="tiles">
+    <button class="tile ${red ? 'hot' : ''}" data-act="view" data-v="c" title="Answer them one by one in Focus (⌘3)">
+      <span class="tl">Waiting on you<span class="go">Open in Focus →</span></span>
+      <span class="big"><span>${nd.length}</span>${nd.length ? `<small>oldest</small>${clock(nd[0].t)}` : '<small>nothing waiting</small>'}</span>
+      ${nd.length ? `<span class="wbar" aria-hidden="true">${red ? `<i class="l" style="flex:${red}"></i>` : ''}${nd.length - red ? `<i class="w" style="flex:${nd.length - red}"></i>` : ''}</span>` : ''}
+      <ul class="ls">${nd.length ? `<li><span class="t">${red ? `<span class="bad">${red} over an hour</span> · ` : ''}${nd.length - red} under</span></li>` : ''}${nd.slice(0, 2).map(i => `<li><b>${esc(i.agent ?? i.machine)}</b><span class="t">${esc(strip(i.q))}</span></li>`).join('')}</ul>
+    </button>
+    <button class="tile" data-act="tile" data-k="running" ${pressed('running')}>
+      <span class="tl">Running now<span class="go">${filter === 'running' ? 'Showing' : 'Show'}</span></span>
+      <span class="big"><span>${b.length}</span><small>agent${b.length === 1 ? '' : 's'} busy</small></span>
+      <ul class="ls">${b.slice(0, 3).map(a => `<li><span class="dot busy"></span><b>${esc(a.id)}</b><span class="t">${esc(a.act)}</span></li>`).join('')}${b.length > 3 ? `<li><span class="t">+${b.length - 3} more</span></li>` : ''}</ul>
+    </button>
+    <button class="tile" data-act="tile" data-k="finished" ${pressed('finished')}>
+      <span class="tl">Finished since ${hhmm(LAST)}<span class="go">${filter === 'finished' ? 'Showing' : 'Show'}</span></span>
+      <span class="big"><span>${fr.length}</span><small>${fr.filter(i => i.kind === 'update').length} updates you asked for</small></span>
+      <ul class="ls">${fr.slice(0, 3).map(i => `<li>${i.kind === 'update' ? I.update : I.done}<b>${esc(i.agent)}</b><span class="t">${esc(i.kind === 'update' ? strip(i.html).replace(/^Permit export: where it stands/, '') : i.text)}</span></li>`).join('')}</ul>
+    </button>
+    <button class="tile ${okM < S.machines.length ? 'hot' : ''}" data-act="tile" data-k="machines" ${pressed('machines')}>
+      <span class="tl">Machines<span class="go">${filter === 'machines' ? 'Showing' : 'Show'}</span></span>
+      <span class="big"><span>${okM}/${S.machines.length}</span><small>connected</small></span>
+      <ul class="ls">${S.machines.map(M => { const ok = M.state === 'connected', n = S.agents.filter(a => a.m === M.id).length; return `<li><span class="dot ${ok ? 'busy' : 'off'}"></span><b>${esc(M.label)}</b><span class="t ${ok ? '' : 'bad'}">${ok ? `${n} agent${n === 1 ? '' : 's'}` : 'Signed out'}</span></li>`; }).join('')}</ul>
+    </button></div>`;
+  const names = { running: 'Running now', finished: `Finished since ${hhmm(LAST)}`, machines: 'Machines' };
+  const filt = filter ? `<div class="filt">Showing <b>${names[filter]}</b><button class="lnk t" data-act="tile" data-k="${filter}">Show everything</button></div>` : '<div class="filt"></div>';
+  return homeHead('Overview', filter === 'running' || filter === 'machines' ? '' : sortToggle()) + tiles + filt + `<div class="feed" id="scroll">${feed(filter)}</div>`;
+}
+
+// ---------- C ----------
+function cmsg(m) {
+  if (m.who === 'tools') return `<div class="tools">${m.html}</div>`;
+  const me = m.who === 'me';
+  return `<div class="cm ${me ? 'me' : ''}"><span class="meta">${me ? 'You' : 'Claude'} · ${hhmm(m.t)}</span><div class="txt md ${m.long && !openLong.has('c-' + m.t) ? 'long' : ''}">${m.html}</div>${m.long ? `<button class="lnk t" style="justify-self:start" data-act="long" data-id="c-${m.t}">${openLong.has('c-' + m.t) ? 'Show less' : 'Show all'}</button>` : ''}</div>`;
+}
+function focusCard(i) {
+  const { tn, label, why } = needMeta(i);
+  const a = i.agent && ag(i.agent), M = a ? mach(a.m) : mach(i.machine);
+  const head = a
+    ? `<div class="r1"><span class="dot ${dotc(a)}"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(M.label)}</span><span class="path">${esc(a.path)}</span><span class="end"><span class="via">${esc(a.via)}</span>${i.kind === 'fail' ? '' : clock(i.t)}</span></div>`
+    : `<div class="r1"><span class="where remote">${GLOBE}</span><b>${esc(M.label)}</b><span class="mlabel">machine</span><span class="path">${esc(M.how)}</span><span class="end">${clock(i.t)}</span></div>`;
+  const st = `<div class="st">${label}<span>${why} · ${i.kind === 'fail' ? 'stopped' : 'asked'} at ${hhmm(i.t)}${i.kind === 'ask' && !i.blocked ? ' · still working' : ''}</span></div>`;
+  let ctx = '';
+  if (i.kind === 'signin') ctx = `<div class="cm"><div class="txt">${i.q} ${esc(i.ctx)}</div></div>${signinOpen.has(i.id) ? signinBox(i) : `<div class="cm"><span class="meta">Signing in runs</span><pre class="scr">aws sso login --profile qa-dev</pre></div>`}`;
+  else {
+    ctx = (i.before || []).map(cmsg).join('');
+    ctx += `<div class="cm ask"><span class="meta">Claude · ${hhmm(i.t)} · ${i.kind === 'fail' ? 'the error' : 'the ask'}</span><div class="txt">${i.ask}</div></div>`;
+    if (i.kind === 'perm') ctx += `<div class="cm"><span class="meta">On screen in ${esc(a.via)}</span><pre class="scr">${esc(i.screen)}</pre></div>`;
+    if (i.kind === 'review') ctx += `<div class="cm"><span class="meta">Review</span><div class="txt"><span class="mono">${esc(i.file)}</span><br>${esc(i.ctx)}</div></div>`;
+    if (i.kind === 'fail') ctx += `<div class="cm"><div class="txt ctx">${i.ctx}</div></div>`;
+    if (i.after?.length) ctx += `<div class="since">Since it asked, ${ago(nowMin() - i.t)} ago, it kept going</div>` + i.after.map(cmsg).join('');
+  }
+  const canType = i.kind === 'ask' || i.kind === 'fail';
+  const comp = canType ? `<div class="composer"><textarea data-for="${i.id}" rows="1" aria-label="Reply to ${esc(i.agent)}" placeholder="Or write your own answer to ${esc(i.agent)}"></textarea><button class="send" data-act="send" data-id="${i.id}">Send</button></div><span class="chint">Enter to send, Shift+Enter for a new line. It's typed into ${esc(a.via)}.</span>`
+    : i.kind === 'prompt' ? `<span class="chint">A question prompt is a menu in the terminal, so each answer is a key press in ${esc(a.via)}.</span>`
+    : i.kind === 'perm' ? `<span class="chint">Yes presses 1, No presses 3 in ${esc(a.via)}. To say what to do instead, open the thread.</span>` : '';
+  return `<article class="fcard ${tn === 'l' ? 'lt' : ''} ${slide ? 'in' : ''}" data-card="${i.id}" aria-label="Oldest waiting item"><div class="fh ${tn}">${head}${st}</div>
+    <div class="ctxs">${ctx}</div>
+    <div class="fans"><div class="big">${quick(i, true)}</div>${comp}
+      <div class="row">${a ? openBtn(a.id) : ''}${handledBtn(i)}<button class="lnk" data-act="later" data-id="${i.id}">Later</button>${todoBtn(i)}<span class="sp"></span><span class="chint">${i.kind === 'ask' && !i.blocked ? 'It went ahead with a guess; answering corrects it.' : ''}</span></div></div></article>`;
+}
+function renderC() {
+  const q = focusQueue();
+  if (!q.length) return homeHead('Focus', '') + `<div class="fwrap" id="scroll">${banner ? `<div class="banner" role="status">${I.check}<span>${esc(banner)}</span></div>` : ''}${allClear()}</div><div class="queue" hidden></div>`;
+  let cur = q.find(i => i.id === focusId) ?? q[0]; focusId = cur.id;
+  const rest = q.filter(i => i !== cur);
+  const strip1 = `<div class="queue"><div class="qhd">Next · ${rest.length} · blocked first, then the ones that went ahead; oldest first in each</div><div class="qs">${rest.length ? rest.map(i => `<button class="qc ${i.kind === 'fail' ? 'l' : tone(i.t)}" data-act="focus" data-id="${i.id}"><span class="top">${i.agent ? where(ag(i.agent)) : GLOBE}<b>${esc(i.agent ?? i.machine)}</b>${i.kind === 'fail' ? `<span class="clock l" style="--p:0;margin-left:auto">failed</span>` : clock(i.t)}</span><span class="s">${esc(needMeta(i).label)}: ${esc(strip(i.q))}</span></button>`).join('') : '<span class="qempty">Nothing else is waiting. Answer this one and you\'re clear.</span>'}</div></div>`;
+  const pos = q.indexOf(cur) + 1;
+  const h = homeHead('Focus', `<span class="chint" style="margin-right:6px">${pos} of ${q.length}</span>`) + `<div class="fwrap focus">${banner ? `<div class="banner" role="status">${I.check}<span>${esc(banner)}</span></div>` : ''}${focusCard(cur)}</div>` + strip1;
+  return h;
+}
+function allClear() {
+  const fr = fresh(), rc = justDone(), b = busy();
+  const rows = [...rc.map(i => `<div class="fr" style="color:var(--teal)">${I.check}<b style="color:var(--teal)">${esc(i.agent ?? i.machine)}</b><span class="txt">${esc(i.receipt)}</span></div>`),
+    ...fr.map(i => i.kind === 'update'
+      ? `<div class="fr">${I.update}<b>${esc(i.agent)}</b>${where(ag(i.agent))}<span class="txt">Update: ${esc(strip(i.html))}</span><span class="tm">${when(i.t)}</span><button class="lnk t" data-act="long" data-id="${i.id}">${openLong.has(i.id) ? 'Hide' : 'Read'}</button></div>${openLong.has(i.id) ? `<div class="md more">${i.html}</div>` : ''}`
+      : `<div class="fr">${I.done}<b>${esc(i.agent)}</b>${where(ag(i.agent))}<span class="txt">Finished: ${esc(i.text)}</span><span class="tm">${when(i.t)}</span></div>`)];
+  return `<div class="clear"><div class="hero"><span class="okbadge">${I.bigcheck}</span><div><h2>All clear</h2><p>Nothing is waiting on you.${rc.length ? ` You answered or handled ${rc.length} just now.` : ''} New asks come straight here.</p></div></div>
+    <div class="cols"><section class="box"><h3>Since you last looked at ${hhmm(LAST)}</h3>${rows.length ? rows.join('') : `<div class="none">Nothing new since ${hhmm(LAST)}.</div>`}</section>
+    <section class="box"><h3>Running now · ${b.length}</h3>${b.length ? b.map(a => `<div class="fr"><span class="dot busy"></span>${where(a)}<b>${esc(a.id)}</b><span class="txt" title="${esc(a.act)}">${esc(a.act)}</span>${openBtn(a.id, 'Open')}</div>`).join('') : '<div class="none">Nothing is running.</div>'}</section></div></div>`;
+}
+
+// ---------- a thread (outside this mockup) ----------
+function renderThread() {
+  const a = ag(view.id), M = mach(a.m);
+  return `<div class="head"><span class="dot ${dotc(a)}" style="align-self:flex-start;margin-top:5px"></span><div class="ttl"><span class="name">${where(a)} ${esc(a.id)}</span><span class="path mono">${esc(a.path)} · ${esc(M.label)}</span></div><span class="via">${esc(a.via)}</span></div>
+    <div class="stub"><span>This mockup stops at the home pane. In the app, this is ${esc(a.id)}'s thread, as in <span class="mono">app-designs.html</span>, with its open asks pinned at the top.</span><button class="chip pri" data-act="home">Back to Home</button></div>`;
+}
+
+// ---------- sidebar (the app's, as it is) ----------
+function section(key, head, body, n) {
+  const open = !shut.has(key);
+  const cnt = !open && n != null ? `<span class="cnt">${n}</span>` : '';
+  return `<button class="grp" data-act="sec" data-sec="${key}" aria-expanded="${open}">${head.replace('</span>', `</span>${cnt}`)}</button>${open ? body : ''}`;
+}
+function renderSide() {
+  const nd = needs();
+  let w = nd.map(i => {
+    if (i.kind === 'signin') return `<div class="item mrow" data-lavish-action data-act="signin" data-id="${i.id}" data-home="1"><span class="top"><span class="name">${esc(i.machine)}</span><span class="mlabel">machine</span><span class="end">${clock(i.t)}</span></span><span class="snip">AWS sign-in expired</span></div>`;
+    const a = ag(i.agent);
+    return `<button class="item" data-act="open" data-agent="${a.id}"><span class="top"><span class="dot ${dotc(a)}"></span>${where(a)}<span class="name">${esc(a.id)}</span>${a.m !== 'local' ? `<span class="mlabel">${esc(mach(a.m).label)}</span>` : ''}<span class="end">${i.kind === 'fail' ? '<span class="tag" style="color:var(--late);background:var(--late-soft)">failed</span>' : clock(i.t)}</span></span><span class="snip">${esc(strip(i.q))}</span></button>`;
+  }).join('') || '<div class="none">Nothing is waiting on you.</div>';
+  let h = `<button class="newbtn" data-act="new">New session</button>` + section('waiting', `<span>Waiting on you (${nd.length})</span>`, w, null);
+  if (S.todos.length) h += section('todo', `<span>To do (${S.todos.length})</span>`, S.todos.map(id => { const i = item(id); return `<div class="todo-row"><input type="checkbox" data-act="tick" data-id="${id}" aria-label="Mark done"><button class="item" data-act="open" data-agent="${i.agent ?? ''}"><span class="top"><span class="name">${esc(i.agent ?? i.machine)}</span></span><span class="snip">${esc(strip(i.q ?? i.text ?? i.html))}</span></button></div>`; }).join(''), S.todos.length);
+  for (const M of S.machines) {
+    const list = S.agents.filter(a => a.m === M.id).sort((x, y) => Number(y.busy) - Number(x.busy) || y.last - x.last);
+    const bad = M.state !== 'connected', remote = M.id !== 'local';
+    const head = `<span>${esc(M.label)}</span>${remote ? `<span class="mst ${bad ? 'bad' : 'ok'}">${bad ? 'Signed out' : 'Connected'}</span>` : ''}`;
+    const notice = bad ? `<div class="mprob">AWS sign-in for profile qa-dev expired ${ago(nowMin() + 80)} ago.<span class="macts"><button class="chip" data-act="signin" data-id="n2" data-home="1">Sign in to AWS</button><button class="chip ghost" data-act="signedin" data-id="n2">I've signed in</button></span></div>` : '';
+    h += section('m:' + M.id, head, notice + list.map(a => {
+      const sel = view.kind === 'thread' && view.id === a.id;
+      const oldest = nd.find(i => i.agent === a.id);
+      const end = oldest ? (oldest.kind === 'fail' ? '<span class="tag" style="color:var(--late);background:var(--late-soft)">failed</span>' : clock(oldest.t)) : `<span class="when">${agoShort(nowMin() - a.last)}</span>`;
+      return `<button class="item compact ${sel ? 'sel' : ''}" data-act="open" data-agent="${a.id}"><span class="top"><span class="dot ${dotc(a)}"></span>${where(a)}<span class="name ${oldest ? '' : 'dim'}">${esc(a.id)}</span><span class="end">${end}</span></span></button>`;
+    }).join(''), list.length);
+  }
+  h += section('trash', '<span>Trash</span>', TRASH.map(n => `<div class="item compact"><span class="top"><span class="name dim">${n}</span><span class="end"><button class="restore" data-act="toast" data-msg="Restored ${n}. (Trash is coming; spec 6.11)">Restore</button></span></span></div>`).join(''), TRASH.length);
+  h += section('saved', '<span>Saved answers</span>', `<button class="item compact" data-act="toast" data-msg="Saved answers open here."><span class="top"><span class="name dim">12 saved answers</span></span></button>`, 12);
+  h += section('settings', '<span>Settings</span>', `<button class="item compact" data-act="toast" data-msg="Notification settings open here."><span class="top"><span class="name dim">Notification settings</span></span></button>`, null);
+  document.getElementById('side').innerHTML = h;
+}
+
+// ---------- annotations ----------
+const SWITCHER = '<b>The view switcher</b>, at the far right of the title bar: Home, Overview and Focus, <kbd>⌘1</kbd> to <kbd>⌘3</kbd>. It shows whenever no agent is open; from an open agent, a button or key jumps straight to that view. The choice is remembered across launches. The command palette gets the same three commands: <code>view.home</code> "Show Home", <code>view.overview</code> "Show Overview" and <code>view.focus</code> "Answer in Focus", each listing its shortcut. Clicking <b>Switchboard</b> goes back to Home or Overview, whichever you used last, never to Focus.';
+const SORT_NOTE = '<b>Sort toggle</b> in the header: Oldest first (the default) or Newest first. It flips time order within each group: Needs you, New since you last looked, Earlier today and Yesterday. Groups never swap places. Needs you keeps blocked items before went-ahead ones in both orders, so an agent that stopped always leads. Newest first only changes which of them is on top. It is a setting, <code>home.sortOrder</code>: <code>"oldest" | "newest"</code> in settings.json, remembered across launches; Home and Overview share it. Focus doesn\'t use it: its queue is always blocked first, then oldest first.';
+const ANNOS = {
+  a: { parts: [ SORT_NOTE,
+      '<b>Header.</b> One line of counts: waiting on you (and how many are over an hour), new since you last looked, running, agents and machines. "Mark all as seen" moves the "last looked" line to now.',
+      '<b>Now, Needs you.</b> Every open ask, question or permission prompt, review, failed turn and signed-out machine. Blocked items come first, then asks where the agent went ahead. An open item never sinks into an older group, however old it is. It leaves only when it is answered or handled.',
+      '<b>A need card.</b> The agent, the local or remote icon, its machine, its folder and the waiting clock; then what kind of need it is and whether the agent stopped or went ahead. Quick answers, Reply (a composer in the card), Open thread, Mark handled and the to-do icon all work in place. Answering turns the card into a receipt.',
+      '<b>New since you last looked.</b> Updates you asked for, with your question above them and the Markdown in full (long ones fold). Finished turns are one-line cards.',
+      '<b>Earlier today, Yesterday.</b> The quiet history: finished turns, earlier answers, reconnects and notes sent.',
+    ], trade: [
+      '<b>Noise vs. completeness:</b> the most complete of the three. Nothing is hidden, so nothing is missed, and an update you asked for is always one scroll away. The cost is length: after a busy hour, "New since you last looked" can push older history far down. Finished turns are one line to keep it readable.',
+      '<b>Overlap:</b> Needs you repeats the sidebar\'s "Waiting on you". The gain is answering in place, with the full question, without opening the thread.',
+      '<b>At 30 agents:</b> roughly 100 items a day. Needs you stays short if you answer. The "new" part gets noisy. It would need runs of finished turns folded per agent ("claymore-b8 finished 4 turns"), muted agents left out, and probably a "Needs you only" switch.',
+      '<b>Doesn\'t show</b> what busy agents are doing right now. That only shows in the sidebar dots.',
+    ] },
+  b: { parts: [
+      '<b>Waiting on you tile.</b> The count, the oldest clock, a red/amber split bar and the first two asks. Clicking it opens Focus, to answer them one by one.',
+      '<b>Running now tile.</b> Busy agents, each with its latest one-line activity (from its last agent message or tool run). The filter lists all of them with Open.',
+      '<b>Finished since you last looked.</b> Turns that ended and updates you asked for, since the "last looked" time. The filter shows them in full.',
+      '<b>Machines tile.</b> Connected out of total, each machine\'s state and agent count. Its filter shows the sign-in card and each machine\'s health.',
+      '<b>The feed below</b> is Home\'s, with the same cards and actions. Click a pressed tile again, or "Show everything", to get the whole feed back.',
+      SORT_NOTE.replace('in the header', 'in the header (hidden for the Running and Machines filters, which aren\'t in time order)'),
+    ], trade: [
+      '<b>Noise vs. completeness:</b> as complete as Home, but the tiles answer "is anything wrong?" before you read a single card. It\'s the best fit for opening the app after an hour away.',
+      '<b>Space:</b> the tiles take about 160 px. On a 13-inch screen the feed shows about two cards fewer.',
+      '<b>Nagging:</b> a big red number greets you every time you open the app. That is the point, since a missed ask is the failure this app exists to prevent, but the red should only mean "over an hour".',
+      '<b>At 30 agents:</b> the counts scale well. Running now shows 3 and "+N more"; its filter shows everyone. The Machines tile lists about 6 hosts before it should switch to "5 connected, 1 signed out". It shows the most at once of the three.',
+    ] },
+  c: { parts: [
+      '<b>The focus card.</b> The oldest waiting item, large: agent, local or remote icon, machine, folder, pane and clock. Then why it\'s waiting (stopped, or went ahead with a guess) and when it asked.',
+      '<b>Context.</b> The messages before the ask, the ask itself, and what the agent did since. For an ask where the agent went ahead, you see what it did with its guess (the long update with the table is stretch-3f\'s).',
+      '<b>Answering.</b> Quick answers as big buttons (question prompts say what each option does, and press keys), a full composer, plus Open thread, Mark handled, Later and to-do.',
+      '<b>Queue strip.</b> The rest, oldest first, each with its clock. Click one to bring it forward. After an answer, the receipt shows and the next item slides in.',
+      '<b>All clear.</b> When nothing is waiting: what changed since you last looked (updates open in place) and what each running agent is doing.',
+    ], trade: [
+      '<b>Noise vs. completeness:</b> the least noise, and the fastest way to clear a backlog. The context makes for better answers than a one-line card. But updates and finished turns stay hidden until the queue is empty, so the "update scrolled past" problem is only solved in All clear. A small "3 new updates" link in the header would fix that.',
+      '<b>Order:</b> blocked first (prompts, reviews, sign-ins, failures, and asks where the agent stopped), then asks where it went ahead, oldest first within each. A stopped agent gets unstuck first. The cost: a 2-hour went-ahead ask, still guessing, waits behind a 3-minute blocked one, though its red clock stays visible in the strip.',
+      '<b>At 30 agents:</b> the strip scrolls sideways, and one at a time is good for 10 asks but slow for trivial ones. It would want "same question from 4 agents" grouped into one card.',
+      '<b>A mode, not the default:</b> reached from the title bar, <kbd>⌘3</kbd> or Overview\'s Waiting tile. "Switchboard" in the title bar leaves it for Home or Overview.',
+    ] },
+};
+function renderAnnos() {
+  const a = ANNOS[dir];
+  document.getElementById('annos').innerHTML = `<div><h2>${{ a: 'Home', b: 'Overview', c: 'Focus' }[dir]}: what each part does</h2><ol>${[SWITCHER, ...a.parts].map(p => `<li>${p}</li>`).join('')}</ol></div><div><h2>Trade-offs</h2><ul>${a.trade.map(p => `<li>${p}</li>`).join('')}</ul></div>`;
+}
+
+// ---------- render ----------
+function render() {
+  const main = document.getElementById('main');
+  const top = document.getElementById('scroll')?.scrollTop;
+  main.className = 'main ' + (view.kind === 'thread' ? '' : dir);
+  main.innerHTML = (view.kind === 'thread' ? renderThread() : dir === 'a' ? renderA() : dir === 'b' ? renderB() : renderC()) + (toastMsg ? `<div class="toast" role="status">${esc(toastMsg)}</div>` : '');
+  if (top != null && !slide && document.getElementById('scroll')) document.getElementById('scroll').scrollTop = top;
+  slide = false; flash.clear();
+  renderSide();
+  document.querySelectorAll('.views [data-view]').forEach(b => b.setAttribute('aria-pressed', view.kind === 'home' && b.dataset.view === dir));
+  document.querySelectorAll('[data-scn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scn === scenario));
+  renderAnnos();
+}
+/** Switch the home pane's view (the command palette's view.home, view.overview, view.focus). */
+function go(v) {
+  dir = v; if (v !== 'c') lastHome = v;
+  view = { kind: 'home' }; filter = null; banner = null;
+  store.set(VIEW_KEY, JSON.stringify({ dir, lastHome }));
+  syncHash(); render();
+}
+const syncHash = () => { try { history.replaceState(null, '', '#' + dir + (scenario === 'empty' ? '-empty' : '')); } catch {} }; // can throw in a sandboxed frame
+function toast(m) { toastMsg = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastMsg = null; document.querySelector('.toast')?.remove(); }, 3200); render(); }
+function grow(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 172) + 'px'; }
+
+function close(i, receipt) {
+  i.state = 'answered'; i.receipt = receipt;
+  const a = i.agent && ag(i.agent);
+  if (a && i.next) { a.busy = true; a.act = i.next; a.last = nowMin(); }
+  openReply.delete(i.id); signinOpen.delete(i.id);
+  if (dir === 'c' && view.kind === 'home') { banner = `${i.agent ?? i.machine}: ${receipt}`; focusId = null; slide = true; }
+  render();
+}
+function answer(i, n, text) {
+  const a = ag(i.agent), at = ' at ' + hhmm(nowMin());
+  if (i.kind === 'prompt') return close(i, `Pressed ${n + 1} (“${i.opts[n]}”) in ${a.via}${at}`);
+  if (i.kind === 'perm') return close(i, `Pressed ${n === 0 ? '1 (Yes)' : '3 (No)'} in ${a.via}${at}`);
+  close(i, `Typed “${text ?? i.opts[n]}” into ${a.via}${at}`);
+}
+function signedIn(i) {
+  mach('stretch-dev').state = 'connected';
+  ag('sw-api-2a').act = 'Idle; caught up on 6 messages'; ag('sw-api-2a').last = -30;
+  close(i, 'Signed in. stretch-dev is connected; caught up on 6 messages.');
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act], [data-view], [data-scn], #sim, #reset');
+  if (!t) return;
+  if (t.dataset.view) return go(t.dataset.view);
+  if (t.dataset.scn) { scenario = t.dataset.scn; seed(); syncHash(); return render(); }
+  if (t.id === 'reset') { seed(); return render(); }
+  if (t.id === 'sim') {
+    if (S.items.some(i => i.id === 'n9')) return toast('The new ask is already in.');
+    S.items.push({ ...structuredClone(SIM), t: nowMin() }); flash.add('n9'); view = { kind: 'home' };
+    const a = ag('eval-runner-12'); a.act = 'Finishing the batches (asked you something)';
+    return toast('New ask from eval-runner-12. It went ahead, so it shows amber, last in the queue.');
+  }
+  const i = t.dataset.id && item(t.dataset.id);
+  switch (t.dataset.act) {
+    case 'home': return go(lastHome);
+    case 'view': return go(t.dataset.v);
+    case 'sort': sortOrder = t.dataset.v; store.set(SORT_KEY, sortOrder); return render();
+    case 'open': if (t.dataset.agent) { view = { kind: 'thread', id: t.dataset.agent }; render(); } return;
+    case 'sec': if (!shut.delete(t.dataset.sec)) shut.add(t.dataset.sec); return renderSide();
+    case 'new': return toast('The New session form opens here.');
+    case 'toast': return toast(t.dataset.msg);
+    case 'term': return toast(`Focuses ${t.dataset.agent}'s terminal pane.`);
+    case 'answer': return answer(i, Number(t.dataset.n), t.dataset.text);
+    case 'reply': openReply.has(i.id) ? openReply.delete(i.id) : openReply.add(i.id); render(); document.querySelector(`textarea[data-for="${i.id}"]`)?.focus(); return;
+    case 'send': { const box = document.querySelector(`textarea[data-for="${i.id}"]`); const v = box?.value.trim(); if (!v) { box?.focus(); return; } return answer(i, 0, v); }
+    case 'handled': return close(i, 'Marked handled at ' + hhmm(nowMin()) + '. Nothing was sent.');
+    case 'todo': { const k = S.todos.indexOf(i.id); k < 0 ? S.todos.push(i.id) : S.todos.splice(k, 1); return render(); }
+    case 'tick': S.todos = S.todos.filter(x => x !== t.dataset.id); return render();
+    case 'long': openLong.has(t.dataset.id) ? openLong.delete(t.dataset.id) : openLong.add(t.dataset.id); return render();
+    case 'seen': i.seen = true; return render();
+    case 'allseen': LAST = nowMin(); S.items.forEach(x => x.seen = true); return toast(`Marked as seen. "Last looked" is now ${hhmm(LAST)}.`);
+    case 'tile': filter = filter === t.dataset.k ? null : t.dataset.k; return render();
+    case 'focus': focusId = t.dataset.id; banner = null; slide = true; return render();
+    case 'later': { const q = focusQueue(); focusId = (q[q.indexOf(i) + 1] ?? q[0]).id; banner = null; slide = true; return render(); }
+    case 'review': return toast(`Opens "${i.q}" in a Review tab in ${i.agent}'s thread. Sending your notes closes this.`);
+    case 'signin': view = { kind: 'home' }; if (dir === 'c') focusId = i.id; signinOpen.has(i.id) && !t.dataset.home ? signinOpen.delete(i.id) : signinOpen.add(i.id); return render();
+    case 'runit': return signedIn(i);
+    case 'self': try { navigator.clipboard?.writeText('aws sso login --profile qa-dev').catch(() => {}); } catch {} signinOpen.delete(i.id); return toast('Copied: aws sso login --profile qa-dev. Click "I\'ve signed in" when it\'s done.');
+    case 'signedin': return signedIn(i);
+  }
+});
+document.addEventListener('keydown', e => { try { onKey(e); } catch (err) { showError(err.message); } });
+function onKey(e) {
+  const t = e.target;
+  if (t.matches?.('textarea[data-for]') && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = t.value.trim(); if (v) answer(item(t.dataset.for), 0, v); }
+  if (e.key === 'Escape' && view.kind === 'thread') { view = { kind: 'home' }; render(); }
+  const k = ['1', '2', '3'].indexOf(e.key);
+  if (k >= 0 && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) { e.preventDefault(); go('abc'[k]); }
+}
+document.addEventListener('input', e => { if (e.target.matches('textarea[data-for]')) grow(e.target); });
+
+// Waiting clocks tick without re-rendering, so a half-typed reply survives.
+setInterval(() => document.querySelectorAll('.clock[data-t]').forEach(c => {
+  const m = nowMin() - Number(c.dataset.t); c.textContent = ago(m); c.style.setProperty('--p', pct(m)); c.classList.toggle('l', m >= 60); c.classList.toggle('w', m < 60);
+}), 30000);
+
+try { const saved = JSON.parse(store.get(VIEW_KEY)); if (saved) { dir = saved.dir; lastHome = saved.lastHome; } } catch {}
+let hash = ''; try { hash = location.hash; } catch {}
+const [hd, he] = hash.slice(1).split('-');
+if (hd && 'abc'.includes(hd)) { dir = hd; if (hd !== 'c') lastHome = hd; }
+if (he === 'empty') scenario = 'empty';
+// Inside Lavish (an iframe): show how to switch between annotating and clicking, and say that choices last until reload.
+let framed = false; try { framed = window.self !== window.top; } catch { framed = true; }
+if (framed || window.lavish) {
+  const hint = document.getElementById('lavish-hint'); hint.hidden = false;
+  if (!store.persistent) hint.insertAdjacentHTML('beforeend', ' Here the chosen view and sort order last until the page reloads; in the app they are saved.');
+}
+try { seed(); render(); } catch (err) { showError(err.message); }
+</script>
+</body>
+</html>
