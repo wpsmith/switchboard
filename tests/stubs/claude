@@ -7,6 +7,8 @@
 #     - appends its argv to $STUB_STATE/argv.log
 #     - shows tests/fixtures/screens/<name>.txt, where <name> is read from $STUB_STATE/screen
 #       (default idle), and reprints it whenever that file changes
+#     - shows the message being pasted or typed in the input box (the last line starting with ❯),
+#       later lines indented, as Claude Code does, until Enter submits it
 #     - reads stdin; a bracketed paste plus the Enter after it is one message, as is typed text plus Enter
 #     - appends each message to $STUB_STATE/received.log, followed by a line containing only --
 #     - writes a typed user transcript line for it to $STUB_TRANSCRIPT (<sessionId>.jsonl), if set
@@ -45,14 +47,28 @@ record() {   # transcript first, so a message seen in received.log is already in
   printf '%s\n--\n' "$1" >> "$STATE/received.log"
 }
 
+draw() {   # the screen file, with $STATE/draft in its input box
+  awk -v df="$STATE/draft" '
+    NR == FNR { if (index($0, "\342\235\257") == 1) box = FNR; next }
+    FNR == box && (getline l < df) > 0 { print "\342\235\257\302\240" l; while ((getline l < df) > 0) print "  " l; next }
+    { print }' "$1" "$1"
+}
+
+show_draft() {   # at once, rather than on the watcher's next look
+  printf '%s' "$buf" > "$STATE/draft"
+  want=$(cat "$STATE/screen" 2>/dev/null)
+  printf '\033[H\033[2J'
+  draw "$SCREENS/${want:-idle}.txt"
+}
+
 watch_screen() {
   local shown='' want
   while :; do
     want=$(cat "$STATE/screen" 2>/dev/null)
-    want=${want:-idle}
+    want="${want:-idle}:$(cat "$STATE/draft" 2>/dev/null)"
     if [ "$want" != "$shown" ]; then
       printf '\033[H\033[2J'
-      cat "$SCREENS/$want.txt"
+      draw "$SCREENS/${want%%:*}.txt"
       shown=$want
     fi
     sleep 0.2
@@ -79,7 +95,7 @@ while IFS= read -r -n 1 -d '' c; do
       done
       case $seq in
         200~) pasting=1 ;;
-        201~) pasting=0 ;;
+        201~) pasting=0; show_draft ;;
       esac
       ;;
     $'\r' | $'\n')
@@ -88,9 +104,10 @@ while IFS= read -r -n 1 -d '' c; do
       elif [ -n "$buf" ]; then
         record "$buf"
         buf=''
+        : > "$STATE/draft"
       fi
       ;;
     '') ;;   # NUL
-    *) buf=$buf$c ;;
+    *) buf=$buf$c; [ $pasting = 1 ] || show_draft ;;
   esac
 done
