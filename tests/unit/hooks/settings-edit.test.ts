@@ -215,4 +215,65 @@ describe('planHookEdit recognises any Switchboard entry by switchboard-hook.js (
     expect(r).toMatchObject({ removed: 0, added: 0 });
     expect(JSON.parse(r.after).hooks.Stop[0].hooks[0]).toEqual({ type: 'prompt', prompt: 'Check the work' });
   });
+
+  it('adds hooks when there is no notify.sh and no hooks key', () => {
+    const noHooksContent = JSON.stringify({
+      some: 'setting',
+      other: 'value'
+    }, null, 2);
+
+    const result = planHookEdit(noHooksContent, NEW);
+    const parsed = JSON.parse(result.after);
+
+    expect(result.removed).toBe(0);
+    expect(result.added).toBe(2);
+
+    expect(parsed.hooks.Stop).toBeDefined();
+    expect(parsed.hooks.Stop).toHaveLength(1);
+    expect(parsed.hooks.Stop[0]).toEqual({
+      hooks: [{
+        type: 'command',
+        command: `${NEW} stop`,
+        timeout: 5
+      }]
+    });
+
+    expect(parsed.hooks.Notification).toBeDefined();
+    expect(parsed.hooks.Notification).toHaveLength(1);
+    expect(parsed.hooks.Notification[0]).toEqual({
+      hooks: [{
+        type: 'command',
+        command: `${NEW} notification`,
+        timeout: 5
+      }]
+    });
+
+    expect(parsed.some).toBe('setting');
+    expect(parsed.other).toBe('value');
+  });
+
+  it('adds hooks when hooks key exists but has no Stop or Notification', () => {
+    const partialHooksContent = JSON.stringify({
+      hooks: {
+        SessionStart: [
+          { hooks: [{ type: 'command', command: 'some-hook', timeout: 5 }] }
+        ]
+      }
+    }, null, 2);
+
+    const result = planHookEdit(partialHooksContent, NEW);
+    const parsed = JSON.parse(result.after);
+
+    expect(result.removed).toBe(0);
+    expect(result.added).toBe(2);
+
+    expect(parsed.hooks.Stop).toBeDefined();
+    expect(parsed.hooks.Stop).toHaveLength(1);
+    expect(parsed.hooks.Notification).toBeDefined();
+    expect(parsed.hooks.Notification).toHaveLength(1);
+
+    expect(parsed.hooks.SessionStart).toEqual([
+      { hooks: [{ type: 'command', command: 'some-hook', timeout: 5 }] }
+    ]);
+  });
 });

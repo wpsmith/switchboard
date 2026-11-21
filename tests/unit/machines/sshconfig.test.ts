@@ -4,19 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 describe('parseSshConfig', () => {
-  test('returns hosts from fixture with correct defaultEnabled values', () => {
+  test('returns hosts from fixture with correct defaultEnabled values and profiles', () => {
     const fixturePath = path.join(__dirname, '../../fixtures/ssh_config');
     const fixtureText = fs.readFileSync(fixturePath, 'utf-8');
     const result = parseSshConfig(fixtureText);
 
     // Should include these hosts with defaultEnabled: true
-    expect(result).toContainEqual({ host: 'cutlass', defaultEnabled: true });
-    expect(result).toContainEqual({ host: 'claymore', defaultEnabled: true });
-    expect(result).toContainEqual({ host: 'stretch-dev', defaultEnabled: true });
-    expect(result).toContainEqual({ host: 'stretch-ws', defaultEnabled: true });
+    expect(result).toContainEqual({ host: 'cutlass', defaultEnabled: true, awsProfile: 'qa-dev', awsRegion: 'us-west-2' });
+    expect(result).toContainEqual({ host: 'claymore', defaultEnabled: true, awsProfile: 'qa-dev', awsRegion: 'us-west-2' });
+    expect(result).toContainEqual({ host: 'stretch-dev', defaultEnabled: true, awsProfile: 'qa-dev', awsRegion: 'us-west-2' });
+    expect(result).toContainEqual({ host: 'stretch-ws', defaultEnabled: true, awsProfile: 'qa-dev', awsRegion: 'us-west-2' });
 
-    // Should include this host with defaultEnabled: false
-    expect(result).toContainEqual({ host: 'ftp.example.com', defaultEnabled: false });
+    // Should include this host with defaultEnabled: true and no profile
+    expect(result).toContainEqual({ host: 'ftp.example.com', defaultEnabled: true });
 
     // Should have exactly 5 hosts
     expect(result).toHaveLength(5);
@@ -26,11 +26,133 @@ describe('parseSshConfig', () => {
     expect(hosts).not.toContain('*');
     expect(hosts).not.toContain('github.com');
     expect(hosts).not.toContain('bitbucket.org');
-    expect(hosts).not.toContain('dev.azure.com');
-    expect(hosts).not.toContain('code.example.com');
-    expect(hosts).not.toContain('git.example.org');
     expect(hosts).not.toContain('someone.github.com');
     expect(hosts).not.toContain('work.github.com');
     expect(hosts).not.toContain('personal.github.com');
+  });
+
+  test('excludes wildcard patterns', () => {
+    const config = `
+Host *
+  AddKeysToAgent yes
+
+Host web-*
+  User ubuntu
+
+Host db?.example.com
+  User admin
+
+Host !proxy.example.com
+  User root
+    `;
+    const result = parseSshConfig(config);
+    expect(result).toHaveLength(0);
+  });
+
+  test('excludes hosts with User git', () => {
+    const config = `
+Host github.example.com
+  HostName github.example.com
+  User git
+
+Host myserver.example.com
+  User ubuntu
+    `;
+    const result = parseSshConfig(config);
+    expect(result).toHaveLength(1);
+    expect(result[0].host).toBe('myserver.example.com');
+  });
+
+  test('excludes known code hosts', () => {
+    const config = `
+Host github.com
+  User someone
+
+Host gitlab.com
+  User someone
+
+Host bitbucket.org
+  User someone
+
+Host ssh.dev.azure.com
+  User someone
+
+Host vs-ssh.visualstudio.com
+  User someone
+
+Host api.github.com
+  User someone
+
+Host internal.github.com
+  User someone
+
+Host good.example.com
+  User someone
+    `;
+    const result = parseSshConfig(config);
+    expect(result).toHaveLength(1);
+    expect(result[0].host).toBe('good.example.com');
+  });
+
+  test('handles multi-name Host lines', () => {
+    const config = `
+Host server1 server2 server3
+  HostName example.com
+  User ubuntu
+    `;
+    const result = parseSshConfig(config);
+    expect(result).toHaveLength(3);
+    expect(result.map((r) => r.host)).toEqual(['server1', 'server2', 'server3']);
+  });
+
+  test('parses AWS profile and region from various ProxyCommand formats', () => {
+    const config = `
+Host host1
+  ProxyCommand aws ssm start-session --target %h --profile dev-profile --region us-east-1
+
+Host host2
+  ProxyCommand sh -c "aws ssm start-session --profile prod-profile --region eu-west-1 --target %h"
+
+Host host3
+  ProxyCommand sh -c "AWS_PROFILE=staging-profile AWS_REGION=ap-southeast-1 aws ssm start-session --target %h"
+
+Host host4
+  ProxyCommand aws ssm start-session --target %h
+
+Host host5
+  HostName example.com
+    `;
+    const result = parseSshConfig(config);
+
+    expect(result.find((r) => r.host === 'host1')).toEqual({
+      host: 'host1',
+      defaultEnabled: true,
+      awsProfile: 'dev-profile',
+      awsRegion: 'us-east-1'
+    });
+
+    expect(result.find((r) => r.host === 'host2')).toEqual({
+      host: 'host2',
+      defaultEnabled: true,
+      awsProfile: 'prod-profile',
+      awsRegion: 'eu-west-1'
+    });
+
+    expect(result.find((r) => r.host === 'host3')).toEqual({
+      host: 'host3',
+      defaultEnabled: true,
+      awsProfile: 'staging-profile',
+      awsRegion: 'ap-southeast-1'
+    });
+
+    expect(result.find((r) => r.host === 'host4')).toEqual({
+      host: 'host4',
+      defaultEnabled: true
+    });
+
+    expect(result.find((r) => r.host === 'host5')).toEqual({
+      host: 'host5',
+      defaultEnabled: true
+    });
   });
 });

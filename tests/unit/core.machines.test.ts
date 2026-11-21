@@ -161,8 +161,8 @@ describe('a machine whose sessions cannot be listed (final review Minor)', () =>
 });
 
 describe('signIn (spec 6.8)', () => {
-  test("'run' runs aws sso login --profile qa-dev on this Mac, then checks the machine", async () => {
-    const w = world({ remote: ['cutlass'] });
+  test("'run' runs aws sso login with the machine's profile on this Mac, then checks the machine", async () => {
+    const w = world({ remote: ['cutlass'], hosts: [{ host: 'cutlass', defaultEnabled: true, awsProfile: 'qa-dev' }] });
     const r = w.made.get('cutlass')!;
     r.probe = { code: 255, stdout: '', stderr: EXPIRED };
     await w.core.start();
@@ -174,8 +174,8 @@ describe('signIn (spec 6.8)', () => {
     expect(w.copied).toEqual([]);
   });
 
-  test("'copy' copies the command and runs nothing", async () => {
-    const w = world({ remote: ['cutlass'] });
+  test("'copy' copies the command with the machine's profile", async () => {
+    const w = world({ remote: ['cutlass'], hosts: [{ host: 'cutlass', defaultEnabled: true, awsProfile: 'qa-dev' }] });
     await w.core.start();
     await w.core.api.signIn('cutlass', 'copy');
     expect(w.copied).toEqual(['aws sso login --profile qa-dev']);

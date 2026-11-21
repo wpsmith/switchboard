@@ -27,7 +27,6 @@ import { askTarget, trayMenu, trayTitle } from './tray';
 const POLL_MS = 3_000;
 const MIN_MODEL_CHARS = 40;
 const STOP_MS = 3_000;
-const OFF_BY_DEFAULT = ['ftp.example.com']; // spec 6.8
 
 const paths = appPaths();
 const settingsHooks = hookSetup(paths.claudeSettings, hookCommand(process.execPath, hookScript(__dirname)));
@@ -292,7 +291,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   // Remote machines: the hosts in ~/.ssh/config, minus git hosts; Core connects the ones Settings leave on (spec 6.8).
   // ponytail: ~/.ssh/config is read once at start, so a host added to it shows up at the next launch.
   const sshText = fs.existsSync(paths.sshConfig) ? fs.readFileSync(paths.sshConfig, 'utf8') : '';
-  const hosts = parseSshConfig(sshText).map(({ host }) => ({ host, defaultEnabled: !OFF_BY_DEFAULT.includes(host) }));
+  const hosts = parseSshConfig(sshText);
   ensureControlDir(paths.sshDir);
   // -F only for a test's config: given -F, ssh skips /etc/ssh/ssh_config.
   const connect = (host: MachineId): CommandRunner =>

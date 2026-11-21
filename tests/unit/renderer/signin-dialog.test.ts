@@ -61,7 +61,8 @@ describe('signin-dialog', () => {
     vi.doMock('../../../src/renderer/router', () => ({
       registerView: (kind: string, render: (root: any, v: any) => void) => {
         if (kind === 'signin') renderFn = render;
-      }
+      },
+      snapshot: () => ({ machines: [{ id: 'test-machine', awsProfile: 'qa-dev' }] })
     }));
 
     (global as any).window = { inbox: { signIn: signInMock } };

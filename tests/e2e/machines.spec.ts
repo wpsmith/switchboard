@@ -10,7 +10,7 @@ import type { Ask, Machine, MachineState, Session } from '../../src/shared/types
 
 const BASE = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
 const T = BASE.machines[0].since as number;
-const machine = (id: string, state: MachineState, enabled = true): Machine => ({ id, label: id, state, since: Date.now() - 35 * 60_000, enabled });
+const machine = (id: string, state: MachineState, enabled = true, awsProfile?: string): Machine => ({ id, label: id, state, since: Date.now() - 35 * 60_000, enabled, awsProfile });
 const session = (n: number, m: string, name: string): Session => ({
   ...BASE.sessions[0], id: `r${n}`, machine: m, name, cwd: `/home/dev/${name}`, transcriptPath: `/home/dev/.claude/projects/x/r${n}.jsonl`,
   target: { kind: 'tmux', machine: m, pane: `%${n}`, label: `${name}:0` }, lastActivity: T
@@ -27,8 +27,8 @@ let f: FakeApp, dir: string;
 async function launch(checks: Record<string, MachineState> = {}, args: string[] = [], more: Machine[] = []) {
   const snap = {
     ...BASE,
-    machines: [BASE.machines[0], machine('cutlass', 'connected'), machine('claymore', 'connected'), machine('stretch-dev', 'signed-out'),
-      machine('stretch-ws', 'unreachable'), machine('ftp.example.com', 'unreachable', false), ...more],
+    machines: [BASE.machines[0], machine('cutlass', 'connected', true, 'qa-dev'), machine('claymore', 'connected', true, 'qa-dev'), machine('stretch-dev', 'signed-out', true, 'qa-dev'),
+      machine('stretch-ws', 'unreachable', true, 'qa-dev'), machine('ftp.example.com', 'unreachable', false), ...more],
     sessions: [...BASE.sessions, session(1, 'cutlass', 'cutlass-api'), session(2, 'claymore', 'claymore-web'),
       session(3, 'stretch-dev', 'permits-dev'), session(4, 'stretch-ws', 'permits-ws')],
     asks: [...BASE.asks, REMOTE_ASK, SIGNED_OUT],

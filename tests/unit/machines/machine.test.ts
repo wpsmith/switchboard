@@ -167,11 +167,11 @@ describe('MachineMonitor', () => {
 });
 
 describe('signInCommand', () => {
-  test('returns aws sso login command for qa-dev profile', () => {
-    expect(signInCommand('qa-dev')).toBe('aws sso login --profile qa-dev');
+  test('returns aws sso login command with profile', () => {
+    expect(signInCommand('dev-profile')).toBe('aws sso login --profile dev-profile');
   });
 
-  test('defaults to qa-dev profile', () => {
-    expect(signInCommand()).toBe('aws sso login --profile qa-dev');
+  test('returns aws sso login without profile when undefined', () => {
+    expect(signInCommand()).toBe('aws sso login');
   });
 });

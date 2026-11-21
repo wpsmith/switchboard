@@ -66,7 +66,7 @@ export interface CoreDeps {
   /** A review page's <title>, locally or through its tunnel (default: fetched); tests pass a fake so no real Lavish server is read. */
   pageTitle?: (url: string) => Promise<string | null>;
   /** Every remote host from ~/.ssh/config and whether it's on when Settings don't say (spec 6.8); `connect` makes its runner. */
-  hosts?: { host: MachineId; defaultEnabled: boolean }[];
+  hosts?: { host: MachineId; defaultEnabled: boolean; awsProfile?: string; awsRegion?: string }[];
   connect?: (host: MachineId) => CommandRunner;
   /** Puts text on the clipboard: signIn(machine, 'copy'). */
   copy?: (text: string) => void;
@@ -84,7 +84,7 @@ const MAX_IMAGES = 5;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MACHINE_PROBLEM: Partial<Record<Machine['state'], string>> = {
   unreachable: 'No answer. The instance may be stopped.',
-  'signed-out': 'AWS sign-in for profile qa-dev expired.'
+  'signed-out': 'AWS sign-in expired.'
 };
 const SIGNED_OUT_ASK = 'AWS sign-in expired. Sign in so the app can read and reply to sessions there again.'; // prototype marker 3
 const SIGNIN_MS = 300_000; // the browser sign-in waits on the user
@@ -242,7 +242,16 @@ export class Core {
     const { repo, now } = this.deps;
     for (const [id, runner] of runners) {
       const mon = this.monitor(id);
-      this.setMachine({ id, label: id === 'local' ? 'This Mac' : id, state: mon?.state ?? 'connected', since: mon?.since ?? now(), enabled: true });
+      const hostData = this.deps.hosts?.find((h) => h.host === id);
+      this.setMachine({
+        id,
+        label: id === 'local' ? 'This Mac' : id,
+        state: mon?.state ?? 'connected',
+        since: mon?.since ?? now(),
+        enabled: true,
+        awsProfile: hostData?.awsProfile,
+        awsRegion: hostData?.awsRegion
+      });
       this.registries.set(
         id,
         new Registry({
@@ -450,7 +459,8 @@ export class Core {
 
   /** Only ever from the confirmation (spec 6.8). 'run' runs on this Mac, where the browser sign-in opens. */
   private async signIn(machine: MachineId, mode: 'run' | 'copy'): Promise<void> {
-    const cmd = signInCommand();
+    const m = this.machines.get(machine);
+    const cmd = signInCommand(m?.awsProfile);
     if (mode === 'copy') {
       if (!this.deps.copy) throw new Error('No clipboard');
       return this.deps.copy(cmd);
