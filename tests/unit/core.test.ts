@@ -852,11 +852,12 @@ describe('Core', () => {
     const YES = 'I will hold the deploy until the bucket name is confirmed by you.';
 
     /** A new world whose transcript is written before start, so the first-launch import reads it. */
-    async function imported(lines: (t: number) => string, opts: { modelOff?: boolean } = {}, classify?: ClassifyFn): Promise<void> {
+    async function imported(lines: (t: number) => string, opts: { modelOff?: boolean } = {}, classify?: ClassifyFn, status: 'model' | 'rules-only' = 'model'): Promise<void> {
       await w.core.stop();
       fs.rmSync(tmp, { recursive: true, force: true });
       w = makeWorld(opts);
       if (classify) w.model.classify = classify;
+      w.model.status = status;
       const t = w.clock.t;
       fs.writeFileSync(w.transcriptOf(SID), line('user', 'set up mailpit', { ts: t - 80 * HOUR }) + lines(t));
       await w.core.start();
@@ -908,6 +909,47 @@ describe('Core', () => {
       expect(most).toBeLessThanOrEqual(2);
       expect(new Set(texts.slice(0, 2))).toEqual(new Set(['Step 0 of the migration finished cleanly.', 'Step 1 of the migration finished cleanly.']));
     }, 15_000);
+
+    // With no model at the end of the import (no local model yet, say), the check waits for one in the same run.
+    test('waits while ask detection is rules only, then runs once the classifier becomes available', async () => {
+      const seen: string[] = [];
+      await imported(
+        (t) => line('assistant', YES, { ts: t - HOUR }),
+        {},
+        async (text) => (seen.push(text), { isAsk: true, blocked: true, options: [] }),
+        'rules-only'
+      );
+      await new Promise((r) => setTimeout(r, 150)); // several polls
+      expect(seen).toEqual([]);
+      w.model.status = 'model'; // a local model is set up, or the Haiku fallback answered
+      const ask = await until(() => openAsks().find((a) => a.question === YES));
+      expect(ask).toMatchObject({ sessionId: SID, state: 'open' });
+      await new Promise((r) => setTimeout(r, 150));
+      expect(seen).toEqual([YES]); // once
+    });
+
+    test('a call that fails pauses the check; it picks up where it stopped, that message included, when the model is back', async () => {
+      const seen: string[] = [];
+      let down = true;
+      await imported(
+        (t) => Array.from({ length: 6 }, (_, i) => line('assistant', `Step ${i} of the migration finished cleanly.`, { ts: t - (i + 1) * 60_000 })).join(''),
+        {},
+        async (text) => {
+          seen.push(text);
+          if (down) w.model.status = 'rules-only'; // what the classifier does after a failed call
+          return null;
+        }
+      );
+      await until(() => seen.length >= 1);
+      await new Promise((r) => setTimeout(r, 150));
+      expect(seen.length).toBeLessThanOrEqual(2); // the two in flight when it failed
+      const failed = new Set(seen);
+      down = false;
+      w.model.status = 'model';
+      await until(() => new Set(seen).size === 6);
+      await new Promise((r) => setTimeout(r, 100));
+      expect(seen.length).toBe(6 + failed.size); // each message once, and the failed ones once more
+    });
 
     test('nothing is classified when the classifier provider is off', async () => {
       let calls = 0;

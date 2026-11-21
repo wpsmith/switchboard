@@ -19,10 +19,10 @@ describe('ask rules on the real-message corpus', () => {
     expect(corpus.filter((m) => m.isAsk).length).toBeGreaterThanOrEqual(20);
   });
 
-  it('catches at least 95% of the labelled asks', () => {
+  it('catches every labelled ask', () => {
     const asks = corpus.filter((m) => m.isAsk);
     const missed = asks.filter((m) => !detectByRules(m.text).isAsk).map((m) => short(m.text));
-    expect((asks.length - missed.length) / asks.length, missed.join('\n')).toBeGreaterThanOrEqual(0.95);
+    expect(missed).toEqual([]); // 22 of 23 until the "do X, or I can do Y" rule (spec 6.4.1)
   });
 
   it('flags at most 12% of all messages', () => {

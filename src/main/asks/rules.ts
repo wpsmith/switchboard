@@ -17,7 +17,10 @@ const ASK_PATTERNS = [
   /\bwaiting\s+(?:for|on)\s+(?:you|your)\b/i,
   /\bI'll\s+wait\s+(?:for\s+you|until\s+you|on\s+you)\b/i,
   /\bplease\b/i,
-  /\bsay\s+when\b/i
+  /\bsay\s+when\b/i,
+  // A choice of actions for the user, with no question: "Commit and push them there, or I can copy them over as a
+  // patch." The corpus's optional offers ("I can fix them if you want") never put "or I can" after an alternative.
+  /,\s*or\s+I\s+(?:can|could)\b/i
 ];
 
 const WENT_AHEAD_CUES = [

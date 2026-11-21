@@ -54,7 +54,7 @@ export interface CoreDeps {
   runners: Map<MachineId, CommandRunner>;
   sender: Sender;
   detector: AskDetector;
-  classifier: { status(): Snapshot['classifierStatus'] };
+  classifier: { status(): Snapshot['classifierStatus']; model?(): string | null };
   pollMs: number;
   now(): number;
   projectsDir: string;
@@ -151,6 +151,9 @@ export class Core {
   /** When each session was last seen not busy, for closing hook-made asks (F5 item 3). */
   private notBusyAt = new Map<string, number>();
   private recheck = new Set<string>();
+  /** Imported messages still to send to the model, newest first (Ruling 33); they wait while there is no model. */
+  private imported: ThreadItem[] = [];
+  private checking = false;
   private timers = new Map<string, NodeJS.Timeout>();
   private emitter = new EventEmitter();
   private viewing: string | null = null;
@@ -253,7 +256,9 @@ export class Core {
     const prune = async (): Promise<void> => void pruneRetention(repo, repo.settings().retentionDays, now());
     await prune();
     this.running = true;
-    if (firstLaunch) this.modelCheck = this.checkImported().catch(report);
+    if (firstLaunch && this.deps.detector.modelMinChars !== null)
+      this.imported = repo.unaskedAgentItems(now() - STALE_MS, this.deps.detector.modelMinChars, RECHECK_MAX);
+    this.checkImported();
     for (const s of repo.listSessions()) this.sessions.set(s.id, s);
     // Seed reminder clocks for existing open asks so they don't burst at first poll (Ruling 25)
     for (const a of repo.openAsks()) this.caughtUp.set(a.id, now());
@@ -328,6 +333,7 @@ export class Core {
       a.state === 'open' || (a.closedAt !== null && now - a.closedAt < DAY_MS)
     );
     const modelSetup = this.deps.models?.view();
+    const classifierModel = this.deps.classifier.model?.();
 
     return {
       ...(this.importing && { importing: this.importing }),
@@ -338,7 +344,8 @@ export class Core {
       todos: repo.todos(),
       reviews: repo.reviews(),
       settings: repo.settings(),
-      classifierStatus: this.deps.models?.rulesOnly() ? 'rules-only' : this.deps.classifier.status(),
+      classifierStatus: this.modelReady() ? 'model' : 'rules-only',
+      ...(classifierModel && { classifierModel }),
       ...(modelSetup && { modelSetup }),
       ...this.deps.updates?.state()
     };
@@ -397,6 +404,12 @@ export class Core {
   private async tick(): Promise<void> {
     await Promise.all([...this.registries.keys()].filter((m) => !this.monitor(m)).map((m) => this.pollMachine(m)));
     if (this.running) this.remind();
+    this.checkImported(); // the model may have become available since
+  }
+
+  /** A model can be asked: a local one is set up, and the last call for this setup didn't fail. */
+  private modelReady(): boolean {
+    return !this.deps.models?.rulesOnly() && this.deps.classifier.status() === 'model';
   }
 
   /** False if the machine's sessions couldn't be listed. */
@@ -746,15 +759,21 @@ export class Core {
   /**
    * The import is rules-only; afterwards the newest recent agent messages it raised no ask for go to the
    * model in the background, so a missed ask still comes in (Ruling 33). A yes is quiet if over 5 min old.
+   * With no model yet (no local model set up, or a failed call), it waits, and runs once one answers in this run;
+   * a call that fails puts its message back and pauses it again.
    */
-  private async checkImported(): Promise<void> {
+  private checkImported(): void {
+    if (this.checking || !this.imported.length || !this.running || !this.modelReady()) return;
+    this.checking = true;
     const { repo, detector, now } = this.deps;
-    const minChars = detector.modelMinChars;
-    if (minChars === null) return; // provider off
-    const todo = repo.unaskedAgentItems(now() - STALE_MS, minChars, RECHECK_MAX);
+    const todo = this.imported;
     const worker = async (): Promise<void> => {
       for (let it = todo.shift(); it && this.running; it = todo.shift()) {
         const ask = await detector.modelYes(it.sessionId, it);
+        if (!ask && !this.modelReady()) {
+          todo.unshift(it);
+          return;
+        }
         if (!ask || !this.running) continue;
         // Already replied to in the terminal: it comes in answered there, as it would have live.
         const reply = repo.firstTerminalReply(it.sessionId, ask.since);
@@ -765,7 +784,9 @@ export class Core {
         }
       }
     };
-    await Promise.all(Array.from({ length: RECHECK_AT_ONCE }, worker));
+    this.modelCheck = Promise.all(Array.from({ length: RECHECK_AT_ONCE }, worker))
+      .then(() => {}, report)
+      .finally(() => (this.checking = false));
   }
 
   private updateAsk(id: string, f: (a: Ask, now: number) => Ask): void {

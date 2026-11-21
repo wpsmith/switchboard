@@ -14,23 +14,18 @@ describe.skipIf(!ENABLED)('classifier live', () => {
       region: process.env.AWS_REGION ?? 'us-west-2',
     };
 
-    const { classify, status } = createClassifier(cfg);
+    const { classify, status, model } = createClassifier(cfg, { log: () => {} });
     expect(status()).toBe('model');
 
+    // Must answer: through Haiku 5.5, or the Haiku 4.5 fallback on an account without 5.5 (spec 6.4.1).
     const result = await classify('Should I continue with the deployment?');
-
-    if (result === null) {
-      console.warn('Live call failed - check AWS credentials and permissions');
-      expect(status()).toBe('rules-only');
-    } else {
-      expect(result).toHaveProperty('isAsk');
-      expect(result).toHaveProperty('blocked');
-      expect(result).toHaveProperty('options');
-      expect(typeof result.isAsk).toBe('boolean');
-      expect(typeof result.blocked).toBe('boolean');
-      expect(Array.isArray(result.options)).toBe(true);
-      expect(status()).toBe('model');
-    }
+    expect(result, 'live call failed: check AWS credentials and permissions').not.toBeNull();
+    expect(typeof result!.isAsk).toBe('boolean');
+    expect(typeof result!.blocked).toBe('boolean');
+    expect(Array.isArray(result!.options)).toBe(true);
+    expect(status()).toBe('model');
+    expect(model()).toMatch(/^anthropic\.claude-haiku-(?:5-5|4-5)$/);
+    process.stderr.write(`live classifier model: ${model()}\n`);
   }, 30000);
 
   it('handles non-ask text', async () => {

@@ -99,7 +99,7 @@ registerView('asks', (root) => {
   }
   const opt = PROVIDERS.map(([v, l]) => `<option value="${v}" ${v === cfg.provider ? 'selected' : ''}>${esc(l)}</option>`).join('');
   let h = `<div><h4>Model</h4><label class="line">Ask detection uses <select data-provider aria-label="Ask detection model">${opt}</select></label>
-    <span class="hint">${snap.classifierStatus === 'rules-only' ? 'Right now ask detection is rules only.' : 'The model is answering.'} The text of agent messages goes to the model; your own messages and tool output never do.</span></div>`;
+    <span class="hint">${snap.classifierStatus === 'rules-only' ? 'Right now ask detection is rules only.' : snap.classifierModel?.includes('haiku-4-5') ? "Using Claude Haiku 4.5 (5.5 isn't available on this account)." : 'The model is answering.'} The text of agent messages goes to the model; your own messages and tool output never do.</span></div>`;
   if (cfg.provider === 'gateway')
     h += `<div><h4>Gateway</h4><label class="line">URL <input type="url" data-baseurl value="${esc(cfg.baseUrl ?? '')}" placeholder="https://gateway.example.com" aria-label="Gateway URL"></label></div>`;
   if (cfg.provider === 'ollama')
