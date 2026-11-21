@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 
 export interface HookEditResult {
   after: string;
@@ -74,8 +74,15 @@ export function planHookEdit(settingsJson: string, hookCmd: string): HookEditRes
 }
 
 /** Switchboard's own entry: the current command, or any copy of switchboard-hook.js (the app may have moved since). */
-const isOurs = (hook: HookCommand, hookCmd: string): boolean =>
+const isOurs = (hook: HookCommand, hookCmd: string): hook is HookCommand & { command: string } =>
   typeof hook.command === 'string' && (hook.command.includes('switchboard-hook.js') || hook.command.includes(hookCmd));
+
+/** True when the switchboard-hook.js a command runs (double-quoted as hookCommand writes it, or bare) is on disk. */
+function scriptOnDisk(command: string): boolean {
+  const args = [...command.matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)].map((m) => (m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2]));
+  const script = args.find((a) => a.endsWith('switchboard-hook.js'));
+  return script !== undefined && existsSync(script);
+}
 
 function processHookEvent(
   groups: HookGroup[] | undefined,
@@ -103,7 +110,8 @@ function processHookEvent(
       } else if (have) {
         removed++; // a duplicate
         stale++;
-      } else if (hook.command === want) {
+      } else if (hook.command === want || (hook.command.endsWith(` ${eventType}`) && scriptOnDisk(hook.command))) {
+        // This app's command, or another build's (dev vs packaged) that still runs: left alone.
         have = true;
         hooks.push(hook);
       } else {

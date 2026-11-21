@@ -157,4 +157,32 @@ describe('hookSetup', () => {
     expect(after.hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: `${CMD} stop`, timeout: 5 }] }]);
     expect(await flow.hookPlan()).toMatchObject({ needed: false, update: false });
   });
+
+  // F5 item 4: the dev app and the packaged app each run the other's hook happily; neither offers to swap it.
+  describe('the other build\'s hook', () => {
+    const settingsWith = (name: string, cmd: string) => {
+      const file = path.join(tmp, name);
+      fs.writeFileSync(file, JSON.stringify({ hooks: {
+        Stop: [{ hooks: [{ type: 'command', command: `${cmd} stop`, timeout: 5 }] }],
+        Notification: [{ hooks: [{ type: 'command', command: `${cmd} notification`, timeout: 5 }] }]
+      } }, null, 2) + '\n');
+      return file;
+    };
+
+    it('is left alone while its script is on disk: no update, nothing needed', async () => {
+      const script = path.join(tmp, 'Other "build"', 'out/hook/switchboard-hook.js');
+      fs.mkdirSync(path.dirname(script), { recursive: true });
+      fs.writeFileSync(script, '');
+      const file = settingsWith('other-build.json', hookCommand(ELECTRON, script));
+      const before = fs.readFileSync(file, 'utf8');
+      expect(await hookSetup(file, CMD).hookPlan()).toMatchObject({ needed: false, update: false });
+      await hookSetup(file, CMD).hookApply();
+      expect(fs.readFileSync(file, 'utf8')).toBe(before);
+    });
+
+    it('is offered as an update once its script is gone', async () => {
+      const file = settingsWith('gone-build.json', hookCommand(ELECTRON, path.join(tmp, 'gone/out/hook/switchboard-hook.js')));
+      expect(await hookSetup(file, CMD).hookPlan()).toMatchObject({ needed: true, update: true });
+    });
+  });
 });

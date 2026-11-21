@@ -1,5 +1,11 @@
 export type ScreenState = 'input' | 'busy' | 'menu' | 'trust' | 'permission' | 'unknown';
 
+const HELD = 'Held message from another session';
+/** The question line of every permission prompt captured (Bash, Edit, Create, Fetch, MCP): "Do you want to ...?". */
+const PERMISSION_CUE = /^\s*(Do you want to |Allow )/;
+const NUMBERED = /^\s*(❯\s*)?1\.\s/;
+const CURSOR = /^\s*❯\s/;
+
 /**
  * Classifies the current Claude screen state from tmux/herdr capture output.
  * Matches on the last 15 non-empty lines only.
@@ -25,16 +31,13 @@ export function classifyScreen(text: string): ScreenState {
     return 'trust';
   }
 
-  // Permission prompt
-  if (content.includes('Do you want to proceed?')) {
-    return 'permission';
-  }
-
-  // Any other prompt with the cursor on a numbered option (Edit, Create, Fetch, MCP...), unless it is a question
-  // prompt (its tab line starts with ☐, ☒ or ←) or a held message (final review Important 7): those are menus.
-  const isQuestionOrHeld = lines.some((l) => /^\s*[☐☒←]/.test(l)) || content.includes('Held message from another session');
-  if (!isQuestionOrHeld && lines.some((l) => /^\s*❯\s\d+\.\s/.test(l))) {
-    return 'permission';
+  // A numbered prompt is a permission prompt only when its own block (from the rule above it) asks for permission;
+  // a question prompt (its tab line starts with ☐, ☒ or ←, however far up), a held message or a picker the user
+  // opened (/model, /resume) is a menu.
+  if (lines.some((l) => /^\s*❯\s\d+\.\s/.test(l))) {
+    const { prompt } = block(text.split('\n'), NUMBERED);
+    const question = prompt.some((l) => /^\s*[☐☒←]/.test(l)) || prompt.some((l) => l.includes(HELD));
+    if (!question && prompt.some((l) => PERMISSION_CUE.test(l))) return 'permission';
   }
 
   // Other menus (question prompts, held message, etc.)
@@ -42,7 +45,7 @@ export function classifyScreen(text: string): ScreenState {
   const hasMenuMarkers =
     content.includes('Enter to select · ↑/↓ to navigate') ||
     content.includes('☐') ||
-    content.includes('Held message from another session') ||
+    content.includes(HELD) ||
     lines.some((l) => /^❯\s\d+\.\s/.test(l) || /^\s+\d+\.\s/.test(l));
 
   if (hasMenuMarkers) {
@@ -59,67 +62,66 @@ export function canType(s: ScreenState): boolean {
   return s === 'input' || s === 'busy';
 }
 
+/** Trust and held-message prompts have no numbers: they take arrow keys. A held message earlier on screen doesn't count. */
+export const unnumbered = (state: ScreenState, screen: string): boolean =>
+  state === 'trust' || (state === 'menu' && block(screen.split('\n'), CURSOR).prompt.some((l) => l.includes(HELD)));
+
 /**
- * Extracts the option labels from a menu, trust, or permission screen.
+ * The menu at the bottom of the screen, from the rule above it: `prompt` is its lines above the first
+ * option, `menu` all of it. Earlier output (numbered lists, the user's own ❯ line) is left out.
+ */
+export function menuOf(screen: string, state: ScreenState = classifyScreen(screen)): { prompt: string[]; menu: string } {
+  const { prompt, menu } = block(screen.split('\n'), unnumbered(state, screen) ? CURSOR : NUMBERED);
+  return { prompt, menu: menu ?? screen };
+}
+
+/** The block from the rule above the last line matching `first` (the first option); `options` is that line on. */
+function block(lines: string[], first: RegExp): { prompt: string[]; menu: string | null; options: string[] } {
+  let opt = lines.length - 1;
+  while (opt >= 0 && !first.test(lines[opt])) opt--;
+  if (opt < 0) return { prompt: [], menu: null, options: [] };
+  let top = opt;
+  while (top > 0 && !/^─{20,}/.test(lines[top])) top--;
+  const from = /^─{20,}/.test(lines[top]) ? top + 1 : top;
+  return { prompt: lines.slice(from, opt), menu: lines.slice(top).join('\n'), options: lines.slice(opt) };
+}
+
+/**
+ * Extracts the option labels from the menu of a menu, trust, or permission screen (the `menuOf` block, from its first option).
  * Returns empty array for non-menu screens.
  */
 export function promptOptions(text: string): string[] {
   const state = classifyScreen(text);
-  if (state !== 'menu' && state !== 'trust' && state !== 'permission') {
-    return [];
-  }
-
-  const lines = text.split('\n').filter((l) => l.trim().length > 0);
+  if (state !== 'menu' && state !== 'trust' && state !== 'permission') return [];
+  const arrows = unnumbered(state, text);
+  // The menu's lines from its first option on: a numbered list in the prompt above (a held message's body) isn't one.
+  const lines = block(text.split('\n'), arrows ? CURSOR : NUMBERED).options.filter((l) => l.trim().length > 0);
   const options: string[] = [];
-
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-
     // Numbered options: "❯ 1. Yes" or "  2. No" or "1. Yes"
-    const numberedMatch = line.match(/^\s*❯?\s*\d+\.\s+(.+)$/);
-    if (numberedMatch) {
-      options.push(numberedMatch[1].trim());
-      continue;
-    }
-
-    // Trust/held message options: "❯ No, exit" or "  Yes, I trust this folder"
-    // These come after the prompt text and before the help line
-    if (state === 'trust' || (state === 'menu' && text.includes('Held message'))) {
-      // Look for lines starting with ❯ or just indented text after the prompt
-      if (line.match(/^\s*❯\s+(.+)$/)) {
-        const label = line.match(/^\s*❯\s+(.+)$/)![1].trim();
-        options.push(label);
-      } else if (i > 0 && lines[i - 1].match(/^\s*❯\s+/) && line.match(/^\s{2,}(.+)$/)) {
-        // Continuation line after ❯ option
-        const label = line.trim();
-        options.push(label);
-      }
-    }
+    const numbered = line.match(/^\s*❯?\s*\d+\.\s+(.+)$/);
+    if (numbered) options.push(numbered[1].trim());
+    // Trust/held message options: "❯ No, exit", then "  Yes, I trust this folder" on the next line
+    else if (arrows && CURSOR.test(line)) options.push(line.replace(CURSOR, '').trim());
+    else if (arrows && i > 0 && CURSOR.test(lines[i - 1]) && /^\s{2,}\S/.test(line)) options.push(line.trim());
   }
-
   return options;
 }
 
 /**
- * The prompt above a menu's options: its question (the last line ending in "?", else the first line) and the other
- * lines (the command, file or message it is about) as context. Empty for a screen with no prompt.
+ * The prompt above a menu's options (`menuOf`): its question (the last line ending in "?", else the first line) and
+ * the other lines (the command, file or message it is about) as context. Empty for a screen with no prompt.
  */
 export function promptText(text: string): { question: string; context: string } {
   const state = classifyScreen(text);
   if (state !== 'menu' && state !== 'trust' && state !== 'permission') return { question: '', context: '' };
-  const lines = text.split('\n');
-  const cursor = lines.map((l) => /^\s*❯\s/.test(l)).lastIndexOf(true);
-  let top = cursor;
-  while (top > 0 && !/^─{20,}/.test(lines[top - 1])) top--;
-  let end = lines.slice(top, cursor).findIndex((l) => /^\s*\d+\.\s/.test(l));
-  end = end < 0 ? cursor : top + end;
-  const block = lines
-    .slice(top, end)
-    .map((l) => l.trim())
+  const lines = menuOf(text, state)
+    .prompt.map((l) => l.trim())
     .filter((l) => l && !/^╌+$/.test(l) && !l.startsWith('Tip:'));
-  let q = block.map((l) => l.endsWith('?')).lastIndexOf(true);
+  let q = lines.map((l) => l.endsWith('?')).lastIndexOf(true);
   if (q < 0) q = 0;
-  return { question: block[q] ?? '', context: block.filter((_, i) => i !== q).join('\n') };
+  return { question: lines[q] ?? '', context: lines.filter((_, i) => i !== q).join('\n') };
 }
 
 /**
