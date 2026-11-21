@@ -7,7 +7,7 @@ import { createConnection } from 'net';
 import type { HookMessage } from '../../../src/shared/types.js';
 import { startHookServer } from '../../../src/main/notify/hook-server.js';
 
-describe('startHookServer', () => {
+describe('startHookServer', { timeout: 20_000 }, () => {
   let tmpDir: string;
   let sockPath: string;
 
@@ -187,7 +187,7 @@ describe('startHookServer', () => {
   });
 });
 
-describe('switchboard-hook script', () => {
+describe('switchboard-hook script', { timeout: 20_000 }, () => {
   it('exits 0 without connecting when CLAUDE_CODE_ENTRYPOINT=sdk-cli', async () => {
     const hookScript = join(
       process.cwd(),

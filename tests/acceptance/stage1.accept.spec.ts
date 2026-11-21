@@ -17,7 +17,11 @@ async function openSession(name: string) {
   await row.click();
 }
 
-async function panelsShowing(n: number, timeout = 5000) {
+// How long a new ask may take to show up. The spec sets no latency; discovery polls every 3 s, and on a busy Mac (load 20-80)
+// discovery plus transcript reading has taken longer than the 5 s the plan first used (Ruling 40).
+const DETECT_MS = 15_000;
+
+async function panelsShowing(n: number, timeout = DETECT_MS) {
   await expect.poll(async () => (await acc.panels()).length, { message: `${n} panel(s) open`, timeout }).toBe(n);
   return acc.panels();
 }
@@ -30,7 +34,7 @@ test.describe('stage 1', () => {
   test('a went-ahead ask reaches the queue and a panel, and a panel answer types into the pane', async () => {
     const s = await acc.addSession('mailpit');
     await s.say("Mailpit is up. Which SMTP port should it use locally, 1025 or 2525? I'm going with 1025 for now and carrying on.");
-    await expect(acc.window.getByText('Waiting on you (1)')).toBeVisible({ timeout: 5000 });
+    await expect(acc.window.getByText('Waiting on you (1)')).toBeVisible({ timeout: DETECT_MS });
     const [panel] = await panelsShowing(1);
     await panel.getByRole('button', { name: '1025', exact: true }).click();
     await expect.poll(() => s.received()).toEqual(['1025']);
@@ -116,7 +120,7 @@ test.describe('stage 1', () => {
     const a = await acc.addSession('asks-a');
     await a.say('Should the upload size limit be 10 MB or 25 MB?');
     await a.say('Which SMTP port should it use locally, 1025 or 2525?');
-    await expect(acc.window.getByText('Waiting on you (2)')).toBeVisible({ timeout: 5000 });
+    await expect(acc.window.getByText('Waiting on you (2)')).toBeVisible({ timeout: DETECT_MS });
     await a.typeInTerminal('use 2525');
     await expect(acc.window.getByText('Waiting on you (1)')).toBeVisible();
     await expect(acc.window.locator('.snip', { hasText: 'upload size limit' })).toBeVisible();
@@ -134,7 +138,7 @@ test.describe('stage 1', () => {
     await openSession('done-b');
     await a.say('Done.');
     await a.setStatus('idle');
-    await expect(acc.window.locator('.item', { hasText: 'done-a' }).locator('.unread')).toHaveText('1', { timeout: 5000 });
+    await expect(acc.window.locator('.item', { hasText: 'done-a' }).locator('.unread')).toHaveText('1', { timeout: DETECT_MS });
     await acc.window.waitForTimeout(3000);
     expect(await acc.panels()).toEqual([]);
   });
