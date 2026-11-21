@@ -12,22 +12,46 @@ export function trayTitle(s: Snapshot): string {
   return n === 0 ? '' : String(n);
 }
 
-/** The menu bar dropdown: open asks oldest first, then Open Switchboard, Mute sounds (spec 6.9) and Quit. */
+/**
+ * The menu bar dropdown: a downloaded update's offer (spec 6.12), open asks oldest first, then Open Switchboard,
+ * Mute sounds (spec 6.9), Check for updates and Quit.
+ */
 export function trayMenu(
   s: Snapshot,
-  act: { openAsk(askId: string): void; open(): void; setSoundsOn(on: boolean): void; quit(): void }
+  act: {
+    openAsk(askId: string): void;
+    open(): void;
+    setSoundsOn(on: boolean): void;
+    checkForUpdates(): void;
+    installUpdate(when: 'now' | 'quit' | 'later'): void;
+    quit(): void;
+  }
 ): MenuItemConstructorOptions[] {
   const name = (id: string | null) => s.sessions.find((x) => x.id === id)?.name;
   const asks = s.asks.filter((a) => a.state === 'open').sort((x, y) => x.since - y.since);
   const items: MenuItemConstructorOptions[] = asks.length
     ? asks.map((a) => ({ label: clip(`${name(a.sessionId) ?? a.machine}: ${a.question}`), click: () => act.openAsk(a.id) }))
     : [{ label: 'Nothing is waiting on you.', enabled: false }];
+  const u = s.update;
+  const offer: MenuItemConstructorOptions[] = !u
+    ? []
+    : u.state === 'ready'
+      ? [
+          { label: `Switchboard ${u.version} is ready`, enabled: false },
+          { label: 'Restart now', click: () => act.installUpdate('now') },
+          { label: 'Install when I quit', click: () => act.installUpdate('quit') },
+          { label: 'Later', click: () => act.installUpdate('later') },
+          { type: 'separator' }
+        ]
+      : [{ label: `Switchboard ${u.version} installs when you quit`, enabled: false }, { label: 'Restart now', click: () => act.installUpdate('now') }, { type: 'separator' }];
   return [
+    ...offer,
     ...items,
     { type: 'separator' },
     { label: 'Open Switchboard', click: () => act.open() },
     // Electron flips `checked` before calling click, so the item already holds the new state.
     { label: 'Mute sounds', type: 'checkbox', checked: !s.settings.notify.soundsOn, click: (item) => act.setSoundsOn(!item.checked) },
+    { label: 'Check for updates', click: () => act.checkForUpdates() },
     { type: 'separator' },
     { label: 'Quit', click: () => act.quit() }
   ];

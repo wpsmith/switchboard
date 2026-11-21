@@ -1,0 +1,101 @@
+import path from 'node:path';
+import type { CommandRunner, Snapshot } from '../../shared/types';
+import { downloadUpdate, findRelease } from './check';
+import { runInstall } from './install';
+
+export type InstallWhen = 'now' | 'quit' | 'later';
+
+export interface UpdaterDeps {
+  runner: CommandRunner;
+  slug: string;
+  /** The running version, app.getVersion(). */
+  current: string;
+  dataDir: string;
+  /** The running bundle, which the update replaces. */
+  bundle: string;
+  pid: number;
+  /** Quits the app, for Restart now. */
+  quit(): void;
+}
+
+/**
+ * Checks for, downloads and installs updates from the repo's GitHub releases through gh (spec 6.12).
+ * What it found is in state(), for the Snapshot; onChange fires when that changes.
+ */
+export class Updater {
+  private ready: { version: string; app: string } | null = null;
+  private hidden = false;
+  private onQuit = false;
+  private installed = false;
+  private problem: string | undefined;
+  private checking: Promise<void> | null = null;
+  private listeners: (() => void)[] = [];
+
+  constructor(private readonly deps: UpdaterDeps) {}
+
+  state(): Pick<Snapshot, 'update' | 'updateProblem'> {
+    return {
+      ...(this.ready && !this.hidden && { update: { version: this.ready.version, state: this.onQuit ? ('on-quit' as const) : ('ready' as const) } }),
+      ...(this.problem && { updateProblem: this.problem })
+    };
+  }
+
+  onChange(cb: () => void): void {
+    this.listeners.push(cb);
+  }
+
+  /** One check at a time; a second call while one runs waits for it. Never rejects. */
+  check(): Promise<void> {
+    this.checking ??= this.run().finally(() => (this.checking = null));
+    return this.checking;
+  }
+
+  install(when: InstallWhen): void {
+    if (!this.ready || this.installed) return;
+    if (when === 'later') this.hidden = true;
+    else if (when === 'quit') this.onQuit = true;
+    else if (when === 'now') {
+      this.swap(true);
+      this.deps.quit();
+    } else return;
+    this.changed();
+  }
+
+  /** From will-quit: installs an update the user chose to install when quitting. */
+  installOnQuit(): void {
+    if (this.ready && this.onQuit && !this.installed) this.swap(false);
+  }
+
+  private swap(reopen: boolean): void {
+    this.installed = true;
+    runInstall({ dataDir: this.deps.dataDir, pid: this.deps.pid, app: this.deps.bundle, next: this.ready!.app, reopen });
+  }
+
+  private async run(): Promise<void> {
+    const { runner, slug, current, dataDir } = this.deps;
+    try {
+      const found = await findRelease(runner, slug, current);
+      if (found.kind === 'problem') return this.fail(found.problem);
+      if (found.kind === 'newer' && found.version !== this.ready?.version) {
+        const got = await downloadUpdate(runner, slug, found.tag, found.version, path.join(dataDir, 'updates', found.version));
+        if ('problem' in got) return this.fail(got.problem);
+        this.ready = { version: found.version, app: got.app };
+        this.onQuit = false;
+      }
+      this.problem = undefined;
+      this.hidden = false; // Later lasts until the next check
+    } catch (e) {
+      return this.fail(`Couldn't check for updates: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    this.changed();
+  }
+
+  private fail(problem: string): void {
+    this.problem = problem;
+    this.changed();
+  }
+
+  private changed(): void {
+    for (const cb of this.listeners) cb();
+  }
+}

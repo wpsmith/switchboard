@@ -70,6 +70,16 @@ export interface CoreDeps {
   connect?: (host: MachineId) => CommandRunner;
   /** Puts text on the clipboard: signIn(machine, 'copy'). */
   copy?: (text: string) => void;
+  /** The packaged app's updater (spec 6.12); absent in dev runs and tests, which never check. */
+  updates?: Updates;
+}
+
+/** What Core needs of the Updater (src/main/update/updater.ts). */
+export interface Updates {
+  state(): Pick<Snapshot, 'update' | 'updateProblem'>;
+  onChange(cb: () => void): void;
+  check(): Promise<void>;
+  install(when: 'now' | 'quit' | 'later'): void;
 }
 
 const SCREEN_MS = 5_000;
@@ -198,11 +208,16 @@ export class Core {
         return url;
       },
       signIn: (machine, mode) => this.signIn(machine, mode),
+      checkForUpdates: async () => deps.updates?.check(),
+      installUpdate: async (when) => {
+        if (when === 'now' || when === 'quit' || when === 'later') deps.updates?.install(when);
+      },
       checkMachine: (machine) => this.checkMachine(machine),
       focusTerminal: (id) => this.focusTerminal(id),
       setViewing: async (id) => this.setViewing(id),
       ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply') })
     };
+    deps.updates?.onChange(() => this.changed());
   }
 
   async start(): Promise<void> {
@@ -295,7 +310,8 @@ export class Core {
       todos: repo.todos(),
       reviews: repo.reviews(),
       settings: repo.settings(),
-      classifierStatus: this.deps.classifier.status()
+      classifierStatus: this.deps.classifier.status(),
+      ...this.deps.updates?.state()
     };
   }
 

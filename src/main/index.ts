@@ -23,11 +23,16 @@ import { openDb } from './store/db';
 import { Repo } from './store/repo';
 import { loginPath, mergePath } from './login-path';
 import { askTarget, trayMenu, trayTitle } from './tray';
+import { repoSlug } from './update/check';
+import { bundlePath } from './update/install';
+import { Updater } from './update/updater';
 
 const POLL_MS = 3_000;
 const MIN_MODEL_CHARS = 40;
 const STOP_MS = 3_000;
 const OFF_BY_DEFAULT = ['ftp.example.com']; // spec 6.8
+const FIRST_CHECK_MS = 60_000; // spec 6.12
+const CHECK_EVERY_MS = 6 * 3_600_000;
 
 const paths = appPaths();
 const settingsHooks = hookSetup(paths.claudeSettings, hookCommand(process.execPath, hookScript(__dirname)));
@@ -48,6 +53,7 @@ let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let stop: () => Promise<void> = async () => {};
 let coreApi: CoreApi | null = null;
+let updater: Updater | null = null;
 
 // The window's colour before the page paints, so dark mode has no white flash; matches --win in styles.css.
 // nativeTheme.themeSource stays 'system' (the default), so the app follows the macOS appearance (spec 6.11).
@@ -284,6 +290,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     });
     return { api: f.api, started: Promise.resolve() };
   }
+  updater = startUpdater();
   const repo = new Repo(openDb(paths.dbPath));
   // Test-only: SWITCHBOARD_CLASSIFIER=off keeps acceptance runs off the real model (Ruling 11).
   const cfg = process.env.SWITCHBOARD_CLASSIFIER === 'off' ? { provider: 'off' as const } : repo.settings().classifier;
@@ -319,7 +326,8 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     hookSetup: settingsHooks,
     hosts,
     connect,
-    copy: (text) => clipboard.writeText(text)
+    copy: (text) => clipboard.writeText(text),
+    updates: updater ?? undefined
   });
   installWakeHandler(core.monitors); // a wake from sleep probes every remote machine at once (Ruling 5)
   // Only one instance runs (the lock below), so a socket file left here is stale from a crash.
@@ -334,6 +342,23 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     await hooks.close();
   };
   return { api: core.api, started: core.start() };
+}
+
+/**
+ * The updater (spec 6.12), only in the installed app: running from a .app bundle, with a GitHub repo in
+ * package.json. The dev build (`electron .`) never checks. Checks a minute after start, then every 6 hours.
+ */
+function startUpdater(): Updater | null {
+  const bundle = bundlePath(app.getPath('exe'));
+  if (!app.isPackaged || !bundle) return null;
+  const pkg = JSON.parse(fs.readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as { repository?: unknown };
+  const slug = repoSlug(pkg.repository);
+  if (!slug) return null;
+  // The PATH is already the login shell's (whenReady), so gh is found where Homebrew put it.
+  const u = new Updater({ runner: new LocalRunner(), slug, current: app.getVersion(), dataDir: paths.dataDir, bundle, pid: process.pid, quit: () => app.quit() });
+  setTimeout(() => void u.check(), FIRST_CHECK_MS).unref();
+  setInterval(() => void u.check(), CHECK_EVERY_MS).unref();
+  return u;
 }
 
 /**
@@ -368,6 +393,8 @@ function startTray(api: CoreApi): void {
           },
           open: () => void showWindow(),
           setSoundsOn: (on) => void api.updateSettings({ notify: { soundsOn: on } }),
+          checkForUpdates: () => void api.checkForUpdates().catch(report),
+          installUpdate: (when) => void api.installUpdate(when).catch(report),
           quit: () => app.quit()
         })
       )
@@ -400,6 +427,8 @@ if (!app.requestSingleInstanceLock()) {
       .catch((err) => console.error('switchboard: stopping failed:', err))
       .finally(() => app.quit());
   });
+  // "Install when I quit": the swap starts once Core has stopped, and waits for this process to exit.
+  app.on('will-quit', () => updater?.installOnQuit());
 
   const fail = (err: unknown): void => {
     console.error('switchboard: failed to start:', err);
