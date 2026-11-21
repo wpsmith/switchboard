@@ -40,6 +40,28 @@ type Verdict = NonNullable<Awaited<ReturnType<ClassifyFn>>>;
 interface ClassifierResult {
   classify: ClassifyFn;
   status(): 'model' | 'rules-only';
+  /** The model that last answered for the setup in force (Haiku 4.5 after a fallback); null before any answer. */
+  model(): string | null;
+}
+
+const RETRY_MS = 86_400_000; // after a fallback, Haiku 5.5 is tried again once a day
+
+/** Haiku 5.5, and Haiku 4.5 for accounts that don't have 5.5 yet (spec 6.4.1). */
+const MODELS = {
+  bedrock: ['anthropic.claude-haiku-5-5', 'anthropic.claude-haiku-4-5'],
+  api: ['claude-haiku-5-5', 'claude-haiku-4-5'],
+} as const;
+
+/**
+ * The provider says the model doesn't exist or this account can't use it: a 404 (Bedrock Mantle's "model does not
+ * exist", checked live), or a 400 or 403 whose message is about the model. Expired credentials, throttling and the
+ * rest are not. The errors are @anthropic-ai/sdk's APIError, which the Bedrock Mantle client also throws.
+ */
+export function modelUnavailable(e: unknown): boolean {
+  const { status, type, message } = (e ?? {}) as { status?: unknown; type?: unknown; message?: unknown };
+  if (status === 404 || type === 'not_found_error') return true;
+  const m = typeof message === 'string' ? message : '';
+  return (status === 400 || status === 403) && /\bmodel\b/i.test(m) && /invalid|not (?:found|available)|does ?n[o']t exist|n[o']t have access|access denied|not authori[sz]ed/i.test(m);
 }
 
 /**
@@ -49,16 +71,23 @@ interface ClassifierResult {
  */
 export function createClassifier(
   cfg: Settings['classifier'] | (() => Settings['classifier']),
-  deps?: { client?: MessagesClient }
+  deps?: { client?: MessagesClient; now?: () => number; log?: (msg: string) => void }
 ): ClassifierResult {
+  const now = deps?.now ?? Date.now;
+  const log = deps?.log ?? ((msg: string) => console.log(msg));
   const current = typeof cfg === 'function' ? cfg : () => cfg;
   const usable = (c: Settings['classifier']) => c.provider !== 'off' && (c.provider !== 'ollama' || !!c.model);
   const keyOf = (c: Settings['classifier']) => JSON.stringify([c.provider, c.baseUrl, c.region, c.profile, c.model]);
+  const clientKey = (c: Settings['classifier']) => JSON.stringify([c.provider, c.baseUrl, c.region, c.profile]);
   let failedFor: string | null = null;
   let made: { key: string; client: MessagesClient } | undefined;
+  // In memory only: a new run, or a new setup, starts on Haiku 5.5 again.
+  let fellBack: { key: string; at: number } | null = null; // when 5.5 last proved unavailable for this setup
+  let answered: { key: string; model: string } | null = null;
+  let logged: string | null = null;
   const clientFor = (c: Settings['classifier']): MessagesClient => {
     if (deps?.client) return deps.client;
-    const key = JSON.stringify([c.provider, c.baseUrl, c.region, c.profile]);
+    const key = clientKey(c);
     if (made?.key !== key) made = { key, client: makeClient(c) };
     return made.client;
   };
@@ -69,16 +98,36 @@ export function createClassifier(
     const key = keyOf(c);
     try {
       const local = c.provider === 'ollama';
-      const params: any = {
-        model: local ? c.model : c.provider === 'bedrock' ? 'anthropic.claude-haiku-5-5' : 'claude-haiku-5-5',
-        max_tokens: 256,
-        messages: [{ role: 'user', content: text }],
-        system: local ? CLASSIFIER_SYSTEM + JSON_ONLY : CLASSIFIER_SYSTEM,
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+      const ask = (model: string) => {
+        const params: any = {
+          model,
+          max_tokens: 256,
+          messages: [{ role: 'user', content: text }],
+          system: local ? CLASSIFIER_SYSTEM + JSON_ONLY : CLASSIFIER_SYSTEM,
+          // Haiku 4.5 refuses `effort` (checked live, Task G1).
+          output_config: { ...(model.includes('haiku-4-5') ? {} : { effort: 'low' }), format: { type: 'json_schema', schema: SCHEMA } },
+        };
+        if (local) params.thinking = { type: 'disabled' }; // qwen3 and other thinking models: fast, and no prose first
+        return withTimeout((signal) => clientFor(c).messages.create(params, { signal }));
       };
-      if (local) params.thinking = { type: 'disabled' }; // qwen3 and other thinking models: fast, and no prose first
 
-      const response = await withTimeout((signal) => clientFor(c).messages.create(params, { signal }));
+      let model: string, response: any;
+      if (local) response = await ask((model = c.model!));
+      else {
+        const [best, backup] = MODELS[c.provider === 'bedrock' ? 'bedrock' : 'api'];
+        const ck = clientKey(c);
+        const onBackup = fellBack?.key === ck && now() - fellBack.at < RETRY_MS;
+        try {
+          response = await ask((model = onBackup ? backup : best));
+          if (!onBackup) fellBack = null;
+        } catch (e) {
+          if (onBackup || !modelUnavailable(e)) throw e;
+          fellBack = { key: ck, at: now() };
+          response = await ask((model = backup));
+        }
+      }
+      answered = { key, model };
+      if (logged !== model) log(`switchboard: ask classifier using ${(logged = model)}`);
       const textBlock = response.stop_reason === 'refusal' ? undefined : response.content.find((b: any) => b.type === 'text');
       const verdict = textBlock ? parseVerdict(textBlock.text) : null;
       if (failedFor === key && verdict) failedFor = null;
@@ -96,6 +145,7 @@ export function createClassifier(
       const c = current();
       return usable(c) && failedFor !== keyOf(c) ? 'model' : 'rules-only';
     },
+    model: () => (answered?.key === keyOf(current()) ? answered.model : null),
   };
 }
 

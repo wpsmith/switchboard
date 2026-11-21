@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createClassifier, CLASSIFIER_SYSTEM, bedrockAws, makeClient, parseVerdict } from '../../../src/main/asks/classifier.js';
 import type { Settings } from '../../../src/shared/types.js';
+import { APIError } from '@anthropic-ai/sdk';
 
 // Fake client matching the MessagesClient shape
 interface FakeClient {
@@ -377,5 +378,137 @@ describe('parseVerdict (lenient JSON)', () => {
     expect(parseVerdict('no json here')).toBeNull();
     expect(parseVerdict('{"is_ask": "yes"}')).toBeNull();
     expect(parseVerdict('{"is_ask": tru')).toBeNull();
+  });
+});
+
+// Haiku 5.5 isn't on every account yet (a 404 on Bedrock in us-west-2, Task G1's spike): the classifier falls back
+// to Haiku 4.5, keeps it, and tries 5.5 again once a day (spec 6.4.1). The errors are the SDK's own classes, as
+// both @anthropic-ai/sdk and the Bedrock Mantle client (built on it) throw them.
+describe('falling back to Haiku 4.5', () => {
+  const ok = { content: [{ type: 'text', text: '{"is_ask":true,"blocked":false,"options":[]}' }], stop_reason: 'end_turn' };
+  const notFound = () =>
+    APIError.generate(404, { type: 'error', error: { type: 'not_found_error', message: 'model does not exist' } }, undefined, new Headers());
+  const DAY = 86_400_000;
+  /** A fake provider without the 5.5 model (while `missing`), and the models asked for. */
+  function provider() {
+    const fake = makeFakeClient(), models: string[] = [];
+    const state = { missing: true };
+    fake.messages.create.mockImplementation(async (p: any) => {
+      models.push(p.model);
+      if (state.missing && p.model.includes('haiku-5-5')) throw notFound();
+      return ok;
+    });
+    return { fake, models, state };
+  }
+
+  it('on a 404 for 5.5, answers the same call with 4.5 (no effort, which 4.5 refuses), and stays on 4.5', async () => {
+    const { fake, models } = provider();
+    const log = vi.fn();
+    const { classify, status, model } = createClassifier({ provider: 'bedrock' }, { client: fake as any, now: () => 0, log });
+    expect(await classify('Should I continue?')).toEqual({ isAsk: true, blocked: false, options: [] });
+    expect(models).toEqual(['anthropic.claude-haiku-5-5', 'anthropic.claude-haiku-4-5']);
+    const second = fake.messages.create.mock.calls[1][0];
+    expect(second.output_config.effort).toBeUndefined();
+    expect(second.output_config.format.type).toBe('json_schema');
+    expect(status()).toBe('model');
+    expect(model()).toBe('anthropic.claude-haiku-4-5');
+
+    await classify('And now?');
+    await classify('And now?');
+    expect(models.slice(2)).toEqual(['anthropic.claude-haiku-4-5', 'anthropic.claude-haiku-4-5']);
+    expect(log).toHaveBeenCalledTimes(1); // once, when the model changed
+    expect(log.mock.calls[0][0]).toMatch(/anthropic\.claude-haiku-4-5/);
+  });
+
+  it('tries 5.5 again after 24 h, and moves up when it answers', async () => {
+    const { fake, models, state } = provider();
+    let t = 0;
+    const log = vi.fn();
+    const { classify, model } = createClassifier({ provider: 'bedrock' }, { client: fake as any, now: () => t, log });
+    await classify('Should I continue?');
+    t = DAY - 1;
+    await classify('Should I continue?');
+    expect(models.at(-1)).toBe('anthropic.claude-haiku-4-5');
+
+    t = DAY; // a day on, still missing: one try, then 4.5 for another day
+    models.length = 0;
+    await classify('Should I continue?');
+    expect(models).toEqual(['anthropic.claude-haiku-5-5', 'anthropic.claude-haiku-4-5']);
+    t = 2 * DAY - 1;
+    models.length = 0;
+    await classify('Should I continue?');
+    expect(models).toEqual(['anthropic.claude-haiku-4-5']);
+
+    state.missing = false;
+    t = 2 * DAY;
+    models.length = 0;
+    await classify('Should I continue?');
+    await classify('Should I continue?');
+    expect(models).toEqual(['anthropic.claude-haiku-5-5', 'anthropic.claude-haiku-5-5']);
+    expect(model()).toBe('anthropic.claude-haiku-5-5');
+    expect(log).toHaveBeenCalledTimes(2); // 4.5, then 5.5
+  });
+
+  it('uses claude-haiku-4-5 on the Anthropic API and a gateway', async () => {
+    for (const cfg of [{ provider: 'anthropic' }, { provider: 'gateway', baseUrl: 'http://localhost:8080' }] as Settings['classifier'][]) {
+      const { fake, models } = provider();
+      const { classify } = createClassifier(cfg, { client: fake as any, log: () => {} });
+      expect(await classify('Should I continue?')).not.toBeNull();
+      expect(models).toEqual(['claude-haiku-5-5', 'claude-haiku-4-5']);
+    }
+  });
+
+  it.each([
+    ['a 400 "invalid model identifier"', APIError.generate(400, { message: 'The provided model identifier is invalid.' }, undefined, new Headers())],
+    ['a 403 about that model', APIError.generate(403, { message: "You don't have access to the model with the specified model ID." }, undefined, new Headers())]
+  ])('falls back on %s', async (_, err) => {
+    const fake = makeFakeClient();
+    fake.messages.create.mockRejectedValueOnce(err).mockResolvedValueOnce(ok);
+    const { classify, model } = createClassifier({ provider: 'bedrock' }, { client: fake as any, log: () => {} });
+    expect(await classify('Should I continue?')).not.toBeNull();
+    expect(model()).toBe('anthropic.claude-haiku-4-5');
+  });
+
+  it.each([
+    ['a 403 for expired credentials', APIError.generate(403, { message: 'The security token included in the request is expired' }, undefined, new Headers())],
+    ['a 400 about the request', APIError.generate(400, { type: 'error', error: { type: 'invalid_request_error', message: 'max_tokens: must be at least 1' } }, undefined, new Headers())],
+    ['a 529', APIError.generate(529, { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, undefined, new Headers())],
+    ['a connection error', new Error('connect ECONNREFUSED')]
+  ])('other errors keep the rules: no fallback on %s', async (_, err) => {
+    const fake = makeFakeClient();
+    fake.messages.create.mockRejectedValueOnce(err).mockResolvedValue(ok);
+    const { classify, status } = createClassifier({ provider: 'bedrock' }, { client: fake as any, log: () => {} });
+    expect(await classify('Should I continue?')).toBeNull();
+    expect(status()).toBe('rules-only');
+    expect(fake.messages.create).toHaveBeenCalledTimes(1);
+    await classify('Should I continue?');
+    expect(fake.messages.create.mock.calls[1][0].model).toBe('anthropic.claude-haiku-5-5');
+  });
+
+  it('4.5 failing too is an error: rules only', async () => {
+    const fake = makeFakeClient();
+    fake.messages.create.mockRejectedValue(notFound());
+    const { classify, status } = createClassifier({ provider: 'bedrock' }, { client: fake as any, log: () => {} });
+    expect(await classify('Should I continue?')).toBeNull();
+    expect(status()).toBe('rules-only');
+  });
+
+  it('a local model never falls back', async () => {
+    const fake = makeFakeClient();
+    fake.messages.create.mockRejectedValue(notFound());
+    const { classify } = createClassifier({ provider: 'ollama', model: 'qwen3' }, { client: fake as any, log: () => {} });
+    expect(await classify('Should I continue?')).toBeNull();
+    expect(fake.messages.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('a new provider starts on 5.5 again', async () => {
+    const { fake, models } = provider();
+    let cfg: Settings['classifier'] = { provider: 'bedrock' };
+    const { classify } = createClassifier(() => cfg, { client: fake as any, log: () => {} });
+    await classify('Should I continue?');
+    cfg = { provider: 'anthropic' };
+    models.length = 0;
+    await classify('Should I continue?');
+    expect(models[0]).toBe('claude-haiku-5-5');
   });
 });

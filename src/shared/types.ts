@@ -150,6 +150,8 @@ export interface Snapshot {
   reviews: Review[];
   settings: Settings;
   classifierStatus: 'model' | 'rules-only';
+  /** The model that last answered, e.g. `anthropic.claude-haiku-4-5` after a fallback from 5.5 (spec 6.4.1); absent before any answer. */
+  classifierModel?: string;
   /** First-launch import progress in transcript files; absent when no import is running. */
   importing?: { done: number; total: number };
   /** A downloaded, checked update (spec 6.12): offered, or set to install when the app quits. */

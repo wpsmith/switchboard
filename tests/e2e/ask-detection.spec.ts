@@ -121,3 +121,15 @@ test('an existing Bedrock setup shows no card', async () => {
   await expect(f.window.locator('.head .name')).not.toBeEmpty();
   await expect(card(f)).toHaveCount(0);
 });
+
+test('on Bedrock without Haiku 5.5, Ask detection says it is using Haiku 4.5', async () => {
+  const snap = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
+  Object.assign(snap, { classifierStatus: 'model', classifierModel: 'anthropic.claude-haiku-4-5' });
+  snap.settings.classifier = { provider: 'bedrock' };
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-models-')), 'snap.json');
+  temps.push(path.dirname(file));
+  fs.writeFileSync(file, JSON.stringify(snap));
+  f = await launchFake(file);
+  await f.window.locator('.side').getByRole('button', { name: 'Ask detection' }).click();
+  await expect(f.window.locator('.asks-ui')).toContainText("Using Claude Haiku 4.5 (5.5 isn't available on this account).");
+});

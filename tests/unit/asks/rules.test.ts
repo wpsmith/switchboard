@@ -75,7 +75,11 @@ describe('detectByRules: noise', () => {
     ['waiting for something other than the user', "Build is reviewing the slice, and I'm waiting for its reply."],
     ['"before I continue" with no ask', 'The backup copy failed. Checking what happened before I continue with the tools:'],
     ['"I need to" narration', 'I need to check the logs first.'],
-    ['a conditional offer', 'I left them alone; I can fix them if you want.']
+    ['a conditional offer', 'I left them alone; I can fix them if you want.'],
+    // Optional offers from the corpus, labelled not asks: nothing waits on them.
+    ['an offer led by "if you want"', 'If you want, I can check all 103 failed repos for GitHub copies and, once you approve, switch their remotes and pull again.'],
+    ['"tell me if you want" an extra', 'Tell me if you want me to port them.'],
+    ['an offer of either of two extras', "I didn't check Jira or the reasons behind each blocker; I can do either if you want."]
   ])('does not flag %s', (_, text) => {
     expect(detectByRules(text).isAsk).toBe(false);
   });
@@ -85,7 +89,10 @@ describe('detectByRules: noise', () => {
     ['a command for the user to run', "I can't reach the box until you sign in to AWS again (`! aws sso login`)."],
     ['"please"', 'Your AWS session has expired. Please run the login again.'],
     ['missing information', "I set the footer to the team name because I don't know your department code."],
-    ['"say when"', 'The next step is the build plan. Say when you want me to start it.']
+    ['"say when"', 'The next step is the build plan. Say when you want me to start it.'],
+    // The ask the rules missed on the corpus (spec 6.4.1): a choice of actions, with no question.
+    ['a choice of actions: "do X, or I can do Y"', 'The 3 uncommitted changes exist only on the old host. Commit and push them there, or I can copy them over as a patch.'],
+    ['"..., or I could ..."', 'Rerun the migration with the new flag, or I could roll the schema back first.']
   ])('flags %s', (_, text) => {
     expect(detectByRules(text).isAsk).toBe(true);
   });
