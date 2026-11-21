@@ -3,7 +3,7 @@
 import './styles.css';
 import type { PanelApi, PanelView } from '../shared/ipc';
 import type { NotifyEvent, SendResult } from '../shared/types';
-import { esc } from './format';
+import { clock, esc } from './format';
 
 declare global {
   interface Window {
@@ -12,6 +12,8 @@ declare global {
 }
 
 const APPICON = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 11l2-6h10l2 6v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 11h4l1 2h4l1-2h4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+const MINIMIZE = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+const EXPAND = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 7.5l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SENT_MS = 2500; // the confirmation stays this long, then the panel closes
 
 const WHAT: Record<NotifyEvent, (t: string) => string> = {
@@ -29,6 +31,11 @@ let mode: 'acts' | 'replying' | 'sent' = 'acts';
 let held: string | null = null;
 let sent = '';
 let counting = v.closeMs !== null;
+let minimized = false; // only panels that stay can be (spec 6.9, Minimize)
+let paused = false; // main says so while the pointer is over the panel (spec 6.9, Hover pauses)
+let draft: string | undefined; // a half-typed reply, kept across minimizing
+// ponytail: the panel opens as its ask arrives, so its clock counts from here; PanelView has no ask time.
+const opened = Date.now();
 
 function acts(): string {
   if (mode === 'sent') return `<div class="sent">${esc(sent)}</div>`;
@@ -45,10 +52,18 @@ function acts(): string {
 }
 
 function render(): void {
+  const what = esc(WHAT[v.event]?.(v.title) ?? v.title);
+  const x = `<button type="button" class="icon-x x" data-act="dismiss" aria-label="Dismiss notification">×</button>`;
+  if (minimized) {
+    document.body.innerHTML = `<div class="ntf min" role="status"><span class="tt">${what}</span>${clock(opened)}
+      <button type="button" class="icon-x" data-act="expand" aria-label="Expand notification">${EXPAND}</button>${x}</div>`;
+    return;
+  }
+  const mz = v.closeMs === null ? `<button type="button" class="icon-x mz" data-act="minimize" aria-label="Minimize notification">${MINIMIZE}</button>` : '';
   document.body.innerHTML = `<div class="ntf" role="status"><span class="ic">${APPICON}</span>
-    <div class="top"><span>Switchboard</span><span>now</span><button type="button" class="icon-x x" data-act="dismiss" aria-label="Dismiss notification">×</button></div>
-    <div class="tt">${esc(WHAT[v.event]?.(v.title) ?? v.title)}</div><div class="bd">${esc(v.body)}</div>${acts()}
-    ${counting ? `<div class="countdown" style="animation-duration:${v.closeMs}ms"></div>` : ''}</div>`;
+    <div class="top"><span>Switchboard</span><span>now</span>${mz}${x}</div>
+    <div class="tt">${what}</div><div class="bd">${esc(v.body)}</div>${acts()}
+    ${counting ? `<div class="countdown" style="animation-duration:${v.closeMs}ms;animation-play-state:${paused ? 'paused' : 'running'}"></div>` : ''}</div>`;
   const form = document.querySelector<HTMLFormElement>('.nform');
   form?.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -97,8 +112,17 @@ async function answered(text: string, r: Promise<SendResult | void>): Promise<vo
 
 document.addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLButtonElement>('button');
-  if (!b) return;
-  if (b.dataset.answer !== undefined) {
+  if (!b) {
+    if ((e.target as Element).closest('.ntf.min')) expand(); // clicking the line expands it
+    return;
+  }
+  if (b.dataset.act === 'minimize') {
+    draft = document.querySelector<HTMLTextAreaElement>('.nform textarea')?.value;
+    minimized = true;
+    render();
+  } else if (b.dataset.act === 'expand') {
+    expand();
+  } else if (b.dataset.answer !== undefined) {
     const i = Number(b.dataset.answer);
     void answered(v.options[i]!, window.panel.act({ kind: 'answer', i }));
   } else if (b.dataset.act === 'reply') {
@@ -110,6 +134,23 @@ document.addEventListener('click', (e) => {
     void window.panel.act({ kind: b.dataset.act });
   }
 });
+
+function expand(): void {
+  minimized = false;
+  render();
+  const input = document.querySelector<HTMLTextAreaElement>('.nform textarea');
+  if (input && draft !== undefined) input.value = draft;
+}
+
+window.panel.onState((s) => {
+  paused = s === 'paused';
+  document.querySelector<HTMLElement>('.countdown')?.style.setProperty('animation-play-state', paused ? 'paused' : 'running');
+});
+// The minimized line's clock keeps time.
+setInterval(() => {
+  const c = document.querySelector('.ntf.min .clock');
+  if (c) c.outerHTML = clock(opened);
+}, 30_000);
 
 render();
 // The window fits the card, whatever it holds now (body padding leaves room for the shadow).
