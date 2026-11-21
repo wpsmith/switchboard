@@ -4,7 +4,7 @@ Date: 2026-11-21. Decided with the first user in conversation on 2026-11-21. Bui
 
 ## 1. Why
 
-Claude Code's behaviour is set by JSON files spread over the Mac: one for the user, two per project, one from an organisation, and Claude Desktop keeps its own. Editing them by hand is easy to get wrong. A typo breaks the file, a wrong key is silently ignored, and there's no undo once it's saved.
+Claude Code's behaviour is set by JSON files spread over the Mac: one for the user, two per project, one from an organisation, and Claude Desktop keeps its own. MCP servers are set in two more: a project's `.mcp.json` and Claude Desktop's `claude_desktop_config.json`. Editing them by hand is easy to get wrong. A typo breaks the file, a wrong key is silently ignored, and there's no undo once it's saved.
 
 The permission lists are the hardest part. The first user runs almost everything in bypass mode (about 98% of recorded permission modes), so their `permissions.allow` and `permissions.deny` lists say little about what their agents actually do. Moving to auto or default mode means writing rules that cover what ran, without allowing much more than that. Switchboard already reads every transcript, so it can show which rules would have covered what ran, and which rules are stale, duplicated or too wide.
 
@@ -15,9 +15,9 @@ The first user's words:
 ## 2. Goals, non-goals, anti-goals
 
 **Goals**
-- **One screen lists every Claude settings file** Switchboard can find: the organisation's (view only), the user's, each project's two files, and Claude Desktop's configurations.
+- **One screen lists every Claude settings file** Switchboard can find: the organisation's (view only), the user's, each project's two files and its `.mcp.json`, Claude Desktop's configurations, and Claude Desktop's MCP servers.
 - **A real JSON editor** (Monaco) with colouring, schema completion ("attr" offers "attribution"), hover help and live errors. The same editor opens Switchboard's own `settings.json` and `keybindings.json`.
-- **Safe saves:** validated against the Claude Code schema, backed up with a timestamp before every write, and restorable from a Backups list.
+- **Safe saves:** validated against the Claude Code schema, and backed up with a timestamp into Switchboard's data folder before every write. Each file has a "Previous versions" button to view, compare and restore its backups.
 - **Permission insights** for project files (from that folder's transcripts) and for the user file (from every project's files): suggested allow and deny rules, and clean-up of existing rules. Each one is applied with one click to the open buffer.
 - **The local model** groups commands into rules and explains them, and nothing it says is shown without being checked.
 
@@ -27,11 +27,14 @@ The first user's words:
 - Writing `_meta.json`: creating, renaming or applying Claude Desktop configurations. That stays in Claude Desktop.
 - Editing managed settings. They are view only.
 - Other files under `~/.claude/`. The first user: "Under ~/.claude/, it should only be settings.json."
+- Editing `~/.claude.json`. It holds the user-level `mcpServers`, but it's a large file of Claude Code's own app state (490 KB here), which Claude Code rewrites often. A later option is a view of just its `mcpServers` key, writing back only that key.
+- Insights for MCP files. They are edited and backed up, and nothing more.
 - A form-based settings screen for Claude settings. The editor is JSON with completion; the "All settings" screen in the commands spec is for Switchboard's own settings only.
 
 **Anti-goals: failure even if it works**
 - A save that corrupts or loses a settings file.
 - Writing any file without a backup of what was there.
+- **Secrets in MCP configs leaking.** MCP configs hold commands and `env` blocks with secrets, as settings files' `env` does. Their contents are never logged and never sent to any model, local included, unless a later design says otherwise.
 - Insights leaking transcript content off the Mac, to a cloud model or anywhere else.
 - A suggested rule wider than what was observed, presented as safe.
 - Switchboard writing a file the user didn't save. Insights change the buffer, never the file.
@@ -39,7 +42,7 @@ The first user's words:
 ## 3. Constraints and facts found
 
 - **Platform:** macOS on Apple silicon, Electron 45, TypeScript. The renderer runs sandboxed with context isolation, and its CSP is `default-src 'self'`, so everything the editor needs is bundled; nothing loads from a CDN.
-- **New dependency, approved:** `monaco-editor` (the first user: "Yes add the monaco-editor package"). No other new dependency. In particular no `ajv`: see 5.6 for how saving is checked without it.
+- **New dependency, approved:** `monaco-editor` (the first user: "Yes add the monaco-editor package"). No other new dependency. In particular no `ajv`: see 5.4 for how saving is checked without it.
 - **The schema** (fetched once on 2026-11-21, not committed):
   - `https://json.schemastore.org/claude-code-settings.json` answers **301** to `https://www.schemastore.org/claude-code-settings.json`. The fetch must follow redirects.
   - It is draft-07, `$id` `https://json.schemastore.org/claude-code-settings.json`, 231 KB, with about 150 top-level properties, including `attribution`, `permissions`, `env`, `hooks` and `$schema`.
@@ -62,9 +65,11 @@ The first user's words:
   - The rule descriptions point to `https://code.claude.com/docs/en/settings#permission-rule-syntax` for the meaning of each path prefix.
 - **Files on the first user's Mac** (names and modes only; no settings contents were read):
   - `~/.claude/settings.json` is a regular file, mode 0600. `~/.claude/` also holds `settings.local.json`, `settings.bedrock.json`, `settings.litellm.json` and `settings.og.json`, which are not listed (the first user's rule above).
-  - The hook setup's earlier backup, `~/.claude/settings.json.switchboard-backup-20261121T151716`, is mode **0644**. `planHookEdit`'s apply step (`src/main/hooks/settings-edit.ts`) writes backups with the default mode, so a 0600 file's secrets became readable by other users. This design's backup helper keeps the original's mode, and the hook setup moves to it (5.5).
-  - **Claude Desktop:** the folder the first user named lives at `~/Library/Application Support/Claude-3p/configLibrary/`. It holds `_meta.json` (`{appliedId, entries: [{id, name}]}`, today a single "Default") and one `<GUID>.json` per configuration (today `{}`). Both are mode 0600, and there is a `.DS_Store`. The regular `~/Library/Application Support/Claude/` has no `configLibrary`.
+  - The hook setup's earlier backup, `~/.claude/settings.json.switchboard-backup-20261121T151716`, was mode **0644**. The apply step in `src/main/hooks/settings-edit.ts` writes backups with the default mode, so a 0600 file's secrets became readable by other users. The first user changed it to 0600 on 2026-11-21. In this design every backup is 0600, and the hook setup moves to the shared write function (5.5).
+  - **Claude Desktop:** the folder the first user named lives at `~/Library/Application Support/Claude-3p/configLibrary/`. It holds `_meta.json` (`{appliedId, entries: [{id, name}]}`, today a single "Default") and one `<GUID>.json` per configuration (today `{}`). Both are mode 0600, and there is a `.DS_Store`. The regular `~/Library/Application Support/Claude/` has no `configLibrary`, but it does hold `claude_desktop_config.json` (Claude Desktop's MCP servers, mode 0600).
+  - `~/.claude.json` is mode 0600 and 490 KB.
   - **Managed settings:** `/Library/Application Support/ClaudeCode/` exists but is empty, so there's no `managed-settings.json` on this Mac.
+- **Schemas for the other files.** The schemastore catalog (`https://www.schemastore.org/api/json/catalog.json`, checked 2026-11-21) has no schema for `.mcp.json`, `claude_desktop_config.json` or the Claude Desktop configurations. It has Claude Code schemas for settings (its `fileMatch` is only `**/.claude/settings.json`), keybindings, plugins, marketplaces and `launch.json`. So those three files get JSON syntax checks only, until a schema appears (5.4).
 - **Transcripts** (the main spec's section 4): one JSON object per line under `~/.claude/projects/<encoded folder>/`. The `cwd` on each line is the reliable folder, since a worktree session can log under its parent's folder. Claude Code deletes them after `cleanupPeriodDays` (default 30), so history is about 30 days unless the user raised it.
   - Of the first user's recorded permission modes, about 98% are `bypassPermissions`: 5,316, against 32 `auto`, 14 `plan` and 11 `default`.
   - Only 8 transcripts contain a rejected tool use. A rejection is a tool result whose text includes "doesn't want to proceed with this tool use".
@@ -92,18 +97,19 @@ The first user approved A and the `monaco-editor` package.
 
 ### 5.1 The file list
 
-The editor is a screen in the main window. On the left is a list of files with a search box that filters by file name, project name or path. On the right is the editor. The list has four groups:
+The editor is a screen in the main window. On the left is a list of files with a search box that filters by file name, project name or path. On the right is the editor. The list has five groups:
 
 1. **Organisation.** `/Library/Application Support/ClaudeCode/managed-settings.json`, shown only when it exists, with the label **"Set by your organisation — read only"**. It opens read-only.
 2. **User.** `~/.claude/settings.json`. Nothing else under `~/.claude/`.
-3. **Projects.** For every folder Switchboard knows a local agent in, `.claude/settings.json` and `.claude/settings.local.json`.
+3. **Projects.** For every folder Switchboard knows a local agent in: `.claude/settings.json`, `.claude/settings.local.json`, and `.mcp.json` at the project root (Claude Code's project MCP servers).
    - Grouped by project folder. Each group is named the way the sidebar names the agent, with the folder path under it.
-   - Subtitles: settings.json is "Shared: usually checked in"; settings.local.json is "Only you".
+   - Subtitles: settings.json is "Shared: usually checked in"; settings.local.json is "Only you"; `.mcp.json` is "MCP servers: usually checked in".
    - A missing file shows **Create**, which opens a buffer holding `{}`. The file is written only on Save, which also creates `.claude/` if needed.
 4. **Claude Desktop.** The configurations in `_meta.json`, listed by `name`, with the one whose `id` is `appliedId` marked "Applied".
    - Choosing one edits `<id>.json` in the same folder. `_meta.json` is read, never written.
    - An entry whose file is missing shows Create. GUID files not listed in `_meta.json` aren't shown, since Claude Desktop doesn't use them.
    - The group is hidden when the folder doesn't exist.
+5. **MCP servers (Claude Desktop).** `~/Library/Application Support/Claude/claude_desktop_config.json`, editable, shown when the file exists. After a save, the same "Restart Claude Desktop for changes to apply" note shows.
 - **Which folders count as projects (the builder's call):** the distinct `cwd` of every local agent in the store, including ended and trashed ones. Removing an agent only hides it (main spec 6.11), and its folder's files are still the user's. When several agents share a folder, the group takes the most recently active agent's name.
 - The list is rebuilt each time the screen opens and when an agent is added, by checking which files exist. Contents are read only when a file is opened, or by insights (5.6).
 - **Switchboard's own files** (`settings.json`, `keybindings.json`) open in the same editor from their commands (commands spec 5.4). They aren't in this list.
@@ -113,7 +119,7 @@ The editor is a screen in the main window. On the left is a list of files with a
 - **From the palette** (commands in a new "Claude" category):
   - **"Claude: Edit User Settings"** (`claude.editUserSettings`).
   - **"Claude: Edit Project Settings"** (`claude.editProjectSettings`) for the open agent's folder. Its `when` is `agentOpen && !agentRemote` until the remote phase.
-  - **"Claude: Open Settings Files"** (`claude.openSettingsFiles`) opens the list with nothing selected. (The builder's call: it's the entry point for the managed and Desktop files.)
+  - **"Claude: Open Settings Files"** (`claude.openSettingsFiles`) opens the list with nothing selected. (The builder's call: it's the entry point for the managed, Claude Desktop and MCP files.)
 - **From a gear button in the agent header**, next to the mute bell and the trash button. It runs `claude.editProjectSettings` for that agent. It is hidden for remote agents until the remote phase.
 - **Which project file opens (the builder's call):** `settings.local.json` if it exists, then `settings.json`. If neither exists, the project's group is selected, showing both Create buttons.
 - **"Settings: Open Settings (JSON)" and "Keybindings: Open Keybindings (JSON)"** switch from `open -t` to this editor when it ships (commands spec 5.4).
@@ -129,15 +135,16 @@ The editor is a screen in the main window. On the left is a list of files with a
   |---|---|---|---|
   | Managed, user, project, local | Claude Code settings | errors | managed: no; others: yes |
   | Claude Desktop `<GUID>.json` | none unless one is found (5.4) | errors | yes |
+  | Project `.mcp.json`, Claude Desktop `claude_desktop_config.json` | none unless one is found (5.4) | errors | yes |
   | Switchboard `settings.json`, `keybindings.json` | Switchboard's own (commands spec 5.4) | allowed (JSONC) | yes |
 
 - **Completion and help** come from the schema: property names ("attr" offers "attribution"), enum values (`defaultMode`), and descriptions on hover. Inside `permissions.allow`, `deny` and `ask`, a small completion provider also offers the tool names from the rule pattern, then `(`. (The builder's call.)
-- **A toolbar** shows the file's path, its group, and the buttons **Save** (⌘S), **Revert** and **Backups**. Under it is a problem count. Clicking it lists the problems, and clicking one jumps to its line.
-- **Unsaved changes:** switching files or closing the screen with a changed buffer asks "Save changes to <name>?" with Save, Don't save and Cancel. Save is disabled there too while there are errors.
+- **A toolbar** shows the file's path, its group, and the buttons **Save** (⌘S), **Revert** and **Previous versions** (5.5). Under it is a problem count. Clicking it lists the problems, and clicking one jumps to its line.
+- **Unsaved changes:** switching files or closing the screen with a changed buffer asks "Save changes to <name>?" with Save, Don't save and Cancel. Save follows the same rules there as in 5.4.
 - **The file changes on disk while it's open** (Claude Code writes `settings.local.json` itself). The file is watched:
   - an unchanged buffer reloads quietly;
   - a changed buffer shows "<name> changed on disk" with **Reload**, **Compare** (Monaco's diff view) and **Keep mine**. "Keep mine" saves over it through the normal flow, which backs up the version on disk first.
-- **Nothing logs file contents.** Settings files can hold secrets in `env`. Their text is never written to Switchboard's logs and never sent to any model.
+- **Nothing logs file contents.** Settings files can hold secrets in `env`, and MCP configs hold commands and `env` too. No file's text is written to Switchboard's logs. No MCP config, and nothing from a settings file but its `permissions`, is sent to any model, local included (5.10).
 - A new context key, `jsonEditorFocus`, scopes ⌘S and the editor's own shortcuts. (The builder's call.)
 
 ### 5.4 Validation and the schema
@@ -146,45 +153,60 @@ The editor is a screen in the main window. On the left is a list of files with a
   - It's cached at `<data>/schemas/claude-code-settings.json` with its ETag, and refreshed at most once a day, when the editor opens.
   - **A bundled copy** ships in the app's resources for offline use and first launch. A small script refreshes it before each release. The cached copy is used when it's newer than the bundled one.
   - A failed fetch keeps whatever copy it has, with no notice beyond a "Schema from <date>" line in the problems list.
-- **Save stays disabled while there are errors:** JSON syntax errors, and schema errors from Monaco's markers (wrong types, bad enum values, unknown keys under `permissions`, rules that don't match the rule pattern, duplicates in a `uniqueItems` list).
-  - Warnings don't block, for example deprecated keys.
-  - **A stale schema can block a valid rule**, such as a rule for a tool newer than the schema, or a `)` inside a rule (section 3). When a rule fails the pattern, the error offers **"Refresh schema"**, which fetches it again at once. (The builder's call; see question 1 in the report.)
-- **Claude Desktop:** at each schema refresh, the builder's code checks the schemastore catalog (`https://www.schemastore.org/api/json/catalog.json`) for an entry whose `fileMatch` covers the Claude Desktop configuration. If there's none, which is expected, validation is JSON syntax only.
+- **Syntax errors block saving.** While the text doesn't parse (or, in a Claude file, has a comment or a trailing comma), Save is disabled.
+- **Schema errors warn, and "Save anyway" saves** (the first user, 2026-11-21). Schema errors are Monaco's markers for wrong types, bad enum values, unknown keys under `permissions`, rules that don't match the rule pattern, and duplicates in a `uniqueItems` list.
+  - With only schema errors left, Save becomes **"Save anyway…"**. It opens a warning listing each error with its line: "Claude Code's schema reports N problems. Claude Code may ignore or reject these settings." The buttons are **Save anyway** and **Cancel**.
+  - Saving anyway is a normal save: the backup is made first, as always.
+  - The schema lags Claude Code, so a valid rule can fail it: a rule for a tool newer than the schema, or a `)` inside a rule (section 3). The warning also has **"Refresh schema"**, which fetches it again at once and re-checks.
+  - Warnings, such as deprecated keys, never need "Save anyway".
+- **The other files:** at each schema refresh, the main process checks the schemastore catalog (`https://www.schemastore.org/api/json/catalog.json`) for an entry whose `fileMatch` covers a Claude Desktop configuration, `.mcp.json` or `claude_desktop_config.json`. If one is found, it's cached and used like the settings schema. None exists today (section 3), so these files get JSON syntax checks only.
 - **The main process checks again before writing.** It doesn't trust the renderer's markers alone, and it needs no `ajv`:
   - The text must parse. Claude files use strict `JSON.parse`; Switchboard files use `parseJsonc`.
   - The top level must be an object, or an array for `keybindings.json`.
-  - For Claude settings files, every rule in `permissions.allow`, `deny` and `ask` must match the schema's rule pattern, which is read from the cached schema.
-  - Anything else the schema says is enforced by the renderer's Save button.
+  - For Claude settings files, every rule in `permissions.allow`, `deny` and `ask` must match the schema's rule pattern, which is read from the cached schema. A rule that fails is refused unless the request says the user chose "Save anyway".
+  - Anything else the schema says is checked in the renderer, through "Save anyway".
 
-### 5.5 Saving, backups and restore
+### 5.5 Saving, backups and previous versions
 
-**Every write goes through one function in the main process**, `writeSettingsFile(ref, text, baseHash)`. Save, restore, Create, the "Remove from N projects" action in 5.9, and the hook setup (main spec 6.9) all use it.
+**Every write goes through one function in the main process**, `writeSettingsFile(ref, text, baseHash, { saveAnyway })`. Save, restore, Create, the "Remove from N projects" action in 5.9, and the hook setup (main spec 6.9) all use it.
 
 1. **Refuse** read-only files, such as managed settings.
-2. **Check the text** (5.4). If it fails, nothing is written, and the reason is returned.
+2. **Check the text** (5.4). If it fails, nothing is written, and the reason is returned. Rule-pattern failures pass only with `saveAnyway`.
 3. **Resolve symlinks** and work on the real file. A dotfiles symlink stays a symlink.
 4. **Check for a conflict.** If the file's current hash isn't `baseHash` (the hash when the buffer was loaded), return "changed on disk" (5.3).
-5. **Back up**, if the file exists. The original is copied next to it as `<name>.<ISO timestamp with - for :>.bak`. The timestamp is `new Date().toISOString()` with `:` replaced by `-`, for example `settings.local.json.2026-11-21T14-03-07.123Z.bak`.
-   - The backup gets the original's mode, so a 0600 file gets a 0600 backup.
+5. **Back up**, if the file exists, into Switchboard's data folder (below). The backup is mode 0600, whatever the original's mode.
    - The copy refuses to overwrite an existing file, then is read back and compared.
    - **If the backup fails for any reason, nothing is written.**
-6. **Write atomically.** The text goes to a temporary file in the same folder with the original's mode, then is synced and renamed over the original. New files get 0600, except a project's `.claude/settings.json`, which gets 0644 because it's normally checked in. (The builder's call.)
+6. **Write atomically.** The text goes to a temporary file in the same folder with the original's mode, then is synced and renamed over the original. New files get 0600, except a project's `.claude/settings.json` and `.mcp.json`, which get 0644 because they're normally checked in. (The builder's call.)
 7. **Read back** and parse, and return the new hash. The buffer's `baseHash` becomes it.
+8. **Prune** that file's old backups (below).
 
 - **The text is written exactly as typed.** Nothing reformats it or adds `$schema`.
-- **Claude Desktop:** after a save, a note says **"Restart Claude Desktop for changes to apply"**.
-- **The Backups list** (per file) shows the file's backups newest first, with date and size. It finds `<name>.*.bak` next to the file, and the hook setup's older `<name>.switchboard-backup-*` files.
-  - **View** opens Monaco's diff view: the backup against the current file, read-only.
-  - **Restore** loads the backup's text into the buffer, marked "Restored from <date>. Save to apply." Saving it is a normal save, so the current file is backed up first and the text is validated. (The builder's call: one write path, and a restore can be looked at before it lands.)
-  - Backups are never deleted by Switchboard. There's no pruning in this version.
-- **Backups in a git repository.** A `settings.local.json.<ts>.bak` isn't covered by the ignore rule that keeps `settings.local.json` itself out of git, so `git add -A` could commit it, along with any secrets in it.
-  - Before the first write into a project's `.claude/`, Switchboard runs `git check-ignore` on the backup's name and on `settings.local.json`.
-  - If either isn't ignored, the save shows a note: "Backups in this folder could be committed to git." It has a button, **"Ignore them in this repo only"**, which adds `/.claude/*.bak` (and `/.claude/settings.local.json` if needed) to the repo's `.git/info/exclude`. That file is local and never committed. Nothing is added without the click, and `.gitignore` is never touched. (The builder's call; see question 2.)
-- **The hook setup moves to this function** (main spec 6.9). Its backups then keep the file's mode and show in the Backups list. Existing `switchboard-backup-*` files are left where they are.
+- **Claude Desktop:** after saving a configuration or `claude_desktop_config.json`, a note says **"Restart Claude Desktop for changes to apply"**.
+
+**Where backups go** (the first user: "Switchboard's data folder AND provide a button to see/diff/restore previous versions"):
+- `~/Library/Application Support/Switchboard/backups/<kind>/<stable-id>/<name>.<timestamp>.bak`. They're never inside a project or repo, so they can't be committed by accident.
+  - **`<kind>`** is one of `claude-user`, `claude-project`, `claude-local`, `project-mcp`, `claude-desktop`, `desktop-mcp` or `switchboard`.
+  - **`<stable-id>`** is the first 16 hex characters of the SHA-256 of the file's real path, after symlinks are resolved. The same file always maps to the same folder.
+  - **`<timestamp>`** is `new Date().toISOString()` with `:` replaced by `-`. For example: `.../claude-local/3f9a0c1d2e4b5a67/settings.local.json.2026-11-21T14-03-07.123Z.bak`.
+  - Folders are mode 0700 and files 0600.
+  - Each `<stable-id>` folder also holds `path.txt`, the original path, so a person browsing the folder in Finder can tell which file the backups belong to. (The builder's call.)
+- **User-level and Claude Desktop backups go there too (the builder's call),** not only project ones. There's one place to look and one rule. A 0600 file never gets a looser copy beside it, and Claude Desktop's folder gets no stray files.
+- **The hook setup moves to this function** (main spec 6.9), so its backups go there too.
+  - Existing `<name>.switchboard-backup-*` files next to `~/.claude/settings.json` are left where they are.
+  - They're shown in the file's Previous versions, marked "older backup, next to the file", and are never pruned.
+- **Retention (the builder's call):** after each successful backup, keep that file's last **50** backups, plus every backup from the last **30 days**. Older ones in that file's folder are deleted.
+  - Only `*.bak` files that Switchboard wrote in its own data folder are deleted. Never the one just made, never a file next to the original.
+
+**Previous versions** (a button on every editable file):
+- It lists the file's backups newest first, with date and size.
+- **View** opens a backup read-only.
+- **Compare** opens Monaco's diff view: the backup against the current file.
+- **Restore** loads the backup's text into the buffer, marked "Restored from <date>. Save to apply." Saving it is a normal save, so the current file is backed up first and the text is checked.
 
 ### 5.6 Insights: shared parts
 
-- **A panel beside the editor**, shown for user, project and local files. It isn't shown for managed or Claude Desktop files, or for Switchboard's own.
+- **A panel beside the editor**, shown for user, project and local files. It isn't shown for managed settings, Claude Desktop's files, `.mcp.json`, or Switchboard's own files.
 - **Every suggestion has one action**: **Add to allow**, **Add to deny**, **Remove**, or **Replace with …** (a remove and an add as one undoable edit, for narrowing a rule).
   - Actions edit the **open buffer** through Monaco, as one undoable edit each. The edit is computed with `jsonc.ts`'s comment-preserving edits, so the rest of the file is untouched.
   - **Nothing is written until the normal Save.**
@@ -280,10 +302,10 @@ The editor is a screen in the main window. On the left is a list of files with a
 
 After the local version ships, over each machine's existing SSH connection (main spec 6.8), with nothing installed on the remote:
 
-- **Files:** the remote user's `~/.claude/settings.json`, and both project files for every folder a remote agent runs in. Managed settings come from Linux's managed-settings path, view only; the builder of that phase confirms the path in the Claude Code docs. Claude Desktop doesn't apply.
+- **Files:** the remote user's `~/.claude/settings.json`, and the two settings files and `.mcp.json` for every folder a remote agent runs in. Managed settings come from Linux's managed-settings path, view only; the builder of that phase confirms the path in the Claude Code docs. Claude Desktop doesn't apply.
 - **Read and write through ssh.**
   - The same `writeSettingsFile` steps, run as shell commands through the machine's runner.
-  - The backup (`cp -p` to `<name>.<ts>.bak`) is made **on the remote**, next to the file.
+  - The backup is made **on the remote**, with `cp` into `~/.switchboard/backups/<kind>/<stable-id>/<name>.<timestamp>.bak` there. That folder is mode 0700 and the file 0600, and it's never inside a project. Retention and Previous versions work as in 5.5, through the runner. (The builder's call for that phase: the backup stays on the machine that owns the file.)
   - Then the new text is written to a temporary file there (`cat >`), and moved over the original with `mv`.
   - The hash check before writing uses `shasum` or `sha256sum`, whichever the remote has.
 - **Insights from remote transcripts:** the remote's `~/.claude/projects/` is read over the connection, and only lines with tool uses or tool results are pulled, so whole transcripts don't cross. The model still runs on the Mac. Nothing goes beyond the user's machines and the SSH connection.
@@ -308,19 +330,21 @@ interface SettingsFileRef {
 }
 ```
 
-- Version 1 has three providers: Claude Code (managed, user, project and local), Claude Desktop, and Switchboard's own files. Reading and writing are shared: `writeSettingsFile` and the backup rules apply to every provider.
+- Version 1 has three providers: Claude Code (managed, user, project, local and the project `.mcp.json`), Claude Desktop (its configurations and `claude_desktop_config.json`), and Switchboard's own files. Reading and writing are shared: `writeSettingsFile` and the backup rules apply to every provider.
 - Codex (`~/.codex/config.toml`) is TOML, so it will need a TOML mode and a writer. That decision belongs to its own design, as does OpenCode's.
 
 ## 6. Testing
 
 - **Unit tests:**
-  - backup names, and keeping the mode;
+  - backup paths (kind, stable ID, timestamp), 0700 folders and 0600 files, and `path.txt`;
+  - retention: 50 kept, plus everything from 30 days, never the newest, never a file outside the data folder, never an older `switchboard-backup-*`;
   - `writeSettingsFile`, on a real temp folder:
     - a backup failure writes nothing;
     - a conflict is refused;
     - a symlink stays a symlink and its target is written;
     - a read-only file is refused;
-    - invalid JSON and a bad rule are refused;
+    - invalid JSON is refused, even with `saveAnyway`;
+    - a bad rule is refused without `saveAnyway` and written with it, after the backup;
     - the rename is atomic (a crash between the temp write and the rename leaves the original intact);
   - building the file list: project grouping and naming, missing files, Desktop `_meta.json` (applied, missing file, unknown GUID), managed present and absent;
   - the rule matcher: exact, `:*`, ` *`, wildcards in the middle, compound commands, each path prefix, domains, MCP;
@@ -330,7 +354,7 @@ interface SettingsFileRef {
   - promote, conflicts and covered rules for the user file, and the managed-settings cases, including `allowManagedPermissionRulesOnly`;
   - the model-output checks: bad syntax, claims that don't match, matching a rejected use, never-suggested rules, the risk floor;
   - prefix grouping;
-  - the `git check-ignore` note.
+  - the MCP files are listed (project `.mcp.json` with Create, `claude_desktop_config.json` when present), and their contents never reach the insights input or the model client.
 - **Integration tests:**
   - **Ollama in Testcontainers** (`ollama/ollama`, with a small model pulled in the container): the insights prompt, the lenient parse, the checks and the fallback when the container is stopped. This needs no mock; the model is real, if small.
   - The scan worker over a temp `projects` folder of fixture transcripts.
@@ -339,12 +363,14 @@ interface SettingsFileRef {
 - **End-to-end tests (Playwright):**
   - opening from the palette and from the gear;
   - typing `"attr` in a user file offers `attribution`;
-  - a type error disables Save, and fixing it enables Save;
-  - Save makes a `.bak` with the same mode;
-  - Restore loads the backup, then Save;
+  - a syntax error disables Save;
+  - a schema error turns Save into "Save anyway…", whose warning lists the error, and saving writes the file and a backup;
+  - Save makes a 0600 `.bak` under the data folder's `backups/`, and none next to the file;
+  - Previous versions: View, Compare against current, and Restore, which loads the backup, then Save;
   - Create on a missing project file;
   - managed settings are read-only with the label;
-  - a Desktop save shows the restart note;
+  - a Desktop configuration save and a `claude_desktop_config.json` save both show the restart note;
+  - Create on a missing `.mcp.json`;
   - an insight's Add to allow changes the buffer but not the file until Save;
   - "changed on disk" with Reload, Compare and Keep mine;
   - the fallback card without a model.
@@ -360,24 +386,28 @@ interface SettingsFileRef {
 5. **Claude Desktop and managed settings:** "Other editable file is the Claude Desktop GUID file … Other viewable file is the Claude managed-settings.json file (if it is installed)". The folder turned out to be `~/Library/Application Support/Claude-3p/configLibrary/` (3, 5.1).
 6. **Order and dependency:** "Claude settings: local then plan for remote to be done after local is done; Yes add the monaco-editor package" (4, 5.11).
 7. **Accepted proposals** (shown to the first user, no objection):
-   - the file list: its four groups, the managed label, Create, search, and Desktop by name with the applied one marked, `_meta.json` read-only, syntax-only validation without a schema, and the restart note (5.1);
-   - saving: the cached schema with a bundled copy, Save disabled on errors, `<name>.<timestamp>.bak` next to the file, and a Backups list with View and Restore, where Restore backs up first (5.4, 5.5);
+   - the file list: its first four groups (item 10 adds the fifth), the managed label, Create, search, and Desktop by name with the applied one marked, `_meta.json` read-only, syntax-only validation without a schema, and the restart note (5.1);
+   - saving: the cached schema with a bundled copy, a timestamped backup before every write, and View and Restore of backups, where Restore backs up first (5.4, 5.5). Where backups go and when errors block were then changed by the first user (items 8 and 9);
    - opening: the two palette commands and the header gear (5.2);
    - project insights: allow suggestions with counts ranked by prompts saved under the "N rules cover X%" framing; deny suggestions from rejections; the clean-up checks; and actions that edit the buffer only (5.8);
    - user insights: promote at 3 or more projects with removal of the project copies, conflicts, covered rules, and the managed-settings handling (5.9);
    - the local model's three jobs and its guard rails: local only, checked output, the prefix-grouping fallback with the setup-card link, and background work with a per-project cache (5.10);
    - Monaco, shared with Switchboard's own JSON files (4, 5.3);
    - remote as a later phase (5.11), and Codex and OpenCode through a named provider interface (5.12).
+8. **Save anyway** (the first user's answer, 2026-11-21). JSON syntax errors still block saving. When only schema errors remain, "Save anyway" saves after a warning that lists them, with the backup made first as always (5.4).
+9. **Backups in Switchboard's data folder** (the first user's answer, 2026-11-21): "Switchboard's data folder AND provide a button to see/diff/restore previous versions". Project backups never go inside the repo. Every file has Previous versions, with view, compare against current, and restore into the buffer (5.5).
+10. **MCP files** (the first user's answer, 2026-11-21): "Yes, editable, also make .mcp.json". `claude_desktop_config.json` is listed as "MCP servers (Claude Desktop)", and each project's `.mcp.json` is listed with Create. Each gets JSON checks, a schema only if one exists, and the backup (5.1, 5.4).
+11. **Backup modes** (the first user, 2026-11-21). The first user tightened the hook setup's 0644 backup to 0600. Every backup is 0600, and the hook setup moves to `writeSettingsFile` (3, 5.5).
 
 ## 8. The builder's calls (for the first user to review)
 
 Most consequential first.
 
-1. **Backups in git repos:** a note, plus a one-click "Ignore them in this repo only" that writes `.git/info/exclude`. It's never automatic, and `.gitignore` is never touched (5.5).
-2. **A stale schema blocks Save** for a rule the schema doesn't know, with "Refresh schema" in the error. Save is never forced (5.4).
-3. **One write path** (`writeSettingsFile`) for everything, including the hook setup. It resolves symlinks, checks for conflicts, keeps the mode on backups, aborts if the backup fails, and renames atomically (5.5).
-4. **Restore loads into the buffer** and goes through Save, so it's validated and backs up first (5.5).
-5. **The main process checks again before writing** (syntax, top-level shape, the rule pattern), without adding `ajv`. The rest of the schema is enforced by the Save button (5.4).
+1. **All backups in the data folder,** user-level and Claude Desktop ones too, not only project ones. One place, one rule, and no looser copy beside a 0600 file (5.5).
+2. **Retention:** per file, the last 50 backups plus everything from the last 30 days. Only Switchboard's own backups in the data folder are pruned, and older backups next to files are left alone (5.5).
+3. **One write path** (`writeSettingsFile`) for everything, including the hook setup. It resolves symlinks, checks for conflicts, backs up with mode 0600, aborts if the backup fails, and renames atomically (5.5).
+4. **The main process checks again before writing** (syntax, top-level shape, and the rule pattern unless "Save anyway" was chosen), without adding `ajv`. The rest of the schema is checked in the renderer (5.4).
+5. **Not editing `~/.claude.json`** in this version, though it holds the user's `mcpServers`. A view of only that key is a later option (2).
 6. **The risk floor and the never-suggested rules,** which the model can't override (5.10).
 7. **"Prompts saved"** counts prompt-worthy uses that ran and that no existing rule covers, because transcripts can't tell a prompt approval from a rule (5.7).
 8. **Deny suggestions** are offered only when they'd have blocked no approved use (5.8).
@@ -386,10 +416,12 @@ Most consequential first.
 11. **The insights model:** the setting `claude.insights.model`, then the local ask-detection model, then `qwen3`. Calls have a 60 s timeout and at most 300 uses each. The cache holds no commands (5.10).
 12. **Which folders are projects:** every local agent's `cwd`, including ended and trashed agents. A folder's group takes the most recent agent's name (5.1).
 13. **Strict JSON for Claude files** (comments and trailing commas are errors), and JSONC for Switchboard's own (5.3).
-14. **New-file modes:** 0600, except a project's `.claude/settings.json` at 0644 (5.5).
+14. **New-file modes:** 0600, except a project's `.claude/settings.json` and `.mcp.json` at 0644 (5.5).
 15. **The new-rule form** follows the file's existing style, else `:*` (5.6).
 16. **Opening:** `settings.local.json` first, then `settings.json`, from the gear and the palette; also "Claude: Open Settings Files" and a sidebar entry (5.2).
 17. **Order:** this starts after the commands spec's stage 1 is in `main` (3).
+18. **Remote backups** (later phase) stay on the remote, under `~/.switchboard/backups/` there (5.11).
+19. **`path.txt`** in each backup folder names the original file (5.5).
 
 ## 9. Left to the builder
 
