@@ -12,5 +12,6 @@ asarUnpack:
 electronDist: node_modules/electron/dist
 mac:
   category: public.app-category.developer-tools
+  icon: build/icon.icns
   target: dir
   identity: null
