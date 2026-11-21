@@ -38,7 +38,9 @@ function acts(): string {
   const answers = v.askId ? v.options.slice(0, 2).map((o, i) => `<button class="chip" data-answer="${i}">${esc(o)}</button>`).join('') : '';
   const session = v.sessionId
     ? `<button class="chip" data-act="reply">Reply</button><button class="chip ghost" data-act="open">Open</button><button class="chip ghost" data-act="terminal">Show in terminal</button>`
-    : '';
+    : v.event === 'machine'
+      ? `<button class="chip ghost" data-act="open">Open</button>` // signed out, it opens Sign in to AWS (spec 6.8)
+      : '';
   return `${note}<div class="acts">${answers}${session}</div>`;
 }
 

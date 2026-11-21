@@ -154,3 +154,16 @@ test('Settings list every host with an on/off switch', async () => {
   await f.window.getByRole('checkbox', { name: 'cutlass' }).uncheck();
   await expect.poll(calls).toContainEqual({ method: 'updateSettings', args: [{ hosts: { cutlass: false } }] });
 });
+
+test('Open on a machine-problem panel opens Sign in to AWS for that machine (spec 6.8)', async () => {
+  await launch();
+  await expect(machineAsk()).toBeVisible();
+  await f.app.evaluate(({ ipcMain }, n) => void ipcMain.emit('inbox:__notify', {}, n),
+    { event: 'machine', sessionId: null, askId: null, title: 'stretch-dev', body: 'AWS sign-in for profile qa-dev expired.', options: [] });
+  await expect.poll(() => f.app.windows().filter((w) => w !== f.window).length).toBe(1);
+  const panel = f.app.windows().find((w) => w !== f.window)!;
+  await panel.getByRole('button', { name: 'Open' }).click();
+  await expect(dialog().getByText('AWS sign-in for stretch-dev has expired')).toBeVisible();
+  await expect(dialog().getByRole('button', { name: 'Run it', exact: true })).toBeVisible();
+  expect((await calls()).some((c) => c.method === 'signIn'), 'opening the dialog runs nothing').toBe(false);
+});

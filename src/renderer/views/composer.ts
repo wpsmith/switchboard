@@ -1,5 +1,6 @@
 // The composer and its read-only states (prototype markers 15, 16; spec 6.5 "The composer" and "Images").
-// It is built once per session and mode, so a redraw never wipes a half-typed reply or its images.
+// It is built once per session and mode, so a redraw never wipes a half-typed reply or its images; a mode
+// change (the machine dropping off and coming back) rebuilds it with the draft kept.
 import type { ImageUpload, MachineId, MachineState, Session } from '../../shared/types';
 import { esc } from '../format';
 import { machineOf, navigate, online, snapshot, STATE_WORD } from '../router';
@@ -8,7 +9,7 @@ const CLIP = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"
 const HINT = 'Enter to send, Shift+Enter for a new line';
 
 let el: HTMLElement | null = null;
-let state = { sessionId: '', replyTo: null as string | null, held: null as string | null, images: [] as ImageUpload[] };
+let state = { sessionId: '', replyTo: null as string | null, held: null as string | null, images: [] as ImageUpload[], draft: '' };
 const current = () => snapshot().sessions.find((x) => x.id === state.sessionId);
 // CoreApi.checkMachine comes with Task 29a; until it's on the contract, "Check again" isn't shown.
 const checkMachine = (): ((m: MachineId) => Promise<MachineState>) | undefined =>
@@ -21,7 +22,7 @@ export function renderComposer(root: HTMLElement, s: Session): void {
   const mode = !online(s) ? `offline-${M?.state}` : s.target.kind === 'none' ? 'none' : 'ok';
   const key = `${s.id}|${mode}`;
   if (root !== el || root.dataset.key !== key) {
-    if (state.sessionId !== s.id) state = { sessionId: s.id, replyTo: null, held: null, images: [] };
+    if (state.sessionId !== s.id) state = { sessionId: s.id, replyTo: null, held: null, images: [], draft: '' };
     el = root;
     root.dataset.key = key;
     const label = esc(M?.label ?? s.machine);
@@ -57,7 +58,11 @@ function wire(root: HTMLElement, sessionId: string): void {
       void submit(sessionId, root);
     }
   });
-  input.addEventListener('input', () => grow(input));
+  input.value = state.draft;
+  input.addEventListener('input', () => {
+    state.draft = input.value;
+    grow(input);
+  });
   input.addEventListener('paste', (e) => {
     const files = images(e.clipboardData?.files);
     if (!files.length) return;
@@ -156,7 +161,7 @@ async function submit(sessionId: string, root: HTMLElement): Promise<void> {
   if (state.sessionId !== sessionId || el !== root) return; // moved to another session meanwhile
   state.held = held;
   if (!held) {
-    input.value = '';
+    input.value = state.draft = '';
     grow(input);
     state.replyTo = null;
     state.images = state.images.filter((i) => !imgs.includes(i)); // keeps any added while it was sending
