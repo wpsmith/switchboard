@@ -145,6 +145,8 @@ export interface Snapshot {
   importing?: { done: number; total: number };
   /** A downloaded, checked update (spec 6.12): offered, or set to install when the app quits. */
   update?: { version: string; state: 'ready' | 'on-quit' };
+  /** The app's version (package.json); dev runs add "-dev". Shown after the title bar's name. */
+  version?: string;
   /** Why the last update check failed (gh missing, signed out, no access, offline); shown in Settings. */
   updateProblem?: string;
 }

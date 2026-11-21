@@ -330,6 +330,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     projectsDir: paths.projectsDir,
     attachmentsDir: join(paths.dataDir, 'attachments'),
     hookSetup: settingsHooks,
+    version: app.getVersion() + (app.isPackaged ? '' : '-dev'),
     hosts,
     connect,
     copy: (text) => clipboard.writeText(text),
