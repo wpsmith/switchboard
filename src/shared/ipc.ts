@@ -14,6 +14,7 @@ import type {
   DeepPartial,
   HfModel
 } from './types';
+import type { CommandInfo, CommandResult, RunCommand } from './commands';
 
 export interface InboxApi {
   getSnapshot(): Promise<Snapshot>;
@@ -66,7 +67,13 @@ export interface InboxApi {
   pullModel(model: string): Promise<void>;
   /** Stops the pull in progress. */
   cancelPull(): Promise<void>;
+  /** Every registered command (spec 5.1), without handlers. */
+  listCommands(): Promise<CommandInfo[]>;
+  /** Runs a command as the app's own UI (caller `ui`). Never rejects: a failure is `{ ok: false }`. */
+  executeCommand(id: string, args?: unknown): Promise<CommandResult>;
   onSnapshot(cb: (s: Snapshot) => void): () => void;
+  /** Main runs a `runsIn: 'renderer'` command in the window. */
+  onRunCommand(cb: (c: RunCommand) => void): () => void;
   /** Main asks the window to open a session, for example from the menu bar or a panel (Ruling 24). */
   onNavigate(cb: (v: NavigateTo) => void): () => void;
 }
@@ -79,11 +86,13 @@ export interface NavigateTo {
   signin?: MachineId;
 }
 
-/** What Core serves; onNavigate is sent by main itself (see navigateTo). */
-export type CoreApi = Omit<InboxApi, 'onNavigate'>;
+/** What Core serves; main sends onNavigate and onRunCommand itself (see ipc-handlers). */
+export type CoreApi = Omit<InboxApi, 'onNavigate' | 'onRunCommand'>;
 
 /** main -> renderer, carrying a NavigateTo. */
 export const NAVIGATE_CHANNEL = 'inbox:navigate';
+/** main -> renderer, carrying a RunCommand. */
+export const RUN_COMMAND_CHANNEL = 'inbox:runCommand';
 
 export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   getSnapshot: 'inbox:getSnapshot',
@@ -119,6 +128,8 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   modelQuants: 'inbox:modelQuants',
   pullModel: 'inbox:pullModel',
   cancelPull: 'inbox:cancelPull',
+  listCommands: 'inbox:listCommands',
+  executeCommand: 'inbox:executeCommand',
   onSnapshot: 'inbox:onSnapshot'
 };
 

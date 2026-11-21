@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { CoreApi } from '../shared/ipc';
+import type { RunCommand } from '../shared/commands';
+import { argsOf, CommandRegistry } from './commands/registry';
 import type { HfModel, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
@@ -28,6 +30,8 @@ export interface FakeCall {
 export class FakeCore {
   readonly api: CoreApi;
   readonly calls: FakeCall[] = [];
+  /** Empty until tests or later tasks register commands; 'runCommand' fires for the window's ones. */
+  readonly commands: CommandRegistry = new CommandRegistry((c) => this.emitter.emit('runCommand', c));
   private emitter = new EventEmitter();
   private saved: SavedAnswer[] = [];
 
@@ -105,6 +109,8 @@ export class FakeCore {
         this.set({ settings, classifierStatus: 'model', modelSetup: { state: 'ready', models: [...setup.models, model] } });
       },
       cancelPull: nothing,
+      listCommands: async () => this.commands.list(),
+      executeCommand: (id, args) => this.commands.execute(id, argsOf(args), { kind: 'ui' }, this.snap.settings),
       searchSaved: async (q) =>
         this.saved.filter((x) => `${x.question} ${x.answer} ${x.sessionName}`.toLowerCase().includes(q.toLowerCase())),
       listFolders: async (_machine, path) => folders[path] ?? [],
@@ -135,6 +141,7 @@ export class FakeCore {
 
   on(ev: 'notify', cb: (n: NotifyRequest) => void): void;
   on(ev: 'navigate', cb: (n: { sessionId: string }) => void): void;
+  on(ev: 'runCommand', cb: (c: RunCommand) => void): void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   on(ev: any, cb: any): void {
     this.emitter.on(ev, cb);

@@ -14,7 +14,7 @@ import { installWakeHandler } from './machines/machine';
 import { parseSshConfig } from './machines/sshconfig';
 import { FakeCore } from './fake-core';
 import { hookCommand, hookScript, hookSetup } from './hooks/install-flow';
-import { navigateTo, registerIpc } from './ipc-handlers';
+import { navigateTo, registerIpc, runInWindow } from './ipc-handlers';
 import { startHookServer, type HookServer } from './notify/hook-server';
 import { deliveryFor, PANEL_WIDTH, PanelManager, type PanelWindow } from './notify/panels';
 import { playSound } from './notify/sounds';
@@ -295,6 +295,9 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     f.on('navigate', (n) => {
       if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
     });
+    f.on('runCommand', (c) => {
+      if (mainWindow) runInWindow(mainWindow, c);
+    });
     return { api: f.api, started: Promise.resolve() };
   }
   updater = startUpdater();
@@ -348,6 +351,9 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   core.on('notify', (n) => onNotify(core.api, n)); // before start: the first poll can raise asks
   core.on('navigate', (n) => {
     if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
+  });
+  core.on('runCommand', (c) => {
+    if (mainWindow) runInWindow(mainWindow, c);
   });
   stop = async () => {
     await core.stop();

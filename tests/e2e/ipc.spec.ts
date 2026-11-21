@@ -14,6 +14,18 @@ test('window.inbox.getSnapshot() returns the FakeCore fixture', async () => {
   expect(await f.window.evaluate(() => (window as unknown as { inbox: { getSnapshot(): Promise<unknown> } }).inbox.getSnapshot())).toEqual(SNAPSHOT);
 });
 
+test('listCommands and executeCommand reach the FakeCore, and its call log records them', async () => {
+  f = await launchFake();
+  type Api = { listCommands(): Promise<unknown[]>; executeCommand(id: string, args?: unknown): Promise<{ ok: boolean }>; __calls(): Promise<{ method: string; args: unknown[] }[]> };
+  const r = await f.window.evaluate(async () => {
+    const inbox = (window as unknown as { inbox: Api }).inbox;
+    return { list: await inbox.listCommands(), run: await inbox.executeCommand('no.such', { x: 1 }), calls: await inbox.__calls() };
+  });
+  expect(r.list).toEqual([]);
+  expect(r.run.ok).toBe(false);
+  expect(r.calls).toContainEqual({ method: 'executeCommand', args: ['no.such', { x: 1 }] });
+});
+
 test('closing the window leaves the app running', async () => {
   f = await launchFake();
   await f.window.close();
