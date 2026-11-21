@@ -12,6 +12,9 @@ const FOLDERS = {
   '~/Projects/personal/song': [],
   '~/Projects/personal/RR': ['api']
 };
+// The names in a fake ~/.claude; FakeCore serves the settings variants under /fake/.claude (spec 6.10).
+const CLAUDE_FILES = ['settings.json', 'settings.local.json', 'settings.og.json', 'settings.bedrock.json', 'settings.json.bak', 'CLAUDE.md'];
+const CUTLASS = { id: 'cutlass', label: 'cutlass', state: 'connected', since: 1795014000000, enabled: true };
 let f: FakeApp;
 let tmp = '';
 
@@ -23,7 +26,7 @@ const preview = () => f.window.locator('#nscmd');
 test.beforeEach(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-fixture-'));
   const file = path.join(tmp, 'snapshot.json');
-  fs.writeFileSync(file, JSON.stringify({ ...BASE, folders: FOLDERS }));
+  fs.writeFileSync(file, JSON.stringify({ ...BASE, folders: FOLDERS, claudeFiles: CLAUDE_FILES, machines: [...BASE.machines, CUTLASS] }));
   f = await launchFake(file);
   await f.window.getByRole('button', { name: 'New session' }).click();
   await expect(f.window.locator('.head .name')).toHaveText('New session');
@@ -90,4 +93,53 @@ test('herdr preview shows two-step command', async () => {
   await field('First message (optional)').fill('go');
   await expect(preview()).toContainText('herdr agent start cb_worker-v2');
   await expect(preview()).toContainText("--chrome 'go'");
+});
+
+test('Settings lists the ~/.claude variants; picking one adds --settings to the preview and the launch, and is remembered', async () => {
+  const sel = field('Settings');
+  await expect(sel.locator('option')).toHaveText(['Default (settings.json)', 'settings.bedrock.json', 'settings.og.json']);
+  await expect(sel).toHaveValue('');
+  await expect(preview()).not.toContainText('--settings');
+
+  await sel.selectOption({ label: 'settings.bedrock.json' });
+  await expect(preview()).toContainText("--chrome --settings '/fake/.claude/settings.bedrock.json'");
+  await expect.poll(calls).toContainEqual({ method: 'updateSettings', args: [{ launch: { settingsFile: '/fake/.claude/settings.bedrock.json' } }] });
+
+  await f.window.getByLabel('herdr').check();
+  await expect(preview()).toContainText("--chrome --settings '/fake/.claude/settings.bedrock.json'");
+  await f.window.getByRole('button', { name: 'Start session' }).click();
+  await expect.poll(calls).toContainEqual({
+    method: 'launch',
+    args: [{ machine: 'local', dir: '~/Projects/personal/assistant', name: 'assistant', prompt: '', where: 'herdr', settingsFile: '/fake/.claude/settings.bedrock.json' }]
+  });
+
+  // After a reload (the form's own state is gone), the remembered file is still picked.
+  await f.window.reload();
+  await f.window.getByRole('button', { name: 'New session' }).click();
+  await expect(field('Settings')).toHaveValue('/fake/.claude/settings.bedrock.json');
+});
+
+test('a remembered file that is gone falls back to settings.json, with a note', async () => {
+  await f.window.evaluate(() => (window as unknown as { inbox: { updateSettings(p: unknown): Promise<void> } }).inbox.updateSettings({ launch: { settingsFile: '/fake/.claude/settings.litellm.json' } }));
+  await f.window.reload();
+  await f.window.getByRole('button', { name: 'New session' }).click();
+  await expect(field('Settings')).toHaveValue('');
+  await expect(f.window.locator('#nssnote')).toHaveText('settings.litellm.json is no longer in ~/.claude, so this uses settings.json.');
+  await expect(preview()).not.toContainText('--settings');
+});
+
+test('a remote machine hides Settings and never gets --settings', async () => {
+  await field('Settings').selectOption({ label: 'settings.og.json' });
+  await expect(preview()).toContainText('--settings');
+  await field('Machine').selectOption('cutlass');
+  await expect(field('Settings')).toBeHidden();
+  await expect(preview()).not.toContainText('--settings');
+  await f.window.getByRole('button', { name: 'Start session' }).click();
+  await expect.poll(calls).toContainEqual({
+    method: 'launch',
+    args: [{ machine: 'cutlass', dir: '~/Projects/personal/assistant', name: 'assistant', prompt: '', where: 'tmux' }]
+  });
+  await field('Machine').selectOption('local');
+  await expect(field('Settings')).toBeVisible();
+  await expect(preview()).toContainText("--settings '/fake/.claude/settings.og.json'");
 });

@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import type {
   Ask,
   AskKind,
@@ -31,6 +33,7 @@ import { dueReminders } from './notify/reminders';
 import { focusCommands } from './notify/focus';
 import { launchPreview } from './launch/command';
 import { listFolders } from './launch/folders';
+import { settingsFileNames } from './launch/settings-files';
 import { Launcher } from './launch/launcher';
 import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
 import { finalSlug } from './exec/quote';
@@ -79,6 +82,8 @@ export interface CoreDeps {
   updates?: Updates;
   /** The local model's setup (spec 6.4.1); main passes it, tests may leave it out (no setup card). */
   models?: LocalModels;
+  /** ~/.claude, whose settings*.json names the New session form offers (spec 6.10); left out, it offers none. */
+  claudeDir?: string;
 }
 
 /** What Core needs of the Updater (src/main/update/updater.ts). */
@@ -212,6 +217,12 @@ export class Core {
         const r = deps.runners.get(machine);
         if (!r) throw new Error(`No connection to ${machine}`);
         return listFolders(r, path);
+      },
+      listClaudeSettingsFiles: async () => {
+        const dir = deps.claudeDir;
+        if (!dir) return [];
+        const names = await readdir(dir).catch(() => []);
+        return settingsFileNames(names).map((n) => join(dir, n));
       },
       relayNotes: (id) => this.onReview(id, (r) => r.relayNotes(id), held('Unknown review')),
       relaunchForReview: (id) => this.onReview(id, (r) => r.relaunch(id), held('Unknown review')),
