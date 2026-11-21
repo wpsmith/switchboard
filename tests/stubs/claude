@@ -102,9 +102,9 @@ while IFS= read -r -n 1 -d '' c; do
       if [ $pasting = 1 ]; then
         buf=$buf$'\n'
       elif [ -n "$buf" ]; then
-        record "$buf"
-        buf=''
-        : > "$STATE/draft"
+        msg=$buf buf=''
+        show_draft   # the box empties at once, before received.log says the message arrived
+        record "$msg"
       fi
       ;;
     '') ;;   # NUL
