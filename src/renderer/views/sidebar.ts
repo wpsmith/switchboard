@@ -8,6 +8,7 @@ import { savedAnswers } from './saved';
 import { flashMsg } from './thread';
 import { todoGroup } from './todos';
 import { drawSetupCard } from './ask-detection';
+import { agentOrder, removed, swipeRow, trashRows, undoNote } from './trash';
 
 /** Open asks, oldest first. */
 export const openAsks = (s: Snapshot): Ask[] => s.asks.filter((a) => a.state === 'open').sort((x, y) => x.since - y.since);
@@ -69,16 +70,17 @@ function machineNotice(M: Machine): string {
   return '';
 }
 
-// Collapsed sections, remembered across launches.
+// Sections toggled from how they start (open, or collapsed for these), remembered across launches.
 const SHUT_KEY = 'sidebar.collapsed';
 const shut = new Set<string>(JSON.parse(localStorage.getItem(SHUT_KEY) ?? '[]') as string[]);
+const START_SHUT = new Set(['trash']);
 
 /**
  * A sidebar section: a header that collapses or expands it, then its body unless collapsed. `n` is how many items it
  * holds, shown beside the label while collapsed: by default its rows; null for a header whose label already counts.
  */
 function section(key: string, head: string, body: string, n: number | null = (body.match(/class="item\b/g) ?? []).length): string {
-  const open = !shut.has(key);
+  const open = shut.has(key) === START_SHUT.has(key);
   const cnt = !open && n !== null ? `<span class="cnt" aria-label="${n} item${n === 1 ? '' : 's'}">${n}</span>` : '';
   return `<button class="grp" data-sec="${esc(key)}" aria-expanded="${open}">${head.replace('</span>', `</span>${cnt}`)}</button>${open ? body : ''}`;
 }
@@ -103,8 +105,10 @@ function updateBanner(u: Snapshot['update']): string {
 
 export function renderSidebar(root: HTMLElement): void {
   const snap = snapshot(), v = currentView();
-  const byId = new Map(snap.sessions.map((s) => [s.id, s]));
-  const asks = openAsks(snap);
+  const byId = new Map(snap.sessions.filter((s) => !removed(s)).map((s) => [s.id, s]));
+  const order = agentOrder(snap);
+  const gone = new Set(snap.sessions.filter(removed).map((s) => s.id));
+  const asks = openAsks(snap).filter((a) => !gone.has(a.sessionId ?? '')); // Core closes a removed agent's asks; this covers the gap
   const label = (id: string) => snap.machines.find((m) => m.id === id)?.label ?? id;
   for (const m of snap.machines) if (m.state === 'connected') checked.delete(m.id);
 
@@ -137,9 +141,7 @@ export function renderSidebar(root: HTMLElement): void {
   if (todo) h += section('todo', todo[0], todo[1], null);
 
   for (const M of snap.machines) {
-    const list = snap.sessions
-      .filter((s) => s.machine === M.id)
-      .sort((x, y) => Number(y.status === 'busy') - Number(x.status === 'busy') || y.lastActivity - x.lastActivity);
+    const list = order.filter((s) => s.machine === M.id);
     if (!list.length && !M.problem) continue; // a machine whose sessions can't be listed still says why
     const bad = M.state === 'signed-out' || M.state === 'unreachable';
     const remote = M.id !== 'local' && M.enabled; // a host turned off in Settings has no state to show
@@ -150,9 +152,9 @@ export function renderSidebar(root: HTMLElement): void {
         const oldest = asks.find((a) => a.sessionId === s.id);
         const n = unreadCount(s, sel && v.tab === 'thread');
         const end = oldest ? clock(oldest.since) : n ? `<span class="unread">${n}</span>` : `<span class="when">${agoShort(minsSince(s.lastActivity))}</span>`;
-        return `<button class="item compact ${sel ? 'sel' : ''}" data-go="${esc(s.id)}">
+        return swipeRow(s, `<button class="item compact ${sel ? 'sel' : ''}" data-go="${esc(s.id)}">
         <span class="top"><span class="dot ${dotClass(s)}"></span>${where(s, M.label)}<span class="name ${n || oldest ? '' : 'dim'}">${esc(s.name)}</span><span class="end">${end}</span></span>
-      </button>`;
+      </button>`);
       })
       .join(''));
   }
@@ -171,11 +173,14 @@ export function renderSidebar(root: HTMLElement): void {
     `<button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>` +
     `<button class="item compact ${v?.kind === 'asks' ? 'sel' : ''}" data-asks="1"><span class="top"><span class="name dim">Ask detection</span></span></button>` +
     (snap.updateProblem ? `<div class="none updprob">${esc(snap.updateProblem)}</div>` : '')); // why the last update check failed (spec 6.12)
+  // Spec 6.11: removed agents, collapsed at first; Restore brings one back.
+  const nTrash = snap.sessions.filter(removed).length;
+  if (nTrash) h += section('trash', `<span>Trash (${nTrash})</span>`, trashRows(snap, where), null);
   // Spec 6.4.1: when the model can't be reached, the rules' answers stand and the app says so.
   if (snap.classifierStatus === 'rules-only') h += `<button class="none rules" data-asks="1">Ask detection: rules only</button>`;
   // Ruling 33: the window opens while the first-launch import runs.
   if (snap.importing) h += `<div class="none importing">Importing history… ${Number(snap.importing.done)} of ${Number(snap.importing.total)} files</div>`;
-  root.innerHTML = h;
+  root.innerHTML = h + undoNote();
   drawSetupCard(snap); // spec 6.4.1: the local model setup card, over the main pane
 }
 

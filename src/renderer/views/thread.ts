@@ -7,6 +7,7 @@ import { renderComposer } from './composer';
 import { renderPins, todoBtn } from './pins';
 import { paint, reviewCard, reviewFrame, reviewTabs } from './review';
 import { savedAnswers } from './saved';
+import { headTrash } from './trash';
 
 // The thread shown, refetched whenever a new Snapshot arrives (the store changed).
 let thread: { id: string; snap: Snapshot | null; items: ThreadItem[]; html: string } = { id: '', snap: null, items: [], html: '' };
@@ -88,7 +89,7 @@ registerView('session', (root, v) => {
     root.innerHTML = `<div class="head"><div class="ttl"><span class="name">This session is gone</span></div></div>`;
     return;
   }
-  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${bell(s)}`;
+  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${bell(s)}${headTrash(s)}`;
   if (v.tab !== 'thread') {
     // A review tab (prototype marker 18); a review that's gone or moved off this session goes where it is now.
     const r = snap.reviews.find((x) => x.id === v.tab);
