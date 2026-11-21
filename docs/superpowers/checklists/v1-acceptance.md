@@ -61,7 +61,7 @@ Paths are under `tests/`. Each row names at least one passing test file. The tes
 npm run build && npm run pack
 ```
 
-This makes the unsigned app `dist/mac-arm64/Switchboard.app` (`electron-builder.yml`: appId `com.wpsmith.switchboard`,
+This makes the unsigned app `dist/mac-arm64/Switchboard.app` (`electron-builder.yml`: appId `com.switchboard.app`,
 product name `Switchboard`, `--mac dir`, `identity: null`).
 
 - [ ] Run `npm run pack` from a checkout with a real `node_modules` folder. In a git worktree whose `node_modules` is a symlink,
