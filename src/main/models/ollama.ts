@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { ModelSetup } from '../../shared/types';
+import { sameModel } from '../../shared/defaults';
 
 export const OLLAMA_URL = 'http://127.0.0.1:11434';
 const CHECK_MS = 2_000;
@@ -14,11 +15,7 @@ export function ollamaInstalled(pathEnv = process.env.PATH ?? '', exists: (p: st
   return apps.some(exists) || pathEnv.split(':').some((dir) => dir && exists(path.join(dir, 'ollama')));
 }
 
-/** Ollama's names: a bare name means `:latest`, and case doesn't matter. */
-export function sameModel(a: string, b: string): boolean {
-  const norm = (n: string) => (/:[^/]*$/.test(n) ? n : `${n}:latest`).toLowerCase();
-  return norm(a) === norm(b);
-}
+export { sameModel } from '../../shared/defaults';
 
 async function getJson(url: string): Promise<any> {
   const res = await fetch(url, { signal: AbortSignal.timeout(CHECK_MS) });

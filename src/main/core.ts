@@ -38,6 +38,7 @@ import { SshRunner } from './exec/ssh';
 import { pageTitle, Reviews } from './lavish/reviews';
 import { openTunnel } from './machines/tunnel';
 import { composeMessage, copyToRemote, saveAttachments } from './send/attachments';
+import type { LocalModels } from './models/setup';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -72,6 +73,8 @@ export interface CoreDeps {
   copy?: (text: string) => void;
   /** The packaged app's updater (spec 6.12); absent in dev runs and tests, which never check. */
   updates?: Updates;
+  /** The local model's setup (spec 6.4.1); main passes it, tests may leave it out (no setup card). */
+  models?: LocalModels;
 }
 
 /** What Core needs of the Updater (src/main/update/updater.ts). */
@@ -83,6 +86,7 @@ export interface Updates {
 }
 
 const SCREEN_MS = 5_000;
+const MODELS_MS = 30_000; // Ollama quitting shows within this; the setup card also checks every 5 s while it shows
 const CHECK_MS = 5_000;
 const SENT_MAX = 20;
 const QUIET_MS = 5 * 60_000; // a catch-up item older than this is shown but not announced (Ruling 21)
@@ -175,6 +179,7 @@ export class Core {
       updateSettings: async (patch) => {
         repo.updateSettings(patch);
         if (patch.hosts && this.running) this.applyHosts();
+        if (patch.classifier) void deps.models?.check().catch(report);
         this.changed();
       },
       previewLaunch: async (form) => launchPreview(form),
@@ -213,11 +218,18 @@ export class Core {
         if (when === 'now' || when === 'quit' || when === 'later') deps.updates?.install(when);
       },
       checkMachine: (machine) => this.checkMachine(machine),
+      checkModels: async () => deps.models?.check(),
+      openOllama: async (what) => deps.models?.open(what),
+      searchModels: async (q) => deps.models?.search(q) ?? [],
+      modelQuants: async (id) => deps.models?.quants(id) ?? [],
+      pullModel: async (model) => deps.models?.pull(model),
+      cancelPull: async () => deps.models?.cancel(),
       focusTerminal: (id) => this.focusTerminal(id),
       setViewing: async (id) => this.setViewing(id),
       ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply') })
     };
     deps.updates?.onChange(() => this.changed());
+    deps.models?.onChange(() => this.changed());
   }
 
   async start(): Promise<void> {
@@ -249,6 +261,11 @@ export class Core {
     this.every('reviews', this.deps.pollMs, () => (this.reviewPoll = this.pollReviews()));
     this.every('screens', SCREEN_MS, () => this.checkScreens());
     this.every('retention', DAY_MS, prune); // spec 6.6
+    const models = this.deps.models;
+    if (models) {
+      void models.check().catch(report);
+      this.every('models', MODELS_MS, () => models.check());
+    }
     void this.checkScreens();
   }
 
@@ -301,6 +318,7 @@ export class Core {
     const boundedAsks = allAsks.filter(a =>
       a.state === 'open' || (a.closedAt !== null && now - a.closedAt < DAY_MS)
     );
+    const modelSetup = this.deps.models?.view();
 
     return {
       ...(this.importing && { importing: this.importing }),
@@ -310,7 +328,8 @@ export class Core {
       todos: repo.todos(),
       reviews: repo.reviews(),
       settings: repo.settings(),
-      classifierStatus: this.deps.classifier.status(),
+      classifierStatus: this.deps.models?.rulesOnly() ? 'rules-only' : this.deps.classifier.status(),
+      ...(modelSetup && { modelSetup }),
       ...this.deps.updates?.state()
     };
   }

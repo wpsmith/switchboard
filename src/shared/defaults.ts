@@ -41,3 +41,9 @@ export const RECOMMENDED_MODEL = {
   model: 'qwen3',
   reason: 'TBD'
 };
+
+/** Ollama's model names: a bare name means `:latest`, and case doesn't matter. */
+export function sameModel(a: string, b: string): boolean {
+  const norm = (n: string) => (/:[^/]*$/.test(n) ? n : `${n}:latest`).toLowerCase();
+  return norm(a) === norm(b);
+}
