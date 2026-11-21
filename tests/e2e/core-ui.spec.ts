@@ -348,3 +348,18 @@ test('a sidebar section collapses and expands from its header, and sections are 
   expect(bars[0], 'no bar above the first section').toBe('none');
   expect(bars.slice(1).every((b) => b === 'solid'), 'a bar above every other section').toBe(true);
 });
+
+test('a collapsed section shows how many items it holds', async () => {
+  f = await launchFake();
+  const mac = f.window.locator('.side .grp', { hasText: 'This Mac' });
+  const rows = await f.window.locator('.side .item.compact[data-go]').count();
+  await expect(mac.locator('.cnt'), 'no count while open').toHaveCount(0);
+  await mac.click();
+  await expect(mac.locator('.cnt')).toHaveText(String(rows));
+  await expect(mac.locator('.cnt')).toHaveAttribute('aria-label', `${rows} items`);
+  const waiting = f.window.locator('.side .grp', { hasText: 'Waiting on you' });
+  await waiting.click();
+  await expect(waiting.locator('.cnt'), 'a header that already counts gets no second number').toHaveCount(0);
+  await mac.click();
+  await expect(mac.locator('.cnt')).toHaveCount(0);
+});

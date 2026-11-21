@@ -68,10 +68,14 @@ function machineNotice(M: Machine): string {
 const SHUT_KEY = 'sidebar.collapsed';
 const shut = new Set<string>(JSON.parse(localStorage.getItem(SHUT_KEY) ?? '[]') as string[]);
 
-/** A sidebar section: a header that collapses or expands it, then its body unless collapsed. */
-function section(key: string, head: string, body: string): string {
+/**
+ * A sidebar section: a header that collapses or expands it, then its body unless collapsed. `n` is how many items it
+ * holds, shown beside the label while collapsed: by default its rows; null for a header whose label already counts.
+ */
+function section(key: string, head: string, body: string, n: number | null = (body.match(/class="item\b/g) ?? []).length): string {
   const open = !shut.has(key);
-  return `<button class="grp" data-sec="${esc(key)}" aria-expanded="${open}">${head}</button>${open ? body : ''}`;
+  const cnt = !open && n !== null ? `<span class="cnt" aria-label="${n} item${n === 1 ? '' : 's'}">${n}</span>` : '';
+  return `<button class="grp" data-sec="${esc(key)}" aria-expanded="${open}">${head.replace('</span>', `</span>${cnt}`)}</button>${open ? body : ''}`;
 }
 
 const LAPTOP = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="3.5" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 12.5h13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
@@ -114,9 +118,9 @@ export function renderSidebar(root: HTMLElement): void {
     : machineAsks.length
       ? ''
       : `<div class="none">Nothing is waiting on you.</div>`;
-  let h = `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w);
+  let h = `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w, null);
   const todo = todoGroup(snap);
-  if (todo) h += section('todo', todo[0], todo[1]);
+  if (todo) h += section('todo', todo[0], todo[1], null);
 
   for (const M of snap.machines) {
     const list = snap.sessions
@@ -148,7 +152,7 @@ export function renderSidebar(root: HTMLElement): void {
   }
   const nSaved = savedAnswers().length;
   h += section('saved', `<span>Saved answers</span>`,
-    `<button class="item compact ${v?.kind === 'saved' ? 'sel' : ''}" data-saved="1"><span class="top"><span class="name dim">${nSaved} saved answer${nSaved === 1 ? '' : 's'}</span></span></button>`);
+    `<button class="item compact ${v?.kind === 'saved' ? 'sel' : ''}" data-saved="1"><span class="top"><span class="name dim">${nSaved} saved answer${nSaved === 1 ? '' : 's'}</span></span></button>`, nSaved);
   h += section('settings', `<span>Settings</span>`,
     `<button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>`);
   // Spec 6.4.1: when the model can't be reached, the rules' answers stand and the app says so.
