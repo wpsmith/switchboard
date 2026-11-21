@@ -266,6 +266,19 @@ Port the prototype, with the Brand logo from the iX brand theme in the title bar
 
 **Light and dark mode** (the user, 2026-11-20). The app follows the macOS appearance setting, switching live when it changes. This covers the main window, the floating panels, dialogs and the tray menu. Dark mode uses a dark palette with the same meaning for every colour: the amber-to-red waiting clock, teal for actions and receipts, and red for problems. Text contrast stays at WCAG AA or better in both modes. In dark mode the Brand logo uses the iX dark-theme logo colour (white). Lavish review pages show as they are: the app doesn't restyle other people's pages. Version 1 includes prototype markers 1–20 and 26–28. Markers 21–25 (workflows and agents) are hidden until stage 5. Everything else, including the waiting clock, the to-do icon, pinned asks, receipts, read-only states and the notification settings screen, behaves as the prototype and its annotations describe.
 
+**Removing agents (the user, 2026-11-21).** Removing an agent only hides it in Switchboard. Its files under `~/.claude/` are never touched, and its stored thread is kept.
+- **Swipe:** swiping left on an agent row in a machine group (This Mac, and remote machines the same way) reveals a trash button at the row's right edge.
+  - This works with a two-finger trackpad swipe (horizontal wheel) and with a mouse drag.
+  - Swiping right, pressing Escape or clicking elsewhere hides the button again. Clicking it removes the agent at once, with no confirmation.
+- **From the open agent:** a trash button sits in the header at the top right, next to the mute bell.
+  - Clicking it asks first: "Remove <name> from Switchboard? Its files in ~/.claude stay." It has Remove and Cancel buttons; Enter, or the Delete or Backspace key, confirms, and Escape cancels.
+  - After removing, the window shows the next agent, or the empty state.
+- **Trash:** removed agents move to a Trash section at the bottom of the sidebar, collapsed by default and showing a count. Each row there has Restore.
+  - The agent's open asks close as handled. Its to-dos and saved answers stay.
+- **Undo:** for 30 seconds after a removal, ⌘Z restores the most recent one, unless focus is in a text field (input, textarea, or contenteditable), where ⌘Z stays the field's own undo. A small "Removed <name> — ⌘Z to undo" note shows for those 30 seconds.
+- **It comes back by itself** if a new ask arrives from a removed agent. A missed ask is the failure this app exists to prevent, so the ask shows as usual. New messages without an ask leave it in Trash.
+- **Storage:** stored in the app's database (`sessions.trashed_at`), so it survives restarts.
+
 ### 6.12 Updates (the user, 2026-11-21)
 
 There's no Apple Developer ID, so Electron's built-in updater (Squirrel.Mac needs a signed app) can't be used. The app updates itself from the private repo's GitHub releases through the user's own `gh` login, and stores no token.
@@ -338,6 +351,7 @@ There's no Apple Developer ID, so Electron's built-in updater (Squirrel.Mac need
 10. **Panels:** panels that stay can be minimized, and hovering pauses the countdown of panels that close by themselves (the user, 2026-11-21; 6.9).
 11. **Used by others:** no personal names, hosts, AWS profiles or paths in the code or fixtures. Machine settings (which hosts, which AWS profile) come from each user's own `~/.ssh/config` (the user, 2026-11-21; 6.8).
 12. **Sidebar:** sections collapse from their headers, a bar divides them, and an icon marks each agent as local (laptop) or remote (globe) (the user, 2026-11-21; 6.11).
+13. **Removing agents:** swipe left or use the header trash button to hide an agent in a Trash section; ⌘Z undoes it for 30 s; no files are touched (the user, 2026-11-21; 6.11).
 
 ## 10. Left to the builder
 
