@@ -356,6 +356,11 @@ export class Core {
   private async pollMachine(machine: MachineId): Promise<boolean> {
     const reg = this.registries.get(machine);
     const live = await reg?.poll();
+    const m = this.machines.get(machine);
+    if (reg && m && this.running && (m.problem ?? null) !== reg.problem) {
+      this.setMachine({ ...m, problem: reg.problem ?? undefined }); // e.g. claude missing from its PATH
+      this.changed();
+    }
     if (!reg || !live || !this.running) return false;
     this.applyLive(machine, live);
     await reg.follow(live);

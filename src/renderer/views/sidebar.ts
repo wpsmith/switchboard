@@ -60,6 +60,7 @@ function machineNotice(M: Machine): string {
   if (M.state === 'unreachable')
     return `<div class="mprob">No answer for ${since}. The instance may be stopped. What its sessions write meanwhile shows up when it's back.${still(M.id)}<button class="chip" data-check="${esc(M.id)}">Try again</button></div>`;
   if (M.state === 'signed-out') return `<div class="mprob">AWS sign-in for profile qa-dev expired ${since} ago.${still(M.id)}${signInButtons(M.id)}</div>`;
+  if (M.problem) return `<div class="mprob">Can't list its sessions: ${esc(M.problem)}</div>`;
   return '';
 }
 
@@ -101,11 +102,11 @@ export function renderSidebar(root: HTMLElement): void {
     const list = snap.sessions
       .filter((s) => s.machine === M.id)
       .sort((x, y) => Number(y.status === 'busy') - Number(x.status === 'busy') || y.lastActivity - x.lastActivity);
-    if (!list.length) continue;
+    if (!list.length && !M.problem) continue; // a machine whose sessions can't be listed still says why
     const bad = M.state === 'signed-out' || M.state === 'unreachable';
     const remote = M.id !== 'local' && M.enabled; // a host turned off in Settings has no state to show
     h += `<div class="grp"><span>${esc(M.label)}</span>${remote ? `<span class="mst ${bad ? 'bad' : M.state === 'connected' ? 'ok' : ''}">${STATE_WORD[M.state]}</span>` : ''}</div>`;
-    if (remote) h += machineNotice(M);
+    if (remote || M.problem) h += machineNotice(M);
     h += list
       .map((s) => {
         const sel = v?.kind === 'session' && v.id === s.id;

@@ -1,6 +1,6 @@
 // Core and remote machines (spec 6.4 machine ask, 6.8 signing in again and host toggles; Task 29a).
 // MOCK: every CommandRunner is a fake. The remote ones answer the probe (`true`) with whatever the test sets, and
-// `claude agents --json` with no sessions; the local one records calls, so `aws sso login` never really runs.
+// the session poll (one `sh -c` running `claude agents --json` and the rest) with whatever `listed` says; the local one records calls, so `aws sso login` never really runs.
 // The clipboard is a fake too. Everything else is real: an in-memory SQLite Repo, AskDetector and Sender.
 import { afterEach, describe, expect, test } from 'vitest';
 import fs from 'node:fs';
@@ -29,16 +29,23 @@ async function until<T>(f: () => T | undefined | null | false, ms = 3000): Promi
 interface Fake extends CommandRunner {
   calls: string[][];
   probe: RunResult;
+  listed: RunResult;
 }
+
+// The remote poll's output as sh prints it: each command's output, then its exit code (no sessions, no panes).
+const NONE = ok(['[]', '', '', ''].map((out) => `${out}\n--switchboard-exit 0\n`).join(''));
+const isPoll = (argv: string[]) => argv[0] === 'sh' && argv[2]?.includes('claude agents --json');
 
 function fakeRunner(machine: MachineId): Fake {
   const r: Fake = {
     machine,
     calls: [],
     probe: ok(),
+    listed: NONE,
     async run(argv) {
       r.calls.push(argv);
       if (argv[0] === 'true') return r.probe;
+      if (isPoll(argv)) return r.listed;
       if (argv[0] === 'claude' || argv[0] === 'herdr') return ok('[]');
       if (argv[0] === 'lavish-axi') return ok('sessions[0]{file,status,url,pending_prompts,listener}:\n');
       return ok();
@@ -128,7 +135,7 @@ describe('the machine ask (spec 6.4, 6.8)', () => {
     expect(await w.core.api.checkMachine('cutlass')).toBe('connected');
     expect(w.machineAsk('cutlass')?.state).not.toBe('open');
     expect(w.machine('cutlass')?.state).toBe('connected');
-    await until(() => r.calls.some((c) => c[0] === 'claude' && c[1] === 'agents'));
+    await until(() => r.calls.some(isPoll));
   });
 
   test('checkMachine on an unknown or local machine answers its state without probing', async () => {
@@ -136,6 +143,20 @@ describe('the machine ask (spec 6.4, 6.8)', () => {
     await w.core.start();
     expect(await w.core.api.checkMachine('local')).toBe('connected');
     expect(await w.core.api.checkMachine('nowhere')).toBe('unreachable');
+  });
+});
+
+describe('a machine whose sessions cannot be listed (final review Minor)', () => {
+  test("claude missing from a remote's PATH puts its error text on the machine, and a working poll clears it", async () => {
+    const w = world({ remote: ['cutlass'] });
+    const r = w.made.get('cutlass')!;
+    r.listed = { code: 0, stdout: ['', '', '', ''].map((out, i) => `${out}\n--switchboard-exit ${i ? 0 : 127}\n`).join(''), stderr: 'bash: line 1: claude: command not found\n' };
+    await w.core.start();
+    await until(() => w.machine('cutlass')?.problem);
+    expect(w.machine('cutlass')).toMatchObject({ state: 'connected', problem: 'bash: line 1: claude: command not found' });
+    r.listed = NONE;
+    await until(() => w.machine('cutlass') && !w.machine('cutlass')!.problem);
+    expect(w.machine('cutlass')?.state).toBe('connected');
   });
 });
 

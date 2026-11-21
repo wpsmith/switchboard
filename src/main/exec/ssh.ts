@@ -61,15 +61,66 @@ export function classifySshError(stderr: string, _code: number): 'signed-out' | 
   return 'other';
 }
 
+/**
+ * sshd's MaxSessions (default 10) caps the channels on one connection. Over it, a channel is refused and ssh
+ * falls back to a connection of its own; through SSM that's a slow new session, so polls time out and the
+ * machine flaps (spec 6.8: one shared connection). Followers' `tail -F` streams hold a channel for as long as
+ * they run, so they may take all but `reserve`, which keeps commands from waiting on them.
+ */
+export class ChannelLimit {
+  private static all = new Map<string, ChannelLimit>();
+  private used = 0;
+  private streams = 0;
+  private waiting: { stream: boolean; go(release: () => void): void }[] = [];
+
+  constructor(readonly max = 9, readonly reserve = 2) {}
+
+  /** One limit per connection: the same control folder and host (the prober shares it). */
+  static for(controlDir: string, host: string): ChannelLimit {
+    const key = `${controlDir}\0${host}`;
+    let l = ChannelLimit.all.get(key);
+    if (!l) ChannelLimit.all.set(key, (l = new ChannelLimit()));
+    return l;
+  }
+
+  /** Resolves once a channel is free, with the function that frees it again. */
+  acquire(stream: boolean): Promise<() => void> {
+    return new Promise((go) => {
+      this.waiting.push({ stream, go });
+      this.pump();
+    });
+  }
+
+  // In order, but a stream waiting for a stream slot doesn't hold up the commands behind it.
+  private pump(): void {
+    this.waiting = this.waiting.filter((w) => {
+      if (this.used >= this.max || (w.stream && this.streams >= this.max - this.reserve)) return true;
+      this.used++;
+      if (w.stream) this.streams++;
+      let freed = false;
+      w.go(() => {
+        if (freed) return;
+        freed = true;
+        this.used--;
+        if (w.stream) this.streams--;
+        this.pump();
+      });
+      return false;
+    });
+  }
+}
+
 /** Runs argv on a remote host as one shell command line: the command word, then each argument shq-quoted. */
 export class SshRunner implements CommandRunner {
   readonly machine: MachineId;
   private readonly local = new LocalRunner();
   private readonly base: string[];
+  private readonly limit: ChannelLimit;
 
   constructor(private readonly opts: SshOpts) {
     this.machine = opts.host;
     this.base = sshBaseArgs(opts);
+    this.limit = ChannelLimit.for(opts.controlDir, opts.host);
   }
 
   /**
@@ -81,9 +132,14 @@ export class SshRunner implements CommandRunner {
     return new SshRunner({ ...this.opts, master: false });
   }
 
-  run(argv: string[], opts?: { input?: string | Uint8Array; timeoutMs?: number }): Promise<RunResult> {
-    const optsWithTimeout = { ...opts, timeoutMs: opts?.timeoutMs ?? 30000 };
-    return this.local.run(this.argv(argv), optsWithTimeout);
+  // ponytail: the timeout starts once a channel is free; a command waits only on other commands, which are bounded.
+  async run(argv: string[], opts?: { input?: string | Uint8Array; timeoutMs?: number }): Promise<RunResult> {
+    const release = await this.limit.acquire(false);
+    try {
+      return await this.local.run(this.argv(argv), { ...opts, timeoutMs: opts?.timeoutMs ?? 30000 });
+    } finally {
+      release();
+    }
   }
 
   /** A command to the shared connection's master: `ssh <options> -O <cmd> ... -- <host>`. */
@@ -91,8 +147,23 @@ export class SshRunner implements CommandRunner {
     return this.local.run(['ssh', ...this.base.slice(0, -2), ...args, ...this.base.slice(-2)], { timeoutMs: 10_000 });
   }
 
+  /** Holds a channel until it ends. Stopped while still waiting for one, it never starts (done: code 124). */
   stream(argv: string[], onData: (chunk: string) => void): { stop(): void; done: Promise<RunResult> } {
-    return this.local.stream(this.argv(argv), onData);
+    let inner: { stop(): void } | undefined;
+    let stopped = false;
+    const done = this.limit.acquire(true).then((release) => {
+      if (stopped) return (release(), { code: 124, stdout: '', stderr: '' });
+      const s = this.local.stream(this.argv(argv), onData);
+      inner = s;
+      return s.done.finally(release);
+    });
+    return {
+      stop: () => {
+        stopped = true;
+        inner?.stop();
+      },
+      done
+    };
   }
 
   private argv([cmd, ...args]: string[]): string[] {
