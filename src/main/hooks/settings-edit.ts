@@ -5,6 +5,8 @@ export interface HookEditResult {
   removed: number;
   added: number;
   diff: string;
+  /** A Switchboard entry with another command (an old app path, or a duplicate) is being replaced. */
+  update: boolean;
 }
 
 export interface ApplyResult {
@@ -13,7 +15,7 @@ export interface ApplyResult {
 
 interface HookCommand {
   type: string;
-  command: string;
+  command?: string; // prompt hooks have none
   timeout?: number;
 }
 
@@ -46,12 +48,14 @@ export function planHookEdit(settingsJson: string, hookCmd: string): HookEditRes
   parsed.hooks.Stop = stopResult.groups;
   removed += stopResult.removed;
   added += stopResult.added;
+  let stale = stopResult.stale;
 
   // Process Notification hooks
   const notificationResult = processHookEvent(parsed.hooks.Notification, hookCmd, 'notification');
   parsed.hooks.Notification = notificationResult.groups;
   removed += notificationResult.removed;
   added += notificationResult.added;
+  stale += notificationResult.stale;
 
   const after = JSON.stringify(parsed, null, 2) + '\n';
 
@@ -64,74 +68,66 @@ export function planHookEdit(settingsJson: string, hookCmd: string): HookEditRes
     after,
     removed,
     added,
-    diff
+    diff,
+    update: stale > 0
   };
 }
+
+/** Switchboard's own entry: the current command, or any copy of switchboard-hook.js (the app may have moved since). */
+const isOurs = (hook: HookCommand, hookCmd: string): boolean =>
+  typeof hook.command === 'string' && (hook.command.includes('switchboard-hook.js') || hook.command.includes(hookCmd));
 
 function processHookEvent(
   groups: HookGroup[] | undefined,
   hookCmd: string,
   eventType: string
-): { groups: HookGroup[]; removed: number; added: number } {
+): { groups: HookGroup[]; removed: number; added: number; stale: number } {
+  const want = `${hookCmd} ${eventType}`;
   let removed = 0;
   let added = 0;
-  let resultGroups: HookGroup[] = [];
-  let addedToExistingGroup = false;
+  let stale = 0;
+  let have = false; // the one entry with `want` is in place
+  let swapGroup: HookCommand[] | null = null; // where notify.sh was, if other hooks are left there
+  const resultGroups: HookGroup[] = [];
 
-  if (groups) {
-    // Process each group
-    for (const group of groups) {
-      const beforeCount = group.hooks.length;
-
-      // Filter out notify.sh hooks
-      const filteredHooks = group.hooks.filter(
-        (hook) => !hook.command.includes('hooks/notify.sh')
-      );
-
-      removed += beforeCount - filteredHooks.length;
-
-      // Keep the group if it still has hooks or if we removed something from it
-      if (filteredHooks.length > 0) {
-        // Check if switchboard-hook already exists in this group
-        const hasSwitchboard = filteredHooks.some((hook) => hook.command.includes(hookCmd));
-
-        if (!hasSwitchboard && !addedToExistingGroup && beforeCount > filteredHooks.length) {
-          // Add switchboard-hook to this group since we removed notify.sh from it
-          filteredHooks.push({
-            type: 'command',
-            command: `${hookCmd} ${eventType}`,
-            timeout: 5
-          });
-          added++;
-          addedToExistingGroup = true;
-        }
-
-        resultGroups.push({
-          ...group,
-          hooks: filteredHooks
-        });
+  for (const group of groups ?? []) {
+    const before = group.hooks ?? [];
+    const hooks: HookCommand[] = [];
+    let hadNotify = false;
+    for (const hook of before) {
+      if (typeof hook.command === 'string' && hook.command.includes('hooks/notify.sh')) {
+        removed++;
+        hadNotify = true;
+      } else if (!isOurs(hook, hookCmd)) {
+        hooks.push(hook);
+      } else if (have) {
+        removed++; // a duplicate
+        stale++;
+      } else if (hook.command === want) {
+        have = true;
+        hooks.push(hook);
+      } else {
+        // An old path: replaced where it is, keeping its timeout.
+        hooks.push({ ...hook, command: want });
+        have = true;
+        removed++;
+        added++;
+        stale++;
       }
     }
+    if (hooks.length === 0 && before.length > 0) continue; // emptied: the group goes
+    if (hadNotify && !swapGroup) swapGroup = hooks;
+    resultGroups.push({ ...group, hooks });
   }
 
-  // Check if switchboard-hook already exists in any group
-  const hasSwitchboard = resultGroups.some((group) =>
-    group.hooks.some((hook) => hook.command.includes(hookCmd))
-  );
-
-  // Add switchboard-hook in a new group if not present
-  if (!hasSwitchboard) {
-    resultGroups.push({
-      hooks: [{
-        type: 'command',
-        command: `${hookCmd} ${eventType}`,
-        timeout: 5
-      }]
-    });
+  if (!have) {
+    const entry = { type: 'command', command: want, timeout: 5 };
+    if (swapGroup) swapGroup.push(entry);
+    else resultGroups.push({ hooks: [entry] });
     added++;
   }
 
-  return { groups: resultGroups, removed, added };
+  return { groups: resultGroups, removed, added, stale };
 }
 
 function generateDiff(before: string[], after: string[]): string {
@@ -143,7 +139,7 @@ function generateDiff(before: string[], after: string[]): string {
     if (i < before.length && j < after.length && before[i] === after[j]) {
       i++;
       j++;
-    } else if (i < before.length && before[i].includes('notify.sh')) {
+    } else if (i < before.length && /notify\.sh|switchboard-hook/.test(before[i])) {
       lines.push(`- ${before[i]}`);
       i++;
     } else if (j < after.length && after[j].includes('switchboard-hook')) {

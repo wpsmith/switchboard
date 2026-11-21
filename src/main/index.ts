@@ -300,12 +300,16 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   return { api: core.api, started: core.start() };
 }
 
-/** First run (no hooksOffered flag): true if the window should open on the hook-setup view; if nothing needs replacing, sets the flag. */
+/**
+ * True if the window should open on the hook-setup view: on first run (no hooksOffered flag) when anything needs
+ * replacing, and at any start when Switchboard's hook runs another command (the app moved, final review I9).
+ * On first run with nothing to replace, sets the flag.
+ */
 async function offerHookSetup(api: CoreApi): Promise<boolean> {
-  if ((await api.getSnapshot()).settings.hooksOffered) return false;
+  const offered = (await api.getSnapshot()).settings.hooksOffered;
   const plan = await api.hookPlan().catch((e: unknown) => void report(e)); // unreadable settings.json: ask again next launch
-  if (plan?.needed) return true;
-  if (plan) await api.updateSettings({ hooksOffered: true });
+  if (plan?.needed) return !offered || plan.update === true;
+  if (plan && !offered) await api.updateSettings({ hooksOffered: true });
   return false;
 }
 

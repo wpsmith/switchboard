@@ -101,4 +101,19 @@ describe('hookSetup', () => {
 
     expect((await flow.hookPlan()).needed).toBe(false);
   });
+
+  it('an entry from an older app path is offered as an update, and applying it points at this app', async () => {
+    const OLD = hookCommand('/Users/me/dist/Switchboard', '/Users/me/dist/out/hook/switchboard-hook.js');
+    const file = path.join(tmp, 'stale.json');
+    fs.writeFileSync(file, JSON.stringify({ hooks: {
+      Stop: [{ hooks: [{ type: 'command', command: `${OLD} stop`, timeout: 5 }] }],
+      Notification: [{ hooks: [{ type: 'command', command: `${OLD} notification`, timeout: 5 }] }]
+    } }, null, 2));
+    const flow = hookSetup(file, CMD);
+    expect(await flow.hookPlan()).toMatchObject({ needed: true, update: true });
+    await flow.hookApply();
+    const after = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(after.hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: `${CMD} stop`, timeout: 5 }] }]);
+    expect(await flow.hookPlan()).toMatchObject({ needed: false, update: false });
+  });
 });
