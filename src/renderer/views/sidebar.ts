@@ -7,6 +7,7 @@ import { flashAsk } from './pins';
 import { savedAnswers } from './saved';
 import { flashMsg } from './thread';
 import { todoGroup } from './todos';
+import { drawSetupCard } from './ask-detection';
 
 /** Open asks, oldest first. */
 export const openAsks = (s: Snapshot): Ask[] => s.asks.filter((a) => a.state === 'open').sort((x, y) => x.since - y.since);
@@ -165,12 +166,14 @@ export function renderSidebar(root: HTMLElement): void {
     `<button class="item compact ${v?.kind === 'saved' ? 'sel' : ''}" data-saved="1"><span class="top"><span class="name dim">${nSaved} saved answer${nSaved === 1 ? '' : 's'}</span></span></button>`, nSaved);
   h += section('settings', `<span>Settings</span>`,
     `<button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>` +
+    `<button class="item compact ${v?.kind === 'asks' ? 'sel' : ''}" data-asks="1"><span class="top"><span class="name dim">Ask detection</span></span></button>` +
     (snap.updateProblem ? `<div class="none updprob">${esc(snap.updateProblem)}</div>` : '')); // why the last update check failed (spec 6.12)
   // Spec 6.4.1: when the model can't be reached, the rules' answers stand and the app says so.
-  if (snap.classifierStatus === 'rules-only') h += `<div class="none">Ask detection: rules only</div>`;
+  if (snap.classifierStatus === 'rules-only') h += `<button class="none rules" data-asks="1">Ask detection: rules only</button>`;
   // Ruling 33: the window opens while the first-launch import runs.
   if (snap.importing) h += `<div class="none importing">Importing history… ${Number(snap.importing.done)} of ${Number(snap.importing.total)} files</div>`;
   root.innerHTML = h;
+  drawSetupCard(snap); // spec 6.4.1: the local model setup card, over the main pane
 }
 
 document.addEventListener('click', (e) => {
@@ -187,6 +190,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.upd) return void window.inbox.installUpdate(b.dataset.upd as 'now' | 'quit' | 'later').catch(console.error);
   if (b.dataset.new) return navigate({ kind: 'new' });
   if (b.dataset.notif) return navigate({ kind: 'notif' });
+  if (b.dataset.asks) return navigate({ kind: 'asks' });
   if (b.dataset.saved) return navigate({ kind: 'saved' });
   if (b.dataset.orv) return navigate({ kind: 'review', id: b.dataset.orv });
   if (b.dataset.go) {

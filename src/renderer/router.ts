@@ -7,6 +7,7 @@ export type View =
   | { kind: 'saved' }
   | { kind: 'new' }
   | { kind: 'notif' }
+  | { kind: 'asks' }
   | { kind: 'hook' }
   | { kind: 'review'; id: string }
   | { kind: 'signin'; machine: string };

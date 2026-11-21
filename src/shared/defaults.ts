@@ -21,9 +21,33 @@ export const DEFAULT_SETTINGS: Settings = {
     soundsOn: true
   },
   retentionDays: 365,
+  // Spec 6.4.1: a new install (no settings yet) uses the local model, with none set up, so the setup card shows.
+  // An existing install keeps the provider its stored settings name.
   classifier: {
-    provider: 'bedrock'
+    provider: 'ollama'
   },
   hosts: {},
   launchAtLogin: true
 };
+
+/** Agent messages shorter than this aren't sent to the model (spec 6.4.1: the builder's cut-off). */
+export const MIN_MODEL_CHARS = 40;
+
+/**
+ * The local model listed first in the picker (spec 6.4.1), picked by scripts/eval-classifier.ts against Haiku on the
+ * labelled corpus: docs/superpowers/spikes/2026-11-21-local-model.md.
+ */
+export const RECOMMENDED_MODEL = {
+  model: 'qwen3',
+  reason: 'A 5.2 GB download that answers in under a second, with the best balance of misses and false alarms we measured.'
+};
+
+/** Ollama's model names: a bare name means `:latest`, and case doesn't matter. */
+export function sameModel(a: string, b: string): boolean {
+  const norm = (n: string) => (/:[^/]*$/.test(n) ? n : `${n}:latest`).toLowerCase();
+  return norm(a) === norm(b);
+}
+
+/** The quantization the picker preselects: Q4_K_M when there is one (or a variant such as UD-Q4_K_M), else the first. */
+export const defaultQuant = (quants: string[]): string | undefined =>
+  quants.find((q) => q === 'Q4_K_M') ?? quants.find((q) => q.endsWith('-Q4_K_M')) ?? quants[0];

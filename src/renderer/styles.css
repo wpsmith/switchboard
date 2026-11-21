@@ -407,3 +407,31 @@ html.panel body { padding: 8px; }
 .ntf .held { grid-column: 2; margin-top: 4px; }
 .ntf .countdown { grid-column: 1 / -1; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--teal); transform-origin: left; animation: drain linear forwards; }
 @keyframes drain { to { transform: scaleX(0); } }
+
+/* Ask detection and the local model setup card (spec 6.4.1, Task G1) */
+.side button.none.rules { display: block; width: 100%; text-align: left; background: none; border: 0; font: inherit; cursor: pointer; }
+.side button.none.rules:hover { color: var(--ink-2); text-decoration: underline; }
+.setup { position: fixed; top: 50px; right: 16px; width: 400px; max-height: calc(100vh - 66px); overflow-y: auto; z-index: 20; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px -8px var(--shadow); padding: 12px 14px; font-size: 13px; }
+.setup .shead { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13.5px; }
+.setup p { margin: 6px 0 4px; color: var(--ink-2); }
+.steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
+.steps li { display: grid; grid-template-columns: 20px minmax(0,1fr); gap: 8px; align-items: start; color: var(--ink-3); }
+.steps li.now, .steps li.done { color: var(--ink); }
+.steps .tick { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--fill-2); color: var(--ink-2); }
+.steps li.now .tick { background: var(--teal); color: var(--on-teal); }
+.steps li.done .tick { background: var(--teal-soft); color: var(--teal); }
+.steps .stepb { display: grid; gap: 4px; min-width: 0; }
+.steps .hint, .picker .hint { font-size: 12px; color: var(--ink-2); }
+.steps a { color: var(--teal); }
+.picker { display: grid; gap: 6px; margin-top: 4px; }
+.picker .mrow { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.picker .mname { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.picker .mrow .hint { grid-column: 1; }
+.picker .mend { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; align-items: center; }
+.picker .inuse { font-size: 12px; color: var(--teal); font-weight: 600; }
+.picker .hfs { display: flex; gap: 6px; margin-top: 4px; }
+.picker .hfs input { flex: 1; min-width: 0; font: inherit; font-size: 12.5px; border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 8px; background: var(--field); color: var(--ink); }
+.picker select, .asks-ui input[type=url] { font: inherit; font-size: 12px; border: 1px solid var(--field-line); border-radius: 7px; padding: 3px 6px; background: var(--field); color: var(--ink); }
+.picker .pull { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; align-items: center; font-size: 12px; }
+.picker .pull progress { grid-column: 1; width: 100%; accent-color: var(--teal); }
+.picker .pull .chip { grid-column: 2; grid-row: 1 / span 2; }

@@ -11,7 +11,8 @@ import type {
   MachineId,
   MachineState,
   NotifyEvent,
-  DeepPartial
+  DeepPartial,
+  HfModel
 } from './types';
 
 export interface InboxApi {
@@ -52,6 +53,19 @@ export interface InboxApi {
   checkForUpdates(): Promise<void>;
   /** The update offer's choice: Restart now, Install when I quit, or Later. */
   installUpdate(when: 'now' | 'quit' | 'later'): Promise<void>;
+  // Local models (spec 6.4.1, Task G1); progress and state land in Snapshot.modelSetup.
+  /** Checks Ollama now: installed, running, the model there. The setup card calls it every 5 s while it shows. */
+  checkModels(): Promise<void>;
+  /** "Open Ollama" (`open -a Ollama`) or "Install Ollama" (ollama.com/download in the browser), only on a click. */
+  openOllama(what: 'app' | 'download'): Promise<void>;
+  /** Hugging Face GGUF models matching `q`, most downloaded first. */
+  searchModels(q: string): Promise<HfModel[]>;
+  /** A Hugging Face model's quantizations, from its .gguf file names. */
+  modelQuants(id: string): Promise<string[]>;
+  /** Pulls `model` through Ollama (`hf.co/<id>:<quant>`, or an Ollama library name); when done it becomes classifier.model. */
+  pullModel(model: string): Promise<void>;
+  /** Stops the pull in progress. */
+  cancelPull(): Promise<void>;
   onSnapshot(cb: (s: Snapshot) => void): () => void;
   /** Main asks the window to open a session, for example from the menu bar or a panel (Ruling 24). */
   onNavigate(cb: (v: NavigateTo) => void): () => void;
@@ -99,6 +113,12 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   hookApply: 'inbox:hookApply',
   checkForUpdates: 'inbox:checkForUpdates',
   installUpdate: 'inbox:installUpdate',
+  checkModels: 'inbox:checkModels',
+  openOllama: 'inbox:openOllama',
+  searchModels: 'inbox:searchModels',
+  modelQuants: 'inbox:modelQuants',
+  pullModel: 'inbox:pullModel',
+  cancelPull: 'inbox:cancelPull',
   onSnapshot: 'inbox:onSnapshot'
 };
 

@@ -120,10 +120,15 @@ export interface Settings {
   };
   retentionDays: number;
   classifier: {
-    provider: 'bedrock' | 'gateway' | 'anthropic' | 'off';
+    /** 'ollama': a local model through Ollama's Anthropic-compatible API (spec 6.4.1, Task G1). */
+    provider: 'ollama' | 'bedrock' | 'gateway' | 'anthropic' | 'off';
     region?: string;
     profile?: string;
     baseUrl?: string;
+    /** The Ollama model, as Ollama names it (`qwen3`, `hf.co/<owner>/<repo>:<quant>`); unset until one is set up. */
+    model?: string;
+    /** "Not now" on the local model setup card; Settings → Ask detection still has the steps. */
+    setupDismissed?: boolean;
   };
   hosts: Record<MachineId, boolean>;
   launchAtLogin: boolean;
@@ -145,10 +150,29 @@ export interface Snapshot {
   importing?: { done: number; total: number };
   /** A downloaded, checked update (spec 6.12): offered, or set to install when the app quits. */
   update?: { version: string; state: 'ready' | 'on-quit' };
+  /** The local model's setup (spec 6.4.1), while the provider is 'ollama': what's missing, and a download in progress. */
+  modelSetup?: ModelSetup;
   /** The app's version (package.json); dev runs add "-dev". Shown after the title bar's name. */
   version?: string;
   /** Why the last update check failed (gh missing, signed out, no access, offline); shown in Settings. */
   updateProblem?: string;
+}
+
+/** Where Ollama stands, checked in this order (spec 6.4.1). */
+export type OllamaState = 'not-installed' | 'not-running' | 'no-model' | 'ready';
+
+export interface ModelSetup {
+  state: OllamaState;
+  /** The models Ollama has (`GET /api/tags`). */
+  models: string[];
+  /** A model being pulled: bytes done of total; `error` when it failed. */
+  pull?: { model: string; done: number; total: number; error?: string };
+}
+
+/** A Hugging Face search result. */
+export interface HfModel {
+  id: string;
+  downloads: number;
 }
 
 export interface LaunchForm {

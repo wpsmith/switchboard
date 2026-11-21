@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { DEFAULT_SETTINGS, CHANNELS } from '../../../src/shared/defaults';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DEFAULT_SETTINGS, CHANNELS, RECOMMENDED_MODEL } from '../../../src/shared/defaults';
+import { openDb } from '../../../src/main/store/db';
+import { Repo } from '../../../src/main/store/repo';
 
 describe('defaults', () => {
   test('defaults match spec 6.9 and 6.6', () => {
@@ -16,8 +21,33 @@ describe('defaults', () => {
     expect(DEFAULT_SETTINGS.notify.reminderMax).toBe(3);
     expect(DEFAULT_SETTINGS.notify.quiet).toEqual({ on: false, from: '19:00', to: '08:00' });
     expect(DEFAULT_SETTINGS.retentionDays).toBe(365);
-    expect(DEFAULT_SETTINGS.classifier.provider).toBe('bedrock');
+    expect(DEFAULT_SETTINGS.classifier).toEqual({ provider: 'ollama' }); // spec 6.4.1: local, no model yet
     expect(DEFAULT_SETTINGS.launchAtLogin).toBe(true);
     expect(Object.keys(CHANNELS).every(k => CHANNELS[k as keyof typeof CHANNELS] === `inbox:${k}`)).toBe(true);
+  });
+
+  // Spec 6.4.1 (Task G1): new installs use the local model; an existing settings file keeps its provider.
+  test('a new install, with no settings yet, uses Ollama with no model; an existing one keeps its provider', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'switchboard-defaults-'));
+    try {
+      const fresh = new Repo(openDb(join(dir, 'new.db')));
+      expect(fresh.settings().classifier).toEqual({ provider: 'ollama' });
+
+      const db = openDb(join(dir, 'old.db'));
+      // What an earlier version wrote: every write stores the whole merged settings, its default provider included.
+      db.prepare('INSERT INTO settings (id, data) VALUES (1, ?)').run(JSON.stringify({ ...DEFAULT_SETTINGS, classifier: { provider: 'bedrock' }, imported: true }));
+      const old = new Repo(db);
+      expect(old.settings().classifier.provider).toBe('bedrock');
+      old.updateSettings({ classifier: { setupDismissed: true } });
+      expect(old.settings().classifier).toEqual({ provider: 'bedrock', setupDismissed: true });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('the recommended local model has a name and a one-line reason', () => {
+    expect(RECOMMENDED_MODEL.model).toMatch(/\S/);
+    expect(RECOMMENDED_MODEL.reason).toMatch(/\S/);
+    expect(RECOMMENDED_MODEL.reason).not.toMatch(/\n/);
   });
 });

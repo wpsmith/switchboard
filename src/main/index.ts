@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { join } from 'node:path';
 import { PANEL_CHANNEL, PANEL_STATE_CHANNEL, REVIEW_CHANNELS, type CoreApi, type PanelAction, type PanelView } from '../shared/ipc';
-import type { CommandRunner, MachineId, Snapshot } from '../shared/types';
+import type { CommandRunner, MachineId, Settings, Snapshot } from '../shared/types';
 import { appPaths } from './app-paths';
 import { createClassifier } from './asks/classifier';
 import { AskDetector } from './asks/detector';
@@ -26,9 +26,10 @@ import { askTarget, trayMenu, trayTitle } from './tray';
 import { repoSlug } from './update/check';
 import { bundlePath } from './update/install';
 import { Updater } from './update/updater';
+import { MIN_MODEL_CHARS } from '../shared/defaults';
+import { LocalModels } from './models/setup';
 
 const POLL_MS = 3_000;
-const MIN_MODEL_CHARS = 40;
 const STOP_MS = 3_000;
 const OFF_BY_DEFAULT = ['ftp.example.com']; // spec 6.8
 const FIRST_CHECK_MS = 60_000; // spec 6.12
@@ -299,9 +300,12 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   updater = startUpdater();
   const repo = new Repo(openDb(paths.dbPath));
   // Test-only: SWITCHBOARD_CLASSIFIER=off keeps acceptance runs off the real model (Ruling 11).
-  const cfg = process.env.SWITCHBOARD_CLASSIFIER === 'off' ? { provider: 'off' as const } : repo.settings().classifier;
+  // The settings are read on each call, so a provider or model chosen in Settings → Ask detection applies at once.
+  const cfg = (): Settings['classifier'] => (process.env.SWITCHBOARD_CLASSIFIER === 'off' ? { provider: 'off' } : repo.settings().classifier);
   const classifier = createClassifier(cfg);
-  const runners = new Map<MachineId, CommandRunner>([['local', new LocalRunner({ tmuxPrefix: paths.tmuxArgs })]]);
+  const local = new LocalRunner({ tmuxPrefix: paths.tmuxArgs });
+  const runners = new Map<MachineId, CommandRunner>([['local', local]]);
+  const models = new LocalModels({ cfg, save: (model) => repo.updateSettings({ classifier: { model } }), run: (argv) => local.run(argv) });
   // Remote machines: the hosts in ~/.ssh/config, minus git hosts; Core connects the ones Settings leave on (spec 6.8).
   // ponytail: ~/.ssh/config is read once at start, so a host added to it shows up at the next launch.
   const sshText = fs.existsSync(paths.sshConfig) ? fs.readFileSync(paths.sshConfig, 'utf8') : '';
@@ -323,7 +327,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     repo,
     runners,
     sender,
-    detector: new AskDetector({ classify: cfg.provider === 'off' ? null : classifier.classify, minModelChars: MIN_MODEL_CHARS, idGen: randomUUID }),
+    detector: new AskDetector({ classify: classifier.classify, minModelChars: MIN_MODEL_CHARS, idGen: randomUUID }),
     classifier,
     pollMs: POLL_MS,
     now: Date.now,
@@ -334,7 +338,8 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     hosts,
     connect,
     copy: (text) => clipboard.writeText(text),
-    updates: updater ?? undefined
+    updates: updater ?? undefined,
+    models
   });
   installWakeHandler(core.monitors); // a wake from sleep probes every remote machine at once (Ruling 5)
   // Only one instance runs (the lock below), so a socket file left here is stale from a crash.

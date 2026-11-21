@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import type { CoreApi } from '../shared/ipc';
-import type { MachineId, MachineState, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
+import type { HfModel, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
@@ -21,6 +21,9 @@ export interface FakeCall {
  * To-dos and saved answers are kept in memory, so the to-do icon, the sidebar list and the Saved answers view work.
  * Optional `checks` (machine -> state) is what checkMachine finds; connected closes the machine's ask, as Core does.
  * A `hosts` settings change turns machines on or off, as Core does.
+ * Local models (Task G1): each checkModels call moves Snapshot.modelSetup to the next of the optional `setups`;
+ * searchModels serves `hfModels`, modelQuants serves `quants` (model id -> quantizations), and pullModel shows
+ * half its progress, then finishes: the model is set, and the state is ready.
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -34,8 +37,10 @@ export class FakeCore {
     sendResult: SendResult = { ok: true, receipt: 'Typed by FakeCore' },
     folders: Record<string, string[]> = {},
     hooks: HookSetup = { hookPlan: async () => ({ needed: false, diff: '', settingsPath: '' }), hookApply: async () => ({ backupPath: '' }) },
-    checks: Record<MachineId, MachineState> = {}
+    checks: Record<MachineId, MachineState> = {},
+    models: { setups?: ModelSetup[]; hfModels?: HfModel[]; quants?: Record<string, string[]> } = {}
   ) {
+    const setups = [...(models.setups ?? [])];
     const sent = async (): Promise<SendResult> => sendResult;
     const nothing = async (): Promise<void> => {};
     const impl: CoreApi = {
@@ -85,6 +90,21 @@ export class FakeCore {
         return state;
       },
       focusTerminal: nothing,
+      checkModels: async () => {
+        const next = setups.shift();
+        if (next) this.set({ modelSetup: next });
+      },
+      openOllama: nothing,
+      searchModels: async (q) => (models.hfModels ?? []).filter((m) => m.id.toLowerCase().includes(q.toLowerCase())),
+      modelQuants: async (id) => models.quants?.[id] ?? [],
+      pullModel: async (model) => {
+        const setup = this.snap.modelSetup ?? { state: 'no-model' as const, models: [] };
+        this.set({ modelSetup: { ...setup, pull: { model, done: 1_200_000_000, total: 2_400_000_000 } } });
+        await new Promise((r) => setTimeout(r, 300));
+        const settings = deepMerge(this.snap.settings, { classifier: { model } });
+        this.set({ settings, classifierStatus: 'model', modelSetup: { state: 'ready', models: [...setup.models, model] } });
+      },
+      cancelPull: nothing,
       searchSaved: async (q) =>
         this.saved.filter((x) => `${x.question} ${x.answer} ${x.sessionName}`.toLowerCase().includes(q.toLowerCase())),
       listFolders: async (_machine, path) => folders[path] ?? [],
@@ -120,6 +140,11 @@ export class FakeCore {
     this.emitter.on(ev, cb);
   }
 
+  private set(patch: Partial<Snapshot>): void {
+    this.snap = { ...this.snap, ...patch };
+    this.emitter.emit('snapshot', this.snap);
+  }
+
   private setTodos(todos: Todo[]): void {
     this.snap = { ...this.snap, todos };
     this.emitter.emit('snapshot', this.snap);
@@ -134,8 +159,16 @@ export class FakeCore {
   }
 
   static fromFile(json: string, hooks?: HookSetup): FakeCore {
-    type Fixture = Snapshot & { threads?: Record<string, ThreadItem[]>; sendResult?: SendResult; folders?: Record<string, string[]>; checks?: Record<MachineId, MachineState> };
-    const { threads, sendResult, folders, checks, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore(snap, threads, sendResult, folders, hooks, checks);
+    type Fixture = Snapshot & {
+      threads?: Record<string, ThreadItem[]>;
+      sendResult?: SendResult;
+      folders?: Record<string, string[]>;
+      checks?: Record<MachineId, MachineState>;
+      setups?: ModelSetup[];
+      hfModels?: HfModel[];
+      quants?: Record<string, string[]>;
+    };
+    const { threads, sendResult, folders, checks, setups, hfModels, quants, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore(snap, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants });
   }
 }
