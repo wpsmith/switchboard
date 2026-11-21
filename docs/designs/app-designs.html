@@ -47,8 +47,7 @@
   .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
   .lights i:nth-child(1){background:#FF5F57}.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
   .brand { display: flex; align-items: center; gap: 10px; }
-  .brand .brand { color: #009999; display: block; }
-  .bdiv { width: 1px; height: 16px; background: #C9CED4; }
+  .brand .mark { width: 18px; height: 18px; display: block; margin-right: -4px; }
   .bar .title { font-weight: 600; color: var(--ink-2); }
   .body { display: grid; grid-template-columns: 300px minmax(0,1fr); height: 640px; }
   .side { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; }
@@ -378,7 +377,7 @@
       <div class="pop" id="pop" hidden></div>
     </div>
     <div class="win">
-      <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand" viewBox="0 0 76 12" xmlns="http://www.w3.org/2000/svg"> <path fill="currentColor" d="M0 0h76v12H0z" fill="#FFF" fill-rule="evenodd" /> </svg><span class="bdiv" aria-hidden="true"></span><span class="title">Switchboard</span></span></div>
+      <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="mark" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><g class="jack" fill="#E9ECEF" stroke="#A3AAB3" stroke-width="1.5"><circle cx="6" cy="6" r="4"/><circle cx="18" cy="6" r="4"/><circle cx="6" cy="18" r="4"/><circle cx="18" cy="18" r="4"/></g><path class="cable" d="M6 6C6 13 18 11 18 18" fill="none" stroke="#0E7C74" stroke-width="3" stroke-linecap="round"/><g class="plug" fill="#0E7C74"><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/></g><circle class="wait" cx="18" cy="6" r="2.3" fill="#C48509"/></svg><span class="title">Switchboard</span></span></div>
       <div class="body">
         <nav class="side" id="side" aria-label="Asks and sessions"></nav>
         <section class="main" id="main" aria-live="polite"></section>
@@ -1184,8 +1183,8 @@ const ANNO = [
     body: `<p>A menu bar item, so you see how much is waiting on you without switching to the app. The number counts every open ask plus every machine that needs you to sign in again. It turns grey at zero.</p>
       <ul><li>Click it for a dropdown of open asks, oldest first. Picking one opens the app on that ask.</li><li>Esc or clicking elsewhere closes the dropdown.</li></ul>
       <p class="src"><b>Real app:</b> a macOS menu bar item that updates as transcripts change. It runs even when the main window is closed.</p>` },
-  { n: 2, at: 'r', area: 'Everywhere', title: 'Title bar and Brand logo', el: () => document.querySelector('.bar .brand'),
-    body: `<p>The Brand logo, then the app name. The logo is the official SVG from the iX brand theme (${C('ix-brand-theme/packages/theme')}), in Brand petrol #009999.</p>` },
+  { n: 2, at: 'r', area: 'Everywhere', title: 'Title bar and Switchboard logo', el: () => document.querySelector('.bar .brand'),
+    body: `<p>The Switchboard mark, then the app name. The mark is the app icon's jack grid cut to 2×2 (${C('build/logo-mark.svg')}): a teal cable from top left to bottom right, and an amber jack top right for "waiting on you". It is 18 px tall.</p>` },
   { n: 3, area: 'Sidebar', title: 'New session', el: () => document.querySelector('.newbtn'),
     body: `<p>Opens the form for starting a new agent (marker 20). It's at the top of the sidebar because starting work is the other thing you do here, besides answering.</p>` },
   { n: 4, area: 'Sidebar', title: 'Waiting on you', el: () => grpBy('Waiting on you'),
