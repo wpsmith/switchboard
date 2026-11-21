@@ -250,6 +250,13 @@ test('the thread shows messages, tool runs and the ask marker', async () => {
   await expect(msgs).toContainText('Mail tests pass on 1025. Next is the upload size limit.');
 });
 
+test('stage 5 is hidden: no Agents tab, workflow cards or agent rows (spec 6.11, markers 21-25)', async () => {
+  f = await launchFake();
+  await expect(f.window.locator('.head .name')).not.toBeEmpty();
+  await expect(f.window.getByText(/^Agents\b/)).toHaveCount(0);
+  await expect(f.window.getByText(/Workflow/)).toHaveCount(0);
+});
+
 test('the title bar carries the Brand logo', async () => {
   f = await launchFake();
   await expect(f.window.locator('.bar svg[aria-label="Brand"]')).toBeVisible();
