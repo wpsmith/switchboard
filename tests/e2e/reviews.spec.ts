@@ -86,3 +86,49 @@ test('a review with no live session is listed on its own and offers to relaunch 
   await f.window.getByRole('button', { name: 'Relaunch the session that made it', exact: true }).click();
   await expect.poll(calls).toContainEqual({ method: 'relaunchForReview', args: ['r3'] });
 });
+
+// Final review I6: Lavish pages are agent-written HTML, so the review view is kept apart and gets nothing.
+type Opened = { opened: string[] };
+/** Runs `js` in the review web view (main side) and returns its result. */
+const inReview = (js: string) => f.app.evaluate(async ({ webContents, BrowserWindow }, js) => {
+  const pages = new Set(BrowserWindow.getAllWindows().map((b) => b.webContents));
+  const wc = webContents.getAllWebContents().find((w) => !pages.has(w) && /^https?:/.test(w.getURL()))!;
+  return wc.executeJavaScript(js, true);
+}, js);
+const reviewSession = () => f.app.evaluate(({ webContents, BrowserWindow, session }) => {
+  const pages = new Set(BrowserWindow.getAllWindows().map((b) => b.webContents));
+  const wc = webContents.getAllWebContents().find((w) => !pages.has(w) && /^https?:/.test(w.getURL()))!;
+  return { isDefault: wc.session === session.defaultSession, persistent: wc.session.isPersistent() };
+});
+
+async function openReview(): Promise<void> {
+  await openSession('cutlass');
+  await f.window.locator('.msgs .rvcard').getByRole('button', { name: 'Open review', exact: true }).click();
+  await expect.poll(webViews).toEqual([`${base}/session/r1`]);
+  await f.app.evaluate(({ shell }) => {
+    (globalThis as unknown as Opened).opened = [];
+    shell.openExternal = async (url: string) => void (globalThis as unknown as Opened).opened.push(url); // MOCK: no real browser
+  });
+}
+
+test('the review view has its own in-memory session and is refused every permission', async () => {
+  await openReview();
+  expect(await reviewSession()).toEqual({ isDefault: false, persistent: false });
+  expect(await inReview('Notification.requestPermission()')).toBe('denied');
+  expect(await inReview(`navigator.permissions.query({ name: 'notifications' }).then((p) => p.state)`)).toBe('denied');
+  expect(await inReview(`navigator.clipboard.readText().then(() => 'read', (e) => e.name)`)).toBe('NotAllowedError');
+});
+
+test('the review view moves within its own origin; a link elsewhere opens in the browser instead', async () => {
+  await openReview();
+  await inReview(`location.href = '/session/r1/next'`);
+  await expect.poll(webViews).toEqual([`${base}/session/r1/next`]);
+  const away = base.replace('127.0.0.1', 'localhost') + '/elsewhere';
+  await inReview(`location.href = ${JSON.stringify(away)}`);
+  await expect.poll(() => f.app.evaluate(() => (globalThis as unknown as Opened).opened)).toEqual([away]);
+  expect(await webViews()).toEqual([`${base}/session/r1/next`]);
+  await inReview(`location.href = 'file:///etc/hosts'`);
+  await f.window.waitForTimeout(500);
+  expect(await webViews()).toEqual([`${base}/session/r1/next`]);
+  expect(await f.app.evaluate(() => (globalThis as unknown as Opened).opened), 'only web links go to the browser').toEqual([away]);
+});

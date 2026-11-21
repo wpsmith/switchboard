@@ -199,7 +199,7 @@ test('a session outside tmux and herdr has no composer, only a notice with what 
 });
 
 /** The core fixture plus a remote machine `devbox` in `state`, with one tmux session on it. */
-function offlineFixture(state: 'signed-out' | 'unreachable'): string {
+function offlineFixture(state: 'signed-out' | 'unreachable' | 'connected'): string {
   const s7 = BASE.sessions.find((s: { id: string }) => s.id === STRETCH_81);
   return fixtureWith({
     machines: [...BASE.machines, { id: 'devbox', label: 'devbox', state, since: BASE.machines[0].since, enabled: true }],
@@ -229,6 +229,23 @@ test('a session on an unreachable machine says so, with no sign-in button', asyn
   if (!(await hasCheckMachine())) return expect(check).toHaveCount(0);
   await check.click();
   await expect.poll(calls).toContainEqual({ method: 'checkMachine', args: ['devbox'] });
+});
+
+test('a half-typed reply survives its machine dropping off and coming back (the composer rebuilding)', async () => {
+  f = await launchFake(offlineFixture('connected'));
+  await sessionRow('remote-api').click();
+  const box = f.window.locator('.compose textarea');
+  await box.fill('half a reply, $not "sent" yet');
+  // Core pushes a new snapshot each time the machine's state changes.
+  const push = (state: string) => f.app.evaluate(async ({ BrowserWindow }, state) => {
+    const wc = BrowserWindow.getAllWindows()[0].webContents;
+    const s = await wc.executeJavaScript('window.inbox.getSnapshot()');
+    wc.send('inbox:onSnapshot', { ...s, machines: s.machines.map((m: { id: string }) => (m.id === 'devbox' ? { ...m, state } : m)) });
+  }, state);
+  await push('unreachable');
+  await expect(f.window.locator('.compose .readonly')).toContainText('devbox is unreachable');
+  await push('connected');
+  await expect(box).toHaveValue('half a reply, $not "sent" yet');
 });
 
 test('the session header shows the folder on a second line', async () => {

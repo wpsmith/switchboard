@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme, screen, shell, Tray, WebContentsView, type Rectangle } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme, screen, session, shell, Tray, WebContentsView, type Rectangle, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { join } from 'node:path';
@@ -81,6 +81,7 @@ function showWindow(hash?: string): BrowserWindow {
       backgroundThrottling: !BACKGROUND // an inactive test window must still run its timers at full speed
     }
   });
+  lockPage(mainWindow.webContents);
   if (process.env.VITE_DEV_SERVER_URL) void mainWindow.loadURL(`${process.env.VITE_DEV_SERVER_URL}${hash ? `#${hash}` : ''}`);
   else void mainWindow.loadFile(join(__dirname, '../renderer/index.html'), { hash });
   if (BACKGROUND) mainWindow.showInactive();
@@ -92,7 +93,29 @@ function showWindow(hash?: string): BrowserWindow {
   return mainWindow;
 }
 
+/**
+ * The app's own pages (main window, panels) never leave their page or open windows (final review I5): a file
+ * dropped on the window, or a link, would otherwise load there with the preload's full API. Main's own
+ * loadFile/loadURL don't pass through will-navigate.
+ */
+function lockPage(wc: WebContents): void {
+  wc.on('will-navigate', (e) => e.preventDefault());
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+}
+
 // --- the review tab's web view (spec 6.7) ---
+
+/**
+ * Lavish pages are agent-written HTML (final review I6): they get an in-memory session of their own that
+ * refuses every permission (clipboard, media, notifications…), and never the default session's approve-all.
+ */
+const REVIEW_PARTITION = 'lavish-reviews';
+function reviewSession() {
+  const ses = session.fromPartition(REVIEW_PARTITION);
+  ses.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  ses.setPermissionCheckHandler(() => false);
+  return ses;
+}
 
 let review: { view: WebContentsView; url: string } | null = null;
 let reviewSeq = 0; // the latest show/hide call wins, though show waits for the URL
@@ -116,10 +139,18 @@ function registerReviewIpc(api: CoreApi): void {
     if (seq !== reviewSeq || win.isDestroyed() || !isWeb(url)) return;
     if (review?.url !== url) {
       closeReview();
-      const view = new WebContentsView(); // sandboxed, no preload, no Node
+      // Sandboxed, no preload, no Node, its own session.
+      const view = new WebContentsView({ webPreferences: { session: reviewSession(), sandbox: true, contextIsolation: true, nodeIntegration: false } });
       view.webContents.setWindowOpenHandler(({ url: to }) => {
         if (isWeb(to)) void shell.openExternal(to);
         return { action: 'deny' };
+      });
+      // Within the review's own origin it may move; any other web link opens in the browser instead.
+      const origin = new URL(url).origin;
+      view.webContents.on('will-navigate', (ev) => {
+        if (URL.parse(ev.url)?.origin === origin) return;
+        ev.preventDefault();
+        if (isWeb(ev.url)) void shell.openExternal(ev.url);
       });
       win.contentView.addChildView(view);
       void view.webContents.loadURL(url).catch(report);
@@ -167,6 +198,7 @@ function openPanel(id: string, n: NotifyRequest, closeMs: number | null): PanelW
   win.setAlwaysOnTop(true, 'status');
   // skipTransformProcessType: otherwise the Dock icon and the main window blink each time a panel opens.
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  lockPage(win.webContents);
   const wcId = win.webContents.id;
   panelIds.set(wcId, id);
   win.on('closed', () => {
@@ -215,7 +247,11 @@ function registerPanelIpc(api: CoreApi): void {
         panels.dismiss(id);
         const main = showWindow();
         if (!BACKGROUND) app.focus({ steal: true });
-        if (n.sessionId) navigateTo(main, { sessionId: n.sessionId, askId: n.askId ?? undefined });
+        if (n.sessionId) return navigateTo(main, { sessionId: n.sessionId, askId: n.askId ?? undefined });
+        // A machine panel names its machine by label (Core's NotifyRequest has no machine id); signed out, Open
+        // is the Sign in to AWS confirmation (spec 6.8).
+        const m = n.event === 'machine' ? (await api.getSnapshot()).machines.find((x) => x.label === n.title) : undefined;
+        if (m?.state === 'signed-out') navigateTo(main, { signin: m.id });
         return;
       }
       case 'terminal':
@@ -300,12 +336,16 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   return { api: core.api, started: core.start() };
 }
 
-/** First run (no hooksOffered flag): true if the window should open on the hook-setup view; if nothing needs replacing, sets the flag. */
+/**
+ * True if the window should open on the hook-setup view: on first run (no hooksOffered flag) when anything needs
+ * replacing, and at any start when Switchboard's hook runs another command (the app moved, final review I9).
+ * On first run with nothing to replace, sets the flag.
+ */
 async function offerHookSetup(api: CoreApi): Promise<boolean> {
-  if ((await api.getSnapshot()).settings.hooksOffered) return false;
+  const offered = (await api.getSnapshot()).settings.hooksOffered;
   const plan = await api.hookPlan().catch((e: unknown) => void report(e)); // unreadable settings.json: ask again next launch
-  if (plan?.needed) return true;
-  if (plan) await api.updateSettings({ hooksOffered: true });
+  if (plan?.needed) return !offered || plan.update === true;
+  if (plan && !offered) await api.updateSettings({ hooksOffered: true });
   return false;
 }
 

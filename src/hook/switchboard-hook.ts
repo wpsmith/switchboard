@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { connect, Socket } from 'net';
-import { readFileSync, existsSync } from 'fs';
+import { existsSync } from 'fs';
 import { resolve } from 'path';
 import { homedir } from 'os';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 
 interface HookInput {
   event: 'stop' | 'notification';
@@ -95,33 +95,15 @@ process.stdin.on('end', () => {
   }
 });
 
+/**
+ * The controlling terminal of the shell Claude Code ran this hook from (Terminal.app focus finds its tab by it).
+ * Not `tty`: stdin is the JSON pipe, so that always says "not a tty".
+ */
 function getTty(): string | null {
   try {
-    // Walk up parent processes to find tty
-    let pid = process.pid;
-    for (let i = 0; i < 10; i++) {
-      const psOutput = readFileSync(`/proc/${pid}/stat`, 'utf-8');
-      const parts = psOutput.split(' ');
-      const ttyNr = parseInt(parts[6], 10);
-      if (ttyNr > 0) {
-        // Try to map tty number to device
-        // This is a simplified version; real implementation would be more robust
-        return `/dev/ttys${String(ttyNr).padStart(3, '0')}`;
-      }
-      const ppid = parseInt(parts[3], 10);
-      if (ppid <= 1) break;
-      pid = ppid;
-    }
+    const tty = execFileSync('ps', ['-o', 'tty=', '-p', String(process.ppid)], { encoding: 'utf-8', timeout: 1000 }).trim();
+    return /^ttys?\w+$/.test(tty) ? `/dev/${tty}` : null; // '??' when there is none
   } catch {
-    // /proc doesn't exist on macOS, use fallback
-    try {
-      const tty = execSync('tty', { encoding: 'utf-8' }).trim();
-      if (tty && tty !== 'not a tty') {
-        return tty;
-      }
-    } catch {
-      // Ignore
-    }
+    return null;
   }
-  return null;
 }

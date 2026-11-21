@@ -74,3 +74,22 @@ test('Not now sets the flag, leaves settings.json alone, and Notification settin
   await f.window.locator('.nset').getByRole('button', { name: 'Replace notify.sh…' }).click();
   await expect(setup(f).locator('pre')).toContainText('notify.sh');
 });
+
+test('at any start, a Switchboard hook from an older app path is offered as an update, and applying it repoints it', async () => {
+  const OLD = 'ELECTRON_RUN_AS_NODE=1 "/Users/me/old/Switchboard" "/Users/me/old/out/hook/switchboard-hook.js"';
+  fs.writeFileSync(settings, JSON.stringify({ hooks: {
+    Stop: [{ hooks: [{ type: 'command', command: `${OLD} stop`, timeout: 5 }] }],
+    Notification: [{ hooks: [{ type: 'command', command: `${OLD} notification`, timeout: 5 }] }]
+  } }, null, 2));
+  fs.writeFileSync(fixture, fs.readFileSync(FIXTURE, 'utf8')); // hooksOffered is already set
+  f = await launch();
+  await expect(setup(f).locator('pre')).toContainText('/Users/me/old/');
+  await expect(f.window.locator('.head .name')).toHaveText("Update Switchboard's hook");
+  await setup(f).getByRole('button', { name: 'Update the hook' }).click();
+  await expect(setup(f).getByRole('status')).toContainText('.switchboard-backup-');
+  const after = JSON.parse(fs.readFileSync(settings, 'utf8'));
+  expect(after.hooks.Stop).toHaveLength(1);
+  expect(after.hooks.Stop[0].hooks).toHaveLength(1);
+  expect(after.hooks.Stop[0].hooks[0].command).toMatch(/^ELECTRON_RUN_AS_NODE=1 ".+" ".+switchboard-hook\.js" stop$/);
+  expect(after.hooks.Stop[0].hooks[0].command).not.toContain('/Users/me/old/');
+});

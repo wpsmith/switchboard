@@ -22,7 +22,7 @@ export function hookSetup(settingsPath: string, hookCmd: string, now: () => Date
   return {
     hookPlan: async () => {
       const p = planHookEdit(readFileSync(settingsPath, 'utf8'), hookCmd);
-      return { needed: p.removed + p.added > 0, diff: p.diff, settingsPath };
+      return { needed: p.removed + p.added > 0, update: p.update, diff: p.diff, settingsPath };
     },
     hookApply: async () => applyHookEdit(settingsPath, hookCmd, now())
   };

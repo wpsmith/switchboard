@@ -159,3 +159,60 @@ describe('applyHookEdit', () => {
     rmSync(tmpDir, { recursive: true });
   });
 });
+
+describe('planHookEdit recognises any Switchboard entry by switchboard-hook.js (final review I9)', () => {
+  const OLD = 'ELECTRON_RUN_AS_NODE=1 "/Users/me/dist/mac-arm64/Switchboard.app/Contents/MacOS/Switchboard" "/Users/me/dist/mac-arm64/Switchboard.app/Contents/Resources/app.asar.unpacked/out/hook/switchboard-hook.js"';
+  const NEW = 'ELECTRON_RUN_AS_NODE=1 "/Applications/Switchboard.app/Contents/MacOS/Switchboard" "/Applications/Switchboard.app/Contents/Resources/app.asar.unpacked/out/hook/switchboard-hook.js"';
+  const settings = (stop: object[], notification: object[]) =>
+    JSON.stringify({ hooks: { Stop: [{ hooks: stop }], Notification: [{ hooks: notification }] } }, null, 2);
+
+  it('replaces a stale entry in place, keeps its timeout, and flags the plan as an update', () => {
+    const before = settings(
+      [{ type: 'command', command: 'other-hook', timeout: 5 }, { type: 'command', command: `${OLD} stop`, timeout: 7 }],
+      [{ type: 'command', command: `${OLD} notification`, timeout: 5 }]
+    );
+    const r = planHookEdit(before, NEW);
+    const parsed = JSON.parse(r.after);
+    expect(parsed.hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: 'other-hook', timeout: 5 }, { type: 'command', command: `${NEW} stop`, timeout: 7 }] }]);
+    expect(parsed.hooks.Notification).toEqual([{ hooks: [{ type: 'command', command: `${NEW} notification`, timeout: 5 }] }]);
+    expect(r.update).toBe(true);
+    expect(r.removed + r.added).toBeGreaterThan(0);
+    expect(r.diff).toContain(`- `);
+    expect(r.diff).toContain('/Users/me/dist/');
+    expect(r.diff).toContain('/Applications/');
+  });
+
+  it('never duplicates: extra Switchboard entries in other groups go, one current entry stays', () => {
+    const before = JSON.stringify({
+      hooks: {
+        Stop: [
+          { hooks: [{ type: 'command', command: `${OLD} stop`, timeout: 5 }] },
+          { hooks: [{ type: 'command', command: `${NEW} stop`, timeout: 5 }] }
+        ],
+        Notification: [{ hooks: [{ type: 'command', command: `${NEW} notification`, timeout: 5 }, { type: 'command', command: `${NEW} notification`, timeout: 5 }] }]
+      }
+    }, null, 2);
+    const parsed = JSON.parse(planHookEdit(before, NEW).after);
+    const commands = (groups: { hooks: { command: string }[] }[]) => groups.flatMap((g) => g.hooks.map((h) => h.command));
+    expect(commands(parsed.hooks.Stop)).toEqual([`${NEW} stop`]);
+    expect(commands(parsed.hooks.Notification)).toEqual([`${NEW} notification`]);
+  });
+
+  it('needs nothing, and is no update, when the only entries are the current command', () => {
+    const before = settings([{ type: 'command', command: `${NEW} stop`, timeout: 5 }], [{ type: 'command', command: `${NEW} notification`, timeout: 5 }]);
+    const r = planHookEdit(before, NEW);
+    expect(r).toMatchObject({ removed: 0, added: 0, update: false, after: before + '\n' });
+  });
+
+  it('a notify.sh swap alone is no update', () => {
+    const r = planHookEdit(settings([{ type: 'command', command: 'bash "$HOME/.claude/hooks/notify.sh" stop', timeout: 10 }], []), NEW);
+    expect(r.update).toBe(false);
+  });
+
+  it('leaves hooks with no command (prompt hooks) alone instead of throwing', () => {
+    const before = settings([{ type: 'prompt', prompt: 'Check the work' }, { type: 'command', command: `${NEW} stop`, timeout: 5 }], [{ type: 'command', command: `${NEW} notification`, timeout: 5 }]);
+    const r = planHookEdit(before, NEW);
+    expect(r).toMatchObject({ removed: 0, added: 0 });
+    expect(JSON.parse(r.after).hooks.Stop[0].hooks[0]).toEqual({ type: 'prompt', prompt: 'Check the work' });
+  });
+});

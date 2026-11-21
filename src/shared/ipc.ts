@@ -41,8 +41,11 @@ export interface InboxApi {
   focusTerminal(sessionId: string): Promise<void>;
   /** The session whose thread is on screen, or null when none is or the window is hidden or unfocused (Ruling 26). */
   setViewing(sessionId: string | null): Promise<void>;
-  /** What replacing notify.sh would change in Claude's settings.json (spec 6.9, Ruling 30). */
-  hookPlan(): Promise<{ needed: boolean; diff: string; settingsPath: string }>;
+  /**
+   * What replacing notify.sh would change in Claude's settings.json (spec 6.9, Ruling 30). `update`: a
+   * Switchboard hook is there but runs another command (the app moved), so the change repoints it.
+   */
+  hookPlan(): Promise<{ needed: boolean; update?: boolean; diff: string; settingsPath: string }>;
   /** Makes that change, after backing the file up. */
   hookApply(): Promise<{ backupPath: string }>;
   onSnapshot(cb: (s: Snapshot) => void): () => void;

@@ -4,10 +4,11 @@
 *, *::before, *::after { box-sizing: border-box; }
 /* Light and dark palettes (spec 6.11): the app follows the macOS appearance, live. Every colour below is a
    variable; the dark palette keeps each colour's meaning. --wait and --late are darkened from the prototype's
-   #B87503 and #C2410C so their text meets WCAG AA on --wait-soft and --late-soft (tests/unit/renderer/contrast). */
+   #B87503 and #C2410C so their text meets WCAG AA on --wait-soft and --late-soft (tests/unit/renderer/contrast),
+   and --ink-3 from #8A929C (3.15:1) so the quietest text meets it on --win, --side and --fill. */
 :root {
   color-scheme: light dark;
-  --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #8A929C;
+  --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #646C76;
   --win: #FFFFFF; --side: #EEEFF2; --line: #E3E5E8;
   --teal: #0E7C74; --teal-soft: #E1F2F0; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
   --wait: #996102; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
@@ -27,7 +28,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #0D1014; --ink: #E4E7EB; --ink-2: #A3ACB7; --ink-3: #7D8691;
+    --page: #0D1014; --ink: #E4E7EB; --ink-2: #A3ACB7; --ink-3: #959EA9;
     --win: #181B20; --side: #1F2329; --line: #2E333B;
     --teal: #3DBDB0; --teal-soft: #16302E; --on-teal: #0A1A18; --on-ink: #181B20;
     --wait: #F2B84B; --wait-soft: #33270D; --wait-line: #574215;
