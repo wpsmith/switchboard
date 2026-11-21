@@ -21,9 +21,23 @@ export const DEFAULT_SETTINGS: Settings = {
     soundsOn: true
   },
   retentionDays: 365,
+  // Spec 6.4.1: a new install (no settings yet) uses the local model, with none set up, so the setup card shows.
+  // An existing install keeps the provider its stored settings name.
   classifier: {
-    provider: 'bedrock'
+    provider: 'ollama'
   },
   hosts: {},
   launchAtLogin: true
+};
+
+/** Agent messages shorter than this aren't sent to the model (spec 6.4.1: the builder's cut-off). */
+export const MIN_MODEL_CHARS = 40;
+
+/**
+ * The local model listed first in the picker (spec 6.4.1), picked by scripts/eval-classifier.ts against Haiku on the
+ * labelled corpus: docs/superpowers/spikes/2026-11-21-local-model.md.
+ */
+export const RECOMMENDED_MODEL = {
+  model: 'qwen3',
+  reason: 'TBD'
 };

@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createClassifier, CLASSIFIER_SYSTEM, bedrockAws, makeClient } from '../../../src/main/asks/classifier.js';
+import { createClassifier, CLASSIFIER_SYSTEM, bedrockAws, makeClient, parseVerdict } from '../../../src/main/asks/classifier.js';
 import type { Settings } from '../../../src/shared/types.js';
 
 // Fake client matching the MessagesClient shape
@@ -277,5 +277,103 @@ describe('bedrockAws', () => {
       if (was === undefined) delete process.env.SWITCHBOARD_CLAUDE_SETTINGS;
       else process.env.SWITCHBOARD_CLAUDE_SETTINGS = was;
     }
+  });
+});
+
+// Task G1: a local model through Ollama's Anthropic Messages API (spec 6.4.1). Checked live against Ollama 0.40.17
+// with qwen3: `thinking: disabled` is honoured, `output_config.format` is not, so the system prompt asks for JSON.
+describe('ollama provider', () => {
+  const ok = (text: string) => ({ content: [{ type: 'text', text }], stop_reason: 'end_turn' });
+
+  it("sends the chosen model, thinking off, and asks for JSON in the system prompt", async () => {
+    const fake = makeFakeClient();
+    fake.messages.create.mockResolvedValue(ok('{"is_ask":true,"blocked":false,"options":["a","b"]}'));
+    const { classify, status } = createClassifier({ provider: 'ollama', model: 'qwen3' }, { client: fake as any });
+    expect(await classify('Should I use a or b?')).toEqual({ isAsk: true, blocked: false, options: ['a', 'b'] });
+    const call = fake.messages.create.mock.calls[0][0];
+    expect(call.model).toBe('qwen3');
+    expect(call.thinking).toEqual({ type: 'disabled' });
+    expect(call.system.startsWith(CLASSIFIER_SYSTEM)).toBe(true);
+    expect(call.system).toMatch(/JSON/);
+    expect(call.system).toMatch(/is_ask/);
+    expect(status()).toBe('model');
+  });
+
+  it('parses JSON wrapped in prose or a code fence', async () => {
+    const fake = makeFakeClient();
+    fake.messages.create.mockResolvedValue(ok('Sure! Here it is:\n```json\n{"is_ask": false, "blocked": false, "options": []}\n```'));
+    const { classify } = createClassifier({ provider: 'ollama', model: 'qwen3' }, { client: fake as any });
+    expect(await classify('All tests pass and the branch is pushed.')).toEqual({ isAsk: false, blocked: false, options: [] });
+  });
+
+  it('with no model set up, is rules only and never calls', async () => {
+    const fake = makeFakeClient();
+    const { classify, status } = createClassifier({ provider: 'ollama' }, { client: fake as any });
+    expect(await classify('Should I continue?')).toBeNull();
+    expect(fake.messages.create).not.toHaveBeenCalled();
+    expect(status()).toBe('rules-only');
+  });
+
+  it('an answer with no JSON verdict counts as an error: rules only', async () => {
+    const fake = makeFakeClient();
+    fake.messages.create.mockResolvedValue(ok('This message is a request for information.'));
+    const { classify, status } = createClassifier({ provider: 'ollama', model: 'qwen3' }, { client: fake as any });
+    expect(await classify('I need the staging URL; using the default for now.')).toBeNull();
+    expect(status()).toBe('rules-only');
+  });
+
+  it('makes an Anthropic client pointed at Ollama', () => {
+    const c = makeClient({ provider: 'ollama', model: 'qwen3' }) as unknown as { baseURL: string };
+    expect(c.baseURL).toBe('http://127.0.0.1:11434');
+  });
+});
+
+describe('settings that change while the app runs', () => {
+  it('reads the settings on each call, so a new provider or model applies at once', async () => {
+    const fake = makeFakeClient();
+    fake.messages.create.mockResolvedValue({ content: [{ type: 'text', text: '{"is_ask":true,"blocked":false,"options":[]}' }], stop_reason: 'end_turn' });
+    let cfg: Settings['classifier'] = { provider: 'off' };
+    const { classify, status } = createClassifier(() => cfg, { client: fake as any });
+    expect(await classify('Should I continue?')).toBeNull();
+    expect(status()).toBe('rules-only');
+    cfg = { provider: 'ollama', model: 'qwen3' };
+    expect(status()).toBe('model');
+    expect(await classify('Should I continue?')).not.toBeNull();
+    expect(fake.messages.create.mock.calls[0][0].model).toBe('qwen3');
+  });
+
+  it('a failure for one setup does not mark the next one rules only', async () => {
+    const fake = makeFakeClient();
+    fake.messages.create.mockRejectedValueOnce(new Error('connection refused'));
+    let cfg: Settings['classifier'] = { provider: 'ollama', model: 'qwen3' };
+    const { classify, status } = createClassifier(() => cfg, { client: fake as any });
+    await classify('Should I continue?');
+    expect(status()).toBe('rules-only');
+    cfg = { provider: 'ollama', model: 'qwen3-coder' };
+    expect(status()).toBe('model');
+  });
+});
+
+describe('parseVerdict (lenient JSON)', () => {
+  it('takes the first JSON object in the text', () => {
+    expect(parseVerdict('{"is_ask":true,"blocked":true,"options":["x"]}')).toEqual({ isAsk: true, blocked: true, options: ['x'] });
+    expect(parseVerdict('Answer: {"is_ask": true, "blocked": false, "options": ["use {braces}", "b"]} and {"is_ask": false}')).toEqual({ isAsk: true, blocked: false, options: ['use {braces}', 'b'] });
+  });
+
+  it('skips a thinking block and objects that are not a verdict', () => {
+    expect(parseVerdict('<think>maybe {"is_ask": true}</think>{"is_ask":false,"blocked":false,"options":[]}')).toEqual({ isAsk: false, blocked: false, options: [] });
+    expect(parseVerdict('{"note": 1} then {"is_ask": true, "blocked": false, "options": []}')).toEqual({ isAsk: true, blocked: false, options: [] });
+  });
+
+  it('defaults a missing blocked or options, and keeps only string options', () => {
+    expect(parseVerdict('{"is_ask": true}')).toEqual({ isAsk: true, blocked: false, options: [] });
+    expect(parseVerdict('{"is_ask": true, "blocked": false, "options": ["a", 2, null]}')).toEqual({ isAsk: true, blocked: false, options: ['a'] });
+  });
+
+  it('returns null when there is no verdict', () => {
+    expect(parseVerdict('')).toBeNull();
+    expect(parseVerdict('no json here')).toBeNull();
+    expect(parseVerdict('{"is_ask": "yes"}')).toBeNull();
+    expect(parseVerdict('{"is_ask": tru')).toBeNull();
   });
 });
