@@ -4,7 +4,7 @@ import { test, expect, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURE, launchFake, type FakeApp } from './app';
+import { FIXTURE, launchFake, menuHookFile, type FakeApp } from './app';
 import { launchCommandString } from '../../src/main/launch/command';
 import type { Ask, Machine, MachineState, Session } from '../../src/shared/types';
 
@@ -24,7 +24,7 @@ const REMOTE_ASK: Ask = { ...BASE.asks[0], id: 'ra', sessionId: 'r1', machine: '
 
 let f: FakeApp, dir: string;
 
-async function launch(checks: Record<string, MachineState> = {}) {
+async function launch(checks: Record<string, MachineState> = {}, args: string[] = []) {
   const snap = {
     ...BASE,
     machines: [BASE.machines[0], machine('cutlass', 'connected'), machine('claymore', 'connected'), machine('stretch-dev', 'signed-out'),
@@ -36,7 +36,7 @@ async function launch(checks: Record<string, MachineState> = {}) {
   };
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-machines-'));
   fs.writeFileSync(path.join(dir, 'snapshot.json'), JSON.stringify(snap));
-  f = await launchFake(path.join(dir, 'snapshot.json'));
+  f = await launchFake(path.join(dir, 'snapshot.json'), args);
 }
 
 test.afterEach(async () => {
@@ -91,6 +91,21 @@ test('the Sign in to AWS buttons open the confirmation too', async () => {
   await f.window.getByRole('button', { name: 'New session' }).click();
   await f.window.locator('.side .mprob').getByRole('button', { name: 'Sign in to AWS' }).click();
   await expect(dialog().getByRole('button', { name: 'Run it', exact: true })).toBeVisible();
+});
+
+test('picking the signed-out machine in the menu bar opens Sign in to AWS for it', async () => {
+  const hook = menuHookFile();
+  await launch({}, ['-r', hook]);
+  await expect(machineAsk()).toBeVisible();
+  await expect.poll(() => f.app.evaluate(() => !!(globalThis as { __trayMenu?: unknown }).__trayMenu)).toBe(true);
+  await f.app.evaluate(() => {
+    type Item = { label: string; click(): void };
+    (globalThis as unknown as { __trayMenu: { items: Item[] } }).__trayMenu.items.find((i) => i.label.startsWith('stretch-dev:'))!.click();
+  });
+  await expect(dialog().getByText('AWS sign-in for stretch-dev has expired')).toBeVisible();
+  await expect(dialog().getByRole('button', { name: 'Run it', exact: true })).toBeVisible();
+  expect((await calls()).some((c) => c.method === 'signIn'), 'opening the dialog runs nothing').toBe(false);
+  fs.rmSync(path.dirname(hook), { recursive: true, force: true });
 });
 
 test("I've signed in checks the machine: connected, the ask closes", async () => {

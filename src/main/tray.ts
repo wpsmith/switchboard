@@ -1,4 +1,5 @@
 import type { MenuItemConstructorOptions } from 'electron';
+import type { NavigateTo } from '../shared/ipc';
 import type { Snapshot } from '../shared/types';
 
 const MAX_LABEL = 90;
@@ -30,6 +31,14 @@ export function trayMenu(
     { type: 'separator' },
     { label: 'Quit', click: () => act.quit() }
   ];
+}
+
+/** Where picking an ask opens the window: its session, or for a signed-out machine the Sign in to AWS dialog (spec 6.8). */
+export function askTarget(s: Snapshot, askId: string): NavigateTo | null {
+  const a = s.asks.find((x) => x.id === askId);
+  if (!a) return null;
+  if (a.sessionId) return { sessionId: a.sessionId, askId };
+  return a.kind === 'machine' ? { askId, signin: a.machine } : null;
 }
 
 const clip = (t: string): string => (t.length > MAX_LABEL ? t.slice(0, MAX_LABEL - 1) + '…' : t);

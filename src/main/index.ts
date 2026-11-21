@@ -13,7 +13,7 @@ import { ensureControlDir, SshRunner } from './exec/ssh';
 import { installWakeHandler } from './machines/machine';
 import { parseSshConfig } from './machines/sshconfig';
 import { FakeCore } from './fake-core';
-import { hookCommand, hookSetup } from './hooks/install-flow';
+import { hookCommand, hookScript, hookSetup } from './hooks/install-flow';
 import { navigateTo, registerIpc } from './ipc-handlers';
 import { startHookServer, type HookServer } from './notify/hook-server';
 import { deliveryFor, PANEL_WIDTH, PanelManager, type PanelWindow } from './notify/panels';
@@ -21,7 +21,8 @@ import { playSound } from './notify/sounds';
 import { Sender } from './send/sender';
 import { openDb } from './store/db';
 import { Repo } from './store/repo';
-import { trayMenu, trayTitle } from './tray';
+import { loginPath, mergePath } from './login-path';
+import { askTarget, trayMenu, trayTitle } from './tray';
 
 const POLL_MS = 3_000;
 const MIN_MODEL_CHARS = 40;
@@ -29,9 +30,7 @@ const STOP_MS = 3_000;
 const OFF_BY_DEFAULT = ['ftp.example.net']; // spec 6.8
 
 const paths = appPaths();
-// The built hook sits beside out/main; packaged, it's unpacked from the asar so any process can read it.
-const HOOK_JS = join(__dirname, '../hook/switchboard-hook.js').replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');
-const settingsHooks = hookSetup(paths.claudeSettings, hookCommand(process.execPath, HOOK_JS));
+const settingsHooks = hookSetup(paths.claudeSettings, hookCommand(process.execPath, hookScript(__dirname)));
 fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 }); // holds thread text and the hook socket
 // Electron's own files and the single-instance lock follow the data folder, so test runs stay apart.
 app.setPath('userData', paths.dataDir);
@@ -323,9 +322,9 @@ function startTray(api: CoreApi): void {
       Menu.buildFromTemplate(
         trayMenu(s, {
           openAsk: (id) => {
-            const sessionId = s.asks.find((a) => a.id === id)?.sessionId;
+            const to = askTarget(s, id);
             const win = showWindow();
-            if (sessionId) navigateTo(win, { sessionId, askId: id });
+            if (to) navigateTo(win, to);
           },
           open: () => void showWindow(),
           setSoundsOn: (on) => void api.updateSettings({ notify: { soundsOn: on } }),
@@ -370,6 +369,9 @@ if (!app.requestSingleInstanceLock()) {
     .whenReady()
     .then(async () => {
       if (BACKGROUND && process.platform === 'darwin') app.setActivationPolicy('accessory');
+      // Opened from the Dock, the app gets launchd's minimal PATH, without tmux, claude, herdr, aws or lavish-axi.
+      // Only the installed app: dev runs start from a shell, and test runs put their stubs first on PATH.
+      if (app.isPackaged) process.env.PATH = mergePath(await loginPath(), process.env.PATH, app.getPath('home'));
       const { api, started } = await startCore();
       started.catch(fail);
       coreApi = api;

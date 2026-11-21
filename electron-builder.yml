@@ -1,0 +1,16 @@
+# Unsigned macOS build for this Mac: `npm run pack` (--mac dir) makes dist/mac*/Switchboard.app.
+appId: com.wpsmith.switchboard
+productName: Switchboard
+directories:
+  output: dist
+files:
+  - out/**
+  - package.json
+# Claude Code runs the hook with the app as Node, which can't read inside app.asar (see hookScript).
+asarUnpack:
+  - out/hook/**
+electronDist: node_modules/electron/dist
+mac:
+  category: public.app-category.developer-tools
+  target: dir
+  identity: null

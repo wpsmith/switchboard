@@ -27,9 +27,10 @@ function take(s: Snapshot): void {
 }
 
 window.inbox.onSnapshot(take);
-window.inbox.onNavigate(({ sessionId, askId, tab }) => {
+window.inbox.onNavigate(({ sessionId, askId, tab, signin }) => {
   if (askId) flashAsk(askId);
-  navigate({ kind: 'session', id: sessionId, tab: tab ?? 'thread' });
+  if (signin) navigate({ kind: 'signin', machine: signin });
+  else if (sessionId) navigate({ kind: 'session', id: sessionId, tab: tab ?? 'thread' });
 });
 // A Snapshot pushed before this answer is newer, so this one only counts if it's the first.
 void window.inbox.getSnapshot().then((s) => started || take(s)).catch(console.error); // onSnapshot still delivers

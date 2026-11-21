@@ -2,7 +2,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { trayMenu, trayTitle } from '../../src/main/tray';
+import { askTarget, trayMenu, trayTitle } from '../../src/main/tray';
 import type { Ask, Machine, Snapshot } from '../../src/shared/types';
 
 const FIXTURE: Snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/snapshot-core.json'), 'utf8'));
@@ -64,5 +64,20 @@ describe('trayMenu', () => {
     expect(again.checked).toBe(true);
     again.click!({ checked: false } as never, undefined, {} as never);
     expect(a.setSoundsOn).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe('askTarget', () => {
+  test("a session's ask opens that session on the ask", () => {
+    expect(askTarget(FIXTURE, 'a1')).toEqual({ sessionId: FIXTURE.asks[0].sessionId, askId: 'a1' });
+  });
+
+  test("a signed-out machine's ask opens the Sign in to AWS dialog for that machine (spec 6.8)", () => {
+    const signIn: Ask = { ...FIXTURE.asks[0], id: 'machine:dev', sessionId: null, machine: 'dev', kind: 'machine' };
+    expect(askTarget({ ...FIXTURE, asks: [signIn] }, 'machine:dev')).toEqual({ askId: 'machine:dev', signin: 'dev' });
+  });
+
+  test('an ask that has gone opens nothing', () => {
+    expect(askTarget(FIXTURE, 'gone')).toBeNull();
   });
 });
