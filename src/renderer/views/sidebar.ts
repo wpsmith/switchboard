@@ -1,6 +1,7 @@
 // The sidebar (prototype markers 3, 4, 5, 7), ported from the prototype's renderSide.
 import type { Ask, Machine, MachineId, Session, Snapshot } from '../../shared/types';
 import { ago, agoShort, clock, esc, minsSince } from '../format';
+import { stripMarkdown } from '../markdown';
 import { currentView, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
 import { flashAsk } from './pins';
 import { savedAnswers } from './saved';
@@ -108,7 +109,7 @@ export function renderSidebar(root: HTMLElement): void {
   let w = machineAsks
     .map(
       (a) => `<div class="item mrow" data-signin="${esc(a.machine)}"><span class="top"><span class="name">${esc(label(a.machine))}</span><span class="mlabel">machine</span><span class="end">${clock(a.since)}</span></span>
-      <span class="snip">${esc(a.question)}</span>${still(a.machine)}${signInButtons(a.machine)}</div>`
+      <span class="snip">${esc(stripMarkdown(a.question))}</span>${still(a.machine)}${signInButtons(a.machine)}</div>`
     )
     .join('');
   const rows = asks.filter((a) => a.sessionId && byId.has(a.sessionId));
@@ -120,7 +121,7 @@ export function renderSidebar(root: HTMLElement): void {
           const rv = a.kind === 'review' ? snap.reviews.find((r) => r.sessionId === s.id && r.listening) : undefined;
           return `<button class="item" data-go="${esc(s.id)}" data-ask="${esc(a.id)}"${rv ? ` data-rv="${esc(rv.id)}"` : ''}>
       <span class="top"><span class="dot ${dotClass(s)}"></span>${where(s, label(s.machine))}<span class="name">${esc(s.name)}</span>${s.machine !== 'local' ? `<span class="mlabel">${esc(label(s.machine))}</span>` : ''}<span class="end">${clock(a.since)}</span></span>
-      <span class="snip">${esc(a.question)}</span>
+      <span class="snip">${esc(stripMarkdown(a.question))}</span>
     </button>`;
         })
         .join('')
