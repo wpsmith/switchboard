@@ -2,6 +2,11 @@
   "name": "switchboard",
   "version": "0.1.0",
   "private": true,
+  "description": "A macOS inbox for Claude Code sessions: answer their questions and read their threads in one place.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wpsmith/switchboard.git"
+  },
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
@@ -12,7 +17,8 @@
     "test:int": "vitest run --config vitest.int.config.ts",
     "test:e2e": "playwright test --project=e2e",
     "test:accept": "playwright test --project=accept",
-    "pack": "electron-builder --mac dir"
+    "pack": "electron-builder --mac dir",
+    "release": "bash scripts/release.sh"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

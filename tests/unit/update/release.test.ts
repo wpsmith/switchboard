@@ -32,6 +32,7 @@ function release(dir: string, args: string[], env: Record<string, string> = {}) 
   const base = { ...process.env, ...GIT_ENV };
   delete base.SWITCHBOARD_SIGN_IDENTITY;
   delete base.SWITCHBOARD_NOTARY_PROFILE;
+  delete base.npm_config_dry_run;
   const r = spawnSync('bash', [path.join(dir, 'scripts/release.sh'), ...args], { cwd: dir, env: { ...base, ...env }, encoding: 'utf8' });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
@@ -92,6 +93,12 @@ describe('release.sh --dry-run', () => {
       expect(r.out).toContain('electron-builder --mac dmg zip --arm64 -c.mac.notarize=false');
       expect(r.out).not.toMatch(/identity=|APPLE_KEYCHAIN_PROFILE/);
     }
+  });
+
+  test('npm run release --dry-run (without --) is a dry run too: npm keeps the flag and sets npm_config_dry_run', () => {
+    const r = release(repo(), [], { npm_config_dry_run: 'true' });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('npm version patch');
   });
 
   test('rejects an unknown argument', () => {

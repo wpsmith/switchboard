@@ -15,6 +15,9 @@ for a in "$@"; do
   esac
 done
 
+# `npm run release --dry-run` (no `--`) gives the flag to npm, which passes it on only as npm_config_dry_run.
+[ "${npm_config_dry_run:-}" = true ] && dry=1
+
 cd "$(dirname "$0")/.."
 
 # Prints a command the way a shell would read it back.

@@ -1,0 +1,82 @@
+# Switchboard
+
+Switchboard is a macOS menu bar app and window that collects your Claude Code sessions in one place, on this Mac
+and on remote machines over SSH. It shows what each agent is waiting on you for, oldest first, keeps each
+session's conversation as a thread, and lets you answer or reply without finding the right terminal. Lavish
+reviews open in a tab next to the session that made them.
+
+## Installing
+
+1. Download `Switchboard-<version>-arm64.dmg` from the latest release in this repo (Apple silicon Macs).
+2. Open the DMG and drag Switchboard onto the Applications link.
+
+### The first open
+
+Switchboard isn't signed with an Apple Developer ID yet, so macOS blocks it the first time:
+
+1. Open Switchboard from Applications. macOS says it can't check it; click Done.
+2. Go to System Settings → Privacy & Security, scroll down, and click Open Anyway next to Switchboard.
+   (Or right-click Switchboard in Applications, choose Open, then Open again.)
+
+You do this once. Updates that Switchboard installs itself open without it.
+
+## Updates
+
+Switchboard checks this repo's GitHub releases a minute after it starts, every 6 hours after that, and when you
+pick Check for updates in its menu bar item. A newer version is downloaded and checked, then offered as
+"Switchboard X is ready" with Restart now, Install when I quit, or Later.
+
+The repo is private, so updates use your own GitHub CLI login, and Switchboard stores no token:
+
+- you need access to this repo;
+- install the GitHub CLI (`brew install gh`) and sign in with `gh auth login`.
+
+If a check fails (gh missing, not signed in, no access, or offline), it fails quietly and the sidebar's Settings
+section says why. A copy of the app it replaced is kept at
+`~/Library/Application Support/Switchboard/updates/previous.app`.
+
+## Developing
+
+```sh
+npm install
+npm run dev          # run from source; the dev build never checks for updates
+npm run typecheck
+npm test             # unit tests
+npm run test:int     # integration tests (Docker for the SSH ones)
+npm run build && npm run test:e2e
+npm run pack         # an unsigned dist/mac-arm64/Switchboard.app for this Mac
+```
+
+## Making a release
+
+Releases are made from a clean `main`:
+
+```sh
+npm run release            # patch: 0.1.0 -> 0.1.1
+npm run release minor      # or major
+npm run release -- --dry-run   # print every command without running any
+```
+
+The script:
+
+1. refuses unless the working tree is clean and on `main`;
+2. runs `npm run typecheck` and `npm test`;
+3. bumps the version with `npm version` (a commit and a `v<version>` tag);
+4. builds the app, then `Switchboard-<version>-arm64.dmg` (the app and an Applications link) and
+   `Switchboard-<version>-arm64.zip` (what the updater downloads) in `dist/`;
+5. pushes `main` and the tag;
+6. creates the GitHub release with both files and release notes that explain the first open.
+
+It needs `gh` signed in with permission to push to and create releases in this repo.
+
+### Signing and notarization
+
+Without a Developer ID the release is unsigned, as above. When there is one, set both of these before
+`npm run release`, and the script signs the app with that identity and notarizes it with Apple:
+
+- `SWITCHBOARD_SIGN_IDENTITY`: the Developer ID Application identity in your keychain, for example
+  `Developer ID Application: Your Name (TEAMID1234)` (see `security find-identity -v -p codesigning`);
+- `SWITCHBOARD_NOTARY_PROFILE`: a notarytool keychain profile, made once with
+  `xcrun notarytool store-credentials <profile> --apple-id <id> --team-id <team>`.
+
+If only one of them is set, the release is built unsigned.

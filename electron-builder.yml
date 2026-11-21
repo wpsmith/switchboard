@@ -1,4 +1,6 @@
 # Unsigned macOS build for this Mac: `npm run pack` (--mac dir) makes dist/mac*/Switchboard.app.
+# Releases (`npm run release`, scripts/release.sh) build the dmg and zip targets instead (spec 6.12).
+# The updater accepts only a bundle with this appId (src/main/update/check.ts BUNDLE_ID).
 appId: com.switchboard.app
 productName: Switchboard
 directories:
@@ -13,4 +15,16 @@ electronDist: node_modules/electron/dist
 mac:
   category: public.app-category.developer-tools
   target: dir
+  # Unsigned unless the release script passes a Developer ID identity (-c.mac.identity).
   identity: null
+  # Switchboard-<version>-arm64.dmg and .zip; the updater downloads the zip.
+  artifactName: ${productName}-${version}-${arch}.${ext}
+# The DMG: the app and an Applications link to drag it onto.
+dmg:
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
