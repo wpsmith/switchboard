@@ -47,6 +47,22 @@ npm run build && npm run test:e2e
 npm run pack         # an unsigned dist/mac-arm64/Switchboard.app for this Mac
 ```
 
+## Shipping a local build
+
+Every merge into `main` is a new minor version. Right after a merge, run this from a clean `main`:
+
+```sh
+npm run ship                # 0.1.0 -> 0.2.0, then build and install in /Applications
+npm run ship -- --no-bump   # build and install the current version
+npm run ship -- --dry-run   # print every step without running any
+```
+
+It bumps the minor version in a plain `chore: version <x.y.z>` commit (no tag; `npm run release` owns
+the `v*` tags), builds `dist/mac-arm64/Switchboard.app`, quits the installed app, moves it to
+`~/Library/Application Support/Switchboard/app-backups/`, installs the new build in `/Applications` and
+reopens it. The newest 3 backups are kept; older ones go to the Trash. If the install fails, the old app
+is put back. Only one ship runs at a time.
+
 ## Making a release
 
 Releases are made from a clean `main`:
