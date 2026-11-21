@@ -9,7 +9,9 @@ const SEND_MS = 10_000;
 const RECENT_MAX = 20;
 const ECHO_WAIT_MS = 2_000; // how long the pasted text gets to show up in the box before Enter
 const NOT_SENT = "Your text is in Claude's input box but wasn't sent: ";
-const HELD_MESSAGE = 'Held message from another session';
+/** Trust and held-message prompts have no numbers: they take arrow keys. */
+const unnumbered = (state: ScreenState, screen: string): boolean =>
+  state === 'trust' || (state === 'menu' && screen.includes('Held message from another session'));
 
 type Live = Extract<Session['target'], { kind: 'tmux' | 'herdr' }>;
 type Held = { ok: false; held: HeldReason; detail: string };
@@ -83,7 +85,7 @@ export class Sender {
       const state = classifyScreen(c.screen);
       if (state !== 'menu' && state !== 'permission' && state !== 'trust') return held('error', 'No menu is showing');
       if (!showsAsk(ask, c.screen, state)) return held('menu-showing', 'A different menu is showing');
-      const keys = state === 'trust' || c.screen.includes(HELD_MESSAGE) ? menuChoiceKeys(optionIndex) : optionKeys(optionIndex);
+      const keys = unnumbered(state, c.screen) ? menuChoiceKeys(optionIndex) : optionKeys(optionIndex);
       const argv = t.kind === 'tmux' ? this.tmux(['tmux', 'send-keys', '-t', t.pane, ...keys]) : ['herdr', 'agent', 'send-keys', t.pane, ...keys];
       const r = await runner.run(argv, { timeoutMs: SEND_MS });
       return r.code === 0 ? this.receipt(t) : held('error', `send-keys failed: ${(r.stdout + r.stderr).trim()}`);
@@ -193,7 +195,7 @@ function showsAsk(ask: Ask, screen: string, state: ScreenState): boolean {
  */
 function menuOf(screen: string, state: ScreenState): { prompt: string[]; menu: string } {
   const lines = screen.split('\n');
-  const first = state === 'trust' || screen.includes(HELD_MESSAGE) ? /^\s*❯\s/ : /^\s*(❯\s*)?1\.\s/;
+  const first = unnumbered(state, screen) ? /^\s*❯\s/ : /^\s*(❯\s*)?1\.\s/;
   let opt = lines.length - 1;
   while (opt >= 0 && !first.test(lines[opt])) opt--;
   if (opt < 0) return { prompt: [], menu: screen };
