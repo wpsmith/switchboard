@@ -82,9 +82,9 @@ const RECHECK_AT_ONCE = 2;
 const BACKOFF_MS = [5_000, 15_000, 60_000, 300_000];
 const MAX_IMAGES = 5;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-const MACHINE_PROBLEM: Partial<Record<Machine['state'], string>> = {
-  unreachable: 'No answer. The instance may be stopped.',
-  'signed-out': 'AWS sign-in expired.'
+const MACHINE_PROBLEM: Partial<Record<Machine['state'], (m: Machine) => string>> = {
+  unreachable: () => 'No answer. The instance may be stopped.',
+  'signed-out': (m) => `AWS sign-in${m.awsProfile ? ` for profile ${m.awsProfile}` : ''} expired.`
 };
 const SIGNED_OUT_ASK = 'AWS sign-in expired. Sign in so the app can read and reply to sessions there again.'; // prototype marker 3
 const SIGNIN_MS = 300_000; // the browser sign-in waits on the user
@@ -504,7 +504,7 @@ export class Core {
     // Followers stop with the connection; when it's back they carry on from the stored offsets, as a gap.
     if (m.state !== 'connected') this.registries.get(m.id)?.stop(true);
     else void this.kicks.get(m.id)?.();
-    const problem = MACHINE_PROBLEM[m.state];
+    const problem = MACHINE_PROBLEM[m.state]?.(m);
     if (problem) this.notify({ event: 'machine', sessionId: null, askId: null, title: m.label, body: problem, options: [] });
     this.changed();
   }

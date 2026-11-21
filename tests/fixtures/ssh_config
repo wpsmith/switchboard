@@ -3,21 +3,21 @@ Host *
   #  UseKeychain yes
 
 Host stretch-dev
-  HostName i-00c44ae1300e1c2f2
+  HostName i-0000000000000000a
   User ubuntu
-  ProxyCommand aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile qa-dev --region us-west-2
-  # ProxyCommand aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile qa-dev --region us-west-2
+  ProxyCommand aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile dev-profile --region us-west-2
+  # ProxyCommand aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile dev-profile --region us-west-2
 
 Host claymore
-  HostName i-010016691dd4b7f43
+  HostName i-0000000000000000b
   User ubuntu
   IdentitiesOnly yes
-  ProxyCommand sh -c "aws ssm start-session --profile qa-dev --region us-west-2 --target %h --document-name AWS-StartSSHSession --parameters 'portNumber=%p'"
+  ProxyCommand sh -c "aws ssm start-session --profile dev-profile --region us-west-2 --target %h --document-name AWS-StartSSHSession --parameters 'portNumber=%p'"
 
 # Host cutlass
-#   HostName i-06276101815c36b0d
+#   HostName i-0000000000000000c
 #   User ubuntu
-#   ProxyCommand sh -c "aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile qa-dev --region us-west-2" LocalForward 8443 localhost:8443          # DCV desktop at https://localhost:8443 while connected ServerAliveInterval 60
+#   ProxyCommand sh -c "aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile dev-profile --region us-west-2" LocalForward 8443 localhost:8443          # DCV desktop at https://localhost:8443 while connected ServerAliveInterval 60
   
 Host bitbucket.org
   HostName ssh.bitbucket.org
@@ -49,20 +49,20 @@ Host personal.github.com
   IdentitiesOnly yes
 
 Host ftp.example.com
-  Hostname 104.193.111.12
+  Hostname 192.0.2.10
   User root
   IdentitiesOnly yes
 
 Host cutlass
-  HostName i-06276101815c36b0d
+  HostName i-0000000000000000c
   User ubuntu
   IdentitiesOnly yes
-  ProxyCommand sh -c "aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile qa-dev --region us-west-2"
+  ProxyCommand sh -c "aws ssm start-session --target %h --document-name AWS-StartSSHSession --parameters portNumber=%p --profile dev-profile --region us-west-2"
   LocalForward 8443 localhost:8443
   ServerAliveInterval 60
 
 Host stretch-ws
-  HostName i-0c4f0862efa1c8cf7
+  HostName i-0000000000000000d
   User ubuntu
   IdentitiesOnly yes
-  ProxyCommand sh -c "aws ssm start-session --profile qa-dev --region us-west-2 --target %h --document-name AWS-StartSSHSession --parameters 'portNumber=%p'"
+  ProxyCommand sh -c "aws ssm start-session --profile dev-profile --region us-west-2 --target %h --document-name AWS-StartSSHSession --parameters 'portNumber=%p'"

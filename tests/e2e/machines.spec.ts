@@ -27,8 +27,8 @@ let f: FakeApp, dir: string;
 async function launch(checks: Record<string, MachineState> = {}, args: string[] = [], more: Machine[] = []) {
   const snap = {
     ...BASE,
-    machines: [BASE.machines[0], machine('cutlass', 'connected', true, 'qa-dev'), machine('claymore', 'connected', true, 'qa-dev'), machine('stretch-dev', 'signed-out', true, 'qa-dev'),
-      machine('stretch-ws', 'unreachable', true, 'qa-dev'), machine('ftp.example.com', 'unreachable', false), ...more],
+    machines: [BASE.machines[0], machine('cutlass', 'connected', true, 'dev-profile'), machine('claymore', 'connected', true, 'dev-profile'), machine('stretch-dev', 'signed-out', true, 'dev-profile'),
+      machine('stretch-ws', 'unreachable', true, 'dev-profile'), machine('ftp.example.com', 'unreachable', false), ...more],
     sessions: [...BASE.sessions, session(1, 'cutlass', 'cutlass-api'), session(2, 'claymore', 'claymore-web'),
       session(3, 'stretch-dev', 'permits-dev'), session(4, 'stretch-ws', 'permits-ws')],
     asks: [...BASE.asks, REMOTE_ASK, SIGNED_OUT],
@@ -59,7 +59,7 @@ test('the sidebar groups sessions by machine, with each remote machine\'s state'
   await expect(group('stretch-ws').locator('.mst')).toHaveText('unreachable');
   await expect(group('ftp.example.com'), 'a host turned off has no group').toHaveCount(0);
   // Prototype marker 8: the problem notices under the heading.
-  await expect(f.window.locator('.side .mprob', { hasText: 'AWS sign-in for profile qa-dev expired' })).toBeVisible();
+  await expect(f.window.locator('.side .mprob', { hasText: 'AWS sign-in for profile dev-profile expired' })).toBeVisible();
   await expect(f.window.locator('.side .mprob', { hasText: 'The instance may be stopped' }).getByRole('button', { name: 'Try again' })).toBeVisible();
 });
 
@@ -83,7 +83,7 @@ test('a signed-out machine waits on you with Sign in to AWS, and a remote ask ca
 test('clicking the ask opens the sign-in confirmation; nothing runs until Run it', async () => {
   await launch();
   await machineAsk().locator('.snip').first().click();
-  await expect(dialog().getByText('aws sso login --profile qa-dev')).toBeVisible();
+  await expect(dialog().getByText('aws sso login --profile dev-profile')).toBeVisible();
   expect((await calls()).some((c) => c.method === 'signIn'), 'opening the confirmation runs nothing').toBe(false);
   await dialog().getByRole('button', { name: 'Run it', exact: true }).click();
   await expect.poll(calls).toContainEqual({ method: 'signIn', args: ['stretch-dev', 'run'] });
@@ -166,7 +166,7 @@ test('Open on a machine-problem panel opens Sign in to AWS for that machine (spe
   await launch();
   await expect(machineAsk()).toBeVisible();
   await f.app.evaluate(({ ipcMain }, n) => void ipcMain.emit('inbox:__notify', {}, n),
-    { event: 'machine', sessionId: null, askId: null, title: 'stretch-dev', body: 'AWS sign-in for profile qa-dev expired.', options: [] });
+    { event: 'machine', sessionId: null, askId: null, title: 'stretch-dev', body: 'AWS sign-in for profile dev-profile expired.', options: [] });
   await expect.poll(() => f.app.windows().filter((w) => w !== f.window).length).toBe(1);
   const panel = f.app.windows().find((w) => w !== f.window)!;
   await panel.getByRole('button', { name: 'Open' }).click();

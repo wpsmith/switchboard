@@ -10,10 +10,10 @@ describe('parseSshConfig', () => {
     const result = parseSshConfig(fixtureText);
 
     // Should include these hosts with defaultEnabled: true
-    expect(result).toContainEqual({ host: 'cutlass', defaultEnabled: true, awsProfile: 'qa-dev', awsRegion: 'us-west-2' });
-    expect(result).toContainEqual({ host: 'claymore', defaultEnabled: true, awsProfile: 'qa-dev', awsRegion: 'us-west-2' });
-    expect(result).toContainEqual({ host: 'stretch-dev', defaultEnabled: true, awsProfile: 'qa-dev', awsRegion: 'us-west-2' });
-    expect(result).toContainEqual({ host: 'stretch-ws', defaultEnabled: true, awsProfile: 'qa-dev', awsRegion: 'us-west-2' });
+    expect(result).toContainEqual({ host: 'cutlass', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-west-2' });
+    expect(result).toContainEqual({ host: 'claymore', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-west-2' });
+    expect(result).toContainEqual({ host: 'stretch-dev', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-west-2' });
+    expect(result).toContainEqual({ host: 'stretch-ws', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-west-2' });
 
     // Should include this host with defaultEnabled: true and no profile
     expect(result).toContainEqual({ host: 'ftp.example.com', defaultEnabled: true });
@@ -154,5 +154,38 @@ Host host5
       host: 'host5',
       defaultEnabled: true
     });
+  });
+
+  test('keywords are case-insensitive, as ssh reads them', () => {
+    const config = `
+host gh-alias
+  hostname github.com
+
+Host lab
+  user git
+
+HOST box
+  proxycommand aws ssm start-session --target %h --profile dev-profile --region us-east-1
+`;
+    expect(parseSshConfig(config)).toEqual([{ host: 'box', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-east-1' }]);
+  });
+
+  test('a Match block ends the host before it', () => {
+    const config = `
+Host box
+  HostName box.example.com
+
+Match host *.example.com
+  User git
+`;
+    expect(parseSshConfig(config)).toEqual([{ host: 'box', defaultEnabled: true }]);
+  });
+
+  test('reads the profile from any ProxyCommand, not only one spelled "aws ssm"', () => {
+    const config = `
+Host box
+  ProxyCommand aws --profile dev-profile --region us-east-1 ssm start-session --target %h
+`;
+    expect(parseSshConfig(config)).toEqual([{ host: 'box', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-east-1' }]);
   });
 });

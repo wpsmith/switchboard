@@ -62,7 +62,7 @@ describe('signin-dialog', () => {
       registerView: (kind: string, render: (root: any, v: any) => void) => {
         if (kind === 'signin') renderFn = render;
       },
-      snapshot: () => ({ machines: [{ id: 'test-machine', awsProfile: 'qa-dev' }] })
+      snapshot: () => ({ machines: [{ id: 'test-machine', awsProfile: 'dev-profile' }] })
     }));
 
     (global as any).window = { inbox: { signIn: signInMock } };

@@ -1,8 +1,4 @@
-/**
- * Parses SSH config text and returns hosts suitable for Switchboard machine monitoring.
- * Excludes wildcards, git user hosts, and code hosting services.
- * Parses AWS profile and region from ProxyCommand when present.
- */
+/** A host from ~/.ssh/config that Switchboard can watch, with the AWS profile and region its ProxyCommand names (spec 6.8). */
 export interface SshHost {
   host: string;
   defaultEnabled: boolean;
@@ -10,134 +6,43 @@ export interface SshHost {
   awsRegion?: string;
 }
 
+const CODE_HOSTS = new Set(['github.com', 'gitlab.com', 'bitbucket.org', 'ssh.dev.azure.com', 'vs-ssh.visualstudio.com']);
+const isCodeHost = (h: string) => CODE_HOSTS.has(h) || h.endsWith('.github.com');
+
+/**
+ * Every host in the config, minus wildcard patterns and git hosts (User git, or a known code host as HostName or Host).
+ * Each is on by default; Settings turn hosts off. ssh's rules: keywords ignore case, `Keyword=value` works,
+ * a `Match` block ends the Host block before it, and the first value of a keyword wins.
+ */
 export function parseSshConfig(text: string): SshHost[] {
-  const lines = text.split('\n');
   const results: SshHost[] = [];
+  let block: { names: string[]; opts: Map<string, string> } | null = null;
 
-  const codeHosts = new Set([
-    'github.com',
-    'gitlab.com',
-    'bitbucket.org',
-    'ssh.dev.azure.com',
-    'vs-ssh.visualstudio.com'
-  ]);
-
-  let currentHosts: string[] = [];
-  let currentUser: string | null = null;
-  let currentHostName: string | null = null;
-  let hasAwsSsmProxy = false;
-  let awsProfile: string | undefined;
-  let awsRegion: string | undefined;
-
-  const saveCurrentHosts = () => {
-    if (currentHosts.length === 0) return;
-
-    for (const host of currentHosts) {
-      // Skip wildcards
-      if (host.includes('*') || host.includes('?') || host.includes('!')) {
-        continue;
-      }
-
-      // Skip hosts with User git
-      if (currentUser === 'git') {
-        continue;
-      }
-
-      // Skip known code hosts
-      if (codeHosts.has(host) || codeHosts.has(currentHostName || '')) {
-        continue;
-      }
-
-      // Skip hosts ending in .github.com
-      if (host.endsWith('.github.com') || (currentHostName && currentHostName.endsWith('.github.com'))) {
-        continue;
-      }
-
-      const result: SshHost = {
-        host,
-        defaultEnabled: true
-      };
-
-      if (awsProfile) result.awsProfile = awsProfile;
-      if (awsRegion) result.awsRegion = awsRegion;
-
-      results.push(result);
+  const flush = () => {
+    if (!block) return;
+    const { names, opts } = block;
+    const hostName = (opts.get('hostname') ?? '').toLowerCase();
+    if (opts.get('user') === 'git' || isCodeHost(hostName)) return;
+    const proxy = opts.get('proxycommand') ?? '';
+    const awsProfile = proxy.match(/(?:--profile\s+|AWS_PROFILE=)([\w.@-]+)/)?.[1];
+    const awsRegion = proxy.match(/(?:--region\s+|AWS_REGION=)([\w-]+)/)?.[1];
+    for (const host of names) {
+      if (/[*?!]/.test(host) || isCodeHost(host.toLowerCase())) continue;
+      results.push({ host, defaultEnabled: true, ...(awsProfile && { awsProfile }), ...(awsRegion && { awsRegion }) });
     }
   };
 
-  for (const line of lines) {
-    const trimmed = line.trim();
-
-    // Skip comments and empty lines
-    if (trimmed.startsWith('#') || trimmed === '') {
-      continue;
-    }
-
-    // Check for Host directive
-    const hostMatch = trimmed.match(/^Host\s+(.+)$/);
-    if (hostMatch) {
-      // Save previous hosts
-      saveCurrentHosts();
-
-      // Start new hosts (may be multiple names)
-      currentHosts = hostMatch[1].split(/\s+/);
-      currentUser = null;
-      currentHostName = null;
-      hasAwsSsmProxy = false;
-      awsProfile = undefined;
-      awsRegion = undefined;
-      continue;
-    }
-
-    // Check for User directive
-    const userMatch = trimmed.match(/^User\s+(\S+)/);
-    if (userMatch) {
-      currentUser = userMatch[1];
-      continue;
-    }
-
-    // Check for HostName directive
-    const hostNameMatch = trimmed.match(/^HostName\s+(\S+)/);
-    if (hostNameMatch) {
-      currentHostName = hostNameMatch[1];
-      continue;
-    }
-
-    // Check for ProxyCommand with aws ssm
-    if (trimmed.startsWith('ProxyCommand') && trimmed.includes('aws ssm')) {
-      hasAwsSsmProxy = true;
-
-      // Parse AWS profile and region from various forms
-      // --profile <profile>
-      const profileMatch = trimmed.match(/--profile\s+(\S+)/);
-      if (profileMatch) {
-        awsProfile = profileMatch[1].replace(/["']$/, ''); // Remove trailing quotes
-      }
-
-      // AWS_PROFILE=<profile>
-      const envProfileMatch = trimmed.match(/AWS_PROFILE=(\S+)/);
-      if (envProfileMatch) {
-        awsProfile = envProfileMatch[1].replace(/["']$/, '');
-      }
-
-      // --region <region>
-      const regionMatch = trimmed.match(/--region\s+(\S+)/);
-      if (regionMatch) {
-        awsRegion = regionMatch[1].replace(/["']$/, ''); // Remove trailing quotes
-      }
-
-      // AWS_REGION=<region>
-      const envRegionMatch = trimmed.match(/AWS_REGION=(\S+)/);
-      if (envRegionMatch) {
-        awsRegion = envRegionMatch[1].replace(/["']$/, '');
-      }
-
-      continue;
+  for (const line of text.split('\n')) {
+    const m = line.trim().match(/^(\w+)\s*(?:=\s*|\s+)(.*)$/);
+    if (!m || line.trim().startsWith('#')) continue;
+    const key = m[1].toLowerCase();
+    if (key === 'host' || key === 'match') {
+      flush();
+      block = key === 'host' ? { names: m[2].trim().split(/\s+/), opts: new Map() } : null;
+    } else if (block && !block.opts.has(key)) {
+      block.opts.set(key, m[2].trim());
     }
   }
-
-  // Don't forget the last hosts
-  saveCurrentHosts();
-
+  flush();
   return results;
 }
