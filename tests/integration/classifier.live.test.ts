@@ -18,14 +18,16 @@ describe.skipIf(!ENABLED)('classifier live', () => {
     expect(status()).toBe('model');
 
     // Must answer: through Haiku 5.5, or the Haiku 4.5 fallback on an account without 5.5 (spec 6.4.1).
+    const t0 = performance.now();
     const result = await classify('Should I continue with the deployment?');
+    const ms = Math.round(performance.now() - t0);
     expect(result, 'live call failed: check AWS credentials and permissions').not.toBeNull();
     expect(typeof result!.isAsk).toBe('boolean');
     expect(typeof result!.blocked).toBe('boolean');
     expect(Array.isArray(result!.options)).toBe(true);
     expect(status()).toBe('model');
     expect(model()).toMatch(/^anthropic\.claude-haiku-(?:5-5|4-5)$/);
-    process.stderr.write(`live classifier model: ${model()}, verdict: ${JSON.stringify(result)}\n`);
+    process.stderr.write(`live classifier model: ${model()} in ${ms} ms, verdict: ${JSON.stringify(result)}\n`);
   }, 30000);
 
   it('handles non-ask text', async () => {

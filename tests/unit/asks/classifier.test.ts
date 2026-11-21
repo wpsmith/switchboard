@@ -449,6 +449,26 @@ describe('falling back to Haiku 4.5', () => {
     expect(log).toHaveBeenCalledTimes(2); // 4.5, then 5.5
   });
 
+  it('the 4.5 retry gets a fresh 10 s, not what is left of the 5.5 call', async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = makeFakeClient();
+      const later = (ms: number, f: () => unknown) => new Promise((res, rej) => setTimeout(() => { try { res(f()); } catch (e) { rej(e); } }, ms));
+      fake.messages.create
+        .mockImplementationOnce(() => later(9_000, () => { throw notFound(); }))
+        .mockImplementationOnce(() => later(9_000, () => ok));
+      const { classify, model } = createClassifier({ provider: 'bedrock' }, { client: fake as any, log: () => {} });
+      let result: unknown = 'pending';
+      const done = classify('Should I continue?').then((r) => (result = r));
+      await vi.advanceTimersByTimeAsync(18_000);
+      await done;
+      expect(result).toEqual({ isAsk: true, blocked: false, options: [] });
+      expect(model()).toBe('anthropic.claude-haiku-4-5');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('uses claude-haiku-4-5 on the Anthropic API and a gateway', async () => {
     for (const cfg of [{ provider: 'anthropic' }, { provider: 'gateway', baseUrl: 'http://localhost:8080' }] as Settings['classifier'][]) {
       const { fake, models } = provider();
