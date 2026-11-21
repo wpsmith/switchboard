@@ -40,8 +40,8 @@ export function classifyScreen(text: string): ScreenState {
   }
 
   // Any other prompt with the cursor on a numbered option (Edit, Create, Fetch, MCP...), unless it is a question
-  // prompt (☐) or a held message (final review Important 7): those are menus.
-  const isQuestionOrHeld = content.includes('☐') || content.includes('Held message from another session');
+  // prompt (its tab line starts with ☐, ☒ or ←) or a held message (final review Important 7): those are menus.
+  const isQuestionOrHeld = lines.some((l) => /^\s*[☐☒←]/.test(l)) || content.includes('Held message from another session');
   if (!isQuestionOrHeld && lines.some((l) => /^\s*❯\s\d+\.\s/.test(l))) {
     return 'permission';
   }

@@ -144,6 +144,14 @@ describe('other permission prompts', () => {
     expect(classifyScreen(readFixture('held-message'))).toBe('menu');
   });
 
+  it('keeps a multi-question prompt on its submit tab a menu, and a ☐ in output above a permission prompt does not hide it', () => {
+    const rule = '─'.repeat(80);
+    const submit = [rule, '←  ☒ Color  ☒ Animal  ✔ Submit  →', 'Review your answers', '❯ 1. Submit answers', '  2. Cancel', rule].join('\n');
+    expect(classifyScreen(submit)).toBe('menu');
+    const perm = readFixture('permission-edit').replace(' Edit file', ' Edit file ☐ todo');
+    expect(classifyScreen(perm)).toBe('permission');
+  });
+
   it('extracts the edit prompt options', () => {
     expect(promptOptions(readFixture('permission-edit'))).toEqual([
       'Yes',
