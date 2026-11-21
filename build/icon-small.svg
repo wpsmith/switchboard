@@ -1,0 +1,14 @@
+<svg viewBox="0 0 1024 1024" width="1024" height="1024" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Switchboard">
+  <!-- Patch panel for 16 and 32 px: a 2x2 grid of jacks with thicker strokes. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A3038"/><stop offset="1" stop-color="#14181D"/></linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g fill="#0A0D10" stroke="#4A525D" stroke-width="28">
+    <circle cx="336" cy="336" r="104"/><circle cx="688" cy="336" r="104"/>
+    <circle cx="336" cy="688" r="104"/><circle cx="688" cy="688" r="104"/>
+  </g>
+  <path d="M336 336 C 336 540, 688 484, 688 688" fill="none" stroke="#2FA89C" stroke-width="96" stroke-linecap="round"/>
+  <circle cx="336" cy="336" r="80" fill="#3DBDB0"/><circle cx="688" cy="688" r="80" fill="#3DBDB0"/>
+  <circle cx="688" cy="336" r="72" fill="#F2B84B"/>
+</svg>

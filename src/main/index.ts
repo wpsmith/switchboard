@@ -440,6 +440,8 @@ if (!app.requestSingleInstanceLock()) {
     .whenReady()
     .then(async () => {
       if (BACKGROUND && process.platform === 'darwin') app.setActivationPolicy('accessory');
+      // The packaged app gets its icon from the bundle; dev runs show the plain Electron one without this.
+      if (!app.isPackaged && !BACKGROUND) app.dock?.setIcon(join(app.getAppPath(), 'build/icon.png'));
       // Opened from the Dock, the app gets launchd's minimal PATH, without tmux, claude, herdr, aws or lavish-axi.
       // Only the installed app: dev runs start from a shell, and test runs put their stubs first on PATH.
       if (app.isPackaged) process.env.PATH = mergePath(await loginPath(), process.env.PATH, app.getPath('home'));
