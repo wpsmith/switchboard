@@ -46,7 +46,7 @@ export const undoNote = (): string => (undo ? `<div class="undo" role="status">R
 
 /** The header's trash button, beside the mute bell. */
 export const headTrash = (s: Session): string =>
-  `<button class="bell" data-remove="${esc(s.id)}" aria-label="Remove this agent from Switchboard" title="Remove from Switchboard">${TRASH}</button>`;
+  `<button class="htrash" data-remove="${esc(s.id)}" aria-label="Remove this agent from Switchboard" title="Remove from Switchboard">${TRASH}</button>`;
 
 function reveal(id: string | null): void {
   decided = null; // a swipe after Escape or a click starts afresh

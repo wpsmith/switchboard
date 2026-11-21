@@ -141,6 +141,7 @@ test('⌘Z in the composer is the text box\'s own undo, not a restore', async ()
 test('a second removal replaces the undo target', async () => {
   await drag('song-7e', -70);
   await trashBtn('song-7e').click();
+  await expect(trashHead()).toHaveText('Trash (1)'); // the first removal's redraw is done
   await drag('ae-d2', -70);
   await trashBtn('ae-d2').click();
   await expect(note()).toHaveText('Removed ae-d2 — ⌘Z to undo');
