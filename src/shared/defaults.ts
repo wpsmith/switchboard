@@ -39,7 +39,7 @@ export const MIN_MODEL_CHARS = 40;
  */
 export const RECOMMENDED_MODEL = {
   model: 'qwen3',
-  reason: 'TBD'
+  reason: 'A 5.2 GB download that answers in under a second, with the best balance of misses and false alarms we measured.'
 };
 
 /** Ollama's model names: a bare name means `:latest`, and case doesn't matter. */
