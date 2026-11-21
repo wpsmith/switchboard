@@ -182,6 +182,6 @@ export class FakeCore {
       quants?: Record<string, string[]>;
     };
     const { threads, sendResult, folders, checks, setups, hfModels, quants, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore(snap, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants });
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants });
   }
 }

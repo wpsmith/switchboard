@@ -21,6 +21,8 @@ import { playSound } from './notify/sounds';
 import { Sender } from './send/sender';
 import { openDb } from './store/db';
 import { Repo } from './store/repo';
+import { BUILTIN_SETTINGS } from './config/schema';
+import { movePreferences, SettingsStore } from './config/settings-store';
 import { loginPath, mergePath } from './login-path';
 import { askTarget, trayMenu, trayTitle } from './tray';
 import { repoSlug } from './update/check';
@@ -302,13 +304,23 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   }
   updater = startUpdater();
   const repo = new Repo(openDb(paths.dbPath));
+  // A change to settings.json on disk applies at once (spec 5.4); core exists by the time the watcher fires.
+  const settings = new SettingsStore(paths.settingsFile, BUILTIN_SETTINGS, () => core.settingsChanged());
+  settings.load();
+  // Before anything reads a preference: Core's constructor reads hosts, and the classifier reads its provider.
+  try {
+    movePreferences(repo, settings, join(paths.dataDir, 'settings-before-files.json'));
+  } catch (e) {
+    report(e); // settings.json didn't take them: the database still has them, and the next start tries again
+  }
+  const stopWatching = settings.watch();
   // Test-only: SWITCHBOARD_CLASSIFIER=off keeps acceptance runs off the real model (Ruling 11).
   // The settings are read on each call, so a provider or model chosen in Settings → Ask detection applies at once.
-  const cfg = (): Settings['classifier'] => (process.env.SWITCHBOARD_CLASSIFIER === 'off' ? { provider: 'off' } : repo.settings().classifier);
+  const cfg = (): Settings['classifier'] => (process.env.SWITCHBOARD_CLASSIFIER === 'off' ? { provider: 'off' } : settings.get().classifier);
   const classifier = createClassifier(cfg);
   const local = new LocalRunner({ tmuxPrefix: paths.tmuxArgs });
   const runners = new Map<MachineId, CommandRunner>([['local', local]]);
-  const models = new LocalModels({ cfg, save: (model) => repo.updateSettings({ classifier: { model } }), run: (argv) => local.run(argv) });
+  const models = new LocalModels({ cfg, save: (model) => settings.update({ classifier: { model } }), run: (argv) => local.run(argv) });
   // Remote machines: the hosts in ~/.ssh/config, minus git hosts; Core connects the ones Settings leave on (spec 6.8).
   // ponytail: ~/.ssh/config is read once at start, so a host added to it shows up at the next launch.
   const sshText = fs.existsSync(paths.sshConfig) ? fs.readFileSync(paths.sshConfig, 'utf8') : '';
@@ -328,6 +340,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   });
   const core: Core = new Core({
     repo,
+    settings,
     runners,
     sender,
     detector: new AskDetector({ classify: classifier.classify, minModelChars: MIN_MODEL_CHARS, idGen: randomUUID }),
@@ -356,6 +369,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     if (mainWindow) runInWindow(mainWindow, c);
   });
   stop = async () => {
+    stopWatching();
     await core.stop();
     await hooks.close();
   };

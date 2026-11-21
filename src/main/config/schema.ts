@@ -1,0 +1,111 @@
+// The settings in settings.json (spec 5.4): flat dotted ids that mirror the Settings tree. App state
+// (hooksOffered, imported, classifier.setupDismissed) isn't here: the database keeps it (store/repo.ts).
+
+import type { DeepPartial, Settings } from '../../shared/types';
+import { DEFAULT_SETTINGS } from '../../shared/defaults';
+
+export interface SettingSpec {
+  id: string;
+  type: 'boolean' | 'string' | 'number' | 'enum' | 'map';
+  /** Undefined for a setting that is unset until the user or the app sets it. */
+  default: unknown;
+  description: string;
+  category: string;
+  /** For 'enum': its values. Numbers for the reminder settings, strings otherwise. */
+  enum?: readonly (string | number)[];
+}
+
+export const valueAt = (o: unknown, id: string): unknown =>
+  id.split('.').reduce<unknown>((v, k) => (v !== null && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined), o);
+
+function setAt(o: Record<string, unknown>, id: string, v: unknown): void {
+  const keys = id.split('.');
+  const last = keys.pop() as string;
+  for (const k of keys) o = (o[k] ??= {}) as Record<string, unknown>;
+  o[last] = v;
+}
+
+const DELIVERY = ['panel+sound', 'panel', 'badge', 'off'] as const;
+const delivery = (event: string, what: string): SettingSpec =>
+  spec(`notify.delivery.${event}`, 'enum', 'Notifications', `How you're told ${what}.`, DELIVERY);
+
+/** The default comes from DEFAULT_SETTINGS, so the two can't disagree. */
+function spec(id: string, type: SettingSpec['type'], category: string, description: string, values?: readonly (string | number)[]): SettingSpec {
+  return { id, type, default: valueAt(DEFAULT_SETTINGS, id), description, category, ...(values && { enum: values }) };
+}
+
+export const BUILTIN_SETTINGS: SettingSpec[] = [
+  delivery('blocked', 'when an agent is waiting on you'),
+  delivery('went-ahead', 'when an agent went ahead without an answer'),
+  delivery('update', 'when an agent you asked about posts an update'),
+  delivery('reminder', 'again about a question still open'),
+  delivery('failed', 'when an agent fails'),
+  delivery('machine', 'when a machine goes offline or needs a sign-in'),
+  delivery('turn-finished', 'when an agent finishes its turn'),
+  spec('notify.reminderEveryMin', 'enum', 'Notifications', 'Minutes between reminders about an open question.', [15, 30, 60]),
+  spec('notify.reminderMax', 'enum', 'Notifications', 'Reminders about one question, at most.', [1, 3, 5]),
+  spec('notify.quiet.on', 'boolean', 'Notifications', 'Hold sounds and panels during quiet hours.'),
+  spec('notify.quiet.from', 'string', 'Notifications', 'When quiet hours start, as HH:MM.'),
+  spec('notify.quiet.to', 'string', 'Notifications', 'When quiet hours end, as HH:MM.'),
+  spec('notify.soundsOn', 'boolean', 'Notifications', 'Play sounds.'),
+  spec('retentionDays', 'number', 'Storage', 'Days to keep the threads of inactive sessions.'),
+  spec('classifier.provider', 'enum', 'Ask detection', 'Which model reads agent messages for questions.', ['ollama', 'bedrock', 'gateway', 'anthropic', 'off']),
+  spec('classifier.region', 'string', 'Ask detection', 'The AWS region, for Bedrock.'),
+  spec('classifier.profile', 'string', 'Ask detection', 'The AWS profile, for Bedrock.'),
+  spec('classifier.baseUrl', 'string', 'Ask detection', 'The base URL, for a gateway or Ollama somewhere else.'),
+  spec('classifier.model', 'string', 'Ask detection', 'The Ollama model, as Ollama names it.'),
+  spec('hosts', 'map', 'Machines', 'Remote machines from ~/.ssh/config: host -> whether it is on.'),
+  spec('launchAtLogin', 'boolean', 'General', 'Open Switchboard when you log in.'),
+  spec('cli.installed', 'boolean', 'Terminal command', 'Whether the switchboard command was installed.'),
+  spec('cli.shortName', 'string', 'Terminal command', 'A shorter name for the switchboard command.'),
+  spec('cli.aliases', 'map', 'Terminal command', 'Short names for subcommands: alias -> subcommand.'),
+  spec('cli.allowSend', 'boolean', 'Terminal command', 'Let the switchboard command send text to agents.')
+];
+
+/** Each setting's value in `s`, by id; unset ones are left out. */
+export function toFlat(s: DeepPartial<Settings>, specs: SettingSpec[] = BUILTIN_SETTINGS): Record<string, unknown> {
+  const flat: Record<string, unknown> = {};
+  for (const { id } of specs) {
+    const v = valueAt(s, id);
+    if (v !== undefined) flat[id] = v;
+  }
+  return flat;
+}
+
+const isMap = (v: unknown): boolean => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+function fits(spec: SettingSpec, v: unknown): boolean {
+  switch (spec.type) {
+    case 'boolean':
+      return typeof v === 'boolean';
+    case 'string':
+      return typeof v === 'string';
+    case 'number':
+      return typeof v === 'number' && Number.isFinite(v);
+    case 'enum':
+      return (spec.enum ?? []).includes(v as string | number);
+    case 'map':
+      return isMap(v);
+  }
+}
+
+const expected = (s: SettingSpec): string =>
+  s.type === 'enum' ? `one of ${(s.enum ?? []).map((e) => JSON.stringify(e)).join(', ')}` : s.type === 'map' ? 'an object' : `a ${s.type}`;
+
+/** The Settings tree from flat values, with defaults for the rest. A wrong type or an unknown key is a warning, and ignored. */
+export function fromFlat(flat: Record<string, unknown>, specs: SettingSpec[]): { settings: Settings; warnings: string[] } {
+  const settings: Record<string, unknown> = {};
+  const warnings: string[] = [];
+  const byId = new Map(specs.map((s) => [s.id, s]));
+  for (const id of Object.keys(flat)) if (!byId.has(id)) warnings.push(`Unknown setting "${id}" is ignored.`);
+  for (const s of specs) {
+    let v = flat[s.id];
+    if (v !== undefined && !fits(s, v)) {
+      warnings.push(`"${s.id}" should be ${expected(s)}; the default is used.`);
+      v = undefined;
+    }
+    v ??= structuredClone(s.default);
+    if (v !== undefined) setAt(settings, s.id, v);
+  }
+  return { settings: settings as unknown as Settings, warnings };
+}

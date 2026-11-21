@@ -260,6 +260,7 @@
     "launchAtLogin": true
   },
   "classifierStatus": "model",
+  "configProblems": [],
   "threads": {
     "5e550001-0000-4000-8000-000000000001": [
       {

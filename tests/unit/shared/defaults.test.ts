@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { DEFAULT_SETTINGS, CHANNELS, RECOMMENDED_MODEL } from '../../../src/shared/defaults';
 import { openDb } from '../../../src/main/store/db';
 import { Repo } from '../../../src/main/store/repo';
+import { BUILTIN_SETTINGS } from '../../../src/main/config/schema';
+import { movePreferences, SettingsStore } from '../../../src/main/config/settings-store';
 
 describe('defaults', () => {
   test('defaults match spec 6.9 and 6.6', () => {
@@ -26,20 +28,25 @@ describe('defaults', () => {
     expect(Object.keys(CHANNELS).every(k => CHANNELS[k as keyof typeof CHANNELS] === `inbox:${k}`)).toBe(true);
   });
 
-  // Spec 6.4.1 (Task G1): new installs use the local model; an existing settings file keeps its provider.
+  // Spec 6.4.1 (Task G1): new installs use the local model; an existing install keeps its provider through the move to settings.json.
   test('a new install, with no settings yet, uses Ollama with no model; an existing one keeps its provider', () => {
     const dir = mkdtempSync(join(tmpdir(), 'switchboard-defaults-'));
     try {
-      const fresh = new Repo(openDb(join(dir, 'new.db')));
-      expect(fresh.settings().classifier).toEqual({ provider: 'ollama' });
+      const store = (name: string): SettingsStore => {
+        const s = new SettingsStore(join(dir, name, 'settings.json'), BUILTIN_SETTINGS, () => {});
+        s.load();
+        return s;
+      };
+      const fresh = store('new');
+      movePreferences(new Repo(openDb(join(dir, 'new.db'))), fresh, join(dir, 'new-backup.json'));
+      expect(fresh.get().classifier).toEqual({ provider: 'ollama' });
 
       const db = openDb(join(dir, 'old.db'));
       // What an earlier version wrote: every write stores the whole merged settings, its default provider included.
       db.prepare('INSERT INTO settings (id, data) VALUES (1, ?)').run(JSON.stringify({ ...DEFAULT_SETTINGS, classifier: { provider: 'bedrock' }, imported: true }));
-      const old = new Repo(db);
-      expect(old.settings().classifier.provider).toBe('bedrock');
-      old.updateSettings({ classifier: { setupDismissed: true } });
-      expect(old.settings().classifier).toEqual({ provider: 'bedrock', setupDismissed: true });
+      const old = store('old');
+      movePreferences(new Repo(db), old, join(dir, 'old-backup.json'));
+      expect(old.get().classifier).toEqual({ provider: 'bedrock' });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
