@@ -18,7 +18,7 @@ export interface Machine {
 }
 
 export type ReplyTarget =
-  | { kind: 'tmux'; machine: MachineId; pane: string; label: string } // pane = '%12', label = 'claymore:1'
+  | { kind: 'tmux'; machine: MachineId; pane: string; label: string } // pane = '%12', label = 'myproject:1'
   | { kind: 'herdr'; machine: MachineId; pane: string; label: string }
   | { kind: 'none' };
 
