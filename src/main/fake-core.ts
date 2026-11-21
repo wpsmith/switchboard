@@ -70,6 +70,8 @@ export class FakeCore {
         this.emitter.emit('snapshot', this.snap);
       },
       setViewing: nothing,
+      checkForUpdates: nothing,
+      installUpdate: nothing,
       ...hooks,
       endReview: nothing,
       signIn: nothing,

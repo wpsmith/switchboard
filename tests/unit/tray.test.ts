@@ -8,7 +8,7 @@ import type { Ask, Machine, Snapshot } from '../../src/shared/types';
 const FIXTURE: Snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/snapshot-core.json'), 'utf8'));
 const ask = (i: number, since = i): Ask => ({ ...FIXTURE.asks[0], id: `x${i}`, since });
 const machine = (id: string, state: Machine['state']): Machine => ({ id, label: id, state, since: 0, enabled: true });
-const actions = () => ({ openAsk: vi.fn(), open: vi.fn(), setSoundsOn: vi.fn(), quit: vi.fn() });
+const actions = () => ({ openAsk: vi.fn(), open: vi.fn(), setSoundsOn: vi.fn(), checkForUpdates: vi.fn(), installUpdate: vi.fn(), quit: vi.fn() });
 
 describe('trayTitle', () => {
   test('counts open asks plus signed-out machines', () => {
@@ -29,14 +29,14 @@ describe('trayTitle', () => {
 });
 
 describe('trayMenu', () => {
-  test('lists open asks oldest first, then Open Switchboard, Mute sounds and Quit', () => {
+  test('lists open asks oldest first, then Open Switchboard, Mute sounds, Check for updates and Quit', () => {
     const labels = trayMenu(FIXTURE, actions()).map((i) => i.type === 'separator' ? '---' : i.label);
     expect(labels).toEqual([
       'claymore-b8: Which SMTP port should Mailpit use locally, 1025 or 2525?',
       'stretch-3f: Should the permit export include cancelled works?',
       'cutlass: Review the filters panel layouts in Lavish',
       'product-cutlass-dashboard: Which Jira project key should the epic links use, CUT or PCD?',
-      '---', 'Open Switchboard', 'Mute sounds', '---', 'Quit'
+      '---', 'Open Switchboard', 'Mute sounds', 'Check for updates', '---', 'Quit'
     ]);
   });
 
@@ -64,6 +64,32 @@ describe('trayMenu', () => {
     expect(again.checked).toBe(true);
     again.click!({ checked: false } as never, undefined, {} as never);
     expect(a.setSoundsOn).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe('trayMenu updates (spec 6.12)', () => {
+  const click = (items: ReturnType<typeof trayMenu>, label: string) => items.find((i) => i.label === label)!.click!({} as never, undefined, {} as never);
+
+  test('Check for updates checks', () => {
+    const a = actions();
+    click(trayMenu(FIXTURE, a), 'Check for updates');
+    expect(a.checkForUpdates).toHaveBeenCalled();
+  });
+
+  test('a ready update leads the menu with its three choices', () => {
+    const a = actions();
+    const items = trayMenu({ ...FIXTURE, update: { version: '0.2.0', state: 'ready' } }, a);
+    expect(items.slice(0, 5).map((i) => (i.type === 'separator' ? '---' : i.label))).toEqual(['Switchboard 0.2.0 is ready', 'Restart now', 'Install when I quit', 'Later', '---']);
+    expect(items[0].enabled).toBe(false);
+    click(items, 'Restart now');
+    click(items, 'Install when I quit');
+    click(items, 'Later');
+    expect(a.installUpdate.mock.calls).toEqual([['now'], ['quit'], ['later']]);
+  });
+
+  test('an update waiting for quit offers Restart now', () => {
+    const items = trayMenu({ ...FIXTURE, update: { version: '0.2.0', state: 'on-quit' } }, actions());
+    expect(items.slice(0, 3).map((i) => (i.type === 'separator' ? '---' : i.label))).toEqual(['Switchboard 0.2.0 installs when you quit', 'Restart now', '---']);
   });
 });
 

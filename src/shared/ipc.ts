@@ -48,6 +48,10 @@ export interface InboxApi {
   hookPlan(): Promise<{ needed: boolean; update?: boolean; diff: string; settingsPath: string }>;
   /** Makes that change, after backing the file up. */
   hookApply(): Promise<{ backupPath: string }>;
+  /** Checks GitHub for a newer release now (spec 6.12); problems land in Snapshot.updateProblem. */
+  checkForUpdates(): Promise<void>;
+  /** The update offer's choice: Restart now, Install when I quit, or Later. */
+  installUpdate(when: 'now' | 'quit' | 'later'): Promise<void>;
   onSnapshot(cb: (s: Snapshot) => void): () => void;
   /** Main asks the window to open a session, for example from the menu bar or a panel (Ruling 24). */
   onNavigate(cb: (v: NavigateTo) => void): () => void;
@@ -93,6 +97,8 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   setViewing: 'inbox:setViewing',
   hookPlan: 'inbox:hookPlan',
   hookApply: 'inbox:hookApply',
+  checkForUpdates: 'inbox:checkForUpdates',
+  installUpdate: 'inbox:installUpdate',
   onSnapshot: 'inbox:onSnapshot'
 };
 

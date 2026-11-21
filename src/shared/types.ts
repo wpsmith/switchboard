@@ -143,6 +143,10 @@ export interface Snapshot {
   classifierStatus: 'model' | 'rules-only';
   /** First-launch import progress in transcript files; absent when no import is running. */
   importing?: { done: number; total: number };
+  /** A downloaded, checked update (spec 6.12): offered, or set to install when the app quits. */
+  update?: { version: string; state: 'ready' | 'on-quit' };
+  /** Why the last update check failed (gh missing, signed out, no access, offline); shown in Settings. */
+  updateProblem?: string;
 }
 
 export interface LaunchForm {
