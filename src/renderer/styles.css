@@ -64,6 +64,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .side { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; }
 .grp { font: 600 11px var(--ui); color: var(--ink-3); padding: 14px 14px 6px; display: flex; justify-content: space-between; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; }
 .grp:hover { color: var(--ink-2); }
+.grp .cnt { margin-left: 6px; margin-right: auto; background: var(--fill-2); color: var(--ink-2); border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
 .grp > span:first-child::before { content: "▾"; display: inline-block; width: 12px; }
 .grp[aria-expanded="false"] > span:first-child::before { content: "▸"; }
 .side .grp ~ .grp { border-top: 1px solid var(--divider); margin-top: 6px; }
