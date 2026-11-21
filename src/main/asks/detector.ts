@@ -1,13 +1,15 @@
 import type { Ask, ClassifyFn, MachineId, SessionStatus, ThreadItem } from '../../shared/types';
 import { askUserQuestions, type TranscriptEntry } from '../transcript/parse';
 import { detectByRules } from './rules';
-import { promptOptions, type ScreenState } from '../send/screen';
+import { promptOptions, promptText, type ScreenState } from '../send/screen';
 
 export type DetectorEvent =
   // rulesOnly: never ask the model (the first-launch import, which would otherwise make thousands of calls)
   | { type: 'entry'; sessionId: string; machine: MachineId; entry: TranscriptEntry; item: ThreadItem | null; rulesOnly?: boolean }
   | { type: 'status'; sessionId: string; status: SessionStatus; at: number } // from Stop hook or agents --json
-  | { type: 'screen'; sessionId: string; machine: MachineId; state: ScreenState; text: string; at: number };
+  | { type: 'screen'; sessionId: string; machine: MachineId; state: ScreenState; text: string; at: number }
+  // A Notification hook whose screen couldn't be read (the hook's message is all there is)
+  | { type: 'notification'; sessionId: string; machine: MachineId; message: string; at: number };
 
 const SCREEN_QUESTION = {
   permission: 'Do you want to proceed?',
@@ -32,6 +34,7 @@ export class AskDetector {
     if (ev.type === 'status') return this.onStatus(ev.sessionId, ev.status);
     this.machines.set(ev.sessionId, ev.machine);
     if (ev.type === 'screen') return this.onScreen(ev);
+    if (ev.type === 'notification') return this.onHook(ev);
     return this.onEntry(ev.sessionId, ev.machine, ev.entry, ev.item, ev.rulesOnly);
   }
 
@@ -71,6 +74,7 @@ export class AskDetector {
   ): Promise<Ask[]> {
     // Anything the agent (or the user) does after a went-ahead ask means it didn't stop on it.
     if (entry.type === 'assistant' || entry.type === 'user') this.pending.delete(sessionId);
+    this.forgetHook(sessionId); // it carried on, so the prompt the hook told of is gone
     if (entry.isSidechain || entry.type !== 'assistant') return [];
 
     const itemId = item?.id ?? entry.uuid;
@@ -110,6 +114,7 @@ export class AskDetector {
   }
 
   private onStatus(sessionId: string, status: SessionStatus): Ask[] {
+    this.forgetHook(sessionId);
     if (status === 'busy') return [];
     const ask = this.pending.get(sessionId);
     this.pending.delete(sessionId);
@@ -118,24 +123,42 @@ export class AskDetector {
   }
 
   private onScreen(ev: Extract<DetectorEvent, { type: 'screen' }>): Ask[] {
-    if (ev.state !== 'permission' && ev.state !== 'trust') {
+    // A held message waits on the user like a permission prompt; a question prompt's ask comes from the transcript.
+    const kind = ev.state === 'menu' && ev.text.includes('Held message from another session') ? 'permission' : ev.state;
+    if (kind !== 'permission' && kind !== 'trust') {
       this.screens.delete(ev.sessionId);
       return [];
     }
-    const key = `${ev.state}\n${ev.text}`;
+    const key = `${kind}\n${ev.text}`;
     if (this.screens.get(ev.sessionId) === key) return [];
     this.screens.set(ev.sessionId, key);
+    const p = promptText(ev.text);
     return [
       this.make(ev.sessionId, ev.machine, {
-        kind: ev.state,
+        kind,
         itemId: null,
-        question: SCREEN_QUESTION[ev.state],
-        context: '',
+        question: kind === 'trust' ? SCREEN_QUESTION.trust : p.question || SCREEN_QUESTION.permission,
+        context: p.context,
         options: promptOptions(ev.text),
         blocked: true,
         since: ev.at
       })
     ];
+  }
+
+  /** A Notification hook about permission, for a session whose screen can't be read; once per prompt. */
+  // ponytail: nothing closes it when the session carries on (no screen to see the prompt go); Mark handled does.
+  private onHook(ev: Extract<DetectorEvent, { type: 'notification' }>): Ask[] {
+    const key = `hook\n${ev.message}`;
+    if (!/permission/i.test(ev.message) || this.screens.has(ev.sessionId)) return [];
+    this.screens.set(ev.sessionId, key);
+    return [
+      this.make(ev.sessionId, ev.machine, { kind: 'permission', itemId: null, question: ev.message, context: '', options: [], blocked: true, since: ev.at })
+    ];
+  }
+
+  private forgetHook(sessionId: string): void {
+    if (this.screens.get(sessionId)?.startsWith('hook\n')) this.screens.delete(sessionId);
   }
 
   private make(

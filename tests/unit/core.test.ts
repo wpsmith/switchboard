@@ -323,6 +323,27 @@ describe('Core', () => {
     await until(() => w.repo.ask(ask.id)?.state === 'answered-in-terminal', 1000);
   });
 
+  // Final review Important 7: the hook message is the ask when the screen can't show the prompt.
+  test('a notification hook about permission raises a blocked ask with its message for a session outside tmux', async () => {
+    const loose = { ...AGENT, sessionId: randomUUID(), name: 'loose', pid: 4343 };
+    fs.writeFileSync(w.transcriptOf(loose.sessionId), line('user', 'hi', { sid: loose.sessionId }));
+    w.agents.push(loose);
+    await until(() => w.core.snapshot().sessions.find((s) => s.name === 'loose'));
+    w.core.hookEvent({ event: 'notification', sessionId: loose.sessionId, message: 'Claude needs your permission to use Bash', cwd: '', env: {}, tty: null });
+    const ask = await until(() => w.core.snapshot().asks.find((a) => a.sessionId === loose.sessionId && a.state === 'open'), 1000);
+    expect(ask).toMatchObject({ kind: 'permission', blocked: true, question: 'Claude needs your permission to use Bash' });
+    expect(w.notes.find((n) => n.askId === ask.id)).toMatchObject({ event: 'blocked' });
+  });
+
+  test('a notification hook about permission adds no second ask when the screen shows the prompt', async () => {
+    w.setScreen('permission');
+    w.core.hookEvent({ event: 'notification', sessionId: SID, message: 'Claude needs your permission to use Bash', cwd: '', env: {}, tty: null });
+    const ask = await until(() => openAsks().find((a) => a.kind === 'permission'), 1000);
+    expect(ask).toMatchObject({ question: 'Do you want to proceed?', context: 'Bash command\nCreate empty file x\ntouch x' });
+    await new Promise((r) => setTimeout(r, 100));
+    expect(openAsks().filter((a) => a.kind === 'permission')).toHaveLength(1);
+  });
+
   test('the thread is never held back by the model, and a model yes raises an ask a moment later (Ruling 16)', async () => {
     let answer!: (v: { isAsk: boolean; blocked: boolean; options: string[] }) => void;
     w.model.classify = () => new Promise((r) => (answer = r));
