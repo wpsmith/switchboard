@@ -219,57 +219,25 @@ describe('switchboard-hook script', { timeout: 20_000 }, () => {
   });
 
   it('exits about as fast as bare node when no socket exists', async () => {
-    const hookScript = join(
-      process.cwd(),
-      'src/hook/switchboard-hook.ts'
-    );
-
-    // Measure baseline: spawn `node -e 0` three times with same spawn options
-    const baselineTimes: number[] = [];
-    for (let i = 0; i < 3; i++) {
+    const hookScript = join(process.cwd(), 'src/hook/switchboard-hook.ts');
+    const env = { ...process.env, SWITCHBOARD_HOOK_SOCKET: '/tmp/nonexistent-socket-' + Math.random() };
+    const timeRun = async (args: string[], input?: string): Promise<{ ms: number; code: number }> => {
       const start = Date.now();
-      const baselineProc = spawn('node', ['-e', '0'], {
-        env: {
-          ...process.env,
-          SWITCHBOARD_HOOK_SOCKET: '/tmp/nonexistent-socket-' + Math.random()
-        },
-        stdio: ['pipe', 'pipe', 'pipe']
-      });
-      await new Promise<void>((resolve) => {
-        baselineProc.on('exit', () => resolve());
-      });
-      baselineTimes.push(Date.now() - start);
+      const p = spawn('node', args, { env, stdio: ['pipe', 'pipe', 'pipe'] });
+      if (input) p.stdin.write(input);
+      p.stdin.end();
+      const code = await new Promise<number>((resolve) => p.on('exit', (c) => resolve(c ?? 0)));
+      return { ms: Date.now() - start, code };
+    };
+    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+    // Alternate the baseline (the same node flags, doing nothing) with the hook, so both see the same machine load.
+    const base: number[] = [], hook: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      base.push((await timeRun(['--experimental-strip-types', '-e', '0'])).ms);
+      const r = await timeRun(['--experimental-strip-types', hookScript], JSON.stringify({ session_id: 'test', hook_event_name: 'Stop' }));
+      expect(r.code).toBe(0);
+      hook.push(r.ms);
     }
-
-    // Take median as baseline
-    baselineTimes.sort((a, b) => a - b);
-    const baseline = baselineTimes[1];
-
-    // Measure hook exit time
-    const start = Date.now();
-    const proc = spawn('node', ['--experimental-strip-types', hookScript], {
-      env: {
-        ...process.env,
-        SWITCHBOARD_HOOK_SOCKET: '/tmp/nonexistent-socket-' + Math.random()
-      },
-      stdio: ['pipe', 'pipe', 'pipe']
-    });
-
-    proc.stdin.write(JSON.stringify({
-      event: 'stop',
-      sessionId: 'test',
-      message: 'test',
-      cwd: '/tmp',
-      tty: null
-    }));
-    proc.stdin.end();
-
-    const exitCode = await new Promise<number>((resolve) => {
-      proc.on('exit', (code) => resolve(code ?? 0));
-    });
-    const elapsed = Date.now() - start;
-
-    expect(exitCode).toBe(0);
-    expect(elapsed).toBeLessThan(baseline + 500);
+    expect(median(hook)).toBeLessThan(median(base) + 500);
   });
 });
