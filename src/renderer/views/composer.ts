@@ -161,8 +161,12 @@ async function submit(sessionId: string, root: HTMLElement): Promise<void> {
   if (state.sessionId !== sessionId || el !== root) return; // moved to another session meanwhile
   state.held = held;
   if (!held) {
-    input.value = state.draft = '';
-    grow(input);
+    state.draft = '';
+    const box = root.querySelector<HTMLTextAreaElement>('#cin'); // rebuilt meanwhile if the mode flickered
+    if (box) {
+      box.value = '';
+      grow(box);
+    }
     state.replyTo = null;
     state.images = state.images.filter((i) => !imgs.includes(i)); // keeps any added while it was sending
   }
