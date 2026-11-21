@@ -309,7 +309,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   // Remote machines: the hosts in ~/.ssh/config, minus git hosts; Core connects the ones Settings leave on (spec 6.8).
   // ponytail: ~/.ssh/config is read once at start, so a host added to it shows up at the next launch.
   const sshText = fs.existsSync(paths.sshConfig) ? fs.readFileSync(paths.sshConfig, 'utf8') : '';
-  const hosts = parseSshConfig(sshText).map(({ host }) => ({ host, defaultEnabled: !OFF_BY_DEFAULT.includes(host) }));
+  const hosts = parseSshConfig(sshText);
   ensureControlDir(paths.sshDir);
   // -F only for a test's config: given -F, ssh skips /etc/ssh/ssh_config.
   const connect = (host: MachineId): CommandRunner =>

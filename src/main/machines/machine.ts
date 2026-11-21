@@ -94,8 +94,8 @@ export class MachineMonitor {
 /**
  * Returns the sign-in command for an AWS SSO profile.
  */
-export function signInCommand(profile: string = 'qa-dev'): string {
-  return `aws sso login --profile ${profile}`;
+export function signInCommand(profile?: string): string {
+  return profile ? `aws sso login --profile ${profile}` : 'aws sso login';
 }
 
 /**

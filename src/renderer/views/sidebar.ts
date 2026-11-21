@@ -61,7 +61,10 @@ function machineNotice(M: Machine): string {
   if (M.state === 'connecting') return `<div class="mprob conn">Connecting through AWS SSM…</div>`;
   if (M.state === 'unreachable')
     return `<div class="mprob">No answer for ${since}. The instance may be stopped. What its sessions write meanwhile shows up when it's back.${still(M.id)}<button class="chip" data-check="${esc(M.id)}">Try again</button></div>`;
-  if (M.state === 'signed-out') return `<div class="mprob">AWS sign-in for profile qa-dev expired ${since} ago.${still(M.id)}${signInButtons(M.id)}</div>`;
+  if (M.state === 'signed-out') {
+    const profile = M.awsProfile ? ` for profile ${esc(M.awsProfile)}` : '';
+    return `<div class="mprob">AWS sign-in${profile} expired ${since} ago.${still(M.id)}${signInButtons(M.id)}</div>`;
+  }
   if (M.problem) return `<div class="mprob">Can't list its sessions: ${esc(M.problem)}</div>`;
   return '';
 }

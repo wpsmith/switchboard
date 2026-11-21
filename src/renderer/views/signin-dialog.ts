@@ -2,7 +2,7 @@
  * Sign-in dialog (spec 6.8): offers to run 'aws sso login' for a signed-out machine,
  * or copy the command so the user can run it themselves.
  */
-import { registerView } from '../router';
+import { registerView, snapshot } from '../router';
 import { esc } from '../format';
 import type { View } from '../router';
 
@@ -11,7 +11,9 @@ registerView('signin', (root, v: View) => {
 
   if (root.querySelector('#run-signin')) return; // drawn once per visit, so a Snapshot redraw keeps the status line
   const machine = v.machine;
-  const command = 'aws sso login --profile qa-dev';
+  const m = snapshot().machines.find((x) => x.id === machine);
+  const profile = m?.awsProfile;
+  const command = profile ? `aws sso login --profile ${profile}` : 'aws sso login';
 
   root.innerHTML = `<div class="head">
       <div class="ttl">

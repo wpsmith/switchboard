@@ -65,7 +65,7 @@ afterEach(async () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-function world(opts: { hosts?: { host: string; defaultEnabled: boolean }[]; remote?: MachineId[]; setting?: Record<MachineId, boolean> } = {}) {
+function world(opts: { hosts?: { host: string; defaultEnabled: boolean; awsProfile?: string }[]; remote?: MachineId[]; setting?: Record<MachineId, boolean> } = {}) {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-m-'));
   const local = fakeRunner('local');
   const made = new Map<MachineId, Fake>();
@@ -118,6 +118,18 @@ describe('the machine ask (spec 6.4, 6.8)', () => {
     });
   });
 
+  test("the signed-out notification names the machine's own profile, or none", async () => {
+    const w = world({ remote: ['cutlass', 'bare'], hosts: [{ host: 'cutlass', defaultEnabled: true, awsProfile: 'dev-profile' }, { host: 'bare', defaultEnabled: true }] });
+    const bodies = new Map<string, string>();
+    w.core.on('notify', (n) => { if (n.event === 'machine') bodies.set(n.title, n.body); });
+    w.made.get('cutlass')!.probe = { code: 255, stdout: '', stderr: EXPIRED };
+    w.made.get('bare')!.probe = { code: 255, stdout: '', stderr: EXPIRED };
+    await w.core.start();
+    await until(() => bodies.size === 2);
+    expect(bodies.get('cutlass')).toBe('AWS sign-in for profile dev-profile expired.');
+    expect(bodies.get('bare')).toBe('AWS sign-in expired.');
+  });
+
   test('checkMachine probes at once: still signed out keeps the ask; connected closes it and polls the machine', async () => {
     const w = world({ remote: ['cutlass'] });
     const r = w.made.get('cutlass')!;
@@ -161,24 +173,24 @@ describe('a machine whose sessions cannot be listed (final review Minor)', () =>
 });
 
 describe('signIn (spec 6.8)', () => {
-  test("'run' runs aws sso login --profile qa-dev on this Mac, then checks the machine", async () => {
-    const w = world({ remote: ['cutlass'] });
+  test("'run' runs aws sso login with the machine's profile on this Mac, then checks the machine", async () => {
+    const w = world({ remote: ['cutlass'], hosts: [{ host: 'cutlass', defaultEnabled: true, awsProfile: 'dev-profile' }] });
     const r = w.made.get('cutlass')!;
     r.probe = { code: 255, stdout: '', stderr: EXPIRED };
     await w.core.start();
     await until(() => w.machineAsk('cutlass'));
     r.probe = ok();
     await w.core.api.signIn('cutlass', 'run');
-    expect(w.local.calls).toContainEqual(['aws', 'sso', 'login', '--profile', 'qa-dev']);
+    expect(w.local.calls).toContainEqual(['aws', 'sso', 'login', '--profile', 'dev-profile']);
     expect(w.machineAsk('cutlass')?.state).not.toBe('open');
     expect(w.copied).toEqual([]);
   });
 
-  test("'copy' copies the command and runs nothing", async () => {
-    const w = world({ remote: ['cutlass'] });
+  test("'copy' copies the command with the machine's profile", async () => {
+    const w = world({ remote: ['cutlass'], hosts: [{ host: 'cutlass', defaultEnabled: true, awsProfile: 'dev-profile' }] });
     await w.core.start();
     await w.core.api.signIn('cutlass', 'copy');
-    expect(w.copied).toEqual(['aws sso login --profile qa-dev']);
+    expect(w.copied).toEqual(['aws sso login --profile dev-profile']);
     expect(w.local.calls.some((c) => c[0] === 'aws')).toBe(false);
   });
 });

@@ -28,7 +28,7 @@ describe('createClassifier', () => {
     let fakeClient: FakeClient;
 
     beforeEach(() => {
-      cfg = { provider: 'bedrock', region: 'us-west-2', profile: 'qa-dev' };
+      cfg = { provider: 'bedrock', region: 'us-west-2', profile: 'dev-profile' };
       fakeClient = makeFakeClient();
     });
 
@@ -251,20 +251,20 @@ describe('bedrockAws', () => {
 
   it("uses AWS_PROFILE and AWS_REGION from Claude Code's settings env first", () => {
     const f = settings({ env: { AWS_PROFILE: 'claude-prof', AWS_REGION: 'eu-west-1', OTHER: 'x' }, hooks: {} });
-    expect(bedrockAws({ provider: 'bedrock', profile: 'qa-dev', region: 'us-east-1' }, f)).toEqual({ awsProfile: 'claude-prof', awsRegion: 'eu-west-1' });
+    expect(bedrockAws({ provider: 'bedrock', profile: 'dev-profile', region: 'us-east-1' }, f)).toEqual({ awsProfile: 'claude-prof', awsRegion: 'eu-west-1' });
   });
 
   it('falls back to Settings.classifier, then us-west-2', () => {
     const f = settings({ env: { AWS_PROFILE: 'claude-prof' } });
     expect(bedrockAws({ provider: 'bedrock', region: 'us-east-1' }, f)).toEqual({ awsProfile: 'claude-prof', awsRegion: 'us-east-1' });
-    expect(bedrockAws({ provider: 'bedrock', profile: 'qa-dev' }, settings({}))).toEqual({ awsProfile: 'qa-dev', awsRegion: 'us-west-2' });
+    expect(bedrockAws({ provider: 'bedrock', profile: 'dev-profile' }, settings({}))).toEqual({ awsProfile: 'dev-profile', awsRegion: 'us-west-2' });
   });
 
   it('a missing or unreadable settings file, or non-string values, count as unset', () => {
-    const cfg = { provider: 'bedrock' as const, profile: 'qa-dev' };
-    expect(bedrockAws(cfg, path.join(tmp, 'missing.json'))).toEqual({ awsProfile: 'qa-dev', awsRegion: 'us-west-2' });
-    expect(bedrockAws(cfg, settings('{ not json'))).toEqual({ awsProfile: 'qa-dev', awsRegion: 'us-west-2' });
-    expect(bedrockAws(cfg, settings({ env: { AWS_PROFILE: 7, AWS_REGION: '' } }))).toEqual({ awsProfile: 'qa-dev', awsRegion: 'us-west-2' });
+    const cfg = { provider: 'bedrock' as const, profile: 'dev-profile' };
+    expect(bedrockAws(cfg, path.join(tmp, 'missing.json'))).toEqual({ awsProfile: 'dev-profile', awsRegion: 'us-west-2' });
+    expect(bedrockAws(cfg, settings('{ not json'))).toEqual({ awsProfile: 'dev-profile', awsRegion: 'us-west-2' });
+    expect(bedrockAws(cfg, settings({ env: { AWS_PROFILE: 7, AWS_REGION: '' } }))).toEqual({ awsProfile: 'dev-profile', awsRegion: 'us-west-2' });
     expect(bedrockAws({ provider: 'bedrock' }, settings({ env: null }))).toEqual({ awsProfile: undefined, awsRegion: 'us-west-2' });
   });
 
@@ -273,7 +273,7 @@ describe('bedrockAws', () => {
     process.env.SWITCHBOARD_CLAUDE_SETTINGS = settings({ env: { AWS_PROFILE: 'claude-prof', AWS_REGION: 'eu-west-1' } });
     try {
       // Building the client reads no credentials; they're resolved on the first request, which isn't made here.
-      const c = makeClient({ provider: 'bedrock', profile: 'qa-dev' }) as unknown as { awsProfile: string | null; awsRegion: string };
+      const c = makeClient({ provider: 'bedrock', profile: 'dev-profile' }) as unknown as { awsProfile: string | null; awsRegion: string };
       expect([c.awsProfile, c.awsRegion]).toEqual(['claude-prof', 'eu-west-1']);
     } finally {
       if (was === undefined) delete process.env.SWITCHBOARD_CLAUDE_SETTINGS;

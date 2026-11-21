@@ -11,10 +11,14 @@ export interface Machine {
   enabled: boolean;
   /** Why its sessions can't be listed, e.g. `claude` missing from its PATH: the error text, shown in its row. */
   problem?: string;
+  /** AWS profile for this machine, parsed from its SSH ProxyCommand. */
+  awsProfile?: string;
+  /** AWS region for this machine, parsed from its SSH ProxyCommand. */
+  awsRegion?: string;
 }
 
 export type ReplyTarget =
-  | { kind: 'tmux'; machine: MachineId; pane: string; label: string } // pane = '%12', label = 'claymore:1'
+  | { kind: 'tmux'; machine: MachineId; pane: string; label: string } // pane = '%12', label = 'myproject:1'
   | { kind: 'herdr'; machine: MachineId; pane: string; label: string }
   | { kind: 'none' };
 
