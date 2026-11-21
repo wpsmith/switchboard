@@ -1,0 +1,1545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switchboard: the Claude settings editor</title>
+<style>
+  /* ---- The app's palette (src/renderer/styles.css) ---- */
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  :root {
+    color-scheme: light dark;
+    --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #646C76;
+    --win: #FFFFFF; --side: #EEEFF2; --line: #E3E5E8;
+    --teal: #0E7C74; --teal-soft: #E1F2F0; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
+    --wait: #996102; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
+    --late: #BA3E0C; --late-soft: #FFE7DA; --late-line: #F6C9B0;
+    --logo: #009999; --focus: #7CC4BD; --divider: #C9CED4;
+    --light-red: #FF5F57; --light-yellow: #FEBC2E; --light-green: #28C840;
+    --edge: rgba(0,0,0,.2); --shadow: rgba(20,30,45,.45); --backdrop: rgba(20,30,45,.25);
+    --hover: rgba(0,0,0,.035); --tint: rgba(0,0,0,.05); --tint-2: rgba(0,0,0,.06);
+    --idle: #B6BCC4; --off-ring: #A3AAB3; --dash: #B9C0C8; --folder: #6E93C2;
+    --field: #FFFFFF; --field-line: #D5D8DD; --chip-line: rgba(0,0,0,.14);
+    --bar-2: #FAFAFB; --card: #FCFCFD; --fill: #EEF0F2; --fill-2: #D9DDE2;
+    /* Editor token colours: Monaco's light and dark themes, which the app's editor follows */
+    --c-key: #0451A5; --c-str: #A31515; --c-num: #098658; --c-kw: #0000FF; --c-com: #008000; --c-pun: #5B6470;
+    --ui: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0D1014; --ink: #E4E7EB; --ink-2: #A3ACB7; --ink-3: #959EA9;
+      --win: #181B20; --side: #1F2329; --line: #2E333B;
+      --teal: #3DBDB0; --teal-soft: #16302E; --on-teal: #0A1A18; --on-ink: #181B20;
+      --wait: #F2B84B; --wait-soft: #33270D; --wait-line: #574215;
+      --late: #FF8F66; --late-soft: #3A1E12; --late-line: #66331C;
+      --logo: #FFFFFF; --focus: #5CC2B8; --divider: #3A4048;
+      --edge: rgba(255,255,255,.14); --shadow: rgba(0,0,0,.6); --backdrop: rgba(0,0,0,.5);
+      --hover: rgba(255,255,255,.04); --tint: rgba(255,255,255,.07); --tint-2: rgba(255,255,255,.08);
+      --idle: #5C646E; --off-ring: #6B737D; --dash: #4A515A; --folder: #7FA6D6;
+      --field: #23272D; --field-line: #3A4048; --chip-line: rgba(255,255,255,.16);
+      --bar-2: #1D2126; --card: #1E2227; --fill: #2A2F36; --fill-2: #363C44;
+      --c-key: #9CDCFE; --c-str: #CE9178; --c-num: #B5CEA8; --c-kw: #569CD6; --c-com: #6A9955; --c-pun: #A3ACB7;
+    }
+  }
+  html { background: var(--page); color: var(--ink); }
+  body { margin: 0; font: 15px/1.55 var(--ui); -webkit-font-smoothing: antialiased; }
+  button { cursor: pointer; font: inherit; color: inherit; }
+  button:disabled { cursor: default; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+  code, .mono { font-family: var(--mono); }
+  .errline { position: sticky; top: 0; z-index: 99; background: var(--late-soft); color: var(--late); border-bottom: 2px solid var(--late); font: 12px/1.5 var(--mono); padding: 6px 12px; }
+
+  /* ---- window (the app's) ---- */
+  .win { position: relative; background: var(--win); border-radius: 12px; overflow: hidden; font: 13px/1.42 var(--ui);
+    box-shadow: 0 0 0 .5px var(--edge), 0 24px 60px -18px var(--shadow); }
+  .bar { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--side); border-bottom: 1px solid var(--line); }
+  .lights { display: flex; gap: 8px; margin-right: 10px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1){background:var(--light-red)}.lights i:nth-child(2){background:var(--light-yellow)}.lights i:nth-child(3){background:var(--light-green)}
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .brand { color: var(--logo); display: block; }
+  .bdiv { width: 1px; height: 16px; background: var(--divider); }
+  .bar .title { border: 0; background: none; font-weight: 600; color: var(--ink-2); padding: 2px 6px; border-radius: 5px; }
+  .bar .title:hover { background: var(--tint-2); color: var(--ink); }
+  .bar .ver { margin-left: -4px; font-size: 11px; color: var(--ink-3); }
+  .views { margin-left: auto; display: inline-flex; gap: 1px; padding: 2px; border-radius: 8px; background: var(--fill-2); }
+  .views button { width: 30px; height: 24px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); display: grid; place-items: center; padding: 0; line-height: 0; }
+  .views button:hover { color: var(--ink); background: var(--tint-2); }
+  .body { display: grid; grid-template-columns: 280px minmax(0,1fr); height: 690px; }
+  .side { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+  .dot.busy { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+  .dot.idle { background: var(--idle); }
+  .dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--off-ring); }
+  .where { display: inline-flex; flex: none; color: var(--ink-3); }
+  .chip { font-size: 12px; border: 1px solid var(--chip-line); background: var(--field); border-radius: 6px; padding: 3px 9px; color: var(--ink); display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+  .chip:hover:not(:disabled) { border-color: var(--teal); }
+  .chip:disabled { opacity: .5; }
+  .chip.pri { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
+  .chip.warnb { background: var(--wait-soft); color: var(--wait); border-color: var(--wait); font-weight: 600; }
+  .chip.sm { font-size: 11px; padding: 1px 7px; }
+  .chip[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); }
+  .chip kbd { font: 10.5px var(--ui); opacity: .8; border: 0; background: none; padding: 0; color: inherit; }
+  .lnk { font-size: 12px; border: 0; background: none; color: var(--ink-2); padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
+  .lnk:hover { background: var(--tint-2); color: var(--ink); }
+  .lnk.t { color: var(--teal); }
+  .tag { font-size: 10.5px; font-weight: 600; border-radius: 4px; padding: 0 5px; white-space: nowrap; color: var(--ink-2); background: var(--tint-2); }
+  .tag.t { color: var(--teal); background: var(--teal-soft); }
+  .tag.w { color: var(--wait); background: var(--wait-soft); }
+  .tag.l { color: var(--late); background: var(--late-soft); }
+  .sp { flex: 1; }
+  .toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--ink); color: var(--on-ink); border-radius: 8px; padding: 7px 12px; font-size: 12.5px; max-width: 80%; box-shadow: 0 8px 20px -8px var(--shadow); z-index: 40; }
+
+  /* ---- the app's sidebar and agent header (agent screen) ---- */
+  .newbtn { font-size: 12.5px; font-weight: 600; margin: 12px 14px 0; width: calc(100% - 28px); border: 1px dashed var(--dash); background: var(--field); border-radius: 8px; padding: 7px; }
+  .sgrp { font: 600 11px var(--ui); color: var(--ink-3); padding: 14px 14px 6px; }
+  .sgrp ~ .sgrp { border-top: 1px solid var(--divider); margin-top: 6px; }
+  .item { display: flex; gap: 7px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 7px 14px; min-width: 0; }
+  .item:hover { background: var(--hover); }
+  .item.sel { background: var(--teal-soft); box-shadow: inset 3px 0 0 var(--teal); }
+  .item .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .name.dim { font-weight: 500; }
+  .item .end { margin-left: auto; color: var(--ink-3); font-size: 11.5px; }
+  .none { padding: 6px 14px 10px; color: var(--ink-3); }
+  .agmain { display: grid; grid-template-rows: auto minmax(0,1fr); min-width: 0; height: 690px; }
+  .head { padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .head .ttl { display: grid; min-width: 0; line-height: 1.3; }
+  .head .dot { align-self: flex-start; margin-top: 5px; }
+  .head .name { font-weight: 700; font-size: 14px; white-space: nowrap; }
+  .head .path { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
+  .via { margin-left: auto; font-size: 11.5px; color: var(--ink-2); background: var(--tint); border-radius: 5px; padding: 2px 7px; white-space: nowrap; }
+  .hbtn { border: 0; background: none; color: var(--ink-3); padding: 3px; border-radius: 6px; display: grid; place-items: center; line-height: 0; }
+  .hbtn:hover { background: var(--tint-2); color: var(--ink); }
+  .hbtn.gear { color: var(--ink-2); }
+  .hbtn.pulse { animation: pulse 1.4s ease-out 3; color: var(--teal); }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 var(--teal); } 100% { box-shadow: 0 0 0 9px transparent; } }
+  .thread { overflow-y: auto; padding: 16px 22px; display: grid; gap: 12px; align-content: start; }
+  .cm { display: grid; gap: 2px; max-width: 80%; }
+  .cm .meta { font-size: 11px; color: var(--ink-3); }
+  .cm.me { justify-self: end; }
+  .cm.me .txt { background: var(--ink); color: var(--on-ink); border-radius: 12px 12px 4px 12px; padding: 6px 11px; }
+  .tools { font-size: 11.5px; color: var(--ink-3); border-left: 2px solid var(--line); padding-left: 9px; }
+  .reach { border: 1px dashed var(--teal); background: var(--teal-soft); border-radius: 10px; padding: 10px 14px; display: grid; gap: 6px; max-width: 640px; }
+  .reach b { color: var(--teal); }
+  .reach .row { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; gap: 10px; align-items: center; }
+  .reach .row > :first-child { justify-self: center; color: var(--teal); }
+
+  /* ---- palette ---- */
+  .pal { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); width: 580px; z-index: 30; background: var(--win); border: 1px solid var(--chip-line); border-radius: 10px; box-shadow: 0 18px 44px -12px var(--shadow); overflow: hidden; }
+  .pal input { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: var(--win); color: var(--ink); font: 14px var(--ui); padding: 11px 14px; outline: none; }
+  .pal .pl { max-height: 320px; overflow-y: auto; padding: 4px 0; }
+  .prow2 { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; border: 0; background: none; padding: 6px 14px; font-size: 13px; }
+  .prow2.on { background: var(--teal-soft); }
+  .prow2 .cat { color: var(--ink-3); }
+  .prow2 .id { margin-left: auto; font: 11px var(--mono); color: var(--ink-3); }
+  .pal .pnone { padding: 10px 14px; color: var(--ink-3); }
+
+  /* ---- the file list ---- */
+  .fhead { padding: 10px 12px 8px; display: grid; gap: 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--side); z-index: 2; }
+  .fhead .r { display: flex; align-items: center; gap: 6px; }
+  .fhead h2 { margin: 0; font-size: 14px; }
+  .search { display: flex; align-items: center; gap: 6px; border: 1px solid var(--field-line); background: var(--field); border-radius: 7px; padding: 0 8px; color: var(--ink-3); }
+  .search input { border: 0; background: none; color: var(--ink); font: 12.5px var(--ui); padding: 6px 0; flex: 1; min-width: 0; outline: none; }
+  .search:focus-within { border-color: var(--teal); }
+  .fgh { font: 600 11px var(--ui); color: var(--ink-3); padding: 12px 12px 4px; display: flex; gap: 6px; align-items: center; letter-spacing: .02em; }
+  .fgh .cnt { background: var(--fill-2); color: var(--ink-2); border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
+  .fgh ~ .fgh { border-top: 1px solid var(--divider); margin-top: 6px; }
+  .phd { display: grid; grid-template-columns: 12px 16px minmax(0,1fr); column-gap: 2px; align-items: center; width: 100%; text-align: left; border: 0; background: none; padding: 6px 12px 3px; }
+  .phd:hover { background: var(--hover); }
+  .phd .car { color: var(--ink-3); font-size: 10px; }
+  .phd b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 6px; align-items: center; }
+  .phd .pp { grid-column: 3; font: 11px var(--mono); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .frow { display: flex; align-items: center; gap: 6px; padding-right: 10px; min-width: 0; }
+  .frow:hover { background: var(--hover); }
+  .frow.sel { background: var(--teal-soft); box-shadow: inset 3px 0 0 var(--teal); }
+  .frow.in { padding-left: 18px; }
+  .fbtn { flex: 1; min-width: 0; display: grid; text-align: left; border: 0; background: none; padding: 5px 0 5px 12px; line-height: 1.3; }
+  .fbtn .fn { font: 12px var(--mono); display: flex; gap: 5px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fbtn .fs { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .frow.missing .fn { color: var(--ink-3); }
+  .udot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); flex: none; }
+  .fnote { padding: 6px 12px 10px 30px; font-size: 11px; color: var(--ink-3); }
+
+  /* ---- editor screen ---- */
+  .edmain { display: grid; grid-template-columns: minmax(0,1fr) 360px; min-width: 0; height: 690px; position: relative; }
+  .edmain.noright { grid-template-columns: minmax(0,1fr); }
+  .edcol { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); }
+  .edmain.noright .edcol { border-right: 0; }
+  .tb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); min-width: 0; }
+  .tbl { display: grid; min-width: 0; line-height: 1.3; flex: 1 1 240px; }
+  .tpath { font: 12px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+  .tgrp { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tgrp .uns { color: var(--ink); font-weight: 600; }
+  .tb .ro { font-size: 12px; color: var(--ink-2); display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+  .pb { border-bottom: 1px solid var(--line); font-size: 12px; }
+  .pbr { display: flex; align-items: center; gap: 8px; padding: 4px 12px; min-width: 0; }
+  .pcount { border: 0; background: none; padding: 2px 6px; margin-left: -6px; border-radius: 5px; display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; color: var(--ink-2); }
+  .pcount:hover { background: var(--tint-2); }
+  .pcount.e { color: var(--late); font-weight: 600; } .pcount.w { color: var(--wait); font-weight: 600; } .pcount.ok { color: var(--teal); }
+  .schemaln { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .plist { max-height: 132px; overflow-y: auto; border-top: 1px solid var(--line); background: var(--bar-2); }
+  .prow { display: grid; grid-template-columns: 16px 118px minmax(0,1fr); gap: 6px; width: 100%; text-align: left; border: 0; background: none; padding: 3px 12px; font-size: 12px; align-items: baseline; }
+  .prow:hover { background: var(--tint-2); }
+  .prow .pl { color: var(--ink-3); font: 11.5px var(--mono); white-space: nowrap; }
+  .prow .pm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ie { color: var(--late); } .iw2 { color: var(--wait); }
+  .bn:empty { display: none; }
+  .bnr { display: flex; gap: 9px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+  .bnr > svg { flex: none; margin-top: 2px; }
+  .bnr .bt { flex: 1; min-width: 0; display: grid; gap: 3px; }
+  .bnr.ok { background: var(--teal-soft); } .bnr.ok > svg { color: var(--teal); }
+  .bnr.warn { background: var(--wait-soft); border-bottom-color: var(--wait-line); } .bnr.warn > svg { color: var(--wait); }
+  .bnr.info { background: var(--bar-2); color: var(--ink-2); }
+  .bnr .bpath { font: 11.5px/1.45 var(--mono); color: var(--ink); word-break: break-all; }
+  .bnr .x { border: 0; background: none; color: var(--ink-3); padding: 0 4px; font-size: 16px; line-height: 1; }
+  .code { flex: 1; min-height: 0; position: relative; background: var(--win); }
+  .cscroll { position: absolute; inset: 0; overflow: auto; display: flex; align-items: flex-start; }
+  .gut { position: sticky; left: 0; z-index: 3; margin: 0; padding: 8px 10px 8px 12px; min-height: 100%; text-align: right; color: var(--ink-3); background: var(--bar-2); border-right: 1px solid var(--line); font: 12.5px/19px var(--mono); user-select: none; flex: none; min-width: 46px; }
+  .gut span { display: block; }
+  .gut .e { color: var(--late); font-weight: 700; } .gut .w { color: var(--wait); font-weight: 700; }
+  .inner { position: relative; flex: 1 0 auto; min-height: 100%; }
+  .hl, .ta { margin: 0; padding: 8px 28px 8px 12px; font: 12.5px/19px var(--mono); font-variant-ligatures: none; letter-spacing: 0; white-space: pre; tab-size: 2; border: 0; color: var(--ink); }
+  .ta { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: var(--ink); outline: none; -webkit-appearance: none; appearance: none; overflow-wrap: normal; z-index: 1; }
+  .ta::selection { background: rgba(14,124,116,.28); color: transparent; }
+  .ta[readonly] { caret-color: transparent; }
+  .t-k { color: var(--c-key); } .t-s { color: var(--c-str); } .t-n { color: var(--c-num); } .t-b { color: var(--c-kw); } .t-c { color: var(--c-com); font-style: italic; } .t-p { color: var(--c-pun); }
+  .sq-e, .sq-s { text-decoration: underline wavy var(--late); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+  .sq-w { text-decoration: underline wavy var(--wait); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+  .cmp { position: absolute; z-index: 5; width: 430px; background: var(--card); border: 1px solid var(--chip-line); border-radius: 6px; box-shadow: 0 10px 26px -8px var(--shadow); font: 12.5px/1.4 var(--ui); overflow: hidden; }
+  .ci { display: flex; gap: 7px; align-items: center; padding: 3px 8px; cursor: pointer; }
+  .ci.on { background: var(--teal-soft); }
+  .ci .cic { color: var(--folder); display: inline-flex; }
+  .ci .cil { font-family: var(--mono); font-size: 12px; } .ci .cil b { color: var(--teal); }
+  .ci .cit { margin-left: auto; color: var(--ink-3); font-size: 11px; }
+  .cd { border-top: 1px solid var(--line); padding: 6px 9px 7px; color: var(--ink-2); font-size: 12px; display: grid; gap: 2px; }
+  .cd b { color: var(--ink); font-family: var(--mono); font-weight: 600; }
+  .cd .src { color: var(--ink-3); font-size: 11px; }
+  .alt { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .altb { flex: 1; min-height: 0; overflow: auto; background: var(--win); }
+  .dgrid { display: grid; grid-template-columns: 40px minmax(0,1fr) 40px minmax(0,1fr); font: 12px/19px var(--mono); min-width: 0; }
+  .dgrid .h { position: sticky; top: 0; z-index: 2; font: 600 11.5px/1.3 var(--ui); padding: 6px 10px; background: var(--side); border-bottom: 1px solid var(--line); color: var(--ink-2); }
+  .dgrid .n { color: var(--ink-3); text-align: right; padding-right: 8px; background: var(--bar-2); user-select: none; }
+  .dgrid .c { white-space: pre; overflow: hidden; text-overflow: ellipsis; padding: 0 8px; }
+  .dgrid .c.del, .dgrid .n.del { background: var(--late-soft); }
+  .dgrid .c.add, .dgrid .n.add { background: var(--teal-soft); }
+  .dgrid .c.gap { background: repeating-linear-gradient(45deg, transparent 0 5px, var(--tint) 5px 7px); }
+  .dgrid .mid { border-left: 1px solid var(--line); }
+  .empty { flex: 1; display: grid; place-content: center; justify-items: start; gap: 10px; padding: 30px; color: var(--ink-2); max-width: 520px; margin: 0 auto; }
+  .empty h3 { margin: 0; color: var(--ink); font-size: 15px; }
+
+  /* ---- right column: insights and previous versions ---- */
+  .right { overflow-y: auto; background: var(--bar-2); min-width: 0; padding-bottom: 16px; }
+  .ih { padding: 12px 14px 10px; display: grid; gap: 6px; border-bottom: 1px solid var(--line); background: var(--win); }
+  .ihk { font: 700 11px var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); display: flex; gap: 6px; align-items: center; }
+  .ihs { font-size: 12px; color: var(--ink-2); }
+  .model { font-size: 12px; display: flex; gap: 6px; align-items: flex-start; color: var(--teal); background: var(--teal-soft); border-radius: 7px; padding: 5px 8px; }
+  .model svg { flex: none; margin-top: 2px; }
+  .model.off { color: var(--ink-2); background: var(--fill); display: block; }
+  .model.off .lnk { padding: 0; font-size: 12px; }
+  .cov { font-size: 14.5px; font-weight: 600; line-height: 1.3; margin-top: 2px; }
+  .cov b { color: var(--teal); }
+  .cov2 { font-size: 12px; color: var(--ink-3); }
+  .msum { margin: 2px 0 0; padding: 4px 0 4px 10px; border-left: 3px solid var(--teal); font-size: 12.5px; color: var(--ink-2); }
+  .msum span { display: block; font-size: 11px; color: var(--ink-3); }
+  .idis { margin: 10px 12px 0; padding: 7px 10px; border-radius: 8px; background: var(--late-soft); color: var(--late); font-size: 12.5px; font-weight: 600; }
+  .isec { font: 700 11px var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); padding: 14px 14px 6px; display: flex; gap: 6px; align-items: center; }
+  .isec .cnt { background: var(--fill-2); color: var(--ink-2); border-radius: 999px; padding: 0 6px; font-size: 10.5px; letter-spacing: 0; }
+  .isub { font-size: 11.5px; color: var(--ink-3); padding: 0 14px 6px; margin-top: -3px; }
+  .ic { background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px 9px; margin: 0 12px 7px; display: grid; gap: 3px; font-size: 12.5px; }
+  .ic .ir { display: flex; gap: 6px; align-items: center; min-width: 0; }
+  .rule { font: 12px var(--mono); background: var(--tint-2); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .risk { margin-left: auto; font-size: 10.5px; font-weight: 700; border-radius: 999px; padding: 0 7px; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+  .risk.low { color: var(--teal); background: var(--teal-soft); }
+  .risk.medium { color: var(--wait); background: var(--wait-soft); }
+  .risk.high { color: var(--late); background: var(--late-soft); }
+  .ic .im { color: var(--ink-2); font-size: 12px; }
+  .ic .im b { color: var(--ink); font-weight: 600; }
+  .ic .iw { color: var(--ink); }
+  .ic .iw .src { color: var(--ink-3); font-size: 11px; }
+  .ic .iwide { color: var(--wait); font-size: 12px; }
+  .ic .acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 3px; }
+  .ic .ex { margin: 3px 0 0; padding: 5px 8px; list-style: none; background: var(--fill); border-radius: 6px; font: 11.5px/1.6 var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
+  .ic .ex .src { font: 11px var(--ui); color: var(--ink-3); }
+  .ic.done { border-color: var(--teal); background: var(--teal-soft); grid-template-columns: auto minmax(0,1fr) auto; align-items: center; column-gap: 7px; }
+  .ic.done > svg { color: var(--teal); }
+  .ic.done .dn { font-size: 12px; color: var(--ink-2); }
+  .ic.done .dn b { color: var(--teal); }
+  .kind { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--ink-3); }
+  .flist { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 12px; color: var(--ink-2); }
+  .flist li b { color: var(--ink); font-weight: 600; }
+  .inone { padding: 0 14px 4px; color: var(--ink-3); font-size: 12px; }
+  .vh { padding: 12px 14px; display: flex; gap: 8px; align-items: flex-start; border-bottom: 1px solid var(--line); background: var(--win); }
+  .vh .vt { display: grid; min-width: 0; }
+  .vh b { font-size: 14px; }
+  .vh .mono { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vrow { margin: 8px 12px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); display: grid; gap: 5px; }
+  .vrow .vr1 { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .vrow .vr1 b { font-size: 13px; }
+  .vrow .vr1 .sz { color: var(--ink-3); font-size: 12px; }
+  .vrow .vn { font: 11px var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+  .vrow .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .vrow.on { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+  .vfoot { margin: 12px 14px 0; font-size: 11.5px; color: var(--ink-3); }
+  .vfoot .mono { word-break: break-all; }
+
+  /* ---- dialogs ---- */
+  .ov { position: absolute; inset: 38px 0 0 0; background: var(--backdrop); display: flex; justify-content: center; align-items: flex-start; padding-top: 60px; z-index: 25; }
+  .dlg { width: 560px; max-width: 92%; background: var(--win); border-radius: 12px; box-shadow: 0 24px 60px -18px var(--shadow), 0 0 0 .5px var(--edge); padding: 16px 18px 14px; display: grid; gap: 10px; font-size: 13px; }
+  .dlg h3 { margin: 0; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+  .dlg h3 svg { flex: none; }
+  .dlg p { margin: 0; color: var(--ink-2); }
+  .dlg .dl { margin: 0; padding: 6px 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; background: var(--bar-2); max-height: 220px; overflow-y: auto; }
+  .dlg .dl li { display: grid; grid-template-columns: 70px minmax(0,1fr); gap: 8px; padding: 3px 10px; font-size: 12.5px; }
+  .dlg .dl li .pl { font: 11.5px var(--mono); color: var(--ink-3); }
+  .dlg .dl.files li { grid-template-columns: minmax(0,1fr); gap: 1px; padding: 5px 10px; }
+  .dlg .dl.files .mono { font-size: 11.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+  .dlg .btns { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+  .dlg .btns .chip { font-size: 12.5px; padding: 5px 12px; }
+  .dlg .note { font-size: 12px; color: var(--ink-3); }
+  .dlg .stat { font-size: 12px; color: var(--teal); }
+
+  /* ---- the page around the window ---- */
+  .page { max-width: 1400px; margin: 0 auto; padding: 16px 28px 80px; }
+  h1 { font-size: 22px; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 3px; }
+  .lede { color: var(--ink-2); margin: 0 0 10px; font-size: 14px; max-width: 120ch; }
+  .lavish-hint { margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; background: var(--wait-soft); border: 1px solid var(--wait-line); font-size: 13px; }
+  .demo { display: flex; gap: 6px 14px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+  .demo .g { display: inline-flex; gap: 5px; align-items: center; }
+  .demo button { font-size: 12.5px; border: 1px solid var(--chip-line); background: var(--field); border-radius: 7px; padding: 3px 9px; }
+  .demo button:hover { border-color: var(--teal); }
+  .demo button[aria-pressed="true"] { background: var(--teal-soft); border-color: var(--teal); color: var(--teal); font-weight: 600; }
+  kbd { font: 12px var(--ui); border: 1px solid var(--chip-line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--field); }
+  .annos { margin-top: 22px; display: grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); gap: 16px; }
+  .annos > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; font-size: 14px; }
+  .annos h2 { font-size: 15px; margin: 0 0 6px; }
+  .annos ol, .annos ul { margin: 0; padding-left: 20px; color: var(--ink-2); }
+  .annos li { margin: 5px 0; }
+  .annos li b { color: var(--ink); }
+  .annos code { font-size: .9em; background: var(--tint-2); padding: 0 4px; border-radius: 4px; }
+  .annos .ref { color: var(--teal); font-weight: 600; white-space: nowrap; }
+  /* Narrower windows (Lavish's frame is about 1000 px): slimmer side columns, and the toolbar wraps. */
+  @media (max-width: 1300px) { .body { grid-template-columns: 236px minmax(0,1fr); } .edmain { grid-template-columns: minmax(0,1fr) 312px; } .page { padding: 16px 20px 80px; } }
+  @media (prefers-reduced-motion: reduce) { .hbtn.pulse { animation: none; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <h1>Switchboard: the Claude settings editor</h1>
+  <p class="lede">One screen for every Claude settings file on this Mac, with a JSON editor, safe saves with backups, and permission insights. Everything is clickable: open files on the left, type in the editor (try <code>"attr</code> on a new line in the user file), apply insights, save, and open Previous versions. Notes for each part are below the window, with the spec section each one follows. The data is made up.</p>
+  <p class="lavish-hint" id="lavish-hint" hidden>In Lavish, buttons work while Annotate is on. Turn <b>Annotate</b> off (top right, or <kbd>⌘I</kbd>) to click and type without opening a note; turn it back on to leave notes. Changes last until the page reloads.</p>
+  <div class="demo" id="demo"></div>
+  <div class="win" id="win">
+    <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand" viewBox="0 0 76 12" xmlns="http://www.w3.org/2000/svg"> <path fill="currentColor" d="M0 0h76v12H0z" fill-rule="evenodd" /> </svg><span class="bdiv" aria-hidden="true"></span><button class="title" data-act="home" title="Back to Home">Switchboard</button><span class="ver" title="Switchboard version 0.1.0">0.1.0</span></span>
+      <div class="views" id="views" role="group" aria-label="View">
+        <button type="button" data-act="view" aria-label="Home" title="Home (⌘1)"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 7.3L8 2.8l5.5 4.5V13a.7.7 0 0 1-.7.7H9.6V10H6.4v3.7H3.2a.7.7 0 0 1-.7-.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
+        <button type="button" data-act="view" aria-label="Overview" title="Overview (⌘2)"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.3" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2.3" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+        <button type="button" data-act="view" aria-label="Focus" title="Focus (⌘3)"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 5.5v-2a1 1 0 0 1 1-1h2M10.5 2.5h2a1 1 0 0 1 1 1v2M13.5 10.5v2a1 1 0 0 1-1 1h-2M5.5 13.5h-2a1 1 0 0 1-1-1v-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="2.1" fill="currentColor"/></svg></button>
+      </div></div>
+    <div class="body">
+      <nav class="side" id="fside" aria-label="Claude settings files">
+        <div class="fhead">
+          <div class="r"><button class="lnk" data-act="back" style="padding-left:2px">← Back to agents</button></div>
+          <h2>Claude settings</h2>
+          <label class="search"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="7" cy="7" r="4.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.2 10.2l3.3 3.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><input id="fsearch" type="search" placeholder="Filter by file, project or path" aria-label="Filter files by name, project or path"></label>
+        </div>
+        <div id="flist"></div>
+      </nav>
+      <nav class="side" id="aside" aria-label="Agents" hidden></nav>
+      <section class="edmain" id="edmain" aria-label="Claude settings editor">
+        <div class="edcol">
+          <div class="tb" id="tb"></div>
+          <div class="pb" id="pb"></div>
+          <div class="bn" id="bn"></div>
+          <div class="code" id="code">
+            <div class="cscroll" id="cscroll">
+              <pre class="gut" id="gut" aria-hidden="true"></pre>
+              <div class="inner" id="inner"><pre class="hl" id="hl" aria-hidden="true"></pre><textarea class="ta" id="ta" spellcheck="false" wrap="off" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea><div class="cmp" id="cmp" hidden></div></div>
+            </div>
+          </div>
+          <div class="alt" id="alt" hidden></div>
+          <div class="empty" id="empty" hidden></div>
+        </div>
+        <aside class="right" id="right" aria-label="Insights and previous versions"></aside>
+      </section>
+      <section class="agmain" id="agmain" hidden></section>
+    </div>
+    <div class="pal" id="pal" hidden role="dialog" aria-label="Command palette"><input id="palq" placeholder="Type a command" aria-label="Command"><div class="pl" id="pall" role="listbox"></div></div>
+    <div id="ovl"></div>
+    <div id="toast"></div>
+  </div>
+  <section class="annos" id="annos" aria-label="Notes"></section>
+</main>
+
+<script>
+// ---------- errors: never go blank ----------
+function showError(msg) {
+  let box = document.getElementById('errline');
+  if (!box) { box = document.createElement('div'); box.id = 'errline'; box.className = 'errline'; box.setAttribute('role', 'alert'); document.body.prepend(box); }
+  box.textContent = 'The mockup hit an error: ' + msg + '. Reload the page; if it stays, send this line to the agent.';
+}
+window.addEventListener('error', e => showError(e.message || String(e.error)));
+window.addEventListener('unhandledrejection', e => showError(String(e.reason)));
+// This page keeps everything in memory. It never touches localStorage, history or the clipboard, which throw in
+// Lavish's sandboxed iframe (allow-scripts, no allow-same-origin).
+
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lineOf = (t, pos) => { let n = 0; for (let i = 0; i < pos && i < t.length; i++) if (t.charCodeAt(i) === 10) n++; return n; };
+const colOf = (t, pos) => pos - (t.lastIndexOf('\n', pos - 1) + 1);
+const bytes = t => new TextEncoder().encode(t).length;
+const size = n => n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KB';
+const plural = (n, w, ws = w + 's') => `${n} ${n === 1 ? w : ws}`;
+const basename = p => p.slice(p.lastIndexOf('/') + 1);
+
+// The mock clock reads 21 Nov 2026, 16:40 when the page loads.
+const T0 = new Date(2026, 10, 21, 16, 40, 7).getTime(), LOADED = Date.now();
+const now = () => new Date(T0 + (Date.now() - LOADED));
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const hm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+const dayStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+function when(d) { const dd = Math.round((dayStart(now()) - dayStart(d)) / 864e5); return dd === 0 ? 'Today ' + hm(d) : dd === 1 ? 'Yesterday ' + hm(d) : d.getDate() + ' ' + MON[d.getMonth()] + ' ' + hm(d); }
+const at = (daysAgo, h, m) => { const d = new Date(T0 - daysAgo * 864e5); d.setHours(h, m, 12, 345); return d; };
+const stamp = d => d.toISOString().replace(/:/g, '-');
+// <stable-id> is the first 16 hex characters of the SHA-256 of the real path (spec 5.5). A mockup stand-in: two FNV-1a hashes.
+function sid(p) { let a = 0x811c9dc5, b = 0x9e3779b9; for (let i = 0; i < p.length; i++) { const c = p.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822507) >>> 0; } return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0'); }
+const BACKUPS = '~/Library/Application Support/Switchboard/backups';
+const backupDir = f => `${BACKUPS}/${f.kind}/${sid(f.path)}/`;
+const backupPath = (f, d) => backupDir(f) + `${f.file}.${stamp(d)}.bak`;
+
+// ---------- icons ----------
+const ic = (d, w = 13) => `<svg viewBox="0 0 16 16" width="${w}" height="${w}" aria-hidden="true">${d}</svg>`;
+const I = {
+  laptop: ic('<rect x="3" y="3.5" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 12.5h13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>'),
+  lock: ic('<rect x="3" y="7" width="10" height="6.5" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.3 7V5a2.7 2.7 0 0 1 5.4 0v2" fill="none" stroke="currentColor" stroke-width="1.4"/>'),
+  check: ic('<path d="M3.5 8.4l3 3 6-6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'),
+  err: ic('<circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'),
+  warn: ic('<path d="M8 2.5l6 10.5H2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.5v3M8 11.3v.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>'),
+  hist: ic('<path d="M2.8 8a5.2 5.2 0 1 0 1.5-3.7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M2.5 2.8v2.6h2.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 5v3.2l2 1.3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'),
+  shield: ic('<path d="M8 2l5 2v4c0 3-2.2 5-5 6-2.8-1-5-3-5-6V4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>'),
+  info: ic('<circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v4M8 4.9v.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>'),
+  spark: ic('<path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>'),
+  prop: ic('<rect x="3" y="3" width="10" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 8h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>', 12),
+  enumv: ic('<path d="M3 4.5h10M3 8h10M3 11.5h6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>', 12),
+  tool: ic('<path d="M9.5 3a3 3 0 0 0-3.2 4L3 10.3 5.7 13 9 9.7a3 3 0 0 0 4-3.2l-1.8 1.8-2-.5-.5-2z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>', 12),
+  bell: ic('<path d="M8 2.2a3.6 3.6 0 0 0-3.6 3.6v2.3l-1.2 2.3h9.6l-1.2-2.3V5.8A3.6 3.6 0 0 0 8 2.2zM6.6 12.2a1.4 1.4 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>', 16),
+  trash: ic('<path d="M3 4.5h10M6.3 4.5V3h3.4v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>', 16),
+  gear: ic('<circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M3.6 12.4l1.3-1.3M11.1 4.9l1.3-1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>', 16),
+};
+
+// ---------- the schema: the parts this mockup checks (spec 3 and 5.4). Descriptions are paraphrased stand-ins. ----------
+const KEYS = {
+  '$schema': ['string', 'The JSON schema this file follows.'],
+  alwaysThinkingEnabled: ['boolean', 'Turn on extended thinking by default.'],
+  apiKeyHelper: ['string', 'A script that prints the API key to use for requests.'],
+  attribution: ['object', 'Customize the attribution Claude adds to git commits and pull requests.'],
+  cleanupPeriodDays: ['number', 'How many days to keep chat transcripts before deleting them. Default 30.'],
+  companyAnnouncements: ['array', 'Announcements shown to everyone at startup.'],
+  disableAllHooks: ['boolean', 'Turn off every hook.'],
+  enableAllProjectMcpServers: ['boolean', "Approve every MCP server in a project's .mcp.json."],
+  enabledPlugins: ['object', 'Plugins that are turned on, by plugin and marketplace.'],
+  env: ['object', 'Environment variables set for every session.'],
+  forceLoginMethod: ['string', 'Limit sign-in to one login method.'],
+  hooks: ['object', 'Commands to run before or after tool uses and other events.'],
+  includeCoAuthoredBy: ['boolean', 'Whether to add a Co-Authored-By line to commits. Use attribution instead.', true],
+  model: ['string', 'The model to use by default.'],
+  outputStyle: ['string', 'The output style to use.'],
+  permissions: ['object', 'Rules for which tools Claude may use without asking.'],
+  spinnerTipsEnabled: ['boolean', 'Show tips in the spinner.'],
+  statusLine: ['object', 'A custom status line.'],
+};
+const PERM_KEYS = {
+  allow: ['array', 'Rules for tool uses that run without asking.'],
+  ask: ['array', 'Rules for tool uses that always ask first.'],
+  deny: ['array', 'Rules for tool uses that are never allowed. Deny wins over ask and allow.'],
+  defaultMode: ['string', 'The permission mode a session starts in.'],
+  disableBypassPermissionsMode: ['string', 'Set to "disable" to turn off bypass mode.'],
+  disableAutoMode: ['string', 'Set to "disable" to turn off auto mode.'],
+  additionalDirectories: ['array', 'More folders Claude may work in.'],
+};
+const MODES = ['acceptEdits', 'bypassPermissions', 'default', 'delegate', 'dontAsk', 'plan', 'auto', 'manual'];
+const TOOLS = 'Agent|Artifact|Bash|Cd|Edit|EnterWorktree|ExitPlanMode|Glob|Grep|KillShell|LSP|Monitor|MultiEdit|NotebookEdit|PowerShell|Read|ShareOnboardingGuide|Skill|TaskCreate|TaskGet|TaskList|TaskOutput|TaskStop|TaskUpdate|TodoWrite|ToolSearch|WebFetch|WebSearch|Workflow|Write'.split('|');
+const RULE = new RegExp(`^((${TOOLS.join('|')})(\\([^)]+\\))?|mcp__.*)$`);
+
+// ---------- a strict JSON parser that keeps offsets (Claude Code's files are plain JSON, spec 3) ----------
+function parseJSON(src) {
+  let i = 0;
+  const fail = (msg, pos = i) => { throw { pos: Math.min(pos, src.length), msg }; };
+  const ws = () => { for (;;) { const c = src[i]; if (c === ' ' || c === '\t' || c === '\n' || c === '\r') i++; else if (c === '/' && (src[i + 1] === '/' || src[i + 1] === '*')) fail("Comments aren't allowed: Claude Code's settings are plain JSON"); else return; } };
+  function str() {
+    const s = i++;
+    while (i < src.length) {
+      const c = src[i];
+      if (c === '"') { i++; try { return JSON.parse(src.slice(s, i)); } catch { fail('Invalid escape in string', s); } }
+      if (c === '\n') break;
+      i += c === '\\' ? 2 : 1;
+    }
+    fail('Unterminated string', s);
+  }
+  function value() {
+    ws();
+    const c = src[i], start = i;
+    if (c === '{') {
+      i++; const props = []; ws();
+      if (src[i] === '}') { i++; return { type: 'object', props, start, end: i }; }
+      for (;;) {
+        ws();
+        if (src[i] !== '"') fail(i >= src.length ? 'Unexpected end of file' : 'Property name expected');
+        const ks = i, key = str(), ke = i; ws();
+        if (src[i] !== ':') fail('Colon expected'); i++;
+        props.push({ key, ks, ke, v: value() }); ws();
+        if (src[i] === ',') { const cp = i++; ws(); if (src[i] === '}') fail("Trailing comma isn't allowed in Claude Code's settings", cp); continue; }
+        if (src[i] === '}') { i++; return { type: 'object', props, start, end: i }; }
+        fail(i >= src.length ? 'Unexpected end of file: "}" expected' : 'Comma expected');
+      }
+    }
+    if (c === '[') {
+      i++; const items = []; ws();
+      if (src[i] === ']') { i++; return { type: 'array', items, start, end: i }; }
+      for (;;) {
+        items.push(value()); ws();
+        if (src[i] === ',') { const cp = i++; ws(); if (src[i] === ']') fail("Trailing comma isn't allowed in Claude Code's settings", cp); continue; }
+        if (src[i] === ']') { i++; return { type: 'array', items, start, end: i }; }
+        fail(i >= src.length ? 'Unexpected end of file: "]" expected' : 'Comma expected');
+      }
+    }
+    if (c === '"') { const v = str(); return { type: 'string', value: v, start, end: i }; }
+    const m = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/.exec(src.slice(i, i + 40));
+    if (m && m[0] && m[0] !== '-') { i += m[0].length; return { type: 'number', value: +m[0], start, end: i }; }
+    for (const [w, v] of [['true', true], ['false', false], ['null', null]]) if (src.startsWith(w, i)) { i += w.length; return { type: v === null ? 'null' : 'boolean', value: v, start, end: i }; }
+    fail(i >= src.length ? 'Unexpected end of file: a value is missing' : 'Value expected');
+  }
+  try { const root = value(); ws(); if (i < src.length) fail('End of file expected'); return { ok: true, root }; }
+  catch (e) { if (e && typeof e.pos === 'number') return { ok: false, err: e }; throw e; }
+}
+
+function schemaProblems(root) {
+  const out = [], add = (sev, s, e, msg) => out.push({ sev, s, e, msg });
+  if (root.type !== 'object') { add('err', root.start, root.end, 'Expected an object.'); return out; }
+  for (const p of root.props) {
+    const k = KEYS[p.key];
+    if (k && k[2]) add('warn', p.ks, p.ke, `${p.key} is deprecated. Use attribution instead.`);
+    if (k && p.v.type !== k[0]) add('err', p.v.start, p.v.end, `Incorrect type. Expected "${k[0]}".`);
+    if (p.key === 'env' && p.v.type === 'object') for (const q of p.v.props) if (q.v.type !== 'string') add('err', q.v.start, q.v.end, 'Incorrect type. Expected "string".');
+    if (p.key !== 'permissions' || p.v.type !== 'object') continue;
+    for (const q of p.v.props) {
+      if (!PERM_KEYS[q.key]) { add('err', q.ks, q.ke, `Property ${q.key} is not allowed.`); continue; }
+      if (['allow', 'deny', 'ask'].includes(q.key) && q.v.type === 'array') {
+        const seen = new Set();
+        for (const it of q.v.items) {
+          if (it.type !== 'string') { add('err', it.start, it.end, 'Incorrect type. Expected "string".'); continue; }
+          if (!RULE.test(it.value)) add('err', it.start, it.end, `"${it.value}" doesn't match the permission rule pattern.`);
+          if (seen.has(it.value)) add('err', it.start, it.end, `Array has duplicate items: "${it.value}".`);
+          seen.add(it.value);
+        }
+      }
+      if (q.key === 'defaultMode' && (q.v.type !== 'string' || !MODES.includes(q.v.value))) add('err', q.v.start, q.v.end, `Value is not accepted. Valid values: ${MODES.map(m => `"${m}"`).join(', ')}.`);
+    }
+  }
+  return out;
+}
+
+// ---------- permission lists, and edits that touch only the rule (spec 5.6: comment-preserving edits via jsonc.ts) ----------
+const EMPTY = { allow: [], deny: [], ask: [] };
+function findList(root, list) {
+  const perms = root.props.find(p => p.key === 'permissions')?.v;
+  const arr = perms?.type === 'object' ? perms.props.find(p => p.key === list)?.v : null;
+  return { perms, arr: arr?.type === 'array' ? arr : null };
+}
+function listsOfRoot(root) {
+  const out = { allow: [], deny: [], ask: [] };
+  if (root?.type !== 'object') return out;
+  for (const l of ['allow', 'deny', 'ask']) out[l] = (findList(root, l).arr?.items || []).filter(x => x.type === 'string').map(x => x.value);
+  return out;
+}
+const listsOf = text => { if (text == null) return EMPTY; const p = parseJSON(text); return p.ok ? listsOfRoot(p.root) : EMPTY; };
+const indentAt = (t, pos) => /^[ \t]*/.exec(t.slice(t.lastIndexOf('\n', pos - 1) + 1))[0];
+function insertProp(t, obj, key, val, ind) {
+  const entry = `${JSON.stringify(key)}: ${val}`;
+  if (!obj.props.length) return t.slice(0, obj.start + 1) + '\n' + ind + entry + '\n' + indentAt(t, obj.start) + t.slice(obj.end - 1);
+  const last = obj.props[obj.props.length - 1];
+  return t.slice(0, last.v.end) + ',\n' + ind + entry + t.slice(last.v.end);
+}
+function addRule(t, list, rule) {
+  const p = parseJSON(t); if (!p.ok || p.root.type !== 'object') return t;
+  const { perms, arr } = findList(p.root, list), lit = JSON.stringify(rule);
+  if (arr) {
+    if (!arr.items.length) { const ind = indentAt(t, arr.start); return t.slice(0, arr.start) + `[\n${ind}  ${lit}\n${ind}]` + t.slice(arr.end); }
+    const last = arr.items[arr.items.length - 1];
+    return t.slice(0, last.end) + ',\n' + indentAt(t, last.start) + lit + t.slice(last.end);
+  }
+  if (perms?.type === 'object') { const ind = perms.props.length ? indentAt(t, perms.props[0].ks) : indentAt(t, perms.start) + '  '; return insertProp(t, perms, list, `[\n${ind}  ${lit}\n${ind}]`, ind); }
+  const ind = p.root.props.length ? indentAt(t, p.root.props[0].ks) : '  ';
+  return insertProp(t, p.root, 'permissions', `{\n${ind}  "${list}": [\n${ind}    ${lit}\n${ind}  ]\n${ind}}`, ind);
+}
+function removeRule(t, list, rule) {
+  const p = parseJSON(t); if (!p.ok || p.root.type !== 'object') return t;
+  const { arr } = findList(p.root, list); if (!arr) return t;
+  const k = arr.items.findIndex(x => x.type === 'string' && x.value === rule); if (k < 0) return t;
+  const it = arr.items[k];
+  if (arr.items.length === 1) return t.slice(0, arr.start) + '[]' + t.slice(arr.end);
+  if (k < arr.items.length - 1) return t.slice(0, it.start) + t.slice(arr.items[k + 1].start);
+  return t.slice(0, arr.items[k - 1].end) + t.slice(it.end);
+}
+function ruleLine(t, list, rule) { const p = parseJSON(t); const it = p.ok && findList(p.root, list).arr?.items.find(x => x.value === rule); return it ? lineOf(t, it.start) + 1 : null; }
+
+// ---------- the rule matcher (spec 5.6), cut down: exact, ":*", " *", trailing "*" and "**", MCP servers ----------
+// ponytail: prefix matching only. The app's matcher also does wildcards mid-rule, compound commands and path prefixes.
+const norm = r => r.replace(/ \*\)$/, ':*)');
+const split = r => { const m = /^(\w+)(?:\((.*)\))?$/.exec(r); return m ? { tool: m[1], spec: m[2] ?? null } : { tool: r, spec: null }; };
+function covers(a, b) {
+  if (norm(a) === norm(b)) return true;
+  if (a.startsWith('mcp__') && b.startsWith(a + '__')) return true;
+  const A = split(a), B = split(b);
+  if (A.tool !== B.tool) return false;
+  if (A.spec == null) return true;
+  if (B.spec == null) return false;
+  const m = /^(.*?)(:\*| \*|\*\*|\*)$/.exec(A.spec);
+  return m ? B.spec.startsWith(m[1]) : false;
+}
+const HIGH = ['bash', 'sh', 'zsh', 'python', 'python3', 'node', 'npx', 'eval', 'env', 'xargs', 'sudo', 'curl', 'wget', 'ssh', 'scp', 'rm'];
+function floorRisk(r) { const { tool, spec } = split(r); if (tool === 'Bash' && HIGH.includes((spec || '').split(/\s+/)[0])) return 'high'; return /\*/.test(spec || '') ? 'medium' : 'low'; }
+function template(r) {
+  const { tool, spec } = split(r);
+  if (tool === 'Bash') { const m = /^(.*?)(:\*| \*)$/.exec(spec || ''); return m ? `Any command that starts with "${m[1]}".` : `Exactly "${spec}".`; }
+  if (tool === 'Edit' && /\/\*\*$/.test(spec || '')) return `Edit any file under ${spec.slice(0, -2)}.`;
+  if (tool === 'WebFetch' && spec?.startsWith('domain:')) return `Fetch any page on ${spec.slice(7)}.`;
+  return `Use ${tool}${spec ? ' for ' + spec : ''}.`;
+}
+const wideNote = r => { const { tool, spec } = split(r); return /\*/.test(spec || '') ? `Also allows ${tool === 'Bash' ? 'commands' : 'files'} that never ran here.` : ''; };
+
+// ---------- sample data: made up, no real hosts or names ----------
+const PROJ = {
+  cb: { agent: 'claymore-b8', path: '~/Projects/security/Claymore', dot: 'busy' },
+  sw: { agent: 'stretch-3f', path: '~/Projects/work/stretch', dot: 'busy' },
+  cl: { agent: 'cutlass', path: '~/Projects/product/cutlass', dot: 'idle' },
+  in: { agent: 'infra-tf-5e', path: '~/Projects/platform/infra', dot: 'off', ended: true },
+};
+const T = {
+  managed: `{
+  "permissions": {
+    "deny": [
+      "Bash(curl:*)",
+      "WebFetch(domain:pastebin.com)"
+    ],
+    "disableBypassPermissionsMode": "disable"
+  },
+  "companyAnnouncements": [
+    "New MCP servers go through the shared gateway."
+  ]
+}
+`,
+  user: `{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "model": "opus",
+  "includeCoAuthoredBy": false,
+  "cleanupPeriodDays": 30,
+  "env": {
+    "EXAMPLE_API_KEY": "sk-…redacted",
+    "OTEL_METRICS_EXPORTER": "otlp"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(ls:*)",
+      "WebFetch(domain:docs.npmjs.com)",
+      "WebFetch(domain:registry.npmjs.org)",
+      "Bash(curl -s localhost:*)"
+    ],
+    "deny": [
+      "Read(./.env)"
+    ],
+    "defaultMode": "default"
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude/statusline.sh"
+  }
+}
+`,
+  cbShared: `{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(npx prettier --check:*)"
+    ]
+  },
+  "env": {
+    "MAILPIT_SMTP_PORT": "1025"
+  }
+}
+`,
+  cbLocal: `{
+  "permissions": {
+    "allow": [
+      "Bash(npm run:*)",
+      "Bash(npm run build)",
+      "Bash(docker:*)",
+      "Bash(make deploy:*)",
+      "Bash(ls:*)",
+      "Bash(rm -rf dist)",
+      "Bash(curl -s http://localhost:8025/api/v1/messages)"
+    ],
+    "deny": [
+      "Bash(rm -rf:*)",
+      "Bash(git push --force:*)"
+    ],
+    "defaultMode": "acceptEdits"
+  }
+}
+`,
+  cbMcp: `{
+  "mcpServers": {
+    "mailpit": {
+      "command": "node",
+      "args": ["./tools/mailpit-mcp.js"],
+      "env": {
+        "MAILPIT_URL": "http://localhost:8025"
+      }
+    },
+    "tracker": {
+      "type": "http",
+      "url": "https://mcp.example.com/tracker",
+      "headers": {
+        "Authorization": "Bearer sk-…redacted"
+      }
+    }
+  }
+}
+`,
+  swShared: `{
+  "permissions": {
+    "allow": [
+      "Bash(git status)",
+      "Bash(npm test *)",
+      "Bash(npm run lint)"
+    ],
+    "deny": [
+      "Bash(git push --force:*)",
+      "WebFetch(domain:registry.npmjs.org)"
+    ]
+  }
+}
+`,
+  clLocal: `{
+  "permissions": {
+    "allow": [
+      "Bash(git status)",
+      "Bash(npm test:*)",
+      "Bash(ls:*)"
+    ],
+    "deny": [
+      "Bash(git push --force:*)"
+    ]
+  }
+}
+`,
+  inLocal: `{
+  "permissions": {
+    "allow": [
+      "Bash(git status)",
+      "Bash(npm test:*)",
+      "Bash(terraform validate)"
+    ]
+  }
+}
+`,
+  dtMcp: `{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "~/Projects"]
+    },
+    "notes": {
+      "command": "node",
+      "args": ["~/tools/notes-mcp/index.js"],
+      "env": {
+        "NOTES_TOKEN": "sk-…redacted"
+      }
+    }
+  }
+}
+`,
+};
+const SUB = { shared: 'Shared: usually checked in', local: 'Only you', mcp: 'MCP servers: usually checked in' };
+const proj = (k, shared, local, mcp) => [
+  { id: k + '-shared', group: 'proj', proj: k, name: 'settings.json', sub: SUB.shared, path: PROJ[k].path + '/.claude/settings.json', kind: 'claude-project', schema: true, insights: 'project', text0: shared, mode: '0644' },
+  { id: k + '-local', group: 'proj', proj: k, name: 'settings.local.json', sub: SUB.local, path: PROJ[k].path + '/.claude/settings.local.json', kind: 'claude-local', schema: true, insights: 'project', text0: local, mode: '0600' },
+  { id: k + '-mcp', group: 'proj', proj: k, name: '.mcp.json', sub: SUB.mcp, path: PROJ[k].path + '/.mcp.json', kind: 'project-mcp', mcp: true, text0: mcp, mode: '0644' },
+];
+const FILES = [
+  { id: 'managed', group: 'org', name: 'managed-settings.json', sub: 'Set by your organisation — read only', path: '/Library/Application Support/ClaudeCode/managed-settings.json', kind: 'managed', ro: true, schema: true, text0: T.managed },
+  { id: 'user', group: 'user', name: 'settings.json', sub: '~/.claude/settings.json', path: '~/.claude/settings.json', kind: 'claude-user', schema: true, insights: 'user', text0: T.user, mode: '0600' },
+  ...proj('cb', T.cbShared, T.cbLocal, T.cbMcp),
+  ...proj('sw', T.swShared, null, null),
+  ...proj('cl', null, T.clLocal, null),
+  ...proj('in', null, T.inLocal, null),
+  { id: 'dt-default', group: 'desktop', name: 'Default', applied: true, sub: '0b6f3c2e-5d41-4a8e-9c1f-2e7a6d9b4c10.json', path: '~/Library/Application Support/Claude-3p/configLibrary/0b6f3c2e-5d41-4a8e-9c1f-2e7a6d9b4c10.json', kind: 'claude-desktop', desktop: true, text0: '{}\n', mode: '0600' },
+  { id: 'dt-testing', group: 'desktop', name: 'Testing', sub: '7d2a91e4-3b6c-4f05-8e2d-c91b0a4f6e37.json', path: '~/Library/Application Support/Claude-3p/configLibrary/7d2a91e4-3b6c-4f05-8e2d-c91b0a4f6e37.json', kind: 'claude-desktop', desktop: true, text0: '{}\n', mode: '0600' },
+  { id: 'dt-mcp', group: 'dmcp', name: 'claude_desktop_config.json', sub: '~/Library/Application Support/Claude/', path: '~/Library/Application Support/Claude/claude_desktop_config.json', kind: 'desktop-mcp', desktop: true, mcp: true, text0: T.dtMcp, mode: '0600' },
+];
+FILES.forEach(f => f.file = basename(f.path));
+const file = id => FILES.find(f => f.id === id);
+
+// Project insights (spec 5.8). What ran comes from the transcripts, so it's sample data; everything that depends on
+// the files (what's already covered, clean-up, coverage by user rules) is worked out live from the buffers below.
+const SUGG = {
+  cb: { sessions: 37, since: '22 Oct', now: 58,
+    model: { n: 6, pct: 91, summary: 'Most prompts here are tests, git and edits under src/. Playwright through npx is the one high-risk rule.' },
+    fb: { n: 6, pct: 93 },
+    allow: [
+      { id: 'a1', rule: 'Edit(src/**)', uses: 64, sessions: 19, risk: 'medium', what: 'Change any file under src/.', ex: ['src/upload/limits.ts', 'src/upload/limits.test.ts', 'src/mail/smtp.ts', 'src/mail/smtp.test.ts', 'src/storage/minio.ts', 'src/routes/upload.ts', 'src/config.ts'] },
+      { id: 'a2', rule: 'Bash(npm test:*)', uses: 41, sessions: 6, risk: 'low', what: 'Run the test suite, with any arguments.', ex: ['npm test', 'npm test -- upload', 'npm test -- --run src/mail', 'npm test -- -t "rejects files over 10 MB"'] },
+      { id: 'a3', rule: 'Bash(git status)', fb: 'Bash(git status:*)', uses: 38, sessions: 11, risk: 'low', what: 'Show which files changed. Reads only.', ex: ['git status'] },
+      { id: 'a4', rule: 'Bash(git diff:*)', uses: 22, sessions: 9, risk: 'low', what: 'Show changes in the working tree or between commits. Reads only.', ex: ['git diff', 'git diff --stat', 'git diff main...HEAD', 'git diff src/upload'] },
+      { id: 'a5', rule: 'Bash(npx playwright test:*)', fb: 'Bash(npx playwright:*)', uses: 14, sessions: 4, risk: 'high', what: 'Run Playwright tests through npx, which can download and run packages.', ex: ['npx playwright test', 'npx playwright test e2e/upload.spec.ts', 'npx playwright test --project=webkit'] },
+      { id: 'a6', rule: 'WebFetch(domain:github.com)', uses: 12, sessions: 5, risk: 'medium', what: 'Fetch any page on github.com.', ex: ['github.com/example-org/upload-limits/pull/12', 'github.com/example-org/upload-limits/issues/40'] },
+    ],
+    deny: [
+      { id: 'd1', rule: 'Bash(git reset --hard:*)', rejected: 3, sessions: 2, what: 'Blocks hard resets, which throw away uncommitted work.', ex: ['git reset --hard HEAD~1', 'git reset --hard origin/main'] },
+      { id: 'd2', rule: 'Bash(npm publish)', rejected: 1, sessions: 1, wider: 'Bash(npm publish:*)', widerBlocks: 2, what: 'Blocks publishing this package to the registry.', ex: ['npm publish'] },
+    ] },
+  sw: { sessions: 21, since: '22 Oct', now: 71,
+    model: { n: 2, pct: 88, summary: 'Most prompts here are the type check and reading git history. Both rules are narrow and read-mostly.' }, fb: { n: 2, pct: 90 },
+    allow: [
+      { id: 's1', rule: 'Bash(npm run typecheck)', fb: 'Bash(npm run:*)', uses: 27, sessions: 8, risk: 'low', what: 'Run the TypeScript type check. Changes nothing.', ex: ['npm run typecheck'] },
+      { id: 's2', rule: 'Bash(git log:*)', uses: 15, sessions: 6, risk: 'low', what: 'Read the commit history.', ex: ['git log --oneline -20', 'git log -p src/export'] },
+    ], deny: [] },
+  cl: { sessions: 14, since: '22 Oct', now: 64,
+    model: { n: 2, pct: 85, summary: 'Prompts here are edits to the dashboard and reading MDN. Edits stay under dashboard/.' }, fb: { n: 2, pct: 85 },
+    allow: [
+      { id: 'c1', rule: 'Edit(dashboard/**)', uses: 33, sessions: 7, risk: 'medium', what: 'Change any file under dashboard/.', ex: ['dashboard/grid.ts', 'dashboard/tiles/filters.ts', 'dashboard/styles.css'] },
+      { id: 'c2', rule: 'WebFetch(domain:developer.mozilla.org)', uses: 6, sessions: 3, risk: 'low', what: 'Read pages on developer.mozilla.org.' },
+    ], deny: [] },
+  in: { sessions: 9, since: '22 Oct', now: 52,
+    model: { n: 2, pct: 80, summary: 'Prompts here are Terraform plans and formatting. Plan reads live cloud state with your credentials.' }, fb: { n: 2, pct: 80 },
+    allow: [
+      { id: 'i1', rule: 'Bash(terraform fmt:*)', uses: 12, sessions: 5, risk: 'medium', what: 'Reformat Terraform files in place.' },
+      { id: 'i2', rule: 'Bash(terraform plan:*)', uses: 9, sessions: 4, risk: 'medium', what: 'Plan infrastructure changes. Reads live cloud state with your credentials.' },
+    ],
+    deny: [ { id: 'i3', rule: 'Bash(terraform apply:*)', rejected: 2, sessions: 2, what: 'Blocks applying changes to real infrastructure.' } ] },
+};
+// Clean-up that needs transcript history (unused, too wide). The rest is worked out from the files.
+const CLEAN = {
+  'cb-local': [
+    { kind: 'Unused', list: 'allow', rule: 'Bash(make deploy:*)', why: 'No use in the last 30 days (history starts 22 Oct 2026).' },
+    { kind: 'Too wide', list: 'allow', rule: 'Bash(docker:*)', why: 'Only docker compose up and docker compose down ran here.', with: ['Bash(docker compose up:*)', 'Bash(docker compose down:*)'] },
+  ],
+  'in-local': [ { kind: 'Unused', list: 'allow', rule: 'Bash(terraform validate)', why: 'No use in the last 30 days (history starts 22 Oct 2026).' } ],
+};
+const USER_RISK = {
+  'Bash(git status)': ['low', 'Show which files changed. Reads only.'],
+  'Bash(npm test:*)': ['low', 'Run the test suite, with any arguments.'],
+  'Bash(git push --force:*)': ['', 'Blocks force-pushes, which can overwrite work on the remote.'],
+  'Bash(ls:*)': ['medium', 'List any folder.'],
+};
+
+// ---------- state ----------
+let S, OPS = {};
+function seedBackups(f) {
+  if (f.disk == null || f.ro) return [];
+  const out = [], drops = listsOf(f.disk).allow.slice(-2).reverse(), times = [[0, 11, 20], [1, 16, 42], [3, 9, 5]];
+  let t = f.disk;
+  for (let k = 0; k < times.length; k++) {
+    const r = drops[k];
+    if (r) t = removeRule(t, 'allow', r);
+    out.push({ at: at(...times[k]), text: t });
+    if (!r) break;
+  }
+  return out;
+}
+function seed() {
+  S = { screen: 'editor', sel: 'cb-local', focusProj: null, managed: true, model: true, search: '', shut: new Set(['p:cl', 'p:in']),
+    problemsOpen: false, right: 'insights', alt: null, receipt: null, dialog: null, palette: null, applied: {}, open: new Set(),
+    cmp: null, schemaAt: '21 Nov 2026, 09:12', pulse: null };
+  FILES.forEach(f => { f.disk = f.text0; f.buf = null; f.restored = null; f.pre = null; f._a = null; f.backups = seedBackups(f); });
+  const u = file('user');
+  u.old = [{ at: at(0, 15, 17), text: removeRule(u.disk, 'allow', 'Bash(curl -s localhost:*)'), name: 'settings.json.switchboard-backup-20261121T151716' }];
+}
+const cur = () => S.sel ? file(S.sel) : null;
+const buf = f => f.buf ?? f.disk ?? '{}';
+const dirty = f => f.buf != null && (f.disk == null || f.buf !== f.disk);
+function analyze(f) {
+  const text = buf(f);
+  if (f._a && f._a.text === text) return f._a;
+  const p = parseJSON(text), probs = [];
+  if (!p.ok) probs.push({ sev: 'syn', s: p.err.pos, e: p.err.pos + 1, msg: p.err.msg });
+  else if (f.schema) probs.push(...schemaProblems(p.root));
+  probs.sort((a, b) => a.s - b.s);
+  return f._a = { text, ok: p.ok, root: p.ok ? p.root : null, probs, syn: !p.ok, nErr: probs.filter(x => x.sev === 'err').length, nWarn: probs.filter(x => x.sev === 'warn').length };
+}
+const versions = f => [...f.backups.map((b, i) => ({ ...b, key: 'b' + i, path: backupPath(f, b.at) })), ...(f.old || []).map((b, i) => ({ ...b, key: 'o' + i, path: '~/.claude/' + b.name }))];
+
+// ---------- highlighting and squiggles (the stand-in for Monaco) ----------
+const TOK = /("(?:[^"\\\n]|\\.)*"?)(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b|(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|([{}\[\],:])/g;
+function highlight(text, probs = []) {
+  const n = text.length, cls = new Array(n).fill(''), sq = new Array(n).fill('');
+  let m; TOK.lastIndex = 0;
+  while ((m = TOK.exec(text))) {
+    const s = m.index;
+    if (m[1] != null) { cls.fill(m[2] ? 'k' : 's', s, s + m[1].length); if (m[2]) cls.fill('p', s + m[0].length - 1, s + m[0].length); }
+    else if (m[3]) cls.fill('n', s, s + m[0].length);
+    else if (m[4]) cls.fill('b', s, s + m[0].length);
+    else if (m[5]) cls.fill('c', s, s + m[0].length);
+    else if (m[6]) cls.fill('p', s, s + 1);
+  }
+  for (const p of probs) {
+    let s = Math.min(p.s, n - 1), e = Math.min(Math.max(p.e, s + 1), n);
+    if (s < 0) continue;
+    if (text[s] === '\n' && s > 0) { s--; e = s + 1; }
+    sq.fill(p.sev === 'warn' ? 'w' : p.sev === 'syn' ? 's' : 'e', s, e);
+  }
+  let out = '', i = 0;
+  while (i < n) {
+    let j = i + 1; while (j < n && cls[j] === cls[i] && sq[j] === sq[i]) j++;
+    const c = [cls[i] && 't-' + cls[i], sq[i] && 'sq-' + sq[i]].filter(Boolean).join(' ');
+    out += c ? `<span class="${c}">${esc(text.slice(i, j))}</span>` : esc(text.slice(i, j));
+    i = j;
+  }
+  return out;
+}
+const LH = 19, PAD_T = 8, PAD_L = 12;
+let CW = 0;
+function charW() { if (CW) return CW; const m = document.createElement('span'); m.className = 'hl'; m.style.cssText = 'position:absolute;visibility:hidden;padding:0'; m.textContent = '0'.repeat(50); $('inner').appendChild(m); CW = m.getBoundingClientRect().width / 50; m.remove(); return CW || 7.5; }
+
+const ta = $('ta');
+function refreshCode() {
+  const f = cur(); if (!f) return;
+  const a = analyze(f);
+  $('hl').innerHTML = highlight(a.text, a.probs) + '\n ';
+  const bad = new Map();
+  for (const p of a.probs) { const l = lineOf(a.text, p.s); if (bad.get(l) !== 'e') bad.set(l, p.sev === 'warn' ? 'w' : 'e'); }
+  const n = a.text.split('\n').length;
+  let g = ''; for (let i = 0; i < n; i++) g += `<span class="${bad.get(i) ?? ''}">${i + 1}</span>`;
+  $('gut').innerHTML = g;
+  ta.scrollLeft = 0; ta.scrollTop = 0;
+}
+function mountText() {
+  const f = cur(); if (!f) return;
+  ta.value = buf(f); ta.readOnly = !!f.ro;
+  ta.setAttribute('aria-label', (f.ro ? 'Read-only contents of ' : 'Contents of ') + f.path);
+  refreshCode(); $('cscroll').scrollTop = 0; $('cscroll').scrollLeft = 0;
+}
+function setBuf(f, t) {
+  f.buf = t;
+  if (f.id === S.sel) { ta.value = t; refreshCode(); }
+  refresh();
+}
+function onEdited() { const f = cur(); if (!f || f.ro) return; f.buf = ta.value; refreshCode(); refreshSoon(); }
+let raf = 0;
+const refreshSoon = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { try { refresh(); } catch (e) { showError(e.message); } }); };
+function jump(pos) {
+  const f = cur(); S.problemsOpen = false;
+  ta.focus(); ta.setSelectionRange(pos, pos);
+  $('cscroll').scrollTop = Math.max(0, lineOf(buf(f), pos) * LH - 80);
+  refresh();
+}
+
+// ---------- completion from the schema (spec 5.3) ----------
+function scanCtx(t, pos) {
+  const stack = []; let inStr = false, strStart = -1, lastStr = null, pendingKey = null;
+  for (let i = 0; i < pos; i++) {
+    const ch = t[i];
+    if (inStr) { if (ch === '\\') i++; else if (ch === '"') { inStr = false; lastStr = t.slice(strStart + 1, i); } else if (ch === '\n') inStr = false; continue; }
+    if (ch === '"') { inStr = true; strStart = i; }
+    else if (ch === ':') pendingKey = lastStr;
+    else if (ch === '{' || ch === '[') { stack.push({ t: ch, key: pendingKey }); pendingKey = null; }
+    else if (ch === '}' || ch === ']') { stack.pop(); pendingKey = null; }
+    else if (ch === ',') pendingKey = null;
+  }
+  return { stack, inStr, strStart, pendingKey };
+}
+const fuzzy = (q, s) => { q = q.toLowerCase(); s = s.toLowerCase(); let k = 0; for (const c of s) if (c === q[k]) k++; return k === q.length; };
+function openCmp() {
+  const f = cur(); if (!f || f.ro || !f.schema) return closeCmp();
+  const t = ta.value, pos = ta.selectionStart;
+  if (ta.selectionEnd !== pos) return closeCmp();
+  const c = scanCtx(t, pos);
+  if (!c.inStr) return closeCmp();
+  const prefix = t.slice(c.strStart + 1, pos);
+  if (!/^[\w$]*$/.test(prefix)) return closeCmp();
+  let b = c.strStart - 1; while (b >= 0 && /\s/.test(t[b])) b--;
+  const bc = t[b], top = c.stack[c.stack.length - 1], parent = c.stack[c.stack.length - 2];
+  let pool = null, kind = null;
+  const docs = o => Object.entries(o).map(([k, [type, desc, dep]]) => ({ label: k, type, desc, dep }));
+  if (top?.t === '{' && (bc === '{' || bc === ',')) {
+    if (c.stack.length === 1) { pool = docs(KEYS); kind = 'key'; }
+    else if (c.stack.length === 2 && top.key === 'permissions') { pool = docs(PERM_KEYS); kind = 'key'; }
+  } else if (bc === ':' && c.pendingKey === 'defaultMode') { pool = MODES.map(m => ({ label: m, type: 'enum', desc: 'A permission mode from the schema\'s defaultMode list.' })); kind = 'enum'; }
+  else if (top?.t === '[' && ['allow', 'deny', 'ask'].includes(top.key) && parent?.key === 'permissions' && (bc === '[' || bc === ',')) { pool = TOOLS.map(x => ({ label: x, type: 'tool', desc: 'A tool from the rule pattern. Picking it adds "(" for a specifier; close it with ")".' })); kind = 'tool'; }
+  if (!pool) return closeCmp();
+  const pl = prefix.toLowerCase();
+  const items = pool.filter(it => fuzzy(prefix, it.label)).sort((x, y) => (y.label.toLowerCase().startsWith(pl)) - (x.label.toLowerCase().startsWith(pl)) || x.label.localeCompare(y.label)).slice(0, 8);
+  if (!items.length) return closeCmp();
+  S.cmp = { items, idx: 0, from: c.strStart + 1, to: pos, kind, prefix };
+  drawCmp();
+}
+function closeCmp() { S && (S.cmp = null); const el = $('cmp'); el.hidden = true; el.innerHTML = ''; }
+function hlMatch(label, q) { q = q.toLowerCase(); let k = 0, out = ''; for (const ch of label) { if (k < q.length && ch.toLowerCase() === q[k]) { out += '<b>' + esc(ch) + '</b>'; k++; } else out += esc(ch); } return out; }
+function drawCmp() {
+  const c = S.cmp, el = $('cmp'); if (!c) return closeCmp();
+  const t = ta.value, line = lineOf(t, c.from), col = colOf(t, c.from);
+  el.style.top = (PAD_T + (line + 1) * LH + 2) + 'px';
+  el.style.left = Math.max(4, PAD_L + (col - 1) * charW()) + 'px';
+  const it = c.items[c.idx], icon = { key: I.prop, enum: I.enumv, tool: I.tool }[c.kind];
+  el.innerHTML = `<div role="listbox" aria-label="Suggestions">${c.items.map((x, i) => `<div class="ci ${i === c.idx ? 'on' : ''}" role="option" aria-selected="${i === c.idx}" data-ci="${i}"><span class="cic">${icon}</span><span class="cil">${hlMatch(x.label, c.prefix)}</span><span class="cit">${esc(x.type)}</span></div>`).join('')}</div>
+    <div class="cd"><span><b>${esc(it.label)}</b>${it.dep ? ' <span class="tag w">deprecated</span>' : ''}</span><span>${esc(it.desc)}</span><span class="src">From the Claude Code settings schema${c.kind === 'tool' ? ' (the rule pattern\'s tool list)' : ''} · <kbd>Enter</kbd> or <kbd>Tab</kbd> to insert</span></div>`;
+  el.hidden = false;
+}
+function acceptCmp(i) {
+  const c = S.cmp; if (!c) return;
+  const it = c.items[i ?? c.idx], t = ta.value; let to = c.to, ins, caret;
+  if (c.kind === 'key') {
+    if (t[to] === '"') to++;
+    const snip = { object: '{}', array: '[]', string: '""', boolean: 'false', number: '0' }[it.type] ?? '""';
+    ins = `${it.label}": ${snip}`;
+    if (/^\s*"/.test(t.slice(to))) ins += ',';
+    caret = c.from + it.label.length + 3 + (snip.length === 2 ? 1 : snip.length);
+  } else if (c.kind === 'enum') { if (t[to] === '"') to++; ins = it.label + '"'; caret = c.from + ins.length; }
+  else { ins = it.label + '('; caret = c.from + ins.length; }
+  ta.focus(); ta.setRangeText(ins, c.from, to, 'end'); ta.setSelectionRange(caret, caret);
+  closeCmp(); onEdited();
+}
+
+// ---------- saving (spec 5.4, 5.5) ----------
+function doSave() {
+  const f = cur(), a = analyze(f); if (!f || a.syn || f.ro) return false;
+  const d = now(), created = f.disk == null;
+  if (!created) f.backups.unshift({ at: d, text: f.disk });
+  f.disk = buf(f); f.buf = f.disk; f.restored = null; S.applied[f.id] = {};
+  S.receipt = { file: f.id, at: d, created, path: created ? null : backupPath(f, d), probs: a.nErr };
+  return true;
+}
+function save() {
+  const f = cur(); if (!f || f.ro) return;
+  const a = analyze(f);
+  if (a.syn) return toast("Fix the JSON syntax error first. Save is off until it's fixed.");
+  if (a.nErr) { S.dialog = { type: 'anyway' }; return render(); }
+  if (!dirty(f)) return toast('No changes to save.');
+  doSave(); render();
+}
+function guard(next, target) {
+  const f = cur();
+  if (S.screen === 'editor' && f && dirty(f) && target !== f.id) { S.dialog = { type: 'unsaved', next }; return render(); }
+  next();
+}
+
+// ---------- navigation ----------
+function select(id) {
+  const f = file(id);
+  S.screen = 'editor'; S.sel = id; S.focusProj = null; S.alt = null; S.problemsOpen = false; closeCmp();
+  if (S.receipt?.file !== id) S.receipt = null;
+  if (f.buf == null) f.buf = f.disk ?? '{}';
+  if (f.proj) S.shut.delete('p:' + f.proj);
+  mountText(); render();
+}
+const openFile = id => guard(() => select(id), id);
+function openProject(k) {
+  guard(() => {
+    const L = file(k + '-local'), Sh = file(k + '-shared');
+    const t = L.disk != null ? L : Sh.disk != null ? Sh : null;
+    S.shut.delete('p:' + k);
+    if (t) return select(t.id);
+    S.screen = 'editor'; S.sel = null; S.focusProj = k; closeCmp(); render();
+  });
+}
+const openList = () => guard(() => { S.screen = 'editor'; S.sel = null; S.focusProj = null; closeCmp(); render(); });
+const back = () => guard(() => { S.screen = 'agent'; S.pulse = null; closeCmp(); render(); });
+
+// ---------- toast ----------
+let toastTimer;
+function toast(m) { $('toast').innerHTML = `<div class="toast" role="status">${esc(m)}</div>`; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').innerHTML = ''; }, 3600); }
+
+// ---------- the file list (spec 5.1) ----------
+function groupLabel(f) {
+  if (f.group === 'org') return 'Organisation';
+  if (f.group === 'user') return 'User';
+  if (f.group === 'proj') return `Project · ${PROJ[f.proj].agent} · ${f.sub}`;
+  if (f.group === 'desktop') return `Claude Desktop configuration · ${f.name}${f.applied ? ' (applied)' : ''}`;
+  return 'MCP servers (Claude Desktop)';
+}
+function renderFiles() {
+  const q = S.search.trim().toLowerCase();
+  const hit = f => !q || [f.name, f.path, f.sub || '', f.proj ? PROJ[f.proj].agent : ''].some(s => s.toLowerCase().includes(q));
+  const row = (f, inner) => {
+    const missing = f.disk == null, isSel = f.id === S.sel;
+    const end = missing ? (isSel ? '<span class="tag t">New</span>' : `<button class="chip sm" data-act="open" data-id="${f.id}" aria-label="Create ${esc(f.path)}">Create</button>`)
+      : dirty(f) ? '<span class="udot" title="Unsaved changes" aria-label="Unsaved changes"></span>'
+      : f.applied ? '<span class="tag t">Applied</span>' : '';
+    const icon = f.ro ? I.lock : '';
+    return `<div class="frow ${inner ? 'in' : ''} ${isSel ? 'sel' : ''} ${missing ? 'missing' : ''}"><button class="fbtn" data-act="open" data-id="${f.id}" title="${esc(f.path)}${missing ? ' (missing)' : ''}"><span class="fn">${icon}${esc(f.name)}</span><span class="fs">${esc(missing ? 'Missing · ' + f.sub : f.sub)}</span></button>${end}</div>`;
+  };
+  const vis = FILES.filter(hit);
+  let h = '';
+  const grp = (label, list, extra = '') => list.length ? `<div class="fgh">${label}${extra}</div>` + list.map(f => row(f)).join('') : '';
+  if (S.managed) h += grp('ORGANISATION', vis.filter(f => f.group === 'org'));
+  h += grp('USER', vis.filter(f => f.group === 'user'));
+  const projs = Object.keys(PROJ).filter(k => vis.some(f => f.proj === k));
+  if (projs.length) {
+    h += `<div class="fgh">PROJECTS<span class="cnt">${projs.length}</span></div>`;
+    for (const k of projs) {
+      const P = PROJ[k], open = q || !S.shut.has('p:' + k), list = vis.filter(f => f.proj === k);
+      const ch = !open && list.some(f => dirty(f)) ? '<span class="udot"></span>' : '';
+      h += `<button class="phd" data-act="proj" data-k="${k}" aria-expanded="${!!open}" title="${esc(P.path)}"><span class="car">${open ? '▾' : '▸'}</span><span class="where">${I.laptop}</span><b>${esc(P.agent)}${P.ended ? '<span class="tag">ended</span>' : ''}${ch}</b><span class="pp">${esc(P.path)}</span></button>`;
+      if (open) h += list.map(f => row(f, true)).join('');
+    }
+    if (!q) h += `<div class="fnote">Folders of remote agents come in a later phase (spec 5.11).</div>`;
+  }
+  h += grp('CLAUDE DESKTOP', vis.filter(f => f.group === 'desktop'));
+  h += grp('MCP SERVERS (CLAUDE DESKTOP)', vis.filter(f => f.group === 'dmcp'));
+  if (!vis.length || !h) h = `<div class="none" style="padding-top:14px">No files match “${esc(S.search)}”.</div>`;
+  $('flist').innerHTML = h;
+}
+
+// ---------- the editor column ----------
+function renderChrome() {
+  const f = cur();
+  $('empty').hidden = !!f; $('code').hidden = !f || !!S.alt; $('alt').hidden = !f || !S.alt;
+  if (!f) {
+    $('tb').innerHTML = ''; $('pb').innerHTML = ''; $('bn').innerHTML = '';
+    const k = S.focusProj;
+    $('empty').innerHTML = k
+      ? `<h3>${esc(PROJ[k].agent)} has no Claude settings files yet</h3><span>Neither <span class="mono">.claude/settings.local.json</span> nor <span class="mono">.claude/settings.json</span> exists in <span class="mono">${esc(PROJ[k].path)}</span>. Create one; nothing is written until you save.</span><span style="display:flex;gap:8px"><button class="chip pri" data-act="open" data-id="${k}-local">Create settings.local.json</button><button class="chip" data-act="open" data-id="${k}-shared">Create settings.json</button></span>`
+      : `<h3>Pick a file on the left</h3><span>Every Claude settings file Switchboard can find on this Mac is listed there: your organisation's, yours, each project's, Claude Desktop's configurations and its MCP servers.</span>`;
+    return;
+  }
+  const a = analyze(f), d = dirty(f);
+  const saveBtn = a.syn ? `<button class="chip pri" disabled title="Fix the JSON syntax error to save">Save <kbd>⌘S</kbd></button>`
+    : a.nErr ? `<button class="chip warnb" data-act="save" title="Claude Code's schema reports problems">Save anyway…</button>`
+    : `<button class="chip pri" data-act="save" ${d ? '' : 'disabled'}>Save <kbd>⌘S</kbd></button>`;
+  $('tb').innerHTML = `<div class="tbl"><div class="tpath" title="${esc(f.path)}"><bdi>${esc(f.path)}</bdi></div><div class="tgrp">${esc(groupLabel(f))}${d ? ` · <span class="uns">${f.disk == null ? 'New file, not saved' : 'Unsaved changes'}</span>` : ''}</div></div>`
+    + (f.ro ? `<span class="ro">${I.lock}Read only</span>`
+      : `<button class="chip" data-act="versions" aria-pressed="${S.right === 'versions'}">${I.hist}Previous versions</button><button class="chip" data-act="revert" ${d && f.disk != null ? '' : 'disabled'}>Revert</button>${saveBtn}`);
+  // problems
+  let cnt, cls, icon;
+  if (a.syn) { cnt = "1 syntax error. Save is off until it's fixed."; cls = 'e'; icon = I.err; }
+  else if (a.nErr) { cnt = `${plural(a.nErr, 'schema problem')}${a.nWarn ? ' · ' + plural(a.nWarn, 'warning') : ''}. You can save anyway.`; cls = 'e'; icon = I.err; }
+  else if (a.nWarn) { cnt = plural(a.nWarn, 'warning') + '. Warnings never block saving.'; cls = 'w'; icon = I.warn; }
+  else { cnt = 'No problems'; cls = 'ok'; icon = I.check; }
+  const schemaLn = f.schema ? `Claude Code settings schema from ${esc(S.schemaAt)}` : 'No schema for this file: JSON syntax checks only';
+  const list = S.problemsOpen && a.probs.length ? `<div class="plist">${a.probs.map(p => { const l = lineOf(a.text, p.s), c = colOf(a.text, p.s); return `<button class="prow" data-act="jump" data-pos="${p.s}"><span class="${p.sev === 'warn' ? 'iw2' : 'ie'}">${p.sev === 'warn' ? I.warn : I.err}</span><span class="pl">Line ${l + 1}, col ${c + 1}</span><span class="pm" title="${esc(p.msg)}">${p.sev === 'syn' ? 'Syntax: ' : p.sev === 'warn' ? '' : 'Schema: '}${esc(p.msg)}</span></button>`; }).join('')}</div>` : '';
+  $('pb').innerHTML = `<div class="pbr"><button class="pcount ${cls}" data-act="problems" aria-expanded="${S.problemsOpen}" ${a.probs.length ? '' : 'disabled'}>${icon}${cnt}${a.probs.length ? (S.problemsOpen ? ' ▴' : ' ▾') : ''}</button><span class="sp"></span><span class="schemaln">${schemaLn}</span></div>${list}`;
+  // banners
+  let b = '';
+  const r = S.receipt;
+  if (r && r.file === f.id) {
+    b += `<div class="bnr ok" role="status">${I.check}<div class="bt"><b>Saved ${esc(f.file)} at ${hm(r.at)}${r.probs ? `, with ${plural(r.probs, 'schema problem')}, as you chose` : ''}.</b>${r.created ? `<span>Created it with mode ${f.mode}${f.kind === 'claude-project' || f.kind === 'claude-local' ? ', and the .claude folder' : ''}. There was nothing there to back up.</span>` : `<span>The version that was there was backed up first (mode 0600):</span><span class="bpath">${esc(r.path)}</span>`}</div>${r.created ? '' : '<button class="lnk t" data-act="versions">Previous versions</button>'}<button class="x" data-act="dismiss" aria-label="Dismiss">×</button></div>`;
+    if (f.desktop) b += `<div class="bnr warn" role="status">${I.info}<div class="bt"><b>Restart Claude Desktop for changes to apply.</b></div></div>`;
+  }
+  if (f.restored) b += `<div class="bnr warn" role="status">${I.hist}<div class="bt"><b>Restored from ${esc(f.restored)}. Save to apply.</b><span>Saving backs up the current file first, then writes this version.</span></div><button class="lnk" data-act="unrestore">Undo restore</button></div>`;
+  if (f.ro) b += `<div class="bnr info">${I.lock}<div class="bt"><b>Set by your organisation — read only.</b><span>Claude Code applies these settings over your own and your projects'. Switchboard never writes this file.</span></div></div>`;
+  if (f.mcp) b += `<div class="bnr info">${I.shield}<div class="bt"><b>MCP servers file.</b><span>It holds commands and env blocks that can carry secrets, so its contents are never logged and never sent to any model, local included. It gets JSON checks and backups, and no insights.</span></div></div>`;
+  if (f.group === 'desktop') b += `<div class="bnr info">${I.info}<div class="bt"><span>Claude Desktop configuration <b>${esc(f.name)}</b>${f.applied ? ' (applied)' : ''}. Switchboard reads <span class="mono">_meta.json</span> for the names and never writes it; applying a configuration stays in Claude Desktop.</span></div></div>`;
+  if (f.disk == null) b += `<div class="bnr info">${I.info}<div class="bt"><span><b>New file.</b> Nothing is written until you save${f.kind === 'claude-project' || f.kind === 'claude-local' ? ', which also creates .claude/' : ''}.</span></div></div>`;
+  $('bn').innerHTML = b;
+  // view or compare a backup
+  if (S.alt) renderAlt(f);
+}
+function codeLines(text) { return text.split('\n').map(l => highlight(l)); }
+function renderAlt(f) {
+  const v = versions(f).find(x => x.key === S.alt.key); if (!v) { S.alt = null; return renderChrome(); }
+  if (S.alt.mode === 'view') {
+    const lines = codeLines(v.text);
+    $('alt').innerHTML = `<div class="bnr info">${I.hist}<div class="bt"><b>Viewing the backup from ${esc(when(v.at))} · read only</b><span class="bpath" style="color:var(--ink-3)">${esc(v.path)}</span></div><button class="chip" data-act="vrestore" data-k="${v.key}">Restore</button><button class="chip" data-act="vcmp" data-k="${v.key}">Compare with current</button><button class="lnk" data-act="altclose">Close</button></div>
+      <div class="altb"><div class="dgrid" style="grid-template-columns:46px minmax(0,1fr)">${lines.map((l, i) => `<div class="n">${i + 1}</div><div class="c">${l || ' '}</div>`).join('')}</div></div>`;
+    return;
+  }
+  const cur0 = f.disk ?? '', rows = diffLines(v.text, cur0), nd = rows.filter(r => r.t !== '=').length;
+  const H = s => highlight(s);
+  $('alt').innerHTML = `<div class="bnr info">${I.hist}<div class="bt"><b>Comparing the backup from ${esc(when(v.at))} with the current file</b><span>${nd ? `${plural(rows.filter(r => r.t === '-').length, 'line')} only in the backup, ${plural(rows.filter(r => r.t === '+').length, 'line')} only in the current file.` : 'No differences: the backup is the same as the current file.'}</span></div><button class="chip" data-act="vrestore" data-k="${v.key}">Restore the backup</button><button class="lnk" data-act="altclose">Close</button></div>
+    <div class="altb"><div class="dgrid"><div class="h" style="grid-column:1/3">Backup · ${esc(when(v.at))} · ${size(bytes(v.text))}</div><div class="h mid" style="grid-column:3/5">Current file on disk · ${size(bytes(cur0))}</div>
+    ${rows.map(r => {
+      const L = r.t === '+' ? `<div class="n"></div><div class="c gap"></div>` : `<div class="n ${r.t === '-' ? 'del' : ''}">${r.li}</div><div class="c ${r.t === '-' ? 'del' : ''}">${H(r.l) || ' '}</div>`;
+      const R = r.t === '-' ? `<div class="n mid"></div><div class="c gap"></div>` : `<div class="n mid ${r.t === '+' ? 'add' : ''}">${r.ri}</div><div class="c ${r.t === '+' ? 'add' : ''}">${H(r.r) || ' '}</div>`;
+      return L + R;
+    }).join('')}</div></div>`;
+}
+function diffLines(a, b) {
+  const A = a.split('\n'), B = b.split('\n'), n = A.length, m = B.length;
+  const dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const rows = []; let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && A[i] === B[j]) { rows.push({ t: '=', l: A[i], r: B[j], li: i + 1, ri: j + 1 }); i++; j++; }
+    else if (j < m && (i === n || dp[i][j + 1] >= dp[i + 1][j])) { rows.push({ t: '+', r: B[j], ri: j + 1 }); j++; }
+    else { rows.push({ t: '-', l: A[i], li: i + 1 }); i++; }
+  }
+  return rows;
+}
+
+// ---------- right column ----------
+function renderRight() {
+  const f = cur(), el = $('right');
+  const showV = f && !f.ro && S.right === 'versions', showI = f && !f.ro && f.insights;
+  $('edmain').classList.toggle('noright', !(showV || showI));
+  el.hidden = !(showV || showI);
+  const top = el.scrollTop;
+  OPS = {};
+  el.innerHTML = showV ? versionsHtml(f) : showI ? (f.insights === 'user' ? userIns(f) : projIns(f)) : '';
+  el.scrollTop = top;
+}
+function versionsHtml(f) {
+  const vs = versions(f);
+  const rows = vs.map(v => `<div class="vrow ${S.alt?.key === v.key ? 'on' : ''}"><div class="vr1"><b>${esc(when(v.at))}</b><span class="sz">${size(bytes(v.text))}</span>${v.key.startsWith('o') ? '<span class="tag w">Older backup, next to the file</span>' : ''}</div><div class="vn" title="${esc(v.path)}">${esc(basename(v.path))}</div><div class="acts"><button class="chip" data-act="vview" data-k="${v.key}">View</button><button class="chip" data-act="vcmp" data-k="${v.key}">Compare with current</button><button class="chip" data-act="vrestore" data-k="${v.key}">Restore</button></div></div>`).join('');
+  return `<div class="vh"><div class="vt"><b>Previous versions</b><span class="mono" title="${esc(f.path)}">${esc(f.file)}</span></div><span class="sp"></span><button class="lnk" data-act="versions" aria-label="Close previous versions">Close</button></div>
+    ${rows || `<div class="inone" style="padding-top:12px">No backups yet. Switchboard makes one each time it saves over this file.</div>`}
+    <div class="vfoot">Newest first. Backups are kept in Switchboard's data folder, never next to the file or inside a project:<br><span class="mono">${esc(backupDir(f))}</span><br>Folder 0700, files 0600, with <span class="mono">path.txt</span> naming the original. Switchboard keeps the last 50, plus everything from the last 30 days.${f.old ? ' Older backups next to the file are shown and never pruned.' : ''}</div>`;
+}
+const doneCard = (id, d) => `<div class="ic done">${I.check}<span class="dn"><b>${esc(d.label)}</b> <code class="rule">${esc(d.rule)}</code><br>Unsaved: in the editor only, until you save.${d.note ? ' ' + esc(d.note) : ''}</span><button class="lnk t" data-act="undo" data-id="${id}">Undo</button></div>`;
+const modelLine = what => S.model
+  ? `<div class="model">${I.spark}<span>Using local model <b>qwen3</b>, on this Mac. ${what} Nothing it says is shown without being checked.</span></div>`
+  : `<div class="model off">Grouped without a local model. <button class="lnk t" data-act="setup">Set up a local model for smarter grouping</button></div>`;
+const sec = (title, n, sub) => `<div class="isec">${title}<span class="cnt">${n}</span></div>${sub ? `<div class="isub">${sub}</div>` : ''}`;
+function exList(id, s, label) {
+  if (!s.ex) return '';
+  const open = S.open.has(id);
+  return { btn: `<button class="lnk" data-act="ex" data-id="${id}" aria-expanded="${open}">${open ? 'Hide' : 'Show'} ${label}</button>`, list: open ? `<ul class="ex">${s.ex.map(x => `<li>${esc(x)}</li>`).join('')}<li class="src">Read just now from this folder's transcripts.</li></ul>` : '' };
+}
+function projIns(f) {
+  const P = PROJ[f.proj], D = SUGG[f.proj], a = analyze(f), dis = a.syn ? 'disabled' : '';
+  const L = a.ok ? listsOfRoot(a.root) : EMPTY;
+  const other = FILES.find(x => x.proj === f.proj && !x.mcp && x !== f);
+  const O = listsOf(other.disk), U = listsOf(file('user').disk), M = S.managed ? listsOf(file('managed').disk) : EMPTY;
+  const allowAll = [...L.allow, ...O.allow, ...U.allow], denyAll = [...L.deny, ...O.deny, ...U.deny, ...M.deny];
+  const ap = S.applied[f.id] ??= {}, mode = S.model ? D.model : D.fb;
+  let h = `<div class="ih"><div class="ihk">Permission insights</div><div class="ihs">From ${D.sessions} sessions in <span class="mono">${esc(P.path)}</span> since ${D.since}. Transcripts are kept 30 days.</div>${modelLine('It grouped the commands into rules and wrote the risk lines.')}
+    <div class="cov">These ${mode.n} rules cover <b>${mode.pct}%</b> of what ran here.</div><div class="cov2">Your current rules cover ${D.now}%. Suggestions are ranked by prompts saved.${S.model ? '' : ' Prefix grouping makes wider rules, so they cover more and allow more.'}</div>
+    ${S.model ? `<div class="msum">${esc(D.model.summary)}<span>Summary by qwen3</span></div>` : ''}</div>`;
+  if (a.syn) h += `<div class="idis">Fix the JSON errors to apply suggestions.</div>`;
+  // allow
+  const allow = D.allow.map(s => {
+    const rule = S.model ? s.rule : (s.fb ?? s.rule), id = 'a:' + s.id;
+    if (ap[id]) return doneCard(id, ap[id]);
+    if (allowAll.some(x => covers(x, rule)) || denyAll.some(x => covers(x, rule))) return '';
+    OPS[id] = { op: { adds: [['allow', rule]], removes: [] }, rule, label: 'Added to allow' };
+    const risk = S.model ? s.risk : floorRisk(rule), what = S.model ? s.what : template(rule), wide = wideNote(rule), ex = exList(id, s, 'uses');
+    return `<div class="ic"><div class="ir"><code class="rule">${esc(rule)}</code><span class="risk ${risk}" title="Risk">${risk}</span></div>
+      <div class="im">${s.uses} uses in ${s.sessions} sessions · <b>${s.uses} prompts saved</b></div>
+      <div class="iw">${esc(what)}${S.model ? '' : ' <span class="src">(from the rule, without a model)</span>'}</div>${wide ? `<div class="iwide">${wide}</div>` : ''}
+      <div class="acts"><button class="chip pri" data-act="op" data-id="${id}" ${dis}>Add to allow</button>${ex.btn || ''}</div>${ex.list || ''}</div>`;
+  }).filter(Boolean);
+  h += sec('Suggested allow rules', allow.filter(x => !x.includes('ic done')).length, 'Uses that ran and that no rule in effect covers. A rule is never called safe; each has a risk.') + (allow.join('') || '<div class="inone">Nothing to suggest: your rules cover what ran here.</div>');
+  // deny
+  const deny = D.deny.map(s => {
+    const id = 'd:' + s.id;
+    if (ap[id]) return doneCard(id, ap[id]);
+    if (denyAll.some(x => covers(x, s.rule))) return '';
+    OPS[id] = { op: { adds: [['deny', s.rule]], removes: [] }, rule: s.rule, label: 'Added to deny' };
+    const ex = exList(id, s, 'rejected uses');
+    return `<div class="ic"><div class="ir"><code class="rule">${esc(s.rule)}</code></div>
+      <div class="im">You rejected it ${plural(s.rejected, 'time')} in ${plural(s.sessions, 'session')} · <b>would have blocked 0 approved uses</b></div>
+      ${s.wider ? `<div class="iwide"><code class="rule">${esc(s.wider)}</code> would also have blocked ${s.widerBlocks} approved uses, so the exact command is offered.</div>` : ''}
+      <div class="iw">${esc(s.what)}</div><div class="acts"><button class="chip" data-act="op" data-id="${id}" ${dis}>Add to deny</button>${ex.btn || ''}</div>${ex.list || ''}</div>`;
+  }).filter(Boolean);
+  h += sec('Suggested deny rules', deny.filter(x => !x.includes('ic done')).length, 'From uses you rejected, kept narrow.') + (deny.join('') || '<div class="inone">No rejected uses here.</div>');
+  // clean-up
+  const items = [], seen = new Set();
+  for (const c of CLEAN[f.id] || []) if (L[c.list].includes(c.rule)) { items.push({ ...c, id: 'c:' + c.rule }); seen.add(c.rule); }
+  const sharedAllow = f.name === 'settings.local.json' ? O.allow : [];
+  L.allow.forEach((r, i) => {
+    if (seen.has(r)) return;
+    let it = null;
+    const by = L.allow.find(x => x !== r && covers(x, r)), dn = [...L.deny, ...O.deny, ...U.deny].find(x => covers(x, r)), us = U.allow.find(x => covers(x, r)), ps = sharedAllow.find(x => covers(x, r)), mg = M.deny.find(x => covers(x, r));
+    if (L.allow.indexOf(r) !== i) it = { kind: 'Duplicate', why: 'Listed twice in allow.' };
+    else if (by) it = { kind: 'Duplicate', why: `Covered by ${by} in the same list.` };
+    else if (dn) it = { kind: 'Contradiction', why: `Deny wins: ${dn} blocks it, so this allow never applies. Remove it, or keep it if the deny is temporary.` };
+    else if (mg) it = { kind: 'Overridden', why: `Your organisation denies ${mg}, so this allow never applies.` };
+    else if (us) it = { kind: 'Covered by user settings', why: `${us} in your user settings already covers it.` };
+    else if (ps) it = { kind: 'Covered by settings.json', why: `${ps} in this project's settings.json already covers it.` };
+    if (it) { items.push({ ...it, list: 'allow', rule: r, id: 'c:' + r + ':' + i }); seen.add(r); }
+  });
+  const done = Object.entries(ap).filter(([id]) => id.startsWith('c:')).map(([id, d]) => doneCard(id, d));
+  const cards = items.filter(c => !ap[c.id]).map(c => {
+    const op = c.with ? { removes: [[c.list, c.rule]], adds: c.with.map(r => [c.list, r]) } : { removes: [[c.list, c.rule]], adds: [] };
+    OPS[c.id] = { op, rule: c.rule, label: c.with ? 'Replaced' : 'Removed' };
+    return `<div class="ic"><span class="kind">${esc(c.kind)}</span><div class="ir"><code class="rule">${esc(c.rule)}</code></div><div class="im">${esc(c.why)}</div>
+      <div class="acts"><button class="chip" data-act="op" data-id="${c.id}" ${dis}>${c.with ? 'Replace with ' + c.with.map(esc).join(' and ') : 'Remove'}</button></div></div>`;
+  });
+  h += sec('Clean-up', cards.length, `Rules in this file that are stale, repeated, dead or wider than what ran.`) + (done.join('') + cards.join('') || '<div class="inone">Nothing to clean up in this file.</div>');
+  return h;
+}
+function userIns(f) {
+  const a = analyze(f), dis = a.syn ? 'disabled' : '', L = a.ok ? listsOfRoot(a.root) : EMPTY, saved = listsOf(f.disk);
+  const ap = S.applied[f.id] ??= {};
+  const pf = FILES.filter(x => x.group === 'proj' && !x.mcp && x.disk != null);
+  const nProj = new Set(pf.map(x => x.proj)).size;
+  let h = `<div class="ih"><div class="ihk">Permission insights · user</div><div class="ihs">From the <span class="mono">permissions</span> lists of ${nProj} projects' ${pf.length} settings files. Nothing else in them is read, <span class="mono">env</span> included, and no transcripts.</div>${modelLine('It wrote the risk lines; the rest is worked out from the files.')}</div>`;
+  if (a.syn) h += `<div class="idis">Fix the JSON errors to apply suggestions.</div>`;
+  const where = x => `<b>${esc(PROJ[x.proj].agent)}</b> · ${esc(x.name)}`;
+  // promote
+  const cand = new Map();
+  for (const x of pf) { const ls = listsOf(x.disk); for (const list of ['allow', 'deny']) for (const r of ls[list]) { const k = list + '|' + norm(r); if (!cand.has(k)) cand.set(k, { list, rule: norm(r), projects: new Set() }); cand.get(k).projects.add(x.proj); } }
+  const promo = [...cand.values()].filter(c => c.projects.size >= 3 && !saved[c.list].some(r => norm(r) === c.rule)).map(c => {
+    const id = 'p:' + c.list + c.rule;
+    if (ap[id]) return doneCard(id, ap[id]);
+    if (L[c.list].some(r => norm(r) === c.rule)) return '';
+    OPS[id] = { op: { adds: [[c.list, c.rule]], removes: [] }, rule: c.rule, label: c.list === 'allow' ? 'Added to allow' : 'Added to deny', note: `After you save, it shows under Covered, where you can remove the ${c.projects.size} project copies.` };
+    const [risk, what] = USER_RISK[c.rule] || [floorRisk(c.rule), template(c.rule)];
+    return `<div class="ic"><div class="ir"><code class="rule">${esc(c.rule)}</code>${c.list === 'allow' && risk ? `<span class="risk ${risk}">${risk}</span>` : '<span class="tag" style="margin-left:auto">deny</span>'}</div>
+      <div class="im">${c.list === 'allow' ? 'Allowed' : 'Denied'} in <b>${c.projects.size} projects</b>: ${[...c.projects].map(k => esc(PROJ[k].agent)).join(', ')}</div><div class="iw">${esc(what)}</div>
+      <div class="acts"><button class="chip pri" data-act="op" data-id="${id}" ${dis}>Add to ${c.list}</button></div></div>`;
+  }).filter(Boolean);
+  h += sec('Promote to your user settings', promo.filter(x => !x.includes('ic done')).length, 'Rules found in 3 or more projects. "npm test *" and "npm test:*" count as the same rule.') + (promo.join('') || '<div class="inone">No rule is in 3 or more projects that isn\'t here already.</div>');
+  // covered
+  const cov = [];
+  for (const list of ['allow', 'deny']) for (const u of saved[list]) {
+    const targets = [];
+    for (const x of pf) for (const r of listsOf(x.disk)[list]) if (covers(u, r)) targets.push({ fid: x.id, list, rule: r, line: ruleLine(x.disk, list, r) });
+    if (!targets.length) continue;
+    const id = 'v:' + list + u, n = new Set(targets.map(t => file(t.fid).proj)).size;
+    OPS[id] = { remove: { rule: u, list, targets } };
+    cov.push(`<div class="ic"><div class="ir"><code class="rule">${esc(u)}</code><span class="tag" style="margin-left:auto">${list}</span></div><div class="im">Your rule already covers these project copies:</div>
+      <ul class="flist">${targets.map(t => `<li>${where(file(t.fid))} · line ${t.line} <code class="rule">${esc(t.rule)}</code></li>`).join('')}</ul>
+      <div class="acts"><button class="chip" data-act="rmfrom" data-id="${id}" ${dis}>Remove from ${plural(n, 'project')}</button></div></div>`);
+  }
+  h += sec('Covered by your user rules', cov.length, 'Project rules a saved user rule already covers. Removing them asks first and lists each file.') + (cov.join('') || '<div class="inone">No project rule is covered by yours.</div>');
+  // conflicts
+  const con = [];
+  for (const u of saved.allow) {
+    for (const x of pf) { const d = listsOf(x.disk).deny.find(r => covers(r, u) || covers(u, r)); if (d) con.push(`<div class="ic"><div class="ir"><code class="rule">${esc(u)}</code><span class="tag l" style="margin-left:auto">conflict</span></div><div class="im">Allowed here, denied in ${where(x)} as <code class="rule">${esc(d)}</code>. Deny wins there; in every other project this allow applies.</div><div class="acts"><button class="chip" data-act="open" data-id="${x.id}">Open ${esc(PROJ[x.proj].agent)}'s ${esc(x.name)}</button></div></div>`); }
+    const d2 = saved.deny.find(r => covers(r, u)); if (d2) con.push(`<div class="ic"><div class="ir"><code class="rule">${esc(u)}</code><span class="tag l" style="margin-left:auto">conflict</span></div><div class="im">Allowed and denied in this file (<code class="rule">${esc(d2)}</code>). Deny wins.</div></div>`);
+  }
+  h += sec('Conflicts', con.length, 'A rule allowed in one place and denied in another.') + (con.join('') || '<div class="inone">No conflicts.</div>');
+  // managed
+  let mg = '';
+  if (!S.managed) mg = '<div class="inone">No organisation settings on this Mac.</div>';
+  else {
+    const M = listsOf(file('managed').disk), done = Object.entries(ap).filter(([id]) => id.startsWith('m:')).map(([id, d]) => doneCard(id, d));
+    const cards = L.allow.map(u => { const d = M.deny.find(r => covers(r, u)); if (!d) return ''; const id = 'm:' + u; if (ap[id]) return ''; OPS[id] = { op: { removes: [['allow', u]], adds: [] }, rule: u, label: 'Removed' };
+      return `<div class="ic"><div class="ir"><code class="rule">${esc(u)}</code><span class="tag w" style="margin-left:auto">overridden</span></div><div class="im">Your organisation denies <code class="rule">${esc(d)}</code>, so this allow never applies.</div><div class="acts"><button class="chip" data-act="op" data-id="${id}" ${dis}>Remove</button><button class="chip" data-act="open" data-id="managed">View the organisation's file</button></div></div>`; }).filter(Boolean);
+    mg = done.join('') + cards.join('') || '<div class="inone">None of your rules are overridden.</div>';
+  }
+  h += sec('Organisation overrides', S.managed ? (mg.match(/class="ic"/g) || []).length : 0, S.managed ? 'Promotions a managed deny would block are dropped before they show.' : '') + mg;
+  return h;
+}
+
+// ---------- the agent screen (how the editor is reached, spec 5.2) ----------
+function renderAgent() {
+  const ags = [['cb', 'busy', '1m'], ['sw', 'busy', '2m'], ['cl', 'idle', '14m'], ['in', 'off', '3d']];
+  $('aside').innerHTML = `<button class="newbtn" data-act="toast" data-msg="The New session form opens here.">New session</button>
+    <div class="sgrp">Waiting on you (0)</div><div class="none">Nothing is waiting on you.</div>
+    <div class="sgrp">This Mac</div>${ags.map(([k, d, t]) => `<button class="item ${k === 'cb' ? 'sel' : ''}" data-act="toast" data-msg="This mockup only opens claymore-b8."><span class="dot ${d}"></span><span class="where">${I.laptop}</span><span class="name ${k === 'cb' ? '' : 'dim'}">${PROJ[k].agent}</span><span class="end">${t}</span></button>`).join('')}
+    <div class="sgrp">Settings</div>
+    <button class="item" data-act="toast" data-msg="Notification settings open here."><span class="name dim">Notification settings</span></button>
+    <button class="item" data-act="toast" data-msg="Ask detection opens here."><span class="name dim">Ask detection</span></button>
+    <button class="item" data-act="list"><span class="name dim">Claude settings</span><span class="end"><span class="tag t">New</span></span></button>`;
+  $('agmain').innerHTML = `<div class="head"><span class="dot busy"></span><div class="ttl"><span class="name">claymore-b8</span><span class="path mono">${esc(PROJ.cb.path)}</span></div><span class="via">Replies go to tmux pane claymore:1</span>
+      <button class="hbtn" data-act="toast" data-msg="Mutes this agent's notifications." aria-label="Mute notifications for this agent" title="Mute notifications for this agent">${I.bell}</button>
+      <button class="hbtn" data-act="toast" data-msg="Moves this agent to Trash." aria-label="Remove this agent" title="Remove this agent">${I.trash}</button>
+      <button class="hbtn gear ${S.pulse === 'gear' ? 'pulse' : ''}" data-act="gear" aria-label="Claude settings for this project" title="Claude settings for this project (claude.editProjectSettings)">${I.gear}</button></div>
+    <div class="thread">
+      <div class="cm"><span class="meta">Claude · 16:31</span><div class="txt">Storage is wired to MinIO through the generic container. Moving on to the mail tests.</div></div>
+      <div class="tools">Ran 14 tools: Bash ×8, Edit ×5, Read</div>
+      <div class="cm me"><span class="meta">You · 16:36</span><div class="txt">Use 1025 for Mailpit.</div></div>
+      <div class="cm"><span class="meta">Claude · 16:39</span><div class="txt">Mail tests pass on 1025. Next is the upload size limit.</div></div>
+      <div class="reach"><span><b>Three ways into the Claude settings editor</b> (not part of the app; a note for this mockup)</span>
+        <div class="row">${I.gear}<span>The <b>gear</b> in this header, next to the bell and the trash. It opens this project's <span class="mono">settings.local.json</span> if it exists, then <span class="mono">settings.json</span>. It's hidden for remote agents until the remote phase.</span></div>
+        <div class="row"><kbd>⌘⇧P</kbd><span>The palette: <b>Claude: Edit User Settings</b>, <b>Claude: Edit Project Settings</b> (for the open agent) and <b>Claude: Open Settings Files</b>.</span><button class="chip" data-act="palette">Open the palette</button></div>
+        <div class="row"><span>☰</span><span><b>Claude settings</b> in the sidebar's Settings section.</span></div>
+      </div>
+    </div>`;
+}
+
+// ---------- palette ----------
+const CMDS = [
+  { id: 'claude.editUserSettings', cat: 'Claude', title: 'Edit User Settings', run: () => openFile('user') },
+  { id: 'claude.editProjectSettings', cat: 'Claude', title: 'Edit Project Settings', when: () => S.screen === 'agent', run: () => openProject('cb') },
+  { id: 'claude.openSettingsFiles', cat: 'Claude', title: 'Open Settings Files', run: () => openList() },
+  { id: 'settings.openJson', cat: 'Settings', title: 'Open Settings (JSON)', run: () => toast("Opens Switchboard's own settings.json in this editor, as JSONC with its own schema. Not in this mockup.") },
+  { id: 'keybindings.openJson', cat: 'Keybindings', title: 'Open Keybindings (JSON)', run: () => toast("Opens Switchboard's keybindings.json in this editor. Not in this mockup.") },
+  { id: 'agent.remove', cat: 'Agent', title: 'Remove This Agent', when: () => S.screen === 'agent', run: () => toast('Moves the open agent to Trash.') },
+];
+const palItems = () => { const q = S.palette.q.trim(); return CMDS.filter(c => (!c.when || c.when()) && fuzzy(q.replace(/\s+/g, ''), (c.cat + c.title).replace(/\s+/g, ''))); };
+function openPalette(q = '') { closeCmp(); S.palette = { q, idx: 0 }; $('palq').value = q; renderPal(); $('pal').hidden = false; $('palq').focus(); }
+function closePalette() { S.palette = null; $('pal').hidden = true; }
+function renderPal() {
+  const items = palItems(); S.palette.idx = Math.min(S.palette.idx, Math.max(0, items.length - 1));
+  $('pall').innerHTML = items.length ? items.map((c, i) => `<button class="prow2 ${i === S.palette.idx ? 'on' : ''}" role="option" aria-selected="${i === S.palette.idx}" data-act="runcmd" data-id="${c.id}"><span class="cat">${c.cat}:</span><span>${c.title}</span><span class="id">${c.id}</span></button>`).join('')
+    : '<div class="pnone">No matching commands. "Claude: Edit Project Settings" shows only while an agent is open.</div>';
+}
+function runCmd(id) { const c = CMDS.find(x => x.id === id); closePalette(); c.run(); }
+
+// ---------- dialogs ----------
+function renderDialog() {
+  const d = S.dialog, f = cur();
+  if (!d) { $('ovl').innerHTML = ''; return; }
+  let h = '';
+  if (d.type === 'anyway') {
+    const a = analyze(f), errs = a.probs.filter(p => p.sev === 'err');
+    h = `<h3><span class="iw2">${I.warn}</span>Save with schema problems?</h3>
+      <p>Claude Code's schema reports ${plural(errs.length, 'problem')}. Claude Code may ignore or reject these settings.</p>
+      <ul class="dl">${errs.map(p => `<li><span class="pl">Line ${lineOf(a.text, p.s) + 1}</span><span>${esc(p.msg)}</span></li>`).join('')}</ul>
+      <p class="note">The schema can lag Claude Code: a rule for a tool newer than the schema, or a ")" inside a rule, fails it even though Claude Code accepts it. The backup is made first, as always.</p>
+      ${d.refreshed ? `<div class="stat">${I.check} Fetched the schema again just now. It still reports ${plural(errs.length, 'problem')}.</div>` : ''}
+      <div class="btns"><button class="chip" data-act="refreshschema" ${d.refreshing ? 'disabled' : ''}>${d.refreshing ? 'Refreshing…' : 'Refresh schema'}</button><span class="sp"></span><button class="chip" data-act="dclose">Cancel</button><button class="chip warnb" data-act="saveanyway">Save anyway</button></div>`;
+  } else if (d.type === 'unsaved') {
+    const a = analyze(f);
+    h = `<h3>Save changes to ${esc(f.file)}?</h3><p>${f.disk == null ? 'This new file has not been written yet.' : 'Your changes are lost if you don\'t save them.'}</p>
+      ${a.syn ? `<p class="note" style="color:var(--late)">It has a JSON syntax error, so it can't be saved until that's fixed.</p>` : a.nErr ? `<p class="note">It has ${plural(a.nErr, 'schema problem')}; Save asks before saving anyway.</p>` : ''}
+      <div class="btns"><button class="chip" data-act="ddiscard">Don't save</button><span class="sp"></span><button class="chip" data-act="dclose">Cancel</button><button class="chip pri" data-act="dsave" ${a.syn ? 'disabled' : ''}>Save</button></div>`;
+  } else if (d.type === 'remove') {
+    const n = new Set(d.targets.map(t => file(t.fid).proj)).size;
+    h = `<h3>Remove ${esc(d.rule)} from ${plural(n, 'project')}?</h3><p>Your user settings already ${d.list === 'allow' ? 'allow' : 'deny'} it. These lines would go:</p>
+      <ul class="dl files">${d.targets.map(t => { const x = file(t.fid); return `<li><span><b>${esc(PROJ[x.proj].agent)}</b> · line ${t.line}: <code class="rule">"${esc(t.rule)}",</code></span><span class="mono">${esc(x.path)}</span></li>`; }).join('')}</ul>
+      <p class="note">Each file is backed up into Switchboard's data folder first, then written. The file open in the editor isn't touched.</p>
+      <div class="btns"><span class="sp"></span><button class="chip" data-act="dclose">Cancel</button><button class="chip pri" data-act="rmconfirm">Remove from ${plural(d.targets.length, 'file')}</button></div>`;
+  }
+  $('ovl').innerHTML = `<div class="ov" data-act="ovbg"><div class="dlg" role="dialog" aria-modal="true">${h}</div></div>`;
+}
+
+// ---------- demo bar ----------
+function renderDemo() {
+  const p = (on, act, label, extra = '') => `<button type="button" data-act="${act}" ${extra} aria-pressed="${on}">${label}</button>`;
+  $('demo').innerHTML = `<span class="g">Start from: <button type="button" data-act="d-gear">The gear in an agent's header</button><button type="button" data-act="d-palette">The palette (⌘⇧P)</button></span>
+    <span class="g">Organisation file: ${p(S.managed, 'd-managed', 'Installed', 'data-v="1"')}${p(!S.managed, 'd-managed', 'Not installed', 'data-v="0"')}</span>
+    <span class="g">Local model: ${p(S.model, 'd-model', 'qwen3', 'data-v="1"')}${p(!S.model, 'd-model', 'None', 'data-v="0"')}</span>
+    <span class="g">Try: <button type="button" data-act="d-attr">Type "attr"</button><button type="button" data-act="d-syntax">Make a syntax error</button><button type="button" data-act="d-schema">Make a schema error</button><button type="button" data-act="d-reset">Reset</button></span>`;
+}
+function demoAttr() {
+  const go = () => { const f = cur(), t = buf(f), i = t.indexOf('{') + 1, ins = '\n  "attr'; setBuf(f, t.slice(0, i) + ins + t.slice(i)); ta.focus(); ta.setSelectionRange(i + ins.length, i + ins.length); $('cscroll').scrollTop = 0; openCmp(); };
+  if (S.sel === 'user' && S.screen === 'editor') return go();
+  guard(() => { select('user'); go(); }, 'user');
+}
+function demoBreak(kind) {
+  const go = () => {
+    const f = cur(); let t = buf(f); const p = parseJSON(t);
+    if (!p.ok) return toast('This file already has a syntax error.');
+    const arr = findList(p.root, 'allow').arr;
+    if (kind === 'syntax') { const last = arr?.items[arr.items.length - 1]; t = last ? t.slice(0, last.end) + ',' + t.slice(last.end) : t.replace(/\}\s*$/, ',\n}\n'); }
+    else { const first = arr?.items[0]?.value; t = addRule(t, 'allow', 'Bash(echo $(date))'); if (first) t = addRule(t, 'allow', first); }
+    setBuf(f, t); S.problemsOpen = true;
+    const a = analyze(f); if (a.probs[0]) { $('cscroll').scrollTop = Math.max(0, lineOf(a.text, a.probs[0].s) * LH - 120); }
+    refresh();
+  };
+  const f = cur();
+  if (S.screen === 'editor' && f && f.schema && !f.ro) return go();
+  guard(() => { select('cb-local'); go(); }, 'cb-local');
+}
+
+// ---------- render ----------
+function refresh() { if (S.screen !== 'editor') return; renderFiles(); renderChrome(); renderRight(); renderDialog(); }
+function render() {
+  const ed = S.screen === 'editor';
+  $('fside').hidden = !ed; $('aside').hidden = ed; $('edmain').hidden = !ed; $('agmain').hidden = ed;
+  $('views').hidden = !ed;
+  if (ed) { renderFiles(); renderChrome(); renderRight(); } else renderAgent();
+  renderDialog(); renderDemo();
+}
+
+// ---------- events ----------
+document.addEventListener('click', e => { try { onClick(e); } catch (err) { showError(err.message); } });
+function onClick(e) {
+  const ci = e.target.closest('[data-ci]'); if (ci) return acceptCmp(Number(ci.dataset.ci));
+  const t = e.target.closest('[data-act]'); if (!t) return;
+  if (t.disabled) return;
+  const f = cur(), id = t.dataset.id;
+  switch (t.dataset.act) {
+    case 'open': return openFile(id);
+    case 'proj': if (!S.shut.delete('p:' + t.dataset.k)) S.shut.add('p:' + t.dataset.k); return renderFiles();
+    case 'back': return back();
+    case 'home': case 'view': return toast('Home, Overview and Focus are in home-feed.html. This mockup is the settings editor.');
+    case 'list': return openList();
+    case 'gear': return openProject('cb');
+    case 'palette': return openPalette('claude');
+    case 'runcmd': return runCmd(id);
+    case 'toast': return toast(t.dataset.msg);
+    case 'save': return save();
+    case 'revert': f.buf = f.disk ?? '{}'; f.restored = null; S.applied[f.id] = {}; mountText(); return refresh();
+    case 'problems': S.problemsOpen = !S.problemsOpen; return renderChrome();
+    case 'jump': return jump(Number(t.dataset.pos));
+    case 'dismiss': S.receipt = null; return renderChrome();
+    case 'versions': S.right = S.right === 'versions' ? 'insights' : 'versions'; if (S.right !== 'versions') S.alt = null; return refresh();
+    case 'vview': case 'vcmp': S.alt = { mode: t.dataset.act === 'vview' ? 'view' : 'compare', key: t.dataset.k }; closeCmp(); return refresh();
+    case 'altclose': S.alt = null; return refresh();
+    case 'vrestore': { const v = versions(f).find(x => x.key === t.dataset.k); f.pre = buf(f); f.buf = v.text; f.restored = when(v.at); S.alt = null; S.receipt = null; mountText(); return refresh(); }
+    case 'unrestore': f.buf = f.pre ?? f.disk; f.restored = null; mountText(); return refresh();
+    case 'op': { const o = OPS[id]; let x = buf(f); for (const [l, r] of o.op.removes) x = removeRule(x, l, r); for (const [l, r] of o.op.adds) x = addRule(x, l, r); (S.applied[f.id] ??= {})[id] = o; setBuf(f, x); return; }
+    case 'undo': { const o = S.applied[f.id][id]; let x = buf(f); for (const [l, r] of o.op.adds) x = removeRule(x, l, r); for (const [l, r] of o.op.removes) x = addRule(x, l, r); delete S.applied[f.id][id]; setBuf(f, x); return; }
+    case 'ex': S.open.has(id) ? S.open.delete(id) : S.open.add(id); return renderRight();
+    case 'setup': return toast('Opens the local-model setup card (main spec 6.4.1): install Ollama and pull qwen3.');
+    case 'rmfrom': S.dialog = { type: 'remove', ...OPS[id].remove }; return renderDialog();
+    case 'rmconfirm': {
+      const d = S.dialog;
+      for (const tg of d.targets) { const x = file(tg.fid), clean = x.buf == null || x.buf === x.disk; x.backups.unshift({ at: now(), text: x.disk }); x.disk = removeRule(x.disk, tg.list, tg.rule); if (clean) x.buf = null; }
+      S.dialog = null; refresh(); return toast(`Removed ${d.rule} from ${plural(d.targets.length, 'project file')}. Each was backed up first, into Switchboard's data folder.`);
+    }
+    case 'ovbg': if (e.target === t) { S.dialog = null; renderDialog(); } return;
+    case 'dclose': S.dialog = null; return renderDialog();
+    case 'refreshschema': S.dialog.refreshing = true; renderDialog(); setTimeout(() => { if (!S.dialog) return; S.dialog.refreshing = false; S.dialog.refreshed = true; S.schemaAt = 'just now'; refresh(); }, 700); return;
+    case 'saveanyway': { const next = S.dialog.next; doSave(); S.dialog = null; return next ? next() : render(); }
+    case 'dsave': { const a = analyze(f), next = S.dialog.next; if (a.nErr) { S.dialog = { type: 'anyway', next }; return renderDialog(); } doSave(); S.dialog = null; return next(); }
+    case 'ddiscard': { const next = S.dialog.next; f.buf = f.disk == null ? null : f.disk; f.restored = null; S.applied[f.id] = {}; S.dialog = null; return next(); }
+    case 'd-gear': return guard(() => { S.screen = 'agent'; S.pulse = 'gear'; closeCmp(); render(); });
+    case 'd-palette': return guard(() => { S.screen = 'agent'; S.pulse = null; closeCmp(); render(); openPalette('claude'); });
+    case 'd-managed': S.managed = t.dataset.v === '1'; if (!S.managed && S.sel === 'managed') { S.sel = 'user'; mountText(); } return render();
+    case 'd-model': S.model = t.dataset.v === '1'; return render();
+    case 'd-attr': return demoAttr();
+    case 'd-syntax': return demoBreak('syntax');
+    case 'd-schema': return demoBreak('schema');
+    case 'd-reset': closePalette(); seed(); mountText(); return render();
+  }
+}
+document.addEventListener('mousedown', e => { if (e.target.closest('#cmp')) e.preventDefault(); });
+ta.addEventListener('input', e => { onEdited(); if (e.inputType && e.inputType.startsWith('insert')) openCmp(); else if (S.cmp) openCmp(); });
+ta.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== ta) closeCmp(); }, 120));
+ta.addEventListener('click', () => S.cmp && closeCmp());
+ta.addEventListener('keydown', e => { try { onTaKey(e); } catch (err) { showError(err.message); } });
+function onTaKey(e) {
+  if (S.cmp) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = S.cmp.items.length; S.cmp.idx = (S.cmp.idx + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; return drawCmp(); }
+    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); return acceptCmp(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return closeCmp(); }
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === ' ') { e.preventDefault(); return openCmp(); }
+  if (e.key === 'Tab' && !ta.readOnly) { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); return onEdited(); }
+}
+$('fsearch').addEventListener('input', e => { S.search = e.target.value; renderFiles(); });
+$('palq').addEventListener('input', e => { S.palette.q = e.target.value; S.palette.idx = 0; renderPal(); });
+$('palq').addEventListener('keydown', e => {
+  if (!S.palette) return;
+  const items = palItems();
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = items.length || 1; S.palette.idx = (S.palette.idx + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; renderPal(); }
+  if (e.key === 'Enter' && items[S.palette.idx]) { e.preventDefault(); runCmd(items[S.palette.idx].id); }
+});
+$('palq').addEventListener('blur', () => setTimeout(() => { if (S.palette && !$('pal').contains(document.activeElement)) closePalette(); }, 150));
+document.addEventListener('keydown', e => { try { onKey(e); } catch (err) { showError(err.message); } });
+function onKey(e) {
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.shiftKey && (e.key === 'p' || e.key === 'P')) { e.preventDefault(); return S.palette ? closePalette() : openPalette(''); }
+  if (mod && (e.key === 's' || e.key === 'S') && S.screen === 'editor') { e.preventDefault(); return save(); }
+  if (e.key === 'Escape') { if (S.palette) return closePalette(); if (S.dialog) { S.dialog = null; return renderDialog(); } if (S.alt) { S.alt = null; return refresh(); } }
+}
+
+// ---------- annotations ----------
+$('annos').innerHTML = `<div><h2>What each part does</h2><ol>
+  <li><b>The window</b> is the app's: the title bar with the Brand logo, "Switchboard 0.1.0" and the view switcher, and the light and dark palettes from <code>styles.css</code>, following the Mac's setting. <span class="ref">Spec 5.3</span></li>
+  <li><b>How it's reached.</b> The gear in an agent's header (next to the bell and the trash) runs <code>claude.editProjectSettings</code> and opens <code>settings.local.json</code> first, then <code>settings.json</code>. If neither exists, the project is shown with both Create buttons (try infra-tf-5e's settings.json: Create). The palette has "Claude: Edit User Settings", "Claude: Edit Project Settings" (only with an agent open) and "Claude: Open Settings Files". The sidebar gets a "Claude settings" entry. Use "Start from" above the window. <span class="ref">Spec 5.2</span></li>
+  <li><b>The file list</b> takes the sidebar's place while the editor is open, with "Back to agents" at the top. Five groups: Organisation (only when <code>managed-settings.json</code> exists; toggle it above), User, Projects (named like the sidebar names the agent, with the folder under it, and a Create on each missing file), Claude Desktop (by name, the applied one marked) and MCP servers (Claude Desktop). Each project also lists its <code>.mcp.json</code>. The search box filters by file name, project name or path. A dot marks unsaved changes. <span class="ref">Spec 5.1</span></li>
+  <li><b>The editor</b> stands in for Monaco: line numbers, JSON colouring, squiggles and a caret you can type with. Typing <code>"attr</code> at the start of a property offers <b>attribution</b> with its schema description; Enter, Tab or a click inserts it. <code>defaultMode</code> values and, inside <code>allow</code>, <code>deny</code> and <code>ask</code>, tool names complete too. <kbd>Ctrl</kbd>+<kbd>Space</kbd> asks for suggestions. <span class="ref">Spec 5.3</span></li>
+  <li><b>Problems.</b> The count under the toolbar opens a list; clicking a problem jumps to its line. A <b>syntax error</b> (try "Make a syntax error": a trailing comma) turns Save off. <b>Schema errors only</b> (try "Make a schema error": a rule with ")" inside, and a duplicate) turn the button into <b>Save anyway…</b>, whose warning lists each error with its line and has <b>Refresh schema</b>. The deprecated <code>includeCoAuthoredBy</code> in the user file is a warning, which never needs Save anyway. MCP and Claude Desktop files say they get syntax checks only. <span class="ref">Spec 5.4</span></li>
+  <li><b>Saving and backups.</b> After Save, a receipt gives the backup's path under <code>~/Library/Application Support/Switchboard/backups/&lt;kind&gt;/&lt;stable-id&gt;/</code>. <b>Previous versions</b> lists backups newest first with time and size: <b>View</b> (read only), <b>Compare with current</b> (side by side) and <b>Restore</b>, which loads it into the editor marked "Restored from … Save to apply." The user file also shows its older backup next to the file, which is never pruned. Revert drops unsaved changes. Switching files with unsaved changes asks first. <span class="ref">Spec 5.5, 5.3</span></li>
+  <li><b>Project insights</b> beside a project file: the coverage line, suggested allow rules ranked by prompts saved, each with uses, a risk and what it lets Claude do; deny rules from rejected uses; and clean-up (unused, duplicate, contradiction, too wide, covered by user settings, overridden by the organisation). Every action edits the editor's text only, as an unsaved change with Undo; the file is written on Save. "Show uses" lists the evidence. Toggle "Local model: None" for the prefix-grouping fallback and its setup link. <span class="ref">Spec 5.6–5.8, 5.10</span></li>
+  <li><b>User insights</b> beside <code>~/.claude/settings.json</code>: rules in 3 or more projects to promote, naming the projects. Add one, Save, and it moves to <b>Covered</b>, whose "Remove from N projects" asks first and lists each file and line that would go. Then conflicts and organisation overrides. <span class="ref">Spec 5.9</span></li>
+  <li><b>Claude Desktop and MCP files.</b> Saving a Desktop configuration or <code>claude_desktop_config.json</code> adds "Restart Claude Desktop for changes to apply". MCP files say their contents are never sent to any model, and have no insights panel. The organisation's file opens read only. <span class="ref">Spec 5.1, 5.3, 5.5, 2</span></li>
+</ol></div>
+<div><h2>Where the spec left it open, and what this shows</h2><ul>
+  <li><b>Where the file list goes.</b> It replaces the sidebar rather than adding a third column, so the editor and the insights panel both get room at 1400 px. "Back to agents" returns to the sidebar.</li>
+  <li><b>Organisation file absent.</b> The spec shows the group only when the file exists, so "Not installed" hides it, and the user insights say "No organisation settings on this Mac."</li>
+  <li><b>Fallback wording.</b> Without a model, each rule's one-line description is built from the rule itself ("Any command that starts with …") and marked as such, and the risk comes from the floor alone.</li>
+  <li><b>"Unused for 90 days".</b> Until 90 days of history exist, the label says how many days there are, as the spec says; here history starts 22 Oct 2026.</li>
+  <li><b>Undo</b> of an applied suggestion puts the rule back at the end of its list. Monaco's own undo restores it in place.</li>
+  <li><b>Remote agents' folders</b> are noted at the end of Projects as a later phase.</li>
+  <li><b>Left out of this mockup:</b> the "changed on disk" bar (Reload, Compare, Keep mine), hover help, the "Refining with qwen3…" moment, the <code>allowManagedPermissionRulesOnly</code> banner, and Switchboard's own JSON files.</li>
+  <li><b>Stand-ins:</b> the schema descriptions are paraphrases, the rule matcher only handles prefixes, the stable ID isn't a real SHA-256, and Claude Desktop's configurations are <code>{}</code>, as they are today. The JSON parser and the rule edits are real.</li>
+</ul></div>`;
+
+// ---------- start ----------
+try {
+  let framed = false; try { framed = window.self !== window.top; } catch { framed = true; }
+  if (framed) $('lavish-hint').hidden = false;
+  seed(); select('cb-local');
+} catch (err) { showError(err.message); }
+</script>
+</body>
+</html>
