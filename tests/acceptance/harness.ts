@@ -24,6 +24,8 @@ const STUB = path.join(STUBS, 'claude');
 const LAVISH_LIST = fs.readFileSync(path.join(REPO, 'tests/fixtures/lavish-list.txt'), 'utf8');
 const LAVISH_POLL = fs.readFileSync(path.join(REPO, 'tests/fixtures/lavish-poll.txt'), 'utf8');
 const LAVISH_FIXTURE_FILE = '/private/tmp/pa-fx/review.html';   // the captured review's path, swapped for ours
+/** The bundled terminal command's Node entry, built by `npm run build` (spec 5.6). */
+export const CLI = path.join(REPO, 'out/cli/switchboard.js');
 
 // Loaded with `-r` before the app, so trayTitle() can read what the app last put in the menu bar.
 const TRAY_HOOK = `const { Tray } = require('electron');
@@ -82,6 +84,8 @@ export interface Accept {
   panels(): Promise<Page[]>;
   trayTitle(): Promise<string>;
   tmux(...args: string[]): Promise<string>;       // runs tmux against the private server
+  // Runs the bundled CLI with the app's env (so it finds <data>/cli.sock); cwd defaults to root. Never throws on exit codes.
+  runCli(argv: string[], cwd?: string): Promise<{ code: number; stdout: string; stderr: string }>;
   restart(): Promise<void>;
   close(): Promise<void>;
 }
@@ -252,6 +256,14 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     stubState: dirs.stub,
     tmux,
     remote,
+
+    async runCli(argv, cwd = root) {
+      // 30 s: the CLI itself gives up after 15 s without the socket (plan: Global Constraints).
+      return run(process.execPath, [CLI, ...argv], { cwd, env, timeout: 30_000 })
+        .then(({ stdout, stderr }) => ({ code: 0, stdout, stderr }))
+        .catch((e: { code?: number | string; stdout?: string; stderr?: string; message: string }) =>
+          ({ code: typeof e.code === 'number' ? e.code : -1, stdout: e.stdout ?? '', stderr: e.stderr || e.message }));
+    },
 
     async addSession(name, { screen = 'idle', inTmux = true, machine } = {}) {
       if (machine) return addRemoteSession(name, screen);
