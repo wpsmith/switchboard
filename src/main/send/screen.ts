@@ -75,25 +75,27 @@ export function menuOf(screen: string, state: ScreenState = classifyScreen(scree
   return { prompt, menu: menu ?? screen };
 }
 
-function block(lines: string[], first: RegExp): { prompt: string[]; menu: string | null } {
+/** The block from the rule above the last line matching `first` (the first option); `options` is that line on. */
+function block(lines: string[], first: RegExp): { prompt: string[]; menu: string | null; options: string[] } {
   let opt = lines.length - 1;
   while (opt >= 0 && !first.test(lines[opt])) opt--;
-  if (opt < 0) return { prompt: [], menu: null };
+  if (opt < 0) return { prompt: [], menu: null, options: [] };
   let top = opt;
   while (top > 0 && !/^─{20,}/.test(lines[top])) top--;
   const from = /^─{20,}/.test(lines[top]) ? top + 1 : top;
-  return { prompt: lines.slice(from, opt), menu: lines.slice(top).join('\n') };
+  return { prompt: lines.slice(from, opt), menu: lines.slice(top).join('\n'), options: lines.slice(opt) };
 }
 
 /**
- * Extracts the option labels from the menu of a menu, trust, or permission screen (`menuOf`).
+ * Extracts the option labels from the menu of a menu, trust, or permission screen (the `menuOf` block, from its first option).
  * Returns empty array for non-menu screens.
  */
 export function promptOptions(text: string): string[] {
   const state = classifyScreen(text);
   if (state !== 'menu' && state !== 'trust' && state !== 'permission') return [];
   const arrows = unnumbered(state, text);
-  const lines = menuOf(text, state).menu.split('\n').filter((l) => l.trim().length > 0);
+  // The menu's lines from its first option on: a numbered list in the prompt above (a held message's body) isn't one.
+  const lines = block(text.split('\n'), arrows ? CURSOR : NUMBERED).options.filter((l) => l.trim().length > 0);
   const options: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];

@@ -81,6 +81,13 @@ describe('one reading of the menu for the detector and the sender (F5 item 1)', 
     expect(r.keys()).toEqual([['tmux', 'send-keys', '-t', '%0', ...optionKeys(1)]]);
   });
 
+  test('a numbered list inside the prompt itself (a held message\'s body) is not options', async () => {
+    const text = screen('held-message').replace(' hello from pa-fx-perm, please reply with the word ack', ' 1. hello from pa-fx-perm\n 2. please reply with the word ack');
+    const [ask] = await detected(text);
+    expect(ask.options).toEqual(['Deny — drop it and tell the sender it was declined', 'Deliver this message to Claude']);
+    expect(ask.context).toContain('1. hello from pa-fx-perm');
+  });
+
   test('the question and context leave out the earlier output', async () => {
     const [ask] = await detected(withScrollback('permission'));
     expect(ask).toMatchObject({ question: 'Do you want to proceed?', context: 'Bash command\nCreate empty file x\ntouch x' });
