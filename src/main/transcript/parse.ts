@@ -24,6 +24,16 @@ export interface TranscriptEntry {
   isSystemOrigin: boolean;
 }
 
+/** Claude Code's wrappers for command output, notifications and other sessions: never a message the user typed. */
+const NOT_TYPED = /^(?:<(?:bash-|local-command-|command-|task-notification|teammate-message)|\[Request interrupted|Another Claude session sent a message:)/;
+
+/** A user line is the user's own message only if he typed (or queued) it (final review Critical 1). */
+function typedByUser(obj: any, text: string): boolean {
+  if (obj.isMeta === true || obj.isCompactSummary === true || NOT_TYPED.test(text.trimStart())) return false;
+  if (obj.turnOrigin === undefined && obj.promptSource === undefined) return true; // older lines carry no origin
+  return obj.turnOrigin === 'human' || obj.promptSource === 'typed' || obj.promptSource === 'queued';
+}
+
 export function parseLine(line: string): TranscriptEntry | null {
   const trimmed = line.trim();
   if (!trimmed) return null;
@@ -90,11 +100,6 @@ export function parseLine(line: string): TranscriptEntry | null {
       }
     }
   } else if (type === 'user') {
-    // Check if this is a system-originated message
-    if (obj.turnOrigin === 'system') {
-      isSystemOrigin = true;
-    }
-
     // Check if this is a tool result
     const content = obj.message?.content;
     if (Array.isArray(content)) {
@@ -123,6 +128,7 @@ export function parseLine(line: string): TranscriptEntry | null {
           }
         }
       }
+      isSystemOrigin = !typedByUser(obj, text);
     }
   } else if (type === 'system') {
     text = obj.content || '';

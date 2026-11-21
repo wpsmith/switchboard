@@ -236,3 +236,31 @@ describe('lavishFiles', () => {
     expect(files).toEqual([]);
   });
 });
+
+// Final review Critical 1: only lines the user typed are his messages. The fixture holds one scrubbed line of each
+// kind seen in real transcripts (Claude Code 2.1.322-2.1.329).
+describe('user line kinds', () => {
+  const entries = parseFixture('transcript-user-kinds.jsonl');
+  const users = toThreadItems(entries, 'sess-kinds').filter((i) => i.kind === 'user');
+
+  it('keeps typed and queued lines (turnOrigin "human", promptSource "typed"/"queued")', () => {
+    expect(users.map((u) => u.text)).toEqual(['Ship the fix to staging please', 'and keep the old flag too']);
+  });
+
+  it.each([
+    ['a task notification (turnOrigin "task_notification", promptSource "system")', '<task-notification>'],
+    ['an isMeta system reminder', '<system-reminder>'],
+    ['an isMeta image source line', '[Image: source:'],
+    ['an isCompactSummary line, though its turnOrigin is "human"', 'This session is being continued'],
+    ['bash output from ! mode, though its turnOrigin is "human"', '<bash-stdout>'],
+    ['a teammate message with no origin', 'Another Claude session sent a message:']
+  ])('skips %s', (_, start) => {
+    expect(entries.some((e) => e.text.startsWith(start))).toBe(true);
+    expect(users.find((u) => u.text.startsWith(start))).toBeUndefined();
+  });
+
+  it('keeps a plain line from a transcript older than the origin fields', () => {
+    const line = JSON.stringify({ type: 'user', uuid: 'old1', message: { role: 'user', content: 'yes, go ahead' } });
+    expect(parseLine(line)!.isSystemOrigin).toBe(false);
+  });
+});
