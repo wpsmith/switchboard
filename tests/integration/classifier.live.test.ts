@@ -25,7 +25,7 @@ describe.skipIf(!ENABLED)('classifier live', () => {
     expect(Array.isArray(result!.options)).toBe(true);
     expect(status()).toBe('model');
     expect(model()).toMatch(/^anthropic\.claude-haiku-(?:5-5|4-5)$/);
-    process.stderr.write(`live classifier model: ${model()}\n`);
+    process.stderr.write(`live classifier model: ${model()}, verdict: ${JSON.stringify(result)}\n`);
   }, 30000);
 
   it('handles non-ask text', async () => {
