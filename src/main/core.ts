@@ -70,6 +70,8 @@ export interface CoreDeps {
   connect?: (host: MachineId) => CommandRunner;
   /** Puts text on the clipboard: signIn(machine, 'copy'). */
   copy?: (text: string) => void;
+  /** The app's version for the title bar; tests may leave it out. */
+  version?: string;
   /** The packaged app's updater (spec 6.12); absent in dev runs and tests, which never check. */
   updates?: Updates;
 }
@@ -304,6 +306,7 @@ export class Core {
 
     return {
       ...(this.importing && { importing: this.importing }),
+      ...(this.deps.version && { version: this.deps.version }),
       machines: [...this.machines.values()],
       sessions: [...this.sessions.values()],
       asks: noQuickAnswers(boundedAsks, allAsks),

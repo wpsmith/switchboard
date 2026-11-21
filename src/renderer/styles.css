@@ -60,6 +60,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .brand .brand { color: var(--logo); display: block; }
 .bdiv { width: 1px; height: 16px; background: var(--divider); }
 .bar .title { font-weight: 600; color: var(--ink-2); }
+.bar .ver { margin-left: -4px; font-size: 11px; color: var(--ink-3); }
 .body { display: grid; grid-template-columns: 300px minmax(0,1fr); height: 640px; }
 .side { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; }
 .grp { font: 600 11px var(--ui); color: var(--ink-3); padding: 14px 14px 6px; display: flex; justify-content: space-between; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; }
