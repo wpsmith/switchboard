@@ -61,7 +61,7 @@ Switchboard $version
 
 **First open:** Switchboard isn't signed by Apple yet, so macOS blocks the first open. Open it once, then go to System Settings → Privacy & Security and click Open Anyway (or right-click the app in Applications and choose Open).
 
-**Updates:** Switchboard installed before updates itself. It needs access to this repo and the GitHub CLI signed in (\`gh auth login\`).
+**Updates:** once installed, Switchboard updates itself. It needs access to this repo and the GitHub CLI signed in (\`gh auth login\`).
 EOF
 
 run npm run typecheck

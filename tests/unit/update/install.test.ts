@@ -30,8 +30,9 @@ describe('INSTALL_SCRIPT', () => {
     expect(INSTALL_SCRIPT).toMatch(/if ! ditto[\s\S]*mv "\$prev" "\$app"/);
   });
 
-  test('reopens only when asked', () => {
-    expect(INSTALL_SCRIPT).toContain('[ "$reopen" = 1 ] && open "$app"');
+  test('reopens only when asked, whether the swap worked or not (a failed Restart now still restarts)', () => {
+    expect(INSTALL_SCRIPT.match(/\[ "\$reopen" = 1 \] && open "\$app"/g)).toHaveLength(3);
+    expect(INSTALL_SCRIPT).not.toMatch(/^open /m);
   });
 
   test('quotes every path, so Application Support works', () => {

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import type { CommandRunner, Snapshot } from '../../shared/types';
 import { downloadUpdate, findRelease } from './check';
@@ -84,10 +85,18 @@ export class Updater {
       }
       this.problem = undefined;
       this.hidden = false; // Later lasts until the next check
+      this.prune();
     } catch (e) {
       return this.fail(`Couldn't check for updates: ${e instanceof Error ? e.message : String(e)}`);
     }
     this.changed();
+  }
+
+  /** Deletes downloaded versions other than the one on offer: older ones, and the one already installed. */
+  private prune(): void {
+    const dir = path.join(this.deps.dataDir, 'updates');
+    for (const v of fs.existsSync(dir) ? fs.readdirSync(dir) : [])
+      if (/^\d+\.\d+\.\d+$/.test(v) && v !== this.ready?.version) fs.rmSync(path.join(dir, v), { recursive: true, force: true });
   }
 
   private fail(problem: string): void {

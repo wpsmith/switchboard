@@ -12,6 +12,7 @@ pid="$1"; app="$2"; new="$3"; prev="$4"; reopen="$5"
 while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
 rm -rf "$prev"
 if ! mv "$app" "$prev"; then
+  [ "$reopen" = 1 ] && open "$app"
   echo "failed: couldn't move the current app aside"
   exit 1
 fi

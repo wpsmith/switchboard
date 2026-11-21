@@ -147,10 +147,13 @@ describe('Updater', () => {
     expect(fs.existsSync(path.join(dataDir, 'updates'))).toBe(false);
   });
 
-  test('no newer release is no offer and no problem', async () => {
+  test('no newer release is no offer and no problem, and the download already installed is deleted', async () => {
     publish('0.1.0');
+    makeApp(path.join(dataDir, 'updates/0.1.0/Switchboard.app'), 'com.switchboard.app', '0.1.0', 'installed');
+    makeApp(path.join(dataDir, 'updates/previous.app'), 'com.switchboard.app', '0.0.9', 'kept');
     const { u } = updater();
     await u.check();
     expect(u.state()).toEqual({});
+    expect(fs.readdirSync(path.join(dataDir, 'updates'))).toEqual(['previous.app']);
   });
 });
