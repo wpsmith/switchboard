@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { classifyScreen, canType, promptOptions, inputDraft } from '../../../src/main/send/screen.js';
+import { classifyScreen, canType, promptOptions, inputDraft, promptText } from '../../../src/main/send/screen.js';
 
 const fixturesDir = join(__dirname, '../../../tests/fixtures/screens');
 
@@ -128,5 +128,61 @@ describe('inputDraft', () => {
   it('returns empty string for busy screen with no draft', () => {
     const screen = readFixture('busy');
     expect(inputDraft(screen)).toBe('');
+  });
+});
+
+// Final review Important 7: every permission prompt, not just "Do you want to proceed?". permission-edit.txt and
+// permission-fetch.txt are permission.txt (captured from Claude Code 2.1.329) with the Edit and Fetch prompts' body,
+// question and options put in its frame; no edit or fetch prompt has been captured yet.
+describe('other permission prompts', () => {
+  it.each(['permission-edit', 'permission-fetch'])('classifies %s as permission', (name) => {
+    expect(classifyScreen(readFixture(name))).toBe('permission');
+  });
+
+  it('still classifies question prompts and held messages as menu', () => {
+    expect(classifyScreen(readFixture('ask-menu'))).toBe('menu');
+    expect(classifyScreen(readFixture('held-message'))).toBe('menu');
+  });
+
+  it('keeps a multi-question prompt on its submit tab a menu, and a ☐ in output above a permission prompt does not hide it', () => {
+    const rule = '─'.repeat(80);
+    const submit = [rule, '←  ☒ Color  ☒ Animal  ✔ Submit  →', 'Review your answers', '❯ 1. Submit answers', '  2. Cancel', rule].join('\n');
+    expect(classifyScreen(submit)).toBe('menu');
+    const perm = readFixture('permission-edit').replace(' Edit file', ' Edit file ☐ todo');
+    expect(classifyScreen(perm)).toBe('permission');
+  });
+
+  it('extracts the edit prompt options', () => {
+    expect(promptOptions(readFixture('permission-edit'))).toEqual([
+      'Yes',
+      'Yes, allow all edits during this session (shift+tab)',
+      'No, and tell Claude what to do differently (esc)'
+    ]);
+  });
+});
+
+describe('promptText', () => {
+  it('gives the Bash prompt question and the command as context', () => {
+    expect(promptText(readFixture('permission'))).toEqual({
+      question: 'Do you want to proceed?',
+      context: 'Bash command\nCreate empty file x\ntouch x'
+    });
+  });
+
+  it('gives the edit prompt question and the file and diff as context', () => {
+    expect(promptText(readFixture('permission-edit'))).toEqual({
+      question: 'Do you want to make this edit to notes.txt?',
+      context: 'Edit file\nnotes.txt\n1 -pa-fx notes\n1 +pa-fx notes v2'
+    });
+  });
+
+  it('uses the first line as the question when no line asks one (held message)', () => {
+    const p = promptText(readFixture('held-message'));
+    expect(p.question).toBe('Held message from another session');
+    expect(p.context).toContain('hello from pa-fx-perm, please reply with the word ack');
+  });
+
+  it('is empty for a screen with no prompt', () => {
+    expect(promptText(readFixture('idle'))).toEqual({ question: '', context: '' });
   });
 });

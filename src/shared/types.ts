@@ -127,6 +127,8 @@ export interface Settings {
   launchAtLogin: boolean;
   /** Set once the hook-setup view has been offered (or wasn't needed); unset means first run (spec 6.9). */
   hooksOffered?: boolean;
+  /** Set once the first-launch import has read every transcript; unset means it hasn't finished (spec 6.2). */
+  imported?: boolean;
 }
 
 export interface Snapshot {

@@ -6,17 +6,18 @@ export interface DetectResult {
   question: string;
 }
 
+/** Request cues in prose (spec 6.4.1): each asks the user for something. An offer ("I can fix it if you want") has none. */
 const ASK_PATTERNS = [
-  /should\s+I\b/i,
-  /\bwhich\b/i,
-  /do\s+you\s+want/i,
-  /can\s+you\b/i,
-  /would\s+you\b/i,
-  /\bI\s+need\b/i,
-  /let\s+me\s+know\b/i,
-  /waiting\s+for\b/i,
-  /I'll\s+wait\b/i,
-  /before\s+I\s+continue\b/i
+  /\bshould\s+I\b/i,
+  /\bdo\s+you\s+(?:want|prefer)\b/i,
+  /\b(?:can|could|would)\s+you\b/i,
+  /\bI\s+need\s+(?:you|your|the|a|an|to\s+know)\b/i,
+  /\bI\s+(?:don't|do\s+not)\s+know\s+(?:your|which|what|whether)\b/i,
+  /\blet\s+me\s+know\b/i,
+  /\bwaiting\s+(?:for|on)\s+(?:you|your)\b/i,
+  /\bI'll\s+wait\s+(?:for\s+you|until\s+you|on\s+you)\b/i,
+  /\bplease\b/i,
+  /\bsay\s+when\b/i
 ];
 
 const WENT_AHEAD_CUES = [
@@ -29,10 +30,22 @@ const WENT_AHEAD_CUES = [
 ];
 
 const BLOCKED_CUES = [
-  /waiting\s+for\b/i,
+  /waiting\s+(?:for|on)\s+(?:you|your)\b/i,
   /before\s+I\s+continue\b/i,
   /I'll\s+wait\b/i
 ];
+
+/** A command for the user to run at Claude's prompt (`! aws sso login`): Claude Code's way of asking him to run it. */
+const RUN_THIS = /(?:^|`)!\s[a-z]/m;
+
+/** The message without code, URLs and quoted lines: those can hold a "?" or "which" that asks nothing. */
+function withoutCode(text: string): string {
+  return text
+    .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ')
+    .replace(/\bhttps?:\/\/\S+/g, ' ')
+    .replace(/^\s*>.*$/gm, ' ');
+}
 
 export function detectByRules(text: string): DetectResult {
   const result: DetectResult = {
@@ -43,14 +56,15 @@ export function detectByRules(text: string): DetectResult {
     question: ''
   };
 
-  // Check if text contains a question mark
-  const hasQuestionMark = text.includes('?');
+  const code = withoutCode(text);
+  const p = code.replace(/"[^"\n]*"|\u201c[^\u201d\n]*\u201d/g, ' '); // and without quoted text
+  const sentences = p.split(/(?<=[.!?])\s+|\n+/);
+  // A question sentence, and "which" only in question form: sentence-initial (or in a question sentence).
+  const hasQuestionMark = sentences.some((s) => /\?[\s*_)\]]*$/.test(s));
+  const whichQuestion = sentences.some((s) => /^[\W\d]*which\b/i.test(s));
+  const hasAskPattern = ASK_PATTERNS.some((pattern) => pattern.test(p));
 
-  // Check for ask patterns
-  const hasAskPattern = ASK_PATTERNS.some(pattern => pattern.test(text));
-
-  // Determine if it's an ask
-  result.isAsk = hasQuestionMark || hasAskPattern;
+  result.isAsk = hasQuestionMark || whichQuestion || hasAskPattern || RUN_THIS.test(text);
 
   if (!result.isAsk) {
     return result;
@@ -64,7 +78,7 @@ export function detectByRules(text: string): DetectResult {
 
   // Extract question (sentence with ? or the main ask phrase)
   if (hasQuestionMark) {
-    const questionMatch = text.match(/[^.!]*\?/);
+    const questionMatch = code.match(/[^.!]*\?/);
     if (questionMatch) {
       result.question = questionMatch[0].trim();
     }

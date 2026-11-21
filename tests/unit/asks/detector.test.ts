@@ -122,7 +122,7 @@ describe('AskDetector: question prompts', () => {
 });
 
 describe('AskDetector: screens', () => {
-  const ev = (state: 'permission' | 'trust' | 'input', text: string): DetectorEvent => ({
+  const ev = (state: 'permission' | 'trust' | 'input' | 'menu', text: string): DetectorEvent => ({
     type: 'screen',
     sessionId: 's1',
     machine: 'local',
@@ -163,6 +163,67 @@ describe('AskDetector: screens', () => {
     await d.handle(ev('permission', screen('permission')));
     expect(await d.handle(ev('input', screen('idle')))).toEqual([]);
     expect(await d.handle(ev('permission', screen('permission')))).toHaveLength(1);
+  });
+});
+
+// Final review Important 7: every permission prompt is an ask, with its command or file as context, and a
+// Notification hook about permission is an ask when the screen can't show the prompt.
+describe('AskDetector: other permission prompts', () => {
+  const ev = (state: 'permission' | 'menu', name: string): DetectorEvent => ({
+    type: 'screen', sessionId: 's1', machine: 'local', state, text: screen(name), at: 9000
+  });
+  const hook = (message: string): DetectorEvent => ({ type: 'notification', sessionId: 's1', machine: 'local', message, at: 9500 });
+
+  it('puts the Bash command in the context', async () => {
+    const [ask] = await detector().handle(ev('permission', 'permission'));
+    expect(ask).toMatchObject({ question: 'Do you want to proceed?', context: 'Bash command\nCreate empty file x\ntouch x' });
+  });
+
+  it('raises an edit prompt with its own question, the file in the context', async () => {
+    const [ask] = await detector().handle(ev('permission', 'permission-edit'));
+    expect(ask).toMatchObject({ kind: 'permission', blocked: true, question: 'Do you want to make this edit to notes.txt?' });
+    expect(ask.context).toContain('notes.txt');
+  });
+
+  it('raises a held message as a blocked permission ask', async () => {
+    const [ask] = await detector().handle(ev('menu', 'held-message'));
+    expect(ask).toMatchObject({
+      kind: 'permission',
+      blocked: true,
+      question: 'Held message from another session',
+      options: ['Deny — drop it and tell the sender it was declined', 'Deliver this message to Claude']
+    });
+  });
+
+  it('raises nothing for a question prompt menu: the transcript gives that ask', async () => {
+    expect(await detector().handle(ev('menu', 'ask-menu'))).toEqual([]);
+  });
+
+  it('raises a permission ask from a Notification hook message about permission', async () => {
+    const [ask] = await detector().handle(hook('Claude needs your permission to use Bash'));
+    expect(ask).toMatchObject({ kind: 'permission', blocked: true, question: 'Claude needs your permission to use Bash', since: 9500, itemId: null });
+  });
+
+  it('adds no second ask for a hook message once the prompt is on screen, or for a repeated message', async () => {
+    const d = detector();
+    await d.handle(ev('permission', 'permission'));
+    expect(await d.handle(hook('Claude needs your permission to use Bash'))).toEqual([]);
+    const d2 = detector();
+    await d2.handle(hook('Claude needs your permission to use Bash'));
+    expect(await d2.handle(hook('Claude needs your permission to use Bash'))).toEqual([]);
+  });
+
+  it('raises again for the next prompt once the session carried on', async () => {
+    const d = detector();
+    await d.handle(hook('Claude needs your permission to use Bash'));
+    await d.handle(tool());
+    expect(await d.handle(hook('Claude needs your permission to use Bash'))).toHaveLength(1);
+    await d.handle(idle());
+    expect(await d.handle(hook('Claude needs your permission to use Bash'))).toHaveLength(1);
+  });
+
+  it('raises nothing for a hook message that is not about permission', async () => {
+    expect(await detector().handle(hook('Claude is waiting for your input'))).toEqual([]);
   });
 });
 

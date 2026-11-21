@@ -39,6 +39,13 @@ export function classifyScreen(text: string): ScreenState {
     return 'permission';
   }
 
+  // Any other prompt with the cursor on a numbered option (Edit, Create, Fetch, MCP...), unless it is a question
+  // prompt (its tab line starts with ☐, ☒ or ←) or a held message (final review Important 7): those are menus.
+  const isQuestionOrHeld = lines.some((l) => /^\s*[☐☒←]/.test(l)) || content.includes('Held message from another session');
+  if (!isQuestionOrHeld && lines.some((l) => /^\s*❯\s\d+\.\s/.test(l))) {
+    return 'permission';
+  }
+
   // Other menus (question prompts, held message, etc.)
   // Look for menu markers: numbered options, navigation hints, or "Held message"
   const hasMenuMarkers =
@@ -100,6 +107,28 @@ export function promptOptions(text: string): string[] {
   }
 
   return options;
+}
+
+/**
+ * The prompt above a menu's options: its question (the last line ending in "?", else the first line) and the other
+ * lines (the command, file or message it is about) as context. Empty for a screen with no prompt.
+ */
+export function promptText(text: string): { question: string; context: string } {
+  const state = classifyScreen(text);
+  if (state !== 'menu' && state !== 'trust' && state !== 'permission') return { question: '', context: '' };
+  const lines = text.split('\n');
+  const cursor = lines.map((l) => /^\s*❯\s/.test(l)).lastIndexOf(true);
+  let top = cursor;
+  while (top > 0 && !/^─{20,}/.test(lines[top - 1])) top--;
+  let end = lines.slice(top, cursor).findIndex((l) => /^\s*\d+\.\s/.test(l));
+  end = end < 0 ? cursor : top + end;
+  const block = lines
+    .slice(top, end)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^╌+$/.test(l) && !l.startsWith('Tip:'));
+  let q = block.map((l) => l.endsWith('?')).lastIndexOf(true);
+  if (q < 0) q = 0;
+  return { question: block[q] ?? '', context: block.filter((_, i) => i !== q).join('\n') };
 }
 
 /**

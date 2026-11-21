@@ -191,12 +191,14 @@ export class Core {
   async start(): Promise<void> {
     const { repo, now } = this.deps;
     // First launch: the history on disk, before any follower starts, so followers carry on from each file's end (spec 6.2).
-    const firstLaunch = repo.listSessions().length === 0;
+    // Until it has finished once, every start carries it on; offsets make a re-run safe (final review Important 10).
+    const firstLaunch = !repo.settings().imported;
     if (firstLaunch) {
       await importAll(this.deps.projectsDir, repo, this.deps.detector, now(), (done, total) => {
         this.importing = { done, total };
         this.changed();
       });
+      repo.updateSettings({ imported: true });
       this.importing = undefined;
       this.changed();
     }
@@ -296,7 +298,13 @@ export class Core {
     this.hooks.set(m.sessionId, m);
     const s = this.sessions.get(m.sessionId);
     if (m.event === 'notification') {
-      if (s) void this.checkScreen(s);
+      // The screen gives the prompt with its options; when it can't be read, the hook's message is the ask.
+      if (s)
+        void this.checkScreen(s)
+          .catch(() => false)
+          .then((read) => {
+            if (!read) this.later(s.id, () => this.detect({ type: 'notification', sessionId: s.id, machine: s.machine, message: m.message, at: this.deps.now() }));
+          });
       return;
     }
     // Stop: the session went idle now, before `claude agents --json` says so.
@@ -726,13 +734,14 @@ export class Core {
     await Promise.all([...this.sessions.values()].filter((s) => s.status !== 'ended').map((s) => this.checkScreen(s)));
   }
 
-  private async checkScreen(s: Session): Promise<void> {
+  /** False if the screen can't be read. */
+  private async checkScreen(s: Session): Promise<boolean> {
     const t = s.target;
     const runner = t.kind === 'none' ? undefined : this.deps.runners.get(t.machine);
-    if (t.kind === 'none' || !runner || !this.running || this.machines.get(t.machine)?.state !== 'connected') return;
+    if (t.kind === 'none' || !runner || !this.running || this.machines.get(t.machine)?.state !== 'connected') return false;
     if (this.screening.has(s.id)) {
       this.recheck.add(s.id); // a read already under way may predate the prompt
-      return;
+      return true;
     }
     this.screening.add(s.id);
     try {
@@ -742,6 +751,7 @@ export class Core {
           : ['herdr', 'pane', 'read', t.pane, '--source', 'visible'];
       const r = await runner.run(argv, { timeoutMs: CHECK_MS });
       if (r.code === 0) this.later(s.id, () => this.onScreen(s, classifyScreen(r.stdout), r.stdout));
+      return r.code === 0;
     } finally {
       this.screening.delete(s.id);
       const cur = this.sessions.get(s.id);
