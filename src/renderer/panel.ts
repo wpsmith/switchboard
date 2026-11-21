@@ -154,5 +154,5 @@ setInterval(() => {
 }, 30_000);
 
 render();
-// The window fits the card, whatever it holds now (body padding leaves room for the shadow).
+// The window fits the card, whatever it holds now, plus the body padding (PANEL_INSET in main) for its shadow.
 new ResizeObserver(() => void window.panel.act({ kind: 'height', px: document.body.getBoundingClientRect().height })).observe(document.body);

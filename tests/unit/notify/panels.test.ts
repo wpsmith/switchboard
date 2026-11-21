@@ -2,7 +2,7 @@
 // MOCK: the panel window and the sound player are recording fakes; the real BrowserWindow and afplay are
 // exercised by tests/e2e/panels.spec.ts (with a stub afplay on PATH, so no test plays a real sound).
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { deliveryFor, PanelManager, stackPositions, type PanelWindow } from '../../../src/main/notify/panels';
+import { deliveryFor, PANEL_INSET, PanelManager, stackPositions, type PanelWindow } from '../../../src/main/notify/panels';
 import { playSound } from '../../../src/main/notify/sounds';
 import type { NotifyRequest } from '../../../src/main/core';
 import { DEFAULT_SETTINGS } from '../../../src/shared/defaults';
@@ -13,8 +13,19 @@ const AREA = { x: 0, y: 0, width: 1440, height: 900 };
 test('stackPositions: bottom-right of the work area, index 0 at the bottom, measured from the top', () => {
   expect(stackPositions([100, 80], AREA)).toEqual([
     { x: 984, y: 784 },
-    { x: 984, y: 696 }
+    { x: 984, y: 712 }
   ]);
+});
+
+test('stackPositions leaves the same 8 px between the visible cards, whatever their heights', () => {
+  // Each window is its card plus PANEL_INSET of transparent shadow room on every side, so windows overlap
+  // by 2 * PANEL_INSET - 8 and the cards end up 8 px apart: a minimized line, a long panel, a short one.
+  const heights = [52, 240, 120];
+  const pos = stackPositions(heights, AREA);
+  expect(pos.map((p) => p.y)).toEqual([832, 600, 488]);
+  const cards = pos.map((p, i) => ({ top: p.y + PANEL_INSET, bottom: p.y + heights[i]! - PANEL_INSET }));
+  expect(cards[0]!.top - cards[1]!.bottom).toBe(8);
+  expect(cards[1]!.top - cards[2]!.bottom).toBe(8);
 });
 
 test('stackPositions follows a work area that does not start at 0,0', () => {
@@ -93,7 +104,7 @@ describe('PanelManager', () => {
     pm.resize(a.id, 100);
     pm.resize(b.id, 80);
     expect(a.bounds).toEqual({ x: 984, y: 784, width: 440, height: 100 });
-    expect(b.bounds).toEqual({ x: 984, y: 696, width: 440, height: 80 });
+    expect(b.bounds).toEqual({ x: 984, y: 712, width: 440, height: 80 });
     pm.dismiss(a.id);
     expect(a.closed).toBe(true);
     expect(b.bounds).toEqual({ x: 984, y: 804, width: 440, height: 80 });

@@ -385,7 +385,7 @@ html, body { height: 100%; background: var(--win); }
 
 /* Floating panels (spec 6.9, prototype marker 26): the prototype's .ntf, one per transparent window. */
 html.panel, html.panel body { height: auto; background: transparent; overflow: hidden; }
-html.panel body { padding: 8px; }
+html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/notify/panels.ts */
 .ntf { background: var(--panel); border-radius: 14px; padding: 10px 12px; box-shadow: 0 0 0 .5px var(--edge), 0 4px 8px -4px var(--shadow); display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 2px 10px; font: 13px/1.38 var(--ui); animation: nin .28s ease-out 1; }
 @keyframes nin { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ntf { animation: none; } }
