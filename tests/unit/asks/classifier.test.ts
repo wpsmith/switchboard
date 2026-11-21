@@ -58,6 +58,8 @@ describe('createClassifier', () => {
         type: 'array',
         items: { type: 'string' }
       });
+      // Checked live on Bedrock (Task G1): structured outputs refuse an object schema without this, with a 400.
+      expect(schema.additionalProperties).toBe(false);
     });
 
     it('sends exactly one user message equal to the input text', async () => {

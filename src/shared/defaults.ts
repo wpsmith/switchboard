@@ -47,3 +47,7 @@ export function sameModel(a: string, b: string): boolean {
   const norm = (n: string) => (/:[^/]*$/.test(n) ? n : `${n}:latest`).toLowerCase();
   return norm(a) === norm(b);
 }
+
+/** The quantization the picker preselects: Q4_K_M when there is one (or a variant such as UD-Q4_K_M), else the first. */
+export const defaultQuant = (quants: string[]): string | undefined =>
+  quants.find((q) => q === 'Q4_K_M') ?? quants.find((q) => q.endsWith('-Q4_K_M')) ?? quants[0];

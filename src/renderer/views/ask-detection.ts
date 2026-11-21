@@ -2,7 +2,7 @@
 // for the local one, the model: what Ollama has, the recommended model, or any GGUF model on Hugging Face. The card
 // shows on first launch and whenever the local model isn't ready, until "Not now"; the view keeps the same steps.
 import type { HfModel, ModelSetup, OllamaState, Settings, Snapshot } from '../../shared/types';
-import { RECOMMENDED_MODEL, sameModel } from '../../shared/defaults';
+import { defaultQuant, RECOMMENDED_MODEL, sameModel } from '../../shared/defaults';
 import { esc } from '../format';
 import { currentView, refresh, registerView, snapshot } from '../router';
 
@@ -63,7 +63,7 @@ function picker(ms: ModelSetup, cfg: Settings['classifier']): string {
     if (open && pick?.error) end = `<span class="hint" role="alert">${esc(pick.error)}</span>`;
     else if (open && !pick?.quants) end = `<span class="hint">Reading files…</span>`;
     else if (open && pick?.quants?.length) {
-      const q = pick.quants.includes('Q4_K_M') ? 'Q4_K_M' : (pick.quants.find((x) => x.endsWith('-Q4_K_M')) ?? pick.quants[0]);
+      const q = defaultQuant(pick.quants);
       end = `<select data-quant aria-label="Quantization for ${esc(m.id)}">${pick.quants.map((x) => `<option ${x === q ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><button class="chip pri" data-gethf="${esc(m.id)}" ${busy ? 'disabled' : ''}>Download</button>`;
     } else if (open) end = `<span class="hint">No GGUF files.</span>`;
     h += row(m.id, `${m.downloads.toLocaleString('en-US')} downloads`, end);
@@ -132,13 +132,7 @@ export function drawSetupCard(s: Snapshot): void {
 
 // While the card or the view's steps show, check again every 5 s: the user is installing, starting or pulling.
 setInterval(() => {
-  const s = (() => {
-    try {
-      return snapshot();
-    } catch {
-      return null;
-    }
-  })();
+  const s = snapshot() as Snapshot | null; // null until the first Snapshot
   if (!s?.modelSetup || s.modelSetup.state === 'ready') return;
   if (cardShown(s) || currentView()?.kind === 'asks') void window.inbox.checkModels().catch(console.error);
 }, CHECK_MS);

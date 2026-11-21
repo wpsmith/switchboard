@@ -32,6 +32,7 @@ const SCHEMA = {
     options: { type: 'array', items: { type: 'string' } },
   },
   required: ['is_ask', 'blocked', 'options'],
+  additionalProperties: false, // structured outputs refuse an object schema without it (400, checked live on Bedrock)
 };
 
 type Verdict = NonNullable<Awaited<ReturnType<ClassifyFn>>>;

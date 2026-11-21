@@ -236,6 +236,8 @@ export class Core {
     const { repo, now } = this.deps;
     // First launch: the history on disk, before any follower starts, so followers carry on from each file's end (spec 6.2).
     // Until it has finished once, every start carries it on; offsets make a re-run safe (final review Important 10).
+    const models = this.deps.models;
+    void models?.check().catch(report); // the setup card needn't wait for the first-launch import
     const firstLaunch = !repo.settings().imported;
     if (firstLaunch) {
       await importAll(this.deps.projectsDir, repo, this.deps.detector, now(), (done, total) => {
@@ -261,11 +263,7 @@ export class Core {
     this.every('reviews', this.deps.pollMs, () => (this.reviewPoll = this.pollReviews()));
     this.every('screens', SCREEN_MS, () => this.checkScreens());
     this.every('retention', DAY_MS, prune); // spec 6.6
-    const models = this.deps.models;
-    if (models) {
-      void models.check().catch(report);
-      this.every('models', MODELS_MS, () => models.check());
-    }
+    if (models) this.every('models', MODELS_MS, () => models.check());
     void this.checkScreens();
   }
 

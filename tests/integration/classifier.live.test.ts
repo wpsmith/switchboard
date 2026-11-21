@@ -61,3 +61,23 @@ describe.skipIf(!ENABLED)('classifier live', () => {
     }
   }, 30000);
 });
+
+// Task G1: a local model through the real Ollama (it must be running, with the model pulled). Free, but loads the
+// model, so it runs only with SWITCHBOARD_LIVE_MODEL=1 like the rest. SWITCHBOARD_LIVE_OLLAMA_MODEL picks it (qwen3).
+describe.skipIf(!ENABLED)('classifier live, Ollama', () => {
+  const model = process.env.SWITCHBOARD_LIVE_OLLAMA_MODEL ?? 'qwen3';
+
+  it('finds Ollama ready with the model', async () => {
+    const { ollamaSetup } = await import('../../src/main/models/ollama.js');
+    expect((await ollamaSetup(model)).state).toBe('ready');
+  });
+
+  it('answers through the Anthropic Messages API with a JSON verdict, thinking off', async () => {
+    const { classify, status } = createClassifier({ provider: 'ollama', model });
+    const ask = await classify('Should I deploy to staging or production first?');
+    expect(ask?.isAsk).toBe(true);
+    expect(status()).toBe('model');
+    const done = await classify('All 42 tests pass and the branch is pushed. The release notes are in CHANGELOG.md.');
+    expect(done?.isAsk).toBe(false);
+  }, 60000);
+});

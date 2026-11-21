@@ -46,6 +46,4 @@ export async function ggufQuants(id: string, base = HF_URL): Promise<string[]> {
   return quantsFromFiles(files.filter((f): f is string => typeof f === 'string'));
 }
 
-/** Q4_K_M when there is one (or a variant such as UD-Q4_K_M), else the first. */
-export const defaultQuant = (quants: string[]): string | undefined =>
-  quants.find((q) => q === 'Q4_K_M') ?? quants.find((q) => q.endsWith('-Q4_K_M')) ?? quants[0];
+export { defaultQuant } from '../../shared/defaults';
