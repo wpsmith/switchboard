@@ -191,12 +191,14 @@ export class Core {
   async start(): Promise<void> {
     const { repo, now } = this.deps;
     // First launch: the history on disk, before any follower starts, so followers carry on from each file's end (spec 6.2).
-    const firstLaunch = repo.listSessions().length === 0;
+    // Until it has finished once, every start carries it on; offsets make a re-run safe (final review Important 10).
+    const firstLaunch = !repo.settings().imported;
     if (firstLaunch) {
       await importAll(this.deps.projectsDir, repo, this.deps.detector, now(), (done, total) => {
         this.importing = { done, total };
         this.changed();
       });
+      repo.updateSettings({ imported: true });
       this.importing = undefined;
       this.changed();
     }

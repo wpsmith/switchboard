@@ -411,6 +411,18 @@ describe('Core', () => {
     expect(w.core.snapshot().sessions).toHaveLength(1);
   });
 
+  // Final review Important 10: quitting during the first-launch import leaves the rest to the next start.
+  test('an interrupted first-launch import is finished at the next start, and the flag is set only when it completes', async () => {
+    expect(w.repo.settings().imported).toBe(true);
+    await w.core.stop();
+    w.repo.updateSettings({ imported: false }); // as if the app quit mid-import: sessions stored, no flag
+    const later = randomUUID();
+    fs.writeFileSync(w.transcriptOf(later), line('assistant', 'Imported on the second start', { sid: later }));
+    await w.core.start();
+    expect(w.repo.thread(later).map((i) => i.text)).toEqual(['Imported on the second start']);
+    expect(w.repo.settings().imported).toBe(true);
+  });
+
   test('snapshot classifierStatus follows classifier.status()', () => {
     expect(w.core.snapshot().classifierStatus).toBe('model');
     w.model.status = 'rules-only';
