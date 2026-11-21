@@ -349,6 +349,61 @@ describe('Core', () => {
     expect(w.notes.find((n) => n.askId === ask.id)).toMatchObject({ event: 'blocked' });
   });
 
+  // F5 item 3: with no screen to see the prompt go, the session working again closes the hook's ask.
+  describe('a hook-made permission ask closes once the session works again', () => {
+    async function looseAsk(status: 'idle' | 'busy', before: (loose: { status: string }) => void = () => {}) {
+      const loose = { ...AGENT, sessionId: randomUUID(), name: 'loose', pid: 4343, status };
+      fs.writeFileSync(w.transcriptOf(loose.sessionId), line('user', 'hi', { sid: loose.sessionId }));
+      w.agents.push(loose);
+      await until(() => w.core.snapshot().sessions.find((s) => s.name === 'loose'));
+      before(loose);
+      w.core.hookEvent({ event: 'notification', sessionId: loose.sessionId, message: 'Claude needs your permission to use Bash', cwd: '', env: {}, tty: null });
+      const ask = await until(() => w.core.snapshot().asks.find((a) => a.sessionId === loose.sessionId && a.state === 'open'), 1000);
+      return { loose, ask };
+    }
+
+    test('when the session, seen waiting after the ask, goes busy', async () => {
+      const { loose, ask } = await looseAsk('idle');
+      w.clock.t += 1000;
+      await new Promise((r) => setTimeout(r, 100)); // polls see it idle after the ask
+      loose.status = 'busy';
+      await until(() => w.repo.ask(ask.id)?.state === 'answered-in-terminal');
+      expect(w.repo.ask(ask.id)?.closedAt).toBe(w.clock.t);
+    });
+
+    test('not when the busy status only catches up with the turn that asked', async () => {
+      // Seen idle, then the user's prompt starts a turn that asks at once: the next poll's busy predates the ask.
+      const { loose, ask } = await looseAsk('idle', (l) => {
+        w.clock.t += 1000;
+        l.status = 'busy';
+      });
+      await until(() => w.core.snapshot().sessions.find((s) => s.id === loose.sessionId)?.status === 'busy');
+      await new Promise((r) => setTimeout(r, 100));
+      expect(w.repo.ask(ask.id)?.state).toBe('open');
+    });
+
+    test('when a new agent entry comes after the ask, not one from before it', async () => {
+      const { loose, ask } = await looseAsk('busy');
+      const path = w.transcriptOf(loose.sessionId);
+      fs.appendFileSync(path, line('assistant', 'Running touch x now.', { sid: loose.sessionId, ts: ask.since - 1000 }));
+      await until(() => w.repo.thread(loose.sessionId).some((i) => i.text === 'Running touch x now.'));
+      await new Promise((r) => setTimeout(r, 100));
+      expect(w.repo.ask(ask.id)?.state).toBe('open');
+      fs.appendFileSync(path, line('assistant', 'Created x.', { sid: loose.sessionId, ts: ask.since + 1000 }));
+      await until(() => w.repo.ask(ask.id)?.state === 'answered-in-terminal');
+    });
+
+    test('an ask from a readable screen stays open on a new agent entry', async () => {
+      w.setScreen('permission');
+      w.core.hookEvent({ event: 'notification', sessionId: SID, message: 'Claude needs your permission to use Bash', cwd: '', env: {}, tty: null });
+      const ask = await until(() => openAsks().find((a) => a.kind === 'permission'), 1000);
+      w.say('Still waiting on that command.', ask.since + 1000);
+      await until(() => thread().some((i) => i.text === 'Still waiting on that command.'));
+      await new Promise((r) => setTimeout(r, 100));
+      expect(w.repo.ask(ask.id)?.state).toBe('open');
+    });
+  });
+
   test('a notification hook about permission adds no second ask when the screen shows the prompt', async () => {
     w.setScreen('permission');
     w.core.hookEvent({ event: 'notification', sessionId: SID, message: 'Claude needs your permission to use Bash', cwd: '', env: {}, tty: null });

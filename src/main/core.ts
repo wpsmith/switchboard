@@ -132,6 +132,8 @@ export class Core {
   private reminded = new Map<string, number[]>();
   private hooks = new Map<string, HookMessage>(); // the last hook message per session: where its terminal is
   private screening = new Set<string>();
+  /** When each session was last seen not busy, for closing hook-made asks (F5 item 3). */
+  private notBusyAt = new Map<string, number>();
   private recheck = new Set<string>();
   private timers = new Map<string, NodeJS.Timeout>();
   private emitter = new EventEmitter();
@@ -533,9 +535,13 @@ export class Core {
   }
 
   private setStatus(s: Session, old: Session | undefined): void {
+    if (s.status !== 'busy') this.notBusyAt.set(s.id, this.deps.now());
     if (old && JSON.stringify(old) === JSON.stringify(s)) return;
     this.store(s);
     if (!old || old.status === s.status) return;
+    // Busy again after it was seen waiting on the hook's prompt; a busy that only catches up with the turn that asked doesn't count.
+    const waited = this.notBusyAt.get(s.id);
+    if (s.status === 'busy' && waited !== undefined) this.later(s.id, () => this.closeHookAsks(s.id, waited));
     this.later(s.id, () => this.detect({ type: 'status', sessionId: s.id, status: s.status, at: this.deps.now() }));
     if (old.status === 'busy' && s.status === 'idle') this.turnFinished(s);
   }
@@ -579,6 +585,7 @@ export class Core {
         if (it.kind === 'agent' && !(catchUp && now() - it.ts > QUIET_MS)) this.maybeUpdate(s, it);
       }
       const item = items.find((i) => i.id === entry.uuid && i.kind === 'agent') ?? null;
+      if (entry.type === 'assistant' && !entry.isSidechain) this.later(sessionId, () => this.closeHookAsks(sessionId, entry.ts));
       this.later(sessionId, () => this.detect({ type: 'entry', sessionId, machine: s.machine, entry, item }, catchUp));
       for (const it of items) if (it.kind === 'user' && !entry.isCrossSession) this.later(sessionId, () => this.onUserItem(it));
     }
@@ -789,6 +796,20 @@ export class Core {
       this.changed();
     }
     await this.detect({ type: 'screen', sessionId: s.id, machine: s.machine, state, text, at: this.deps.now() });
+  }
+
+  /**
+   * A Notification hook's permission ask (no screen to read, so no options) raised before `after` closes, answered
+   * in terminal, once the session works again: it went busy, or the agent wrote something new (F5 item 3).
+   */
+  private closeHookAsks(sessionId: string, after: number): void {
+    const now = this.deps.now();
+    for (const a of this.deps.repo.openAsks()) {
+      if (a.sessionId === sessionId && a.kind === 'permission' && a.options.length === 0 && a.since < after) {
+        this.deps.repo.upsertAsk({ ...a, state: 'answered-in-terminal', closedAt: now });
+      }
+    }
+    this.changed();
   }
 
   // --- sending ---

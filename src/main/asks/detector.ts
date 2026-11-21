@@ -146,8 +146,7 @@ export class AskDetector {
     ];
   }
 
-  /** A Notification hook about permission, for a session whose screen can't be read; once per prompt. */
-  // ponytail: nothing closes it when the session carries on (no screen to see the prompt go); Mark handled does.
+  /** A Notification hook about permission, for a session whose screen can't be read; once per prompt. Core closes it when the session works again. */
   private onHook(ev: Extract<DetectorEvent, { type: 'notification' }>): Ask[] {
     const key = `hook\n${ev.message}`;
     if (!/permission/i.test(ev.message) || this.screens.has(ev.sessionId)) return [];
