@@ -54,6 +54,13 @@ draw() {   # the screen file, with $STATE/draft in its input box
     { print }' "$1" "$1"
 }
 
+show_draft() {   # at once, rather than on the watcher's next look
+  printf '%s' "$buf" > "$STATE/draft"
+  want=$(cat "$STATE/screen" 2>/dev/null)
+  printf '\033[H\033[2J'
+  draw "$SCREENS/${want:-idle}.txt"
+}
+
 watch_screen() {
   local shown='' want
   while :; do
@@ -88,7 +95,7 @@ while IFS= read -r -n 1 -d '' c; do
       done
       case $seq in
         200~) pasting=1 ;;
-        201~) pasting=0; printf '%s' "$buf" > "$STATE/draft" ;;
+        201~) pasting=0; show_draft ;;
       esac
       ;;
     $'\r' | $'\n')
@@ -101,6 +108,6 @@ while IFS= read -r -n 1 -d '' c; do
       fi
       ;;
     '') ;;   # NUL
-    *) buf=$buf$c; [ $pasting = 1 ] || printf '%s' "$buf" > "$STATE/draft" ;;
+    *) buf=$buf$c; [ $pasting = 1 ] || show_draft ;;
   esac
 done
