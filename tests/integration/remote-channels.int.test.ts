@@ -129,4 +129,17 @@ describe('six sessions on one remote host', () => {
     expect(notes.filter((n) => n.event === 'machine')).toEqual([]);
     expect(core.snapshot().sessions.filter((s) => ids.has(s.id) && s.status === 'ended')).toEqual([]);
   }, 120_000);
+
+  test("claude missing from the remote's non-interactive PATH shows its error on the machine (final review Minor)", async () => {
+    const problem = () => core.snapshot().machines.find((m) => m.id === host)?.problem;
+    // bash sources ~/.bashrc for ssh commands, so a PATH set there is the one `claude agents` runs with.
+    await h.exec(['sh', '-c', 'cp ~/.bashrc ~/.bashrc.orig && { echo "PATH=/usr/bin:/bin"; cat ~/.bashrc.orig; } > ~/.bashrc']);
+    try {
+      expect(await until(problem, 15_000)).toBe('sh: 1: claude: not found'); // the remote's sh is dash
+      expect(core.snapshot().machines.find((m) => m.id === host)?.state).toBe('connected');
+    } finally {
+      await h.exec(['sh', '-c', 'mv ~/.bashrc.orig ~/.bashrc']);
+    }
+    await until(() => !problem(), 15_000);
+  }, 60_000);
 });
