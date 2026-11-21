@@ -1,12 +1,15 @@
-import type { CommandRunner, HeldReason, MachineId, MachineState, SendResult, Session } from '../../shared/types';
+import type { Ask, AskKind, CommandRunner, HeldReason, MachineId, MachineState, SendResult, Session } from '../../shared/types';
 import { herdrPromptArgv, tmuxPasteSteps } from './commands';
 import { menuChoiceKeys, optionKeys } from './keys';
-import { canType, classifyScreen, inputDraft } from './screen';
+import { canType, classifyScreen, inputDraft, promptOptions, type ScreenState } from './screen';
 import { isDescendant, parsePs } from '../sessions/panes';
 
 const CHECK_MS = 5_000;
 const SEND_MS = 10_000;
 const RECENT_MAX = 20;
+const ECHO_WAIT_MS = 2_000; // how long the pasted text gets to show up in the box before Enter
+const NOT_SENT = "Your text is in Claude's input box but wasn't sent: ";
+const HELD_MESSAGE = 'Held message from another session';
 
 type Live = Extract<Session['target'], { kind: 'tmux' | 'herdr' }>;
 type Held = { ok: false; held: HeldReason; detail: string };
@@ -32,6 +35,7 @@ export class Sender {
       machineState(m: MachineId): MachineState;
       tmuxPrefix?: string[];
       now?: () => Date;
+      echoWaitMs?: number;
     }
   ) {
     this.now = deps.now ?? (() => new Date());
@@ -48,10 +52,16 @@ export class Sender {
         return held('error', "Claude's input box already has text in it");
       }
       if (t.kind === 'tmux') {
-        for (const step of tmuxPasteSteps(t.pane, text)) {
+        const [load, paste, enter] = tmuxPasteSteps(t.pane, text);
+        for (const step of [load, paste]) {
           const r = await runner.run(this.tmux(step.argv), { input: step.input, timeoutMs: SEND_MS });
           if (r.code !== 0) return held('error', `${step.argv[1]} failed: ${r.stderr.trim()}`);
         }
+        // A menu can come up between the first capture and the Enter, which would pick its default (final review I4).
+        const notShown = await this.pasteShown(t, runner);
+        if (notShown) return notShown;
+        const r = await runner.run(this.tmux(enter.argv), { timeoutMs: SEND_MS });
+        if (r.code !== 0) return held('error', `${enter.argv[1]} failed: ${r.stderr.trim()}`);
       } else {
         const r = await runner.run(herdrPromptArgv(t.pane, text), { timeoutMs: SEND_MS });
         if (r.code !== 0) {
@@ -66,16 +76,14 @@ export class Sender {
     });
   }
 
-  pickOption(s: Session, optionIndex: number): Promise<SendResult> {
+  /** Presses the keys for one of the ask's options, only if the menu on screen is that ask's own (final review C2). */
+  pickOption(s: Session, ask: Ask, optionIndex: number): Promise<SendResult> {
     return this.serial(s, async (t, runner, c) => {
+      if (ask.options[optionIndex] === undefined) return held('error', 'No such option');
       const state = classifyScreen(c.screen);
-      const keys =
-        state === 'trust' || (state === 'menu' && c.screen.includes('Held message from another session'))
-          ? menuChoiceKeys(optionIndex)
-          : state === 'menu' || state === 'permission'
-            ? optionKeys(optionIndex)
-            : null;
-      if (!keys) return held('error', 'No menu is showing');
+      if (state !== 'menu' && state !== 'permission' && state !== 'trust') return held('error', 'No menu is showing');
+      if (!showsAsk(ask, c.screen, state)) return held('menu-showing', 'A different menu is showing');
+      const keys = state === 'trust' || c.screen.includes(HELD_MESSAGE) ? menuChoiceKeys(optionIndex) : optionKeys(optionIndex);
       const argv = t.kind === 'tmux' ? this.tmux(['tmux', 'send-keys', '-t', t.pane, ...keys]) : ['herdr', 'agent', 'send-keys', t.pane, ...keys];
       const r = await runner.run(argv, { timeoutMs: SEND_MS });
       return r.code === 0 ? this.receipt(t) : held('error', `send-keys failed: ${(r.stdout + r.stderr).trim()}`);
@@ -130,6 +138,22 @@ export class Sender {
     return { ok: true, screen: r.stdout, blocked: a.agent_status === 'blocked' };
   }
 
+  /** Captures until the pasted text shows in the input box; a hold result if it doesn't, or a menu came up. */
+  private async pasteShown(t: Live, runner: CommandRunner): Promise<Held | null> {
+    const until = Date.now() + (this.deps.echoWaitMs ?? ECHO_WAIT_MS);
+    for (;;) {
+      const cap = await runner.run(this.tmux(['tmux', 'capture-pane', '-p', '-t', t.pane]), { timeoutMs: CHECK_MS });
+      if (cap.code !== 0) return held('pane-gone', `${NOT_SENT}tmux pane ${t.label} is gone`);
+      const state = classifyScreen(cap.stdout);
+      if (canType(state) && inputDraft(cap.stdout) !== '') return null;
+      if (state === 'menu' || state === 'permission' || state === 'trust') return held('menu-showing', `${NOT_SENT}Claude is showing a menu`);
+      if (Date.now() >= until) {
+        return held('error', NOT_SENT + (canType(state) ? "Claude's input box looks empty" : "Claude's input box isn't showing"));
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+
   private tmux(argv: string[]): string[] {
     return argv[0] === 'tmux' ? ['tmux', ...(this.deps.tmuxPrefix ?? []), ...argv.slice(1)] : argv;
   }
@@ -143,4 +167,37 @@ export class Sender {
 interface HerdrAgent {
   agent_status?: string;
   agent_session?: { value?: string };
+}
+
+// The screen states each kind of ask's menu shows as. Edit, create and MCP approvals classify as a generic menu.
+const ASK_SCREENS: Partial<Record<AskKind, ScreenState[]>> = { 'question-prompt': ['menu'], permission: ['permission', 'menu'], trust: ['trust'] };
+const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/**
+ * True when the menu on screen is this ask's: the right kind, its options first in the menu's own list,
+ * and (question prompts) the same question, or (others) the ask's question and context in the prompt.
+ */
+function showsAsk(ask: Ask, screen: string, state: ScreenState): boolean {
+  if (!ASK_SCREENS[ask.kind]?.includes(state)) return false;
+  const { prompt, menu } = menuOf(screen, state);
+  const shown = promptOptions(menu);
+  if (ask.options.some((o, i) => norm(o) !== norm(shown[i] ?? ''))) return false;
+  if (ask.kind === 'question-prompt') return norm(prompt.filter((l) => !/^\s*[☐☒✔←]/.test(l)).join(' ')) === norm(ask.question);
+  const text = ` ${norm(prompt.join(' '))} `;
+  return [ask.question, ask.context].every((x) => !norm(x) || text.includes(` ${norm(x)} `));
+}
+
+/**
+ * The menu at the bottom of the screen, from the rule above it: `prompt` is its lines above the first
+ * option, `menu` all of it. Earlier output (numbered lists, the user's own ❯ line) is left out.
+ */
+function menuOf(screen: string, state: ScreenState): { prompt: string[]; menu: string } {
+  const lines = screen.split('\n');
+  const first = state === 'trust' || screen.includes(HELD_MESSAGE) ? /^\s*❯\s/ : /^\s*(❯\s*)?1\.\s/;
+  let opt = lines.length - 1;
+  while (opt >= 0 && !first.test(lines[opt])) opt--;
+  if (opt < 0) return { prompt: [], menu: screen };
+  let top = opt;
+  while (top > 0 && !/^─{20,}/.test(lines[top])) top--;
+  return { prompt: lines.slice(top + 1, opt), menu: lines.slice(top).join('\n') };
 }

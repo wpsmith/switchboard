@@ -11,16 +11,7 @@ export function classifyScreen(text: string): ScreenState {
   const nonEmpty = allLines.filter((l) => l.trim().length > 0);
   const lines = nonEmpty.slice(-15);
 
-  // Check if input box is present (with NBSP U+00A0)
-  const rule = (l: string) => /^─{20,}/.test(l) && /─\s*$/.test(l);
-  const hasInputBox = lines.some((l, i) => {
-    // Line starts with ❯ followed by space or end, but not a numbered option like "❯ 1. "
-    if (!/^❯(\s|$)/.test(l) || /^❯\s\d+\.\s/.test(l)) return false;
-    // Must have rules above and below
-    return i > 0 && rule(lines[i - 1]) && rule(lines[i + 1] ?? '');
-  });
-
-  if (hasInputBox) {
+  if (inputBox(text)) {
     // Check if busy (contains "esc to interrupt" in footer)
     const hasBusyMarker = lines.some((l) => l.includes('esc to interrupt'));
     return hasBusyMarker ? 'busy' : 'input';
@@ -103,27 +94,29 @@ export function promptOptions(text: string): string[] {
 }
 
 /**
- * Returns the text currently in Claude's input box.
+ * Returns the text currently in Claude's input box, every line of it.
  * Returns empty string when the box is empty (trailing NBSP counts as empty).
  */
 export function inputDraft(text: string): string {
-  const allLines = text.split('\n');
-  const nonEmpty = allLines.filter((l) => l.trim().length > 0);
-  const lines = nonEmpty.slice(-15);
+  const box = inputBox(text);
+  if (!box) return '';
+  const [first, ...rest] = box;
+  return [first.replace(/^❯[ \s]?/, ''), ...rest.map((l) => l.replace(/^ {0,2}/, ''))].join('\n');
+}
 
+/**
+ * The lines of Claude's input box: a line starting with ❯ (not a numbered option like "❯ 1. ") with a
+ * rule right above it, then any lines of a multi-line draft, then a rule, all near the bottom of the screen.
+ */
+function inputBox(text: string): string[] | null {
+  const lines = text.split('\n').filter((l) => l.trim().length > 0);
   const rule = (l: string) => /^─{20,}/.test(l) && /─\s*$/.test(l);
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    // Find the input box line: starts with ❯ followed by space or end, not a numbered option
-    if (!/^❯(\s|$)/.test(line) || /^❯\s\d+\.\s/.test(line)) continue;
-    // Must have rules above and below
-    if (i === 0 || !rule(lines[i - 1]) || !rule(lines[i + 1] ?? '')) continue;
-
-    // Found the input box line. Extract text after ❯ and optional NBSP/space
-    const draft = line.replace(/^❯[ \s]?/, '');
-    return draft;
+  const bottom = Math.max(1, lines.length - 15); // the box's closing rule is in the last 15 lines
+  for (let end = lines.length - 1; end >= bottom; end--) {
+    if (!rule(lines[end])) continue;
+    let i = end - 1;
+    while (i > 0 && !rule(lines[i]) && !/^❯(\s|$)/.test(lines[i])) i--;
+    if (i > 0 && /^❯(\s|$)/.test(lines[i]) && !/^❯\s\d+\.\s/.test(lines[i]) && rule(lines[i - 1])) return lines.slice(i, end);
   }
-
-  return '';
+  return null;
 }

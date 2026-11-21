@@ -44,6 +44,16 @@ function line(type: 'user' | 'assistant', text: string, opts: { sid?: string; ts
   return JSON.stringify(l) + '\n';
 }
 
+/** `text` with `draft` in Claude's input box; later lines of a multi-line draft are indented. */
+function withDraft(text: string, draft: string): string {
+  const lines = text.split('\n');
+  const i = lines.findIndex((l, j) => l.startsWith('❯') && lines[j - 1]?.startsWith('─'));
+  if (i < 0) return text;
+  const [first, ...rest] = draft.split('\n');
+  lines.splice(i, 1, `❯\u00a0${first}`, ...rest.map((l) => `  ${l}`));
+  return lines.join('\n');
+}
+
 interface World {
   core: Core;
   repo: Repo;
@@ -77,6 +87,7 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
   const timeouts: (number | undefined)[] = [];
   const inputs: string[] = [];
   let screenText = screen('idle');
+  let buffer = '', pasted: string | null = null; // shown in the input box after a paste, until Enter, as Claude Code does
   const lavish = { list: 'sessions[0]{file,status,url,pending_prompts,listener}:\n', poll: '' };
   const runner: CommandRunner = {
     machine: 'local',
@@ -90,7 +101,10 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
       if (argv[0] === 'ps') return ok(fx('ps.txt'));
       if (argv.includes('list-panes')) return ok(fx('tmux-list-panes.txt'));
       if (argv.includes('display-message')) return ok('99051\n');
-      if (argv.includes('capture-pane')) return ok(screenText);
+      if (argv.includes('load-buffer')) buffer = String(opts?.input);
+      if (argv.includes('paste-buffer')) pasted = buffer;
+      if (argv.includes('send-keys')) pasted = null;
+      if (argv.includes('capture-pane')) return ok(pasted === null ? screenText : withDraft(screenText, pasted));
       if (argv[0] === 'lavish-axi') return ok(argv[1] === 'poll' ? lavish.poll : lavish.list);
       if (argv[0] === 'grep') return ok(fx('transcript-lavish.jsonl'));
       return ok('');
@@ -482,6 +496,40 @@ describe('Core', () => {
       await until(() => thread().some((i) => i.text === 'You picked green.'));
       await new Promise((r) => setTimeout(r, 50));
       expect(w.repo.ask(ask.id)).toMatchObject({ state: 'answered' });
+    });
+  });
+
+  describe('multi-question prompts (final review C2)', () => {
+    // The fixture's AskUserQuestion call with a second question added: the terminal shows one at a time.
+    function twoQuestions(): string {
+      const a = JSON.parse(prompt().ask);
+      a.message.content[0].input.questions.push({
+        question: 'Which size do you want?', header: 'Size', multiSelect: false,
+        options: [{ label: 'Small', description: 'Pick small' }, { label: 'Large', description: 'Pick large' }]
+      });
+      return JSON.stringify(a) + '\n';
+    }
+
+    test('offer no quick answers, in the snapshot or the panel, and answerOption types nothing', async () => {
+      fs.appendFileSync(w.transcriptOf(SID), twoQuestions());
+      const asks = await until(() => (openAsks().filter((a) => a.kind === 'question-prompt').length === 2 ? openAsks() : null));
+      expect(asks.map((a) => [a.question, a.options])).toEqual([
+        ['Which color do you pick: red, green or blue?', []],
+        ['Which size do you want?', []]
+      ]);
+      await until(() => w.notes.filter((n) => n.askId).length === 2);
+      expect(w.notes.filter((n) => n.askId).map((n) => n.options)).toEqual([[], []]);
+      w.setScreen('ask-menu');
+      const sent = w.calls.length;
+      expect(await w.core.api.answerOption(asks[0].id, 0)).toMatchObject({ ok: false });
+      expect(w.calls.slice(sent).filter((c) => c.includes('send-keys'))).toEqual([]);
+    });
+
+    test('a single-question prompt still offers its options', async () => {
+      fs.appendFileSync(w.transcriptOf(SID), prompt().ask);
+      const ask = await until(() => openAsks().find((a) => a.kind === 'question-prompt'));
+      expect(ask.options).toEqual(['Red', 'Green', 'Blue']);
+      expect((await until(() => w.notes.find((n) => n.askId === ask.id))).options).toEqual(['Red', 'Green', 'Blue']);
     });
   });
 

@@ -129,4 +129,19 @@ describe('inputDraft', () => {
     const screen = readFixture('busy');
     expect(inputDraft(screen)).toBe('');
   });
+
+  // A pasted multi-line reply stays in the box as several lines (findings: "the input box kept the text
+  // as typed"). Synthesized from idle.txt/busy.txt: the box line becomes the draft, later lines indented.
+  const multiline = (name: string) => {
+    const lines = readFixture(name).split('\n');
+    const i = lines.findIndex((l, j) => l.startsWith('❯') && lines[j - 1]?.startsWith('─'));
+    lines.splice(i, 1, '❯\u00a0line one', '  line two 🚀');
+    return lines.join('\n');
+  };
+
+  it('a multi-line draft is still the input box, and inputDraft returns every line', () => {
+    expect(classifyScreen(multiline('idle'))).toBe('input');
+    expect(classifyScreen(multiline('busy'))).toBe('busy');
+    expect(inputDraft(multiline('idle'))).toBe('line one\nline two 🚀');
+  });
 });

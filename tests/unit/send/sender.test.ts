@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Sender } from '../../../src/main/send/sender';
 import { optionKeys, menuChoiceKeys } from '../../../src/main/send/keys';
+import { promptOptions } from '../../../src/main/send/screen';
 import { tmuxPasteSteps, herdrPromptArgv } from '../../../src/main/send/commands';
-import type { CommandRunner, MachineState, RunResult, Session } from '../../../src/shared/types';
+import type { Ask, CommandRunner, MachineState, RunResult, Session } from '../../../src/shared/types';
 
 const fx = (p: string) => fs.readFileSync(path.join(__dirname, '../../fixtures', p), 'utf8');
 const screen = (name: string) => fx(`screens/${name}.txt`);
@@ -15,13 +16,13 @@ const AT_0918 = () => new Date(2026, 10, 19, 9, 18, 30);
 
 interface Call { argv: string[]; input?: string; timeoutMs?: number }
 
-function fakeRunner(script: (argv: string[]) => Partial<RunResult>) {
+function fakeRunner(script: (argv: string[], input?: string) => Partial<RunResult>) {
   const calls: Call[] = [];
   const runner: CommandRunner = {
     machine: 'local',
     async run(argv, opts) {
       calls.push({ argv, input: opts?.input, timeoutMs: opts?.timeoutMs });
-      return { code: 0, stdout: '', stderr: '', ...script(argv) };
+      return { code: 0, stdout: '', stderr: '', ...script(argv, opts?.input === undefined ? undefined : String(opts.input)) };
     },
     stream() {
       throw new Error('not used');
@@ -30,17 +31,64 @@ function fakeRunner(script: (argv: string[]) => Partial<RunResult>) {
   return { runner, calls };
 }
 
-// A tmux pane %0 whose pane_pid is `panePid`, showing `screenName`.
-function tmuxScript(opts: { panePid?: string; screenName?: string; displayCode?: number } = {}) {
-  return (argv: string[]): Partial<RunResult> => {
+/** `name`'s screen with `draft` in Claude's input box; later lines of a multi-line draft are indented. */
+function withDraft(name: string, draft: string): string {
+  const lines = screen(name).split('\n');
+  const i = lines.findIndex((l, j) => l.startsWith('❯') && lines[j - 1]?.startsWith('─'));
+  const [first, ...rest] = draft.split('\n');
+  lines.splice(i, 1, `❯\u00a0${first}`, ...rest.map((l) => `  ${l}`));
+  return lines.join('\n');
+}
+
+// A tmux pane %0 whose pane_pid is `panePid`, showing `screenName`. After a paste the box shows the
+// pasted text, as Claude Code does, unless `afterPaste` says what the screen shows instead.
+function tmuxScript(opts: { panePid?: string; screenName?: string; displayCode?: number; afterPaste?: string | (() => string) } = {}) {
+  let buffer = '', pasted = false;
+  return (argv: string[], input?: string): Partial<RunResult> => {
     if (argv.includes('display-message')) {
       return opts.displayCode ? { code: opts.displayCode, stderr: "can't find pane: %0" } : { stdout: `${opts.panePid ?? '99051'}\n` };
     }
     if (argv[0] === 'ps') return { stdout: PS };
-    if (argv.includes('capture-pane')) return { stdout: screen(opts.screenName ?? 'idle') };
+    if (argv.includes('load-buffer')) buffer = input ?? '';
+    if (argv.includes('paste-buffer')) pasted = true;
+    if (argv.includes('send-keys')) pasted = false;
+    if (argv.includes('capture-pane')) {
+      const name = opts.screenName ?? 'idle';
+      if (!pasted) return { stdout: screen(name) };
+      const after = typeof opts.afterPaste === 'function' ? opts.afterPaste() : opts.afterPaste;
+      return { stdout: after ?? withDraft(name, buffer) };
+    }
     return {};
   };
 }
+
+const ask = (over: Partial<Ask>): Ask => ({
+  id: 'ask-1', sessionId: 'sess-1', machine: 'local', kind: 'question-prompt', itemId: 'item-1', question: '', context: '',
+  options: [], blocked: true, since: 0, state: 'open', answerItemId: null, closedAt: null, ...over
+});
+// The asks the detector makes for each captured menu (tests/fixtures/transcript-askuserquestion.jsonl and screens).
+const COLOR = ask({ question: 'Which color do you pick: red, green or blue?', options: ['Red', 'Green', 'Blue'] });
+const PROCEED = ask({ kind: 'permission', itemId: null, question: 'Do you want to proceed?', options: promptOptions(screen('permission')) });
+const TRUST = ask({ kind: 'trust', itemId: null, question: 'Is this a project you created or one you trust?', options: ['No, exit', 'Yes, I trust this folder'] });
+const HELD_MSG = ask({ kind: 'permission', itemId: null, question: 'Held message from another session', options: promptOptions(screen('held-message')) });
+// Synthesized (no capture yet): Claude Code's edit-file approval, which classifies as a generic menu.
+const EDIT_PROMPT = [
+  '⏺ Update(src/app.ts)',
+  '─'.repeat(120),
+  ' Edit file',
+  ' src/app.ts',
+  '╌'.repeat(120),
+  ' 1 -const a = 1;',
+  ' 1 +const a = 2;',
+  '╌'.repeat(120),
+  ' Do you want to make this edit to app.ts?',
+  ' ❯ 1. Yes',
+  '   2. Yes, allow all edits during this session (shift+tab)',
+  '   3. No',
+  '',
+  ' Esc to cancel · Tab to amend',
+  ''
+].join('\n');
 
 const tmuxSession: Session = {
   id: 'sess-1',
@@ -152,8 +200,9 @@ describe('Sender.send over tmux', () => {
   });
 
   test('a held message is never sent later on its own (spec 6.5)', async () => {
-    let name = 'ask-menu';
-    const { runner, calls } = fakeRunner((argv) => tmuxScript({ screenName: name })(argv));
+    const scripts = { 'ask-menu': tmuxScript({ screenName: 'ask-menu' }), idle: tmuxScript() };
+    let name: keyof typeof scripts = 'ask-menu';
+    const { runner, calls } = fakeRunner((argv, input) => scripts[name](argv, input));
     const s = sender(runner);
     expect((await s.send(tmuxSession, 'first')).ok).toBe(false);
     name = 'idle';
@@ -162,18 +211,23 @@ describe('Sender.send over tmux', () => {
     expect(s.recent('sess-1').map((r) => r.text)).toEqual(['second']);
   });
 
-  test.each(['idle', 'busy'])('%s screen: runs the checks then exactly tmuxPasteSteps, in order', async (name) => {
+  test.each(['idle', 'busy'])('%s screen: runs the checks, pastes, captures again, then presses Enter', async (name) => {
     const { runner, calls } = fakeRunner(tmuxScript({ screenName: name }));
     const text = 'line one\nline two';
     const r = await sender(runner).send(tmuxSession, text);
     expect(r).toEqual({ ok: true, receipt: 'Typed into tmux pane pa-fx-tmux:1.1 at 09:18' });
+    const [load, paste, enter] = tmuxPasteSteps('%0', text);
+    const capture = ['tmux', 'capture-pane', '-p', '-t', '%0'];
     expect(calls.map((c) => c.argv)).toEqual([
       ['tmux', 'display-message', '-p', '-t', '%0', '#{pane_pid}'],
       ['ps', '-A', '-o', 'pid=,ppid='],
-      ['tmux', 'capture-pane', '-p', '-t', '%0'],
-      ...tmuxPasteSteps('%0', text).map((st) => st.argv)
+      capture,
+      load.argv,
+      paste.argv,
+      capture,
+      enter.argv
     ]);
-    expect(calls.slice(3).map(({ argv, input }) => (input === undefined ? { argv } : { argv, input }))).toEqual(tmuxPasteSteps('%0', text));
+    expect(calls[3].input).toBe(text);
     for (const c of calls) expect(c.timeoutMs).toBeGreaterThan(0);
   });
 
@@ -187,7 +241,7 @@ describe('Sender.send over tmux', () => {
     const { runner, calls } = fakeRunner(tmuxScript());
     await sender(runner, { tmuxPrefix: ['-L', 'sock'] }).send(tmuxSession, 'hi');
     const tmuxCalls = calls.filter((c) => c.argv[0] === 'tmux');
-    expect(tmuxCalls).toHaveLength(5);
+    expect(tmuxCalls).toHaveLength(6);
     for (const c of tmuxCalls) expect(c.argv.slice(0, 3)).toEqual(['tmux', '-L', 'sock']);
   });
 
@@ -210,6 +264,48 @@ describe('Sender.send over tmux', () => {
   });
 });
 
+describe('Sender.send: Enter only after the box shows the text (final review I4)', () => {
+  const enters = (calls: Call[]) => calls.filter((c) => c.argv[1] === 'send-keys');
+  const quick = (runner: CommandRunner) => new Sender({ runnerFor: () => runner, machineState: () => 'connected', now: AT_0918, echoWaitMs: 50 });
+
+  test('a menu that comes up between the paste and the Enter: held, nothing submitted', async () => {
+    const { runner, calls } = fakeRunner(tmuxScript({ afterPaste: screen('permission') }));
+    const s = quick(runner);
+    const r = await s.send(tmuxSession, 'hi');
+    expect(r).toEqual({ ok: false, held: 'menu-showing', detail: "Your text is in Claude's input box but wasn't sent: Claude is showing a menu" });
+    expect(enters(calls)).toEqual([]);
+    expect(s.recent('sess-1')).toEqual([]);
+  });
+
+  test('the box still looks empty after the paste: held, no Enter', async () => {
+    const { runner, calls } = fakeRunner(tmuxScript({ afterPaste: screen('idle') }));
+    const r = await quick(runner).send(tmuxSession, 'hi');
+    expect(r).toEqual({ ok: false, held: 'error', detail: "Your text is in Claude's input box but wasn't sent: Claude's input box looks empty" });
+    expect(enters(calls)).toEqual([]);
+  });
+
+  test('the input box is gone after the paste: held, no Enter', async () => {
+    const { runner, calls } = fakeRunner(tmuxScript({ afterPaste: screen('shell') }));
+    const r = await quick(runner).send(tmuxSession, 'hi');
+    expect(r).toEqual({ ok: false, held: 'error', detail: "Your text is in Claude's input box but wasn't sent: Claude's input box isn't showing" });
+    expect(enters(calls)).toEqual([]);
+  });
+
+  test('the paste shows up on a later capture: Enter is pressed then', async () => {
+    let n = 0;
+    const { runner, calls } = fakeRunner(tmuxScript({ afterPaste: () => (++n < 3 ? screen('idle') : withDraft('idle', 'hi')) }));
+    expect(await sender(runner).send(tmuxSession, 'hi')).toMatchObject({ ok: true });
+    expect(enters(calls).map((c) => c.argv)).toEqual([['tmux', 'send-keys', '-t', '%0', 'Enter']]);
+    expect(n).toBe(3);
+  });
+
+  test('a multi-line reply showing as several lines in a busy session is submitted', async () => {
+    const { runner, calls } = fakeRunner(tmuxScript({ screenName: 'busy' }));
+    expect(await sender(runner).send(tmuxSession, 'one\ntwo\nthree')).toMatchObject({ ok: true });
+    expect(enters(calls)).toHaveLength(1);
+  });
+});
+
 describe('Sender.recent', () => {
   test('keeps the last 20 sent texts with timestamps, per session', async () => {
     const { runner } = fakeRunner(tmuxScript());
@@ -226,7 +322,7 @@ describe('Sender.recent', () => {
 describe('Sender.pickOption over tmux', () => {
   test('ask-menu: sends optionKeys and never pastes', async () => {
     const { runner, calls } = fakeRunner(tmuxScript({ screenName: 'ask-menu' }));
-    const r = await sender(runner).pickOption(tmuxSession, 1);
+    const r = await sender(runner).pickOption(tmuxSession, COLOR, 1);
     expect(r).toEqual({ ok: true, receipt: 'Typed into tmux pane pa-fx-tmux:1.1 at 09:18' });
     expect(calls.at(-1)?.argv).toEqual(['tmux', 'send-keys', '-t', '%0', ...optionKeys(1)]);
     expect(calls.some((c) => c.argv[1] === 'load-buffer' || c.argv[1] === 'paste-buffer')).toBe(false);
@@ -234,28 +330,74 @@ describe('Sender.pickOption over tmux', () => {
 
   test('permission prompt: the digit works too', async () => {
     const { runner, calls } = fakeRunner(tmuxScript({ screenName: 'permission' }));
-    await sender(runner).pickOption(tmuxSession, 0);
+    await sender(runner).pickOption(tmuxSession, PROCEED, 0);
     expect(calls.at(-1)?.argv).toEqual(['tmux', 'send-keys', '-t', '%0', '1']);
   });
 
-  test.each(['trust', 'held-message'])('%s prompt: Down then Enter', async (name) => {
+  test.each([
+    ['trust', TRUST],
+    ['held-message', HELD_MSG]
+  ])('%s prompt: Down then Enter', async (name, a) => {
     const { runner, calls } = fakeRunner(tmuxScript({ screenName: name }));
-    await sender(runner).pickOption(tmuxSession, 1);
+    await sender(runner).pickOption(tmuxSession, a, 1);
     expect(calls.at(-1)?.argv).toEqual(['tmux', 'send-keys', '-t', '%0', ...menuChoiceKeys(1)]);
   });
 
   test('no menu showing: no keys are sent', async () => {
     const { runner, calls } = fakeRunner(tmuxScript({ screenName: 'idle' }));
-    const r = await sender(runner).pickOption(tmuxSession, 1);
-    expect(r.ok).toBe(false);
+    const r = await sender(runner).pickOption(tmuxSession, COLOR, 1);
+    expect(r).toMatchObject({ ok: false, held: 'error', detail: 'No menu is showing' });
     expect(pasteCalls(calls)).toEqual([]);
   });
 
   test('wrong process: no keys are sent', async () => {
     const { runner, calls } = fakeRunner(tmuxScript({ screenName: 'ask-menu', panePid: '99055' }));
-    const r = await sender(runner).pickOption(tmuxSession, 1);
+    const r = await sender(runner).pickOption(tmuxSession, COLOR, 1);
     expect(r).toMatchObject({ ok: false, held: 'wrong-process' });
     expect(pasteCalls(calls)).toEqual([]);
+  });
+
+  // Final review Critical 2: keys only go to the ask's own menu.
+  const DIFFERENT = { ok: false, held: 'menu-showing', detail: 'A different menu is showing' };
+  test.each([
+    // A: question 2 of a multi-question AskUserQuestion while the terminal shows question 1
+    ['A: another question of the same call', 'ask-menu', ask({ question: 'Which size do you want?', options: ['Small', 'Medium', 'Large'] })],
+    ['A: same options, different question', 'ask-menu', ask({ question: 'Which accent color do you pick?', options: ['Red', 'Green', 'Blue'] })],
+    // B: a second permission prompt came up within the screen poll
+    ['B: a permission prompt for another command', 'permission', { ...PROCEED, context: 'rm -rf build' }],
+    ['B: a permission prompt with other options', 'permission', { ...PROCEED, options: ['Yes', "Yes, and don't ask again for rm commands", 'No'] }],
+    // C: edit/create/MCP approvals classify as generic menus
+    ['C: question-prompt answer on an edit approval', EDIT_PROMPT, ask({ question: 'Ship it?', options: ['Yes', 'No'] })],
+    ['C: matching first option, different question', EDIT_PROMPT, ask({ question: 'Ship it?', options: ['Yes'] })],
+    ['question-prompt answer on a permission prompt', 'permission', ask({ question: 'Do you want to proceed?', options: ['Yes'] })],
+    ['permission answer on a question prompt', 'ask-menu', { ...PROCEED, options: ['Red'] }],
+    ['trust answer on a held message', 'held-message', TRUST]
+  ])('%s: held menu-showing, no keys sent', async (_, shown, a) => {
+    const text = shown.includes('\n') ? shown : screen(shown);
+    const script = tmuxScript();
+    const { runner, calls } = fakeRunner((argv, input) => (argv.includes('capture-pane') ? { stdout: text } : script(argv, input)));
+    expect(await sender(runner).pickOption(tmuxSession, a, 0)).toEqual(DIFFERENT);
+    expect(calls.filter((c) => c.argv[1] === 'send-keys')).toEqual([]);
+  });
+
+  test('B: the permission prompt for the ask\'s own command is answered', async () => {
+    const { runner, calls } = fakeRunner(tmuxScript({ screenName: 'permission' }));
+    expect(await sender(runner).pickOption(tmuxSession, { ...PROCEED, context: 'touch x' }, 0)).toMatchObject({ ok: true });
+    expect(calls.at(-1)?.argv).toEqual(['tmux', 'send-keys', '-t', '%0', '1']);
+  });
+
+  test('a numbered list earlier on the screen does not hide the menu\'s own options', async () => {
+    const shown = screen('ask-menu').replace('⏺ I counted', '  1. First thing\n  2. Second thing\n⏺ I counted');
+    const script = tmuxScript();
+    const { runner, calls } = fakeRunner((argv, input) => (argv.includes('capture-pane') ? { stdout: shown } : script(argv, input)));
+    expect(await sender(runner).pickOption(tmuxSession, COLOR, 2)).toMatchObject({ ok: true });
+    expect(calls.at(-1)?.argv).toEqual(['tmux', 'send-keys', '-t', '%0', '3']);
+  });
+
+  test('an option the ask does not have: held, no keys sent', async () => {
+    const { runner, calls } = fakeRunner(tmuxScript({ screenName: 'ask-menu' }));
+    expect(await sender(runner).pickOption(tmuxSession, COLOR, 3)).toMatchObject({ ok: false, held: 'error' });
+    expect(calls.some((c) => c.argv[1] === 'send-keys')).toBe(false);
   });
 });
 
@@ -329,7 +471,7 @@ describe('Sender over herdr', () => {
 
   test('pickOption on a question prompt: herdr agent send-keys with the digit', async () => {
     const { runner, calls } = fakeRunner(herdrScript({ agentJson: agent({ agent_status: 'blocked' }), screenText: screen('ask-menu') }));
-    const r = await sender(runner).pickOption(herdrSession, 1);
+    const r = await sender(runner).pickOption(herdrSession, COLOR, 1);
     expect(r.ok).toBe(true);
     expect(calls.at(-1)?.argv).toEqual(['herdr', 'agent', 'send-keys', 'w5:p1', '2']);
   });

@@ -90,6 +90,21 @@ const SIGNED_OUT_ASK = 'AWS sign-in expired. Sign in so the app can read and rep
 const SIGNIN_MS = 300_000; // the browser sign-in waits on the user
 const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answered with key presses
 const held = (detail: string): SendResult => ({ ok: false, held: 'error', detail });
+
+/**
+ * `asks` with no options for any question of a multi-question AskUserQuestion (one ask per question,
+ * same item, among `all`): the terminal shows them one at a time, so a quick answer could pick in the
+ * wrong one. The user opens the session instead (final review C2).
+ */
+function noQuickAnswers(asks: Ask[], all: Ask[]): Ask[] {
+  const seen = new Map<string, string>(), multi = new Set<string>(); // itemId -> an ask id
+  for (const a of all) {
+    if (a.kind !== 'question-prompt' || a.itemId === null) continue;
+    if ((seen.get(a.itemId) ?? a.id) !== a.id) multi.add(a.itemId);
+    seen.set(a.itemId, a.id);
+  }
+  return asks.map((a) => (a.kind === 'question-prompt' && a.itemId !== null && multi.has(a.itemId) ? { ...a, options: [] } : a));
+}
 const notYet = (what: string) => async (): Promise<never> => {
   throw new Error(`${what} is not built yet`);
 };
@@ -272,7 +287,7 @@ export class Core {
       ...(this.importing && { importing: this.importing }),
       machines: [...this.machines.values()],
       sessions: [...this.sessions.values()],
-      asks: boundedAsks,
+      asks: noQuickAnswers(boundedAsks, allAsks),
       todos: repo.todos(),
       reviews: repo.reviews(),
       settings: repo.settings(),
@@ -652,7 +667,7 @@ export class Core {
       if (!old) {
         repo.upsertAsk(catchUp?.fromStart ? fromHistory(a, now()) : a);
         if (catchUp && now() - a.since > QUIET_MS) this.caughtUp.set(a.id, now());
-        else this.notifyAsk(a.blocked ? 'blocked' : 'went-ahead', a);
+        else this.notifyAsk(a.blocked ? 'blocked' : 'went-ahead', a, asks);
       } else if (old.blocked !== a.blocked) {
         // A blocked flip changes only `blocked`: an ask closed meanwhile stays closed (Ruling 16).
         repo.upsertAsk({ ...old, blocked: a.blocked });
@@ -802,7 +817,8 @@ export class Core {
       const text = ask.options[optionIndex];
       return text === undefined ? held('No such option') : this.send(s.id, text, askId);
     }
-    const r = await this.deps.sender.pickOption(s, optionIndex);
+    if (noQuickAnswers([ask], this.deps.repo.asks())[0].options.length === 0) return held('This prompt has several questions. Answer it in the terminal');
+    const r = await this.deps.sender.pickOption(s, ask, optionIndex);
     if (r.ok) this.receipt(s, r.receipt, askId);
     return r;
   }
@@ -828,9 +844,11 @@ export class Core {
     }
   }
 
-  private notifyAsk(event: NotifyEvent, a: Ask): void {
+  /** `batch`: asks found with this one and maybe not stored yet, such as the other questions of its prompt. */
+  private notifyAsk(event: NotifyEvent, a: Ask, batch: Ask[] = []): void {
     const s = a.sessionId ? this.sessions.get(a.sessionId) : undefined;
-    this.notify({ event, sessionId: a.sessionId, askId: a.id, title: s?.name ?? a.machine, body: a.question, options: a.options });
+    const [shown] = noQuickAnswers([a], [...this.deps.repo.openAsks(), ...batch]);
+    this.notify({ event, sessionId: a.sessionId, askId: a.id, title: s?.name ?? a.machine, body: a.question, options: shown.options });
   }
 
   private turnFinished(s: Session): void {
