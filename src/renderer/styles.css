@@ -439,11 +439,15 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 /* Removing agents (spec 6.11): a machine-group row slides left over its trash button; Trash; the undo note. */
 .swipe { position: relative; overflow: hidden; }
 .swipe > .item { position: relative; z-index: 1; transform: translateX(var(--off, 0)); transition: transform .15s ease; }
+.swipe > .item { background: var(--side); } /* opaque: it covers the trash button until slid */
+.swipe > .item:hover { background: linear-gradient(var(--hover), var(--hover)) var(--side); }
+.swipe > .item.sel { background: var(--teal-soft); }
 .swipe.open { --off: -56px; }
 .swipe.drag > .item { transition: none; }
 .trashbtn { position: absolute; top: 0; right: 0; bottom: 0; width: 56px; border: 0; padding: 0; display: grid; place-items: center; background: var(--late); color: var(--on-ink); visibility: hidden; }
 .swipe.open > .trashbtn, .swipe.drag > .trashbtn { visibility: visible; }
 .trashbtn:hover { filter: brightness(1.08); }
+.item.trashed:hover { background: none; } /* not a link: only Restore acts */
 .item.trashed .chip { font-size: 11.5px; padding: 1px 8px; }
 .side:has(.undo) { scroll-padding-bottom: 44px; } /* focus and scrolling into view keep rows clear of the note */
 .side .undo { position: sticky; bottom: 0; z-index: 2; padding: 8px 14px; background: var(--side); border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px; }
