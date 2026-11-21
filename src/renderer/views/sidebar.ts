@@ -83,6 +83,15 @@ const where = (s: Session, machineLabel: string): string =>
     ? `<span class="where" role="img" aria-label="Local agent on this Mac" title="Local agent on this Mac">${LAPTOP}</span>`
     : `<span class="where remote" role="img" aria-label="Remote agent on ${esc(machineLabel)}" title="Remote agent on ${esc(machineLabel)}">${GLOBE}</span>`;
 
+/** Spec 6.12: a downloaded update's offer, at the top of the sidebar. */
+function updateBanner(u: Snapshot['update']): string {
+  if (!u) return '';
+  const now = `<button class="chip pri" data-upd="now">Restart now</button>`;
+  return u.state === 'ready'
+    ? `<div class="upd" role="status"><span>Switchboard ${esc(u.version)} is ready</span><span class="macts">${now}<button class="chip ghost" data-upd="quit">Install when I quit</button><button class="chip ghost" data-upd="later">Later</button></span></div>`
+    : `<div class="upd" role="status"><span>Switchboard ${esc(u.version)} installs when you quit</span><span class="macts">${now}</span></div>`;
+}
+
 export function renderSidebar(root: HTMLElement): void {
   const snap = snapshot(), v = currentView();
   const byId = new Map(snap.sessions.map((s) => [s.id, s]));
@@ -114,7 +123,7 @@ export function renderSidebar(root: HTMLElement): void {
     : machineAsks.length
       ? ''
       : `<div class="none">Nothing is waiting on you.</div>`;
-  let h = `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w);
+  let h = updateBanner(snap.update) + `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w);
   const todo = todoGroup(snap);
   if (todo) h += section('todo', todo[0], todo[1]);
 
@@ -150,7 +159,8 @@ export function renderSidebar(root: HTMLElement): void {
   h += section('saved', `<span>Saved answers</span>`,
     `<button class="item compact ${v?.kind === 'saved' ? 'sel' : ''}" data-saved="1"><span class="top"><span class="name dim">${nSaved} saved answer${nSaved === 1 ? '' : 's'}</span></span></button>`);
   h += section('settings', `<span>Settings</span>`,
-    `<button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>`);
+    `<button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>` +
+    (snap.updateProblem ? `<div class="none updprob">${esc(snap.updateProblem)}</div>` : '')); // why the last update check failed (spec 6.12)
   // Spec 6.4.1: when the model can't be reached, the rules' answers stand and the app says so.
   if (snap.classifierStatus === 'rules-only') h += `<div class="none">Ask detection: rules only</div>`;
   // Ruling 33: the window opens while the first-launch import runs.
@@ -169,6 +179,7 @@ document.addEventListener('click', (e) => {
     localStorage.setItem(SHUT_KEY, JSON.stringify([...shut]));
     return refresh();
   }
+  if (b.dataset.upd) return void window.inbox.installUpdate(b.dataset.upd as 'now' | 'quit' | 'later').catch(console.error);
   if (b.dataset.new) return navigate({ kind: 'new' });
   if (b.dataset.notif) return navigate({ kind: 'notif' });
   if (b.dataset.saved) return navigate({ kind: 'saved' });

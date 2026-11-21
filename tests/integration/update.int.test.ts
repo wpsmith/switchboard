@@ -1,0 +1,156 @@
+// Updates end to end (spec 6.12): check -> download -> verify -> install, with real gh-shaped files, ditto,
+// plutil and the real install script, all in temp folders whose paths have spaces (like Application Support).
+// MOCK: tests/stubs/gh stands in for the GitHub CLI (it serves a release zipped here from a tiny fake .app);
+// a temp `open` stub records the reopen instead of launching anything; one test puts a failing `ditto` stub
+// in front of the install script to force a copy failure. The "app" is a `sleep` process the test ends.
+// No container: gh, ditto, plutil and open are macOS tools with no container image.
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { LocalRunner } from '../../src/main/exec/runner';
+import { Updater } from '../../src/main/update/updater';
+
+const STUBS = path.resolve(__dirname, '../stubs');
+const SLUG = 'example/switchboard';
+const PATH0 = process.env.PATH;
+
+let root: string, gh: string, bin: string, dataDir: string, bundle: string, appProc: ChildProcess;
+
+function makeApp(at: string, id: string, version: string, marker: string): void {
+  fs.mkdirSync(path.join(at, 'Contents/MacOS'), { recursive: true });
+  fs.writeFileSync(path.join(at, 'Contents/MacOS/Switchboard'), marker);
+  fs.writeFileSync(path.join(at, 'Contents/Info.plist'), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>${id}</string>
+<key>CFBundleShortVersionString</key><string>${version}</string>
+</dict></plist>
+`);
+}
+
+/** Publishes a release to the gh stub: a zip of a fake Switchboard.app. */
+function publish(version: string, id = 'com.switchboard.app'): void {
+  const build = path.join(root, 'build', version);
+  makeApp(path.join(build, 'Switchboard.app'), id, version, `new ${version}`);
+  const zip = `Switchboard-${version}-arm64.zip`;
+  fs.mkdirSync(path.join(gh, 'assets'), { recursive: true });
+  expect(spawnSync('ditto', ['-c', '-k', '--keepParent', path.join(build, 'Switchboard.app'), path.join(gh, 'assets', zip)]).status).toBe(0);
+  fs.writeFileSync(path.join(gh, 'release.json'), JSON.stringify({ tagName: `v${version}`, assets: [{ name: zip, size: 1 }] }));
+}
+
+function updater(extraEnv: Record<string, string> = {}): { u: Updater; quits: number[] } {
+  const quits: number[] = [];
+  const runner = new LocalRunner({ env: { ...process.env, PATH: `${STUBS}:${PATH0}`, GH_STUB_DIR: gh, ...extraEnv } });
+  const u = new Updater({ runner, slug: SLUG, current: '0.1.0', dataDir, bundle, pid: appProc.pid!, quit: () => quits.push(appProc.kill()) });
+  return { u, quits };
+}
+
+const marker = (app: string) => fs.readFileSync(path.join(app, 'Contents/MacOS/Switchboard'), 'utf8');
+const ghCalls = () => fs.readFileSync(path.join(gh, 'calls'), 'utf8').trim().split('\n');
+const stub = (name: string, body: string) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+
+async function installLog(): Promise<string> {
+  const log = path.join(dataDir, 'updates/install.log');
+  for (let i = 0; i < 100; i++) {
+    const text = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
+    if (/^(installed|restored|failed)/m.test(text)) return text;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('the install script never finished');
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-update-'));
+  gh = path.join(root, 'gh release');
+  bin = path.join(root, 'bin');
+  fs.mkdirSync(gh);
+  fs.mkdirSync(bin);
+  dataDir = path.join(root, 'Library/Application Support/Switchboard');
+  bundle = path.join(root, 'My Apps/Switchboard.app');
+  makeApp(bundle, 'com.switchboard.app', '0.1.0', 'old');
+  stub('open', `printf '%s\\n' "$@" >> "${path.join(root, 'opened')}"`);
+  process.env.PATH = `${bin}:${PATH0}`; // the install script inherits it: the open (and ditto) stubs
+  appProc = spawn('sleep', ['60']);
+});
+
+afterEach(() => {
+  appProc.kill();
+  process.env.PATH = PATH0;
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe('Updater', () => {
+  test('Restart now: downloads, checks, swaps the bundle in once the app exits, and reopens it', async () => {
+    publish('0.2.0');
+    makeApp(path.join(dataDir, 'updates/previous.app'), 'com.switchboard.app', '0.0.1', 'older');
+    const { u, quits } = updater();
+    await u.check();
+    expect(u.state()).toEqual({ update: { version: '0.2.0', state: 'ready' } });
+    expect(ghCalls()).toEqual([
+      `release view --repo ${SLUG} --json tagName,assets`,
+      `release download v0.2.0 --repo ${SLUG} --pattern Switchboard-*-arm64.zip --dir ${path.join(dataDir, 'updates/0.2.0')}`
+    ]);
+
+    u.install('now');
+    expect(quits).toHaveLength(1);
+    expect(await installLog()).toMatch(/^installed/m);
+    expect(marker(bundle)).toBe('new 0.2.0');
+    expect(marker(path.join(dataDir, 'updates/previous.app'))).toBe('old'); // the older one was replaced
+    expect(fs.readFileSync(path.join(root, 'opened'), 'utf8').trim()).toBe(bundle);
+  });
+
+  test('Install when I quit: swaps at quit without reopening, and a failed copy puts the old app back', async () => {
+    publish('0.2.0');
+    const { u } = updater();
+    await u.check();
+    u.install('quit');
+    expect(u.state().update).toEqual({ version: '0.2.0', state: 'on-quit' });
+
+    stub('ditto', 'mkdir -p "$2" && echo partial > "$2/partial"; echo "ditto: copy failed" >&2; exit 1');
+    u.installOnQuit();
+    appProc.kill(); // the app exits
+    expect(await installLog()).toMatch(/^restored/m);
+    expect(marker(bundle)).toBe('old');
+    expect(fs.existsSync(path.join(bundle, 'partial'))).toBe(false);
+    expect(fs.existsSync(path.join(root, 'opened'))).toBe(false);
+  });
+
+  test('Later hides the offer until the next check, which offers it again without downloading twice', async () => {
+    publish('0.2.0');
+    const { u } = updater();
+    await u.check();
+    u.install('later');
+    expect(u.state().update).toBeUndefined();
+    await u.check();
+    expect(u.state().update).toEqual({ version: '0.2.0', state: 'ready' });
+    expect(ghCalls().filter((c) => c.startsWith('release download'))).toHaveLength(1);
+  });
+
+  test('a bundle that is not Switchboard is discarded, and the check says why', async () => {
+    publish('0.2.0', 'com.example.other');
+    const { u } = updater();
+    await u.check();
+    expect(u.state()).toEqual({ updateProblem: "The downloaded update isn't Switchboard 0.2.0, so it was discarded." });
+    expect(fs.existsSync(path.join(dataDir, 'updates/0.2.0'))).toBe(false);
+  });
+
+  test('gh signed out fails quietly with a reason, and nothing is downloaded', async () => {
+    publish('0.2.0');
+    const { u } = updater({ GH_STUB_FAIL: 'auth' });
+    const changes: number[] = [];
+    u.onChange(() => changes.push(1));
+    await u.check();
+    expect(u.state()).toEqual({ updateProblem: 'Updates need gh to be signed in. Run gh auth login in Terminal.' });
+    expect(changes).toHaveLength(1);
+    expect(fs.existsSync(path.join(dataDir, 'updates'))).toBe(false);
+  });
+
+  test('no newer release is no offer and no problem', async () => {
+    publish('0.1.0');
+    const { u } = updater();
+    await u.check();
+    expect(u.state()).toEqual({});
+  });
+});

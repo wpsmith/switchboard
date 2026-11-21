@@ -18,12 +18,12 @@ fi
 if ! ditto "$new" "$app"; then
   rm -rf "$app"
   mv "$prev" "$app"
-  echo "restored: the copy failed, so the previous app is back"
   [ "$reopen" = 1 ] && open "$app"
+  echo "restored: the copy failed, so the previous app is back"
   exit 1
 fi
-echo "installed"
 [ "$reopen" = 1 ] && open "$app"
+echo "installed"
 exit 0
 `;
 
