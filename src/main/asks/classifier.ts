@@ -1,6 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicBedrockMantle } from '@anthropic-ai/bedrock-sdk';
+import fs from 'node:fs';
 import type { Settings, ClassifyFn } from '../../shared/types';
+import { appPaths } from '../app-paths';
 
 export const CLASSIFIER_SYSTEM =
   'You classify agent messages to determine if they contain a question or request that needs human input. Return is_ask=true if the message asks for something, blocked=true if it says waiting, and extract any clear options like "X or Y".';
@@ -130,11 +132,24 @@ async function withTimeout<T>(call: (signal: AbortSignal) => Promise<T>): Promis
   }
 }
 
-function makeClient(cfg: Settings['classifier']): MessagesClient {
-  if (cfg.provider === 'bedrock') {
-    const awsRegion = cfg.region ?? process.env.AWS_REGION ?? 'us-west-2';
-    return new AnthropicBedrockMantle({ awsRegion }) as any;
+/**
+ * Spec 6.4.1: Bedrock with the AWS profile and region Claude Code uses, which is the `env` block of its
+ * settings.json (the packaged app gets no AWS_PROFILE of its own). Then Settings.classifier, then us-west-2.
+ * Only that file is read; credentials are the SDK's business, on the first request.
+ */
+export function bedrockAws(cfg: Settings['classifier'], settingsFile = appPaths().claudeSettings): { awsProfile?: string; awsRegion: string } {
+  let env: Record<string, unknown> = {};
+  try {
+    env = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))?.env ?? {};
+  } catch {
+    // no settings file, or not JSON: nothing from Claude Code
   }
+  const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+  return { awsProfile: str(env.AWS_PROFILE) ?? cfg.profile, awsRegion: str(env.AWS_REGION) ?? cfg.region ?? 'us-west-2' };
+}
+
+export function makeClient(cfg: Settings['classifier']): MessagesClient {
+  if (cfg.provider === 'bedrock') return new AnthropicBedrockMantle(bedrockAws(cfg)) as any;
 
   if (cfg.provider === 'gateway') {
     return new Anthropic({ baseURL: cfg.baseUrl }) as any;

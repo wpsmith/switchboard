@@ -9,6 +9,8 @@ export interface Machine {
   state: MachineState;
   since: number;
   enabled: boolean;
+  /** Why its sessions can't be listed, e.g. `claude` missing from its PATH: the error text, shown in its row. */
+  problem?: string;
 }
 
 export type ReplyTarget =

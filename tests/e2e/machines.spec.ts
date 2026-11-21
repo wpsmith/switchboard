@@ -24,11 +24,11 @@ const REMOTE_ASK: Ask = { ...BASE.asks[0], id: 'ra', sessionId: 'r1', machine: '
 
 let f: FakeApp, dir: string;
 
-async function launch(checks: Record<string, MachineState> = {}, args: string[] = []) {
+async function launch(checks: Record<string, MachineState> = {}, args: string[] = [], more: Machine[] = []) {
   const snap = {
     ...BASE,
     machines: [BASE.machines[0], machine('cutlass', 'connected'), machine('claymore', 'connected'), machine('stretch-dev', 'signed-out'),
-      machine('stretch-ws', 'unreachable'), machine('ftp.example.net', 'unreachable', false)],
+      machine('stretch-ws', 'unreachable'), machine('ftp.example.net', 'unreachable', false), ...more],
     sessions: [...BASE.sessions, session(1, 'cutlass', 'cutlass-api'), session(2, 'claymore', 'claymore-web'),
       session(3, 'stretch-dev', 'permits-dev'), session(4, 'stretch-ws', 'permits-ws')],
     asks: [...BASE.asks, REMOTE_ASK, SIGNED_OUT],
@@ -61,6 +61,13 @@ test('the sidebar groups sessions by machine, with each remote machine\'s state'
   // Prototype marker 8: the problem notices under the heading.
   await expect(f.window.locator('.side .mprob', { hasText: 'AWS sign-in for profile qa-dev expired' })).toBeVisible();
   await expect(f.window.locator('.side .mprob', { hasText: 'The instance may be stopped' }).getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
+test("a machine whose sessions can't be listed shows the error under its heading, even with no sessions", async () => {
+  await launch({}, [], [{ ...machine('dev-box', 'connected'), problem: 'bash: line 1: claude: command not found' }]);
+  await expect(group('dev-box').locator('.mst')).toHaveText('connected');
+  await expect(f.window.locator('.side .mprob', { hasText: 'dev-box' })).toHaveCount(0);
+  await expect(f.window.locator('.side .mprob').filter({ hasText: "Can't list its sessions" })).toHaveText("Can't list its sessions: bash: line 1: claude: command not found");
 });
 
 test('a signed-out machine waits on you with Sign in to AWS, and a remote ask carries its machine label', async () => {

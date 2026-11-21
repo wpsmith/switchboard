@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CommandRunner, ReplyTarget, Session } from '../../shared/types';
+import type { CommandRunner, ReplyTarget, RunResult, Session } from '../../shared/types';
 import { LocalFollower, RemoteFollower } from '../transcript/follow';
 import { parseAgentsJson } from './discover';
 import { parseListPanes, parsePs, resolveTarget } from './panes';
@@ -22,6 +22,12 @@ const HEAD_BYTES = 64 * 1024;
 const FIND_REMOTE = 'for f in "$HOME/.claude/projects/$1/$2.jsonl" "$HOME"/.claude/projects/*/"$2.jsonl"; do [ -f "$f" ] && { printf %s "$f"; exit 0; }; done; exit 1';
 const failed = (r: { code: number }): boolean => r.code === 124 || r.code === 255; // timed out, or ssh itself failed
 const PANE_FORMAT = '#{pane_id} #{pane_pid} #{session_name}:#{window_index}.#{pane_index} #{pane_current_command}';
+// A remote poll is one channel (final review Important 8): each command's output, then a line with its exit code.
+// Only claude's stderr is kept, so a `claude` that won't run there can say why.
+const SEP = '--switchboard-exit';
+const POLL_REMOTE = ['claude agents --json', 'tmux list-panes -a -F "$1" 2>/dev/null', 'ps -A -o pid=,ppid= 2>/dev/null', 'herdr agent list 2>/dev/null']
+  .map((c) => `${c}; printf '\\n${SEP} %s\\n' $?`)
+  .join('; ');
 
 interface HerdrAgent {
   name?: string;
@@ -40,6 +46,8 @@ export class Registry {
   private offline = new Set<string>(); // sessions followed when the machine went offline
   private gen = 0; // bumped by stop(), so a follow() under way doesn't start followers afterwards
   private readonly remote: boolean;
+  /** Why `claude agents --json` failed on the machine (its stderr), or null; shown in the machine row. */
+  problem: string | null = null;
 
   constructor(
     private readonly d: {
@@ -54,15 +62,15 @@ export class Registry {
 
   /** Live sessions, or null if `claude agents --json` failed (so nothing is marked ended). */
   async poll(): Promise<LiveSession[] | null> {
-    const { runner } = this.d;
-    const machine = runner.machine;
-    const agents = await runner.run(['claude', 'agents', '--json'], { timeoutMs: RUN_MS });
-    if (agents.code !== 0) return null;
-    const [panes, ps, herdr] = await Promise.all([
-      runner.run(['tmux', 'list-panes', '-a', '-F', PANE_FORMAT], { timeoutMs: RUN_MS }),
-      runner.run(['ps', '-A', '-o', 'pid=,ppid='], { timeoutMs: RUN_MS }),
-      runner.run(['herdr', 'agent', 'list'], { timeoutMs: RUN_MS })
-    ]);
+    const machine = this.d.runner.machine;
+    const results = await this.list();
+    if (!results) return null;
+    const [agents, panes, ps, herdr] = results;
+    if (agents.code !== 0) {
+      if (!failed(agents)) this.problem = agents.stderr.trim() || `claude agents --json exited ${agents.code}`;
+      return null;
+    }
+    this.problem = null;
     // A connection lost halfway would make every pane look gone; this poll says nothing instead.
     if ([panes, ps, herdr].some(failed)) return null;
     const paneRows = panes.code === 0 ? parseListPanes(panes.stdout) : [];
@@ -79,6 +87,28 @@ export class Registry {
       live.push({ id: s.id, machine, name: s.name, cwd: s.cwd, transcriptPath: transcriptPath ?? '', pid: s.pid, status: s.status, target });
     }
     return live;
+  }
+
+  /** claude agents, then tmux panes, ps and herdr; null if the remote command didn't run through. */
+  private async list(): Promise<RunResult[] | null> {
+    const { runner } = this.d;
+    if (this.remote) {
+      const r = await runner.run(['sh', '-c', POLL_REMOTE, 'sh', PANE_FORMAT], { timeoutMs: RUN_MS });
+      const parts = failed(r) ? [] : sections(r.stdout);
+      if (parts.length !== 4) return null;
+      parts[0].stderr = r.stderr;
+      return parts;
+    }
+    const agents = await runner.run(['claude', 'agents', '--json'], { timeoutMs: RUN_MS });
+    if (agents.code !== 0) return [agents];
+    return [
+      agents,
+      ...(await Promise.all([
+        runner.run(['tmux', 'list-panes', '-a', '-F', PANE_FORMAT], { timeoutMs: RUN_MS }),
+        runner.run(['ps', '-A', '-o', 'pid=,ppid='], { timeoutMs: RUN_MS }),
+        runner.run(['herdr', 'agent', 'list'], { timeoutMs: RUN_MS })
+      ]))
+    ];
   }
 
   /** Follows the transcripts of these live sessions and stops following the rest. Lines can arrive at once. */
@@ -191,6 +221,17 @@ function entrypointIn(head: string): string | null {
     }
   }
   return null;
+}
+
+/** POLL_REMOTE's output, split back into one result per command. */
+function sections(stdout: string): RunResult[] {
+  const out: RunResult[] = [];
+  let at = 0;
+  for (const m of stdout.matchAll(new RegExp(`\\n${SEP} (\\d+)\\n`, 'g'))) {
+    out.push({ code: Number(m[1]), stdout: stdout.slice(at, m.index), stderr: '' });
+    at = m.index + m[0].length;
+  }
+  return out;
 }
 
 /** Claude Code's project folder name for a cwd. */
