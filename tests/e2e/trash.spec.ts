@@ -181,6 +181,35 @@ test('the header trash button asks first: Cancel keeps the agent, the Delete key
   await expect(trashHead()).toHaveText('Trash (1)');
 });
 
+test('in the confirm, Backspace and Enter remove too', async () => {
+  const head = f.window.getByRole('button', { name: 'Remove this agent from Switchboard' });
+  for (const [name, key] of [['song-7e', 'Backspace'], ['ae-d2', 'Enter']] as const) {
+    await row(name).click();
+    await expect(f.window.locator('.head .name')).toHaveText(name);
+    await head.click();
+    await expect(f.window.getByRole('dialog')).toContainText(`Remove ${name} from Switchboard?`);
+    await f.window.keyboard.press(key);
+    await expect(f.window.getByRole('dialog')).toHaveCount(0);
+    await expect(row(name)).toHaveCount(0);
+  }
+  expect((await callsOf('trashSession')).length).toBe(2);
+});
+
+test('sections a user collapsed before this update stay collapsed; Trash still starts collapsed', async () => {
+  await f.window.evaluate(() => localStorage.setItem('sidebar.collapsed', JSON.stringify(['saved', 'settings'])));
+  await f.window.reload();
+  const grp = (sec: string) => f.window.locator(`.side .grp[data-sec="${sec}"]`);
+  await expect(grp('saved')).toHaveAttribute('aria-expanded', 'false');
+  await expect(grp('settings')).toHaveAttribute('aria-expanded', 'false');
+  await expect(grp('machine:local')).toHaveAttribute('aria-expanded', 'true');
+  await drag('song-7e', -70);
+  await trashBtn('song-7e').click();
+  await expect(trashHead()).toHaveAttribute('aria-expanded', 'false');
+  await trashHead().click(); // opened, it stays open
+  await expect(trashHead()).toHaveAttribute('aria-expanded', 'true');
+  expect(await f.window.evaluate(() => JSON.parse(localStorage.getItem('sidebar.collapsed')!))).toEqual(['saved', 'settings', 'trash']);
+});
+
 test('Restore in the Trash section brings the agent back at any time', async () => {
   await f.window.clock.install();
   await drag('song-7e', -70);
