@@ -37,6 +37,8 @@ export interface InboxApi {
   previewLaunch(form: LaunchForm): Promise<string>;
   launch(form: LaunchForm): Promise<SendResult>;
   listFolders(machine: MachineId, path: string): Promise<string[]>;
+  /** This Mac's ~/.claude settings files besides settings.json, as absolute paths, sorted (spec 6.10). Names only; never read. */
+  listClaudeSettingsFiles(): Promise<string[]>;
   relayNotes(reviewId: string): Promise<SendResult>;
   relaunchForReview(reviewId: string): Promise<SendResult>;
   endReview(reviewId: string): Promise<void>;
@@ -116,6 +118,7 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   previewLaunch: 'inbox:previewLaunch',
   launch: 'inbox:launch',
   listFolders: 'inbox:listFolders',
+  listClaudeSettingsFiles: 'inbox:listClaudeSettingsFiles',
   relayNotes: 'inbox:relayNotes',
   relaunchForReview: 'inbox:relaunchForReview',
   endReview: 'inbox:endReview',

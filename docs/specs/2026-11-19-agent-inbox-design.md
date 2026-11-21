@@ -259,6 +259,7 @@ As in the prototype's New session form:
 - session name, made into a slug from the folder name;
 - optional first message;
 - tmux or herdr;
+- **Settings** (the user, 2026-11-21: "When launching a new local Mac session, allow me to select which settings file to use in ~/.claude/"), on This Mac only; for a remote machine the field is hidden. "Default (settings.json)" passes no flag. The other choices are the other `~/.claude/settings*.json` files by name, sorted, leaving out settings.local.json and backups. Main lists the names and never reads the files. A chosen file adds `--settings '<absolute path>'` after the three flags, for tmux and herdr. Claude Code's help says `--settings <file-or-json>` is a "Settings file or JSON string to load more settings from", so the file layers on top of `~/.claude/settings.json` rather than replacing it, and the form says so. The last choice is remembered as `launch.settingsFile` in Switchboard's own settings.json (spec 5.4 of the commands spec). If that file has gone, the form falls back to the default and shows a note;
 - a live preview of the exact command, with the three flags.
 
 Commands are built with proper shell quoting. A leading `~` is left unquoted so it expands. Remote commands are wrapped as `ssh <host> "<command>"`. If Claude shows its "trust this folder?" prompt, which never reaches the transcript, the app spots it with `tmux capture-pane` and shows it as a blocked ask with Yes and No.

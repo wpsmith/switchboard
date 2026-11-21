@@ -2,6 +2,7 @@
 // built once per visit, so a Snapshot redraw never wipes what you've typed; its values live in `form`.
 import type { LaunchForm } from '../../shared/types';
 import { finalSlug, slug } from '../../main/exec/quote';
+import { chosenSettings } from '../../main/launch/settings-files';
 import { esc } from '../format';
 import { registerView, snapshot, STATE_WORD } from '../router';
 
@@ -9,13 +10,19 @@ const FOLDER_SVG = '<svg viewBox="0 0 20 16" width="17" height="14" aria-hidden=
 const DEFAULT_DIR = '~/Projects/personal/assistant'; // the prototype's default
 const base = (p: string): string => p.replace(/\/+$/, '').split('/').pop() ?? '';
 
-let form = { machine: 'local', dir: DEFAULT_DIR, name: slug(base(DEFAULT_DIR)), nameEdited: false, prompt: '', where: 'tmux' as LaunchForm['where'] };
+let form = { machine: 'local', dir: DEFAULT_DIR, name: slug(base(DEFAULT_DIR)), nameEdited: false, prompt: '', where: 'tmux' as LaunchForm['where'], settingsFile: '' };
 const nav = { open: false, path: [] as string[] }; // path: folders below ~
 const seq = { preview: 0, nav: 0 }; // only the latest answer is drawn
 let machinesDrawn = ''; // the Machine options last drawn
 
 /** What the core gets: the name as its final slug, the first message trimmed. */
-const value = (): LaunchForm => ({ machine: form.machine, dir: form.dir, name: finalSlug(form.name), prompt: form.prompt.trim(), where: form.where });
+const value = (): LaunchForm => ({
+  machine: form.machine, dir: form.dir, name: finalSlug(form.name), prompt: form.prompt.trim(), where: form.where,
+  ...(form.machine === 'local' && form.settingsFile ? { settingsFile: form.settingsFile } : {}) // the file is on this Mac
+});
+
+/** The Settings field is for This Mac only; a remote machine's files aren't listed (yet). */
+const showSettings = (f: HTMLFormElement): void => void (f.querySelector<HTMLElement>('#nssfld')!.hidden = form.machine !== 'local');
 
 /** Prototype marker 20: This Mac and the hosts that are on; one that isn't connected is greyed out, with its state. */
 const machineOptions = (): string =>
@@ -36,6 +43,7 @@ registerView('new', (root) => {
     sel.innerHTML = machinesDrawn = html;
     if (sel.value !== form.machine) {
       form.machine = sel.value;
+      showSettings(f0);
       void preview(f0);
     }
     return;
@@ -45,6 +53,9 @@ registerView('new', (root) => {
     <form class="ns" id="nsf">
       <div class="fld"><label for="nsmachine">Machine</label><select id="nsmachine" name="machine" aria-describedby="nsmhint">${machinesDrawn}</select>
         <span class="hint" id="nsmhint">This Mac, or a host from your ~/.ssh/config. Git hosts are left out.</span></div>
+      <div class="fld" id="nssfld"><label for="nssettings">Settings</label><select id="nssettings" name="settingsFile" aria-describedby="nsshint nssnote"><option value="">Default (settings.json)</option></select>
+        <span class="hint" id="nsshint">A settings file from ~/.claude. Claude adds its settings on top of settings.json (--settings), so settings.json still applies.</span>
+        <span class="hint" id="nssnote" hidden></span></div>
       <div class="fld"><label for="nsdir">Folder</label>
         <div class="fpick"><input type="text" id="nsdir" name="dir" value="${esc(form.dir)}" required>
           <button type="button" class="ficon" id="fbtn" data-fnav="1" aria-label="Browse folders" aria-expanded="false" aria-controls="fnav">${FOLDER_SVG}</button></div>
@@ -61,6 +72,7 @@ registerView('new', (root) => {
   const f = root.querySelector<HTMLFormElement>('#nsf')!;
   const field = (n: string) => f.elements.namedItem(n) as HTMLInputElement; // not f.dir/f.name: those are form properties
   form.machine = field('machine').value; // the machine picked last time may since have been turned off
+  showSettings(f);
 
   const setDir = (dir: string): void => {
     form.dir = dir;
@@ -82,7 +94,12 @@ registerView('new', (root) => {
       form.nameEdited = v.length > 0;
     }
     const d = new FormData(f);
-    form = { ...form, machine: String(d.get('machine')), name: String(d.get('name')), prompt: String(d.get('prompt')), where: d.get('where') as LaunchForm['where'] };
+    form = { ...form, machine: String(d.get('machine')), name: String(d.get('name')), prompt: String(d.get('prompt')), where: d.get('where') as LaunchForm['where'], settingsFile: String(d.get('settingsFile')) };
+    if (t.name === 'settingsFile') {
+      f.querySelector<HTMLElement>('#nssnote')!.hidden = true;
+      void window.inbox.updateSettings({ launch: { settingsFile: form.settingsFile } }); // remembered for next time
+    }
+    if (t.name === 'machine') showSettings(f);
     if (t.name === 'dir') setDir(String(d.get('dir')));
     else void preview(f);
     if (t.name === 'machine') void renderNav(f); // the folders of the machine picked
@@ -110,8 +127,21 @@ registerView('new', (root) => {
   });
 
   void preview(f);
+  void loadSettings(f);
   void renderNav(f);
 });
+
+/** Fills the Settings select from ~/.claude and picks the remembered file; one that's gone falls back to settings.json, with a note. */
+async function loadSettings(f: HTMLFormElement): Promise<void> {
+  const files = await window.inbox.listClaudeSettingsFiles().catch((): string[] => []);
+  const { file, note } = chosenSettings(snapshot().settings.launch?.settingsFile, files);
+  const sel = f.elements.namedItem('settingsFile') as HTMLSelectElement, noteEl = f.querySelector<HTMLElement>('#nssnote')!;
+  sel.innerHTML = '<option value="">Default (settings.json)</option>' + files.map((p) => `<option value="${esc(p)}">${esc(p.split('/').pop() ?? p)}</option>`).join('');
+  sel.value = form.settingsFile = file;
+  noteEl.textContent = note ?? '';
+  noteEl.hidden = !note;
+  void preview(f);
+}
 
 async function preview(f: HTMLFormElement): Promise<void> {
   const n = ++seq.preview;

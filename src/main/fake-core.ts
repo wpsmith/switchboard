@@ -6,6 +6,7 @@ import type { HfModel, MachineId, MachineState, ModelSetup, SavedAnswer, SendRes
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
+import { settingsFileNames } from './launch/settings-files';
 import { deepMerge } from './store/repo';
 
 export interface FakeCall {
@@ -27,6 +28,7 @@ export interface FakeCall {
  * Local models (Task G1): each checkModels call moves Snapshot.modelSetup to the next of the optional `setups`;
  * searchModels serves `hfModels`, modelQuants serves `quants` (model id -> quantizations), and pullModel shows
  * half its progress, then finishes: the model is set, and the state is ready.
+ * Optional `claudeFiles` stand in for the names in ~/.claude; listClaudeSettingsFiles serves the settings ones under /fake/.claude.
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -43,7 +45,8 @@ export class FakeCore {
     folders: Record<string, string[]> = {},
     hooks: HookSetup = { hookPlan: async () => ({ needed: false, diff: '', settingsPath: '' }), hookApply: async () => ({ backupPath: '' }) },
     checks: Record<MachineId, MachineState> = {},
-    models: { setups?: ModelSetup[]; hfModels?: HfModel[]; quants?: Record<string, string[]> } = {}
+    models: { setups?: ModelSetup[]; hfModels?: HfModel[]; quants?: Record<string, string[]> } = {},
+    claudeFiles: string[] = []
   ) {
     const setups = [...(models.setups ?? [])];
     const sent = async (): Promise<SendResult> => sendResult;
@@ -120,6 +123,7 @@ export class FakeCore {
       searchSaved: async (q) =>
         this.saved.filter((x) => `${x.question} ${x.answer} ${x.sessionName}`.toLowerCase().includes(q.toLowerCase())),
       listFolders: async (_machine, path) => folders[path] ?? [],
+      listClaudeSettingsFiles: async () => settingsFileNames(claudeFiles).map((n) => `/fake/.claude/${n}`),
       reviewUrl: async (id) => this.snap.reviews.find((r) => r.id === id)?.url ?? '',
       previewLaunch: async (form) => launchPreview(form),
       updateSettings: async (patch) => {
@@ -180,8 +184,9 @@ export class FakeCore {
       setups?: ModelSetup[];
       hfModels?: HfModel[];
       quants?: Record<string, string[]>;
+      claudeFiles?: string[];
     };
-    const { threads, sendResult, folders, checks, setups, hfModels, quants, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants });
+    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles);
   }
 }

@@ -56,6 +56,7 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('classifier.model', 'string', 'Ask detection', 'The Ollama model, as Ollama names it.'),
   spec('hosts', 'map', 'Machines', 'Remote machines from ~/.ssh/config: host -> whether it is on.'),
   spec('launchAtLogin', 'boolean', 'General', 'Open Switchboard when you log in.'),
+  spec('launch.settingsFile', 'string', 'New session', "The ~/.claude settings file new sessions on this Mac add with --settings; empty for settings.json alone."),
   spec('cli.installed', 'boolean', 'Terminal command', 'Whether the switchboard command was installed.'),
   spec('cli.shortName', 'string', 'Terminal command', 'A shorter name for the switchboard command.'),
   spec('cli.aliases', 'map', 'Terminal command', 'Short names for subcommands: alias -> subcommand.'),

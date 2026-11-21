@@ -118,3 +118,37 @@ describe('resumeCommandString', () => {
       .toBe("tmux new-session -d -s demo-agents-506 -c ~/'Projects/agents/demo-agents' claude --dangerously-skip-permissions --verbose --chrome --resume 30efa232-db81-49e5-85fe-8e0605e18b8c");
   });
 });
+
+describe('a chosen settings file (--settings)', () => {
+  const form: LaunchForm = { machine: 'local', dir: '~/p', name: 'p', prompt: 'go', where: 'tmux', settingsFile: '/Users/x/.claude/settings.bedrock.json' };
+  const spaced = '/Volumes/My Disk/.claude/settings.og.json';
+
+  test('tmux argv: after the flags, before the first message', () => {
+    expect(launchArgv(form).slice(7)).toEqual(['claude', ...LAUNCH_FLAGS, '--settings', '/Users/x/.claude/settings.bedrock.json', 'go']);
+  });
+
+  test('a path with spaces stays one argv item, and is quoted in the preview', () => {
+    expect(launchArgv({ ...form, settingsFile: spaced })).toContain(spaced);
+    expect(launchPreview({ ...form, settingsFile: spaced })).toBe(
+      "tmux new-session -d -s p -c ~/'p' \\\n  claude --dangerously-skip-permissions --verbose --chrome --settings '/Volumes/My Disk/.claude/settings.og.json' 'go'"
+    );
+  });
+
+  test('herdr preview has it after --', () => {
+    expect(launchPreview({ ...form, where: 'herdr', prompt: '', settingsFile: spaced }).split('\n')[1]).toBe(
+      "herdr agent start p --kind claude --pane \"$pane\" -- --dangerously-skip-permissions --verbose --chrome --settings '/Volumes/My Disk/.claude/settings.og.json'"
+    );
+  });
+
+  test('without one there is no flag', () => {
+    const { settingsFile: _, ...plain } = form;
+    expect(launchArgv(plain)).not.toContain('--settings');
+    expect(launchPreview(plain)).not.toContain('--settings');
+    expect(launchArgv({ ...form, settingsFile: '' })).not.toContain('--settings');
+  });
+
+  test('a remote machine never gets it: the path is on this Mac', () => {
+    expect(launchArgv({ ...form, machine: 'cutlass' })).not.toContain('--settings');
+    expect(launchPreview({ ...form, machine: 'cutlass' })).not.toContain('--settings');
+  });
+});
