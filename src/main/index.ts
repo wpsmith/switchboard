@@ -79,7 +79,7 @@ function showWindow(hash?: string): BrowserWindow {
     height: 760,
     title: 'Switchboard',
     backgroundColor: windowBackground(),
-    // The renderer draws the title bar (Brand logo, spec 6.11); the traffic lights sit in its 38 px.
+    // The renderer draws the title bar (Switchboard logo, spec 6.11); the traffic lights sit in its 38 px.
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 14, y: 13 },
     webPreferences: {

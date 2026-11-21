@@ -1,7 +1,7 @@
 // Renderer entry: the title bar logo, the Snapshot feed and navigation from main. Every view registers
 // itself, so new views never edit this file (Ruling 4).
 import './styles.css';
-import logo from './assets/brand-logo.svg?raw';
+import mark from '../../build/logo-mark.svg?raw';
 import type { Snapshot } from '../shared/types';
 import { currentView, mount, navigate, refresh, setSnapshot } from './router';
 import { openAsks, renderSidebar } from './views/sidebar';
@@ -11,7 +11,7 @@ import.meta.glob('./views/*.ts', { eager: true });
 
 const CLOCK_TICK_MS = 30_000;
 
-document.querySelector('.brand')!.insertAdjacentHTML('afterbegin', logo);
+document.querySelector('.brand')!.insertAdjacentHTML('afterbegin', mark);
 mount(document.getElementById('side')!, document.getElementById('main')!, renderSidebar);
 
 let started = false;
