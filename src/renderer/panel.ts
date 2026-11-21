@@ -4,6 +4,7 @@ import './styles.css';
 import type { PanelApi, PanelView } from '../shared/ipc';
 import type { NotifyEvent, SendResult } from '../shared/types';
 import { esc } from './format';
+import { renderInline } from './markdown';
 
 declare global {
   interface Window {
@@ -47,7 +48,7 @@ function acts(): string {
 function render(): void {
   document.body.innerHTML = `<div class="ntf" role="status"><span class="ic">${APPICON}</span>
     <div class="top"><span>Switchboard</span><span>now</span><button type="button" class="icon-x x" data-act="dismiss" aria-label="Dismiss notification">×</button></div>
-    <div class="tt">${esc(WHAT[v.event]?.(v.title) ?? v.title)}</div><div class="bd">${esc(v.body)}</div>${acts()}
+    <div class="tt">${esc(WHAT[v.event]?.(v.title) ?? v.title)}</div><div class="bd">${renderInline(v.body)}</div>${acts()}
     ${counting ? `<div class="countdown" style="animation-duration:${v.closeMs}ms"></div>` : ''}</div>`;
   const form = document.querySelector<HTMLFormElement>('.nform');
   form?.addEventListener('submit', (e) => {

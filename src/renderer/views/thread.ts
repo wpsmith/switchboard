@@ -1,6 +1,7 @@
 // A session's pane: header, pinned asks, thread and composer (prototype markers 11-16), ported from renderMain.
 import type { Session, Snapshot, ThreadItem } from '../../shared/types';
 import { esc, hhmm, home } from '../format';
+import { renderMarkdown } from '../markdown';
 import { machineOf, navigate, online, registerView, snapshot, STATE_WORD } from '../router';
 import { renderComposer } from './composer';
 import { renderPins, todoBtn } from './pins';
@@ -47,7 +48,7 @@ function itemHtml(i: ThreadItem, snap: Snapshot): string {
       // Prototype marker 13: "Save answer" above any reply sent to an ask.
       const saved = i.askId && savedAnswers().some((x) => x.askId === i.askId);
       const save = !i.askId ? '' : saved ? `<span class="tag done">Saved</span>` : `<button class="linkbtn" data-save="${esc(i.askId)}">Save answer</button>`;
-      return `<div class="m me"><div class="meta">${save}<span>You, ${hhmm(i.ts)}</span></div><div class="txt">${esc(i.text)}</div></div>`;
+      return `<div class="m me"><div class="meta">${save}<span>You, ${hhmm(i.ts)}</span></div><div class="txt md">${renderMarkdown(i.text)}</div></div>`;
     }
     case 'agent': {
       const a = snap.asks.find((x) => x.itemId === i.id);
@@ -58,7 +59,7 @@ function itemHtml(i: ThreadItem, snap: Snapshot): string {
           : a.state === 'answered-in-terminal'
             ? `<span class="tag done">Answered in terminal</span><button class="linkbtn" data-reopen="${esc(a.id)}">Reopen</button>`
             : `<span class="tag done">${a.state === 'handled' ? 'Handled' : 'Answered'}</span>`;
-      return `<div class="m ${a ? 'asked' : ''} ${a && a.state !== 'open' ? 'done' : ''}" id="msg-${esc(i.id)}"><div class="meta"><span>Claude, ${hhmm(i.ts)}</span>${tag}${todoBtn(i.id)}</div><div class="txt">${esc(i.text)}</div></div>`;
+      return `<div class="m ${a ? 'asked' : ''} ${a && a.state !== 'open' ? 'done' : ''}" id="msg-${esc(i.id)}"><div class="meta"><span>Claude, ${hhmm(i.ts)}</span>${tag}${todoBtn(i.id)}</div><div class="txt md">${renderMarkdown(i.text)}</div></div>`;
     }
   }
 }

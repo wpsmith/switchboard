@@ -100,7 +100,11 @@ function showWindow(hash?: string): BrowserWindow {
  */
 function lockPage(wc: WebContents): void {
   wc.on('will-navigate', (e) => e.preventDefault());
-  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // A link in a message (target=_blank, see renderer/markdown.ts) opens in the default browser instead.
+  wc.setWindowOpenHandler(({ url }) => {
+    if (/^(https?|mailto):$/.test(URL.parse(url)?.protocol ?? '')) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
 }
 
 // --- the review tab's web view (spec 6.7) ---
