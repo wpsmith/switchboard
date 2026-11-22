@@ -13,6 +13,7 @@ import { fromFlat, valueAt, type SettingSpec } from './schema';
 
 const DEBOUNCE_MS = 200;
 const KEPT = 'Your last saved settings are still in use.';
+const DEFAULTS = "Switchboard is using its default settings until it's fixed.";
 
 type Parsed = { settings: Settings; problems: ConfigProblem[] } | { error: ConfigProblem };
 
@@ -21,6 +22,8 @@ export class SettingsStore {
   private issues: ConfigProblem[] = [];
   /** The text last read or written; null before the first read, or after one failed. */
   private text: string | null = null;
+  /** Whether the file has ever read cleanly; until then a broken file means the defaults are in use. */
+  private readGood = false;
 
   constructor(
     private readonly file: string,
@@ -45,7 +48,7 @@ export class SettingsStore {
       text = this.read();
     } catch (e) {
       this.text = null;
-      this.issues = [{ file: this.file, message: `${this.name()} can't be read: ${(e as Error).message}. ${KEPT}` }];
+      this.issues = [{ file: this.file, message: `${this.name()} can't be read: ${(e as Error).message}. ${this.kept()}` }];
       return true;
     }
     if (text === this.text) return false;
@@ -54,7 +57,7 @@ export class SettingsStore {
   }
 
   /**
-   * Writes the settings `patch` sets; app state in it is ignored. A value equal to its default removes the key.
+   * Writes the settings `patch` sets; app state in it is ignored. A value equal to its default, or null, removes the key.
    * Throws, without touching the file, when the file doesn't parse: problems() then says why.
    */
   update(patch: DeepPartial<Settings>): void {
@@ -70,7 +73,7 @@ export class SettingsStore {
     let out = text;
     for (const s of touched) {
       const v = valueAt(next, s.id);
-      out = setTopLevelKey(out, s.id, isDeepStrictEqual(v, s.default) ? undefined : v);
+      out = setTopLevelKey(out, s.id, v === null || isDeepStrictEqual(v, s.default) ? undefined : v);
     }
     if (out !== text) {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
@@ -100,6 +103,10 @@ export class SettingsStore {
     };
   }
 
+  private kept(): string {
+    return this.readGood ? KEPT : DEFAULTS;
+  }
+
   private name(): string {
     return path.basename(this.file);
   }
@@ -117,9 +124,9 @@ export class SettingsStore {
   private parse(text: string): Parsed {
     const { value, errors } = parseJsonc(text);
     const [err] = errors;
-    if (err) return { error: { file: this.file, line: err.line, message: `${this.name()} has an error on line ${err.line}: ${err.message}. ${KEPT}` } };
+    if (err) return { error: { file: this.file, line: err.line, message: `${this.name()} has an error on line ${err.line}: ${err.message}. ${this.kept()}` } };
     if (value !== undefined && (value === null || typeof value !== 'object' || Array.isArray(value)))
-      return { error: { file: this.file, message: `${this.name()} should hold an object, such as { "notify.soundsOn": false }. ${KEPT}` } };
+      return { error: { file: this.file, message: `${this.name()} should hold an object, such as { "notify.soundsOn": false }. ${this.kept()}` } };
     const { settings, warnings } = fromFlat((value ?? {}) as Record<string, unknown>, this.specs);
     return { settings, problems: warnings.map((w) => ({ file: this.file, message: `${this.name()}: ${w}` })) };
   }
@@ -131,6 +138,7 @@ export class SettingsStore {
       this.issues = [parsed.error];
     } else {
       this.settings = parsed.settings;
+      this.readGood = true;
       this.issues = parsed.problems;
     }
   }

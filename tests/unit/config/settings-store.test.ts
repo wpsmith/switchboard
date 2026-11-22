@@ -106,6 +106,28 @@ describe('SettingsStore', () => {
     expect(p.message).toMatch(/^settings\.json has an error on line 2: .+\. Your last saved settings are still in use\.$/);
   });
 
+  test('a file already broken at startup says the defaults are in use, since nothing good was read', () => {
+    write('{\n  "retentionDays": 30,,\n}');
+    const s = store();
+    expect(s.get()).toEqual(DEFAULT_SETTINGS);
+    const [p] = s.problems();
+    expect(p.line).toBe(2);
+    expect(p.message).toMatch(/^settings\.json has an error on line 2: .+\. Switchboard is using its default settings until it's fixed\.$/);
+    write('{ "retentionDays": 30 }');
+    s.load();
+    write('{ "retentionDays": 30,, }');
+    s.load();
+    expect(s.problems()[0].message).toMatch(/Your last saved settings are still in use\.$/);
+  });
+
+  test('null resets a setting whose default is unset: the key goes', () => {
+    write('{\n  "classifier.region": "eu-west-1",\n  "retentionDays": 30\n}\n');
+    const s = store();
+    s.update({ classifier: { region: null } } as never);
+    expect(parseJsonc(read()).value).toEqual({ retentionDays: 30 });
+    expect(s.get().classifier.region).toBeUndefined();
+  });
+
   test('an update to a broken file never rewrites it: it throws, and the notice shows', () => {
     write('{ "retentionDays": 30,, }');
     const s = store();

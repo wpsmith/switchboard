@@ -1,5 +1,5 @@
 // The sidebar (prototype markers 3, 4, 5, 7), ported from the prototype's renderSide.
-import type { Ask, Machine, MachineId, Session, Snapshot } from '../../shared/types';
+import type { Ask, ConfigProblem, Machine, MachineId, Session, Snapshot } from '../../shared/types';
 import { ago, agoShort, clock, esc, minsSince } from '../format';
 import { stripMarkdown } from '../markdown';
 import { currentView, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
@@ -104,6 +104,34 @@ function updateBanner(u: Snapshot['update']): string {
     : `<div class="upd" role="status"><span>Switchboard ${esc(u.version)} installs when you quit</span><span class="macts">${now}</span></div>`;
 }
 
+// What the last "Open settings.json" click answered, by command, when it failed; shown in its notice.
+const openFailed = new Map<string, string>();
+
+async function openConfig(id: string): Promise<void> {
+  const r = await execute(id);
+  if (r.ok) openFailed.delete(id);
+  else openFailed.set(id, r.error);
+  refresh();
+}
+
+/** Spec 5.4: a notice per config file with problems, at the top of the sidebar, with a button that opens the file. */
+function configNotices(problems: ConfigProblem[]): string {
+  const byFile = new Map<string, ConfigProblem[]>();
+  for (const p of problems) {
+    const name = p.file.split('/').pop() ?? p.file;
+    byFile.set(name, [...(byFile.get(name) ?? []), p]);
+  }
+  return [...byFile]
+    .map(([name, ps]) => {
+      const cmd = name === 'keybindings.json' ? 'keybindings.openJson' : 'settings.openJson';
+      const err = openFailed.get(cmd);
+      return `<div class="mprob cfgprob" role="status">${ps.map((p) => `<span class="cfgmsg">${esc(p.message)}</span>`).join('')}${
+        err ? `<span class="still">${esc(err)}</span>` : ''
+      }<span class="macts"><button class="chip" data-cfg="${cmd}">Open ${esc(name)}</button></span></div>`;
+    })
+    .join('');
+}
+
 export function renderSidebar(root: HTMLElement): void {
   const snap = snapshot(), v = currentView();
   const byId = new Map(snap.sessions.filter((s) => !removed(s)).map((s) => [s.id, s]));
@@ -137,7 +165,7 @@ export function renderSidebar(root: HTMLElement): void {
     : machineAsks.length
       ? ''
       : `<div class="none">Nothing is waiting on you.</div>`;
-  let h = updateBanner(snap.update) + `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w, null);
+  let h = configNotices(snap.configProblems) + updateBanner(snap.update) + `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w, null);
   const todo = todoGroup(snap);
   if (todo) h += section('todo', todo[0], todo[1], null);
 
@@ -173,6 +201,7 @@ export function renderSidebar(root: HTMLElement): void {
   h += section('settings', `<span>Settings</span>`,
     `<button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>` +
     `<button class="item compact ${v?.kind === 'asks' ? 'sel' : ''}" data-asks="1"><span class="top"><span class="name dim">Ask detection</span></span></button>` +
+    `<button class="item compact ${v?.kind === 'all' ? 'sel' : ''}" data-allset="1"><span class="top"><span class="name dim">All settings</span></span></button>` +
     (snap.updateProblem ? `<div class="none updprob">${esc(snap.updateProblem)}</div>` : '')); // why the last update check failed (spec 6.12)
   // Spec 6.11: removed agents, collapsed at first; Restore brings one back.
   const nTrash = snap.sessions.filter(removed).length;
@@ -197,6 +226,8 @@ document.addEventListener('click', (e) => {
     return refresh();
   }
   if (b.dataset.upd) return void execute('app.installUpdate', { when: b.dataset.upd });
+  if (b.dataset.cfg) return void openConfig(b.dataset.cfg);
+  if (b.dataset.allset) return void execute('settings.openAll');
   if (b.dataset.new) return void execute('agent.newSession');
   if (b.dataset.notif) return void execute('settings.open');
   if (b.dataset.asks) return navigate({ kind: 'asks' });

@@ -93,8 +93,9 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
     case 'asks.previous':
       return stepAsk(-1);
     case 'settings.open':
-    case 'settings.openAll': // until the All settings screen (plan Task 6)
       return navigate({ kind: 'notif' });
+    case 'settings.openAll':
+      return navigate({ kind: 'all' });
     case 'app.showCommands':
     case 'app.quickOpen': // args.ids: only those agents (spec 5.6)
     case 'keybindings.open':

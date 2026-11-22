@@ -7,6 +7,7 @@ export type View =
   | { kind: 'saved' }
   | { kind: 'new' }
   | { kind: 'notif' }
+  | { kind: 'all' } // All settings (spec 5.4)
   | { kind: 'asks' }
   | { kind: 'hook' }
   | { kind: 'review'; id: string }
