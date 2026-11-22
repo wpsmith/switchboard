@@ -16,9 +16,13 @@ import type {
 } from './types';
 import type { CommandInfo, CommandResult, RunCommand } from './commands';
 
+/** Thread items per getThread page; a shorter page means the session's first item is in it. */
+export const THREAD_PAGE = 500;
+
 export interface InboxApi {
   getSnapshot(): Promise<Snapshot>;
-  getThread(sessionId: string): Promise<ThreadItem[]>;
+  /** The newest THREAD_PAGE items, oldest first; with beforeId, the page just older than that item. */
+  getThread(sessionId: string, beforeId?: string): Promise<ThreadItem[]>;
   /** images (spec 6.5, Task 31): pasted, dropped or picked in the composer; saved as PNGs and listed after the text. */
   send(sessionId: string, text: string, askId?: string, images?: ImageUpload[]): Promise<SendResult>;
   answerOption(askId: string, optionIndex: number): Promise<SendResult>;

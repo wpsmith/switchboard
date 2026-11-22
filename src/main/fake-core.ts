@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { CoreApi } from '../shared/ipc';
+import { THREAD_PAGE, type CoreApi } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
 import { argsOf, CommandRegistry } from './commands/registry';
 import type { HfModel, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
@@ -53,7 +53,10 @@ export class FakeCore {
     const nothing = async (): Promise<void> => {};
     const impl: CoreApi = {
       getSnapshot: async () => this.snap,
-      getThread: async (id) => threads[id] ?? [],
+      getThread: async (id, beforeId) => {
+        const t = threads[id] ?? [], end = beforeId === undefined ? t.length : t.findIndex((i) => i.id === beforeId);
+        return end < 0 ? [] : t.slice(Math.max(0, end - THREAD_PAGE), end);
+      },
       send: sent,
       answerOption: sent,
       launch: sent,

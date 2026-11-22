@@ -50,6 +50,34 @@ describe('Repo', () => {
     }
   });
 
+  test('thread is the newest page, oldest first; before pages back to the start', () => {
+    const { repo, cleanup } = tempDb();
+    try {
+      const items: ThreadItem[] = Array.from({ length: 600 }, (_, n) => ({ id: `i${n}`, sessionId: 's', kind: 'agent', ts: 1000 + n, text: `${n}` }));
+      repo.addItems([...items].reverse());
+      const last = repo.thread('s');
+      expect(last.map(i => i.id)).toEqual(items.slice(100).map(i => i.id));
+      expect(repo.thread('s', 500, last[0].id).map(i => i.id)).toEqual(items.slice(0, 100).map(i => i.id));
+      expect(repo.thread('s', 500, 'i0')).toEqual([]);
+      expect(repo.thread('s', 500, 'gone')).toEqual([]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test('equal timestamps keep insertion order, across a page boundary too', () => {
+    const { repo, cleanup } = tempDb();
+    try {
+      repo.addItems(['a', 'b', 'c', 'd', 'e'].map(id => ({ id, sessionId: 's', kind: 'agent' as const, ts: 5, text: id })));
+      const page = repo.thread('s', 2);
+      expect(page.map(i => i.id)).toEqual(['d', 'e']);
+      expect(repo.thread('s', 2, 'd').map(i => i.id)).toEqual(['b', 'c']);
+      expect(repo.thread('s', 2, 'b').map(i => i.id)).toEqual(['a']);
+    } finally {
+      cleanup();
+    }
+  });
+
   test('offset defaults to 0 and persists', () => {
     const { path, db, repo, cleanup } = tempDb();
     try {

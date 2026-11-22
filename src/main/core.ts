@@ -18,7 +18,7 @@ import type {
   Snapshot,
   ThreadItem
 } from '../shared/types';
-import type { CoreApi } from '../shared/ipc';
+import { THREAD_PAGE, type CoreApi } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
 import { argsOf, CommandRegistry } from './commands/registry';
 import { deepMerge, type Repo } from './store/repo';
@@ -185,7 +185,7 @@ export class Core {
     for (const [id, runner] of deps.runners) if (id !== 'local') this.addMonitor(id, runner);
     this.api = {
       getSnapshot: async () => this.snapshot(),
-      getThread: async (id) => repo.thread(id),
+      getThread: async (id, beforeId) => repo.thread(id, THREAD_PAGE, beforeId),
       send: (id, text, askId, images) => this.send(id, text, askId, images),
       answerOption: (askId, i) => this.answerOption(askId, i),
       markHandled: async (id) => this.updateAsk(id, markHandled),
