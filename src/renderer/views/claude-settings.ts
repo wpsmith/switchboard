@@ -9,6 +9,8 @@ let editor: JsonEditor | null = null;
 /** Runs one of this screen's commands; false for any other id. */
 export function runClaudeCommand(id: string, _args: Record<string, unknown>): boolean {
   if (!IDS.has(id)) return false;
+  const w = window as unknown as { __claudeRuns?: number };
+  w.__claudeRuns = (w.__claudeRuns ?? 0) + 1; // test-only until Task 8: e2e checks each command runs once
   navigate({ kind: 'claude' });
   return true;
 }

@@ -64,3 +64,16 @@ test('⌘S inside the editor saves', async () => {
   await f.window.keyboard.press('Meta+S');
   await expect.poll(() => f.window.evaluate(() => (window as unknown as { __claudeSaves?: number }).__claudeSaves)).toBe(1);
 });
+
+// One subscriber (main.ts, through runRendererCommand) runs the Claude commands, so each runs once, not twice.
+test('a Claude command runs once and opens the screen once', async () => {
+  const runs = () => f.window.evaluate(() => (window as unknown as { __claudeRuns?: number }).__claudeRuns ?? 0);
+  const before = await runs(); // beforeEach ran claude.openSettingsFiles once
+  expect(before).toBe(1);
+  expect(await run(f.window, 'claude.editUserSettings')).toEqual({ ok: true });
+  await expect.poll(runs).toBe(2);
+  await f.window.evaluate(() => new Promise((r) => setTimeout(r, 300))); // room for a second subscriber's run
+  expect(await runs()).toBe(2);
+  await expect(f.window.locator('.cs .monaco-editor')).toHaveCount(1);
+});
+
