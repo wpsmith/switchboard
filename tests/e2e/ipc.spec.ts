@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FIXTURE, launchFake, menuHookFile, type FakeApp } from './app';
+import { HOME_COMMANDS } from '../../src/main/commands/home';
 import type { Snapshot } from '../../src/shared/types';
 
 const { threads: _threads, ...SNAPSHOT } = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
@@ -23,6 +24,7 @@ test('listCommands and executeCommand reach the FakeCore, and its call log recor
   });
   expect(r.list).toContainEqual(expect.objectContaining({ id: 'app.focus', runsIn: 'main' })); // the built-ins (Task 4)
   expect(r.list).toContainEqual(expect.objectContaining({ id: 'claude.openSettingsFiles', runsIn: 'renderer' })); // commands/claude.ts
+  for (const c of HOME_COMMANDS) expect(r.list).toContainEqual(c); // FakeCore registers the home commands, as Core does
   expect(r.run.ok).toBe(false);
   expect(r.calls).toContainEqual({ method: 'executeCommand', args: ['no.such', { x: 1 }] });
 });

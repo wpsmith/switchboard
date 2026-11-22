@@ -63,7 +63,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .mark .cable { stroke: var(--teal); }
 .mark .plug { fill: var(--teal); }
 .mark .wait { fill: var(--mark-wait); }
-.bar .title { font-weight: 600; color: var(--ink-2); }
+.bar .title { font: inherit; font-weight: 600; color: var(--ink-2); border: 0; background: none; padding: 2px 6px; border-radius: 5px; }
+.bar .title:hover { background: var(--tint-2); color: var(--ink); }
 .bar .ver { margin-left: -4px; font-size: 11px; color: var(--ink-3); }
 .body { display: grid; grid-template-columns: 300px minmax(0,1fr); height: 640px; }
 .side { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; }
@@ -456,8 +457,16 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .item.trashed .chip { font-size: 11.5px; padding: 1px 8px; }
 .side:has(.undo) { scroll-padding-bottom: 44px; } /* focus and scrolling into view keep rows clear of the note */
 .side .undo { position: sticky; bottom: 0; z-index: 2; padding: 8px 14px; background: var(--side); border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px; }
-.main .none.empty { padding: 18px; color: var(--ink-3); }
 /* The Claude settings screen (docs/designs/claude-settings-editor.html). Monaco's colours come from these
    variables too, at runtime (claude/theme.ts). */
 .cs { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .cs-ed, .cs-diff { flex: 1; min-height: 0; }
+
+/* The home pane (home feed spec 5.1, 5.2): the view switcher at the far right of the title bar, and the pane. */
+.views { margin-left: auto; display: inline-flex; gap: 1px; padding: 2px; border-radius: 8px; background: var(--fill-2); }
+.views button { width: 30px; height: 24px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); display: grid; place-items: center; padding: 0; line-height: 0; }
+.views button:hover { color: var(--ink); background: var(--tint-2); }
+.views button[aria-pressed="true"] { background: var(--win); color: var(--teal); box-shadow: 0 0 0 1px var(--teal), 0 1px 2px var(--tint-2); }
+.hpane { grid-row: 1 / -1; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+.hpane .hnone { padding: 48px 18px; text-align: center; color: var(--ink-2); }
+.hpane .hnone p { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--ink); }

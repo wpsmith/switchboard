@@ -2,7 +2,7 @@
 // trash button and confirm; ⌘Z undoes the last removal for 30 s. Removing is a flag in the app's database only.
 import type { Session, Snapshot } from '../../shared/types';
 import { esc } from '../format';
-import { currentView, navigate, refresh, registerView, snapshot } from '../router';
+import { currentView, navigate, refresh, snapshot } from '../router';
 import { syncView } from './review';
 import { execute } from '../commands';
 
@@ -56,7 +56,7 @@ function reveal(id: string | null): void {
   refresh();
 }
 
-/** agent.remove: removes the agent at once. If it's on screen, the next agent in the sidebar shows, or the empty state. */
+/** agent.remove: removes the agent at once. If it's on screen, the next agent in the sidebar shows, or the home pane. */
 export async function removeAgent(id: string): Promise<void> {
   const snap = snapshot(), s = snap.sessions.find((x) => x.id === id);
   if (!s) return;
@@ -71,7 +71,7 @@ export async function removeAgent(id: string): Promise<void> {
   }, UNDO_MS);
   undo = { id, name: s.name, timer }; // a second removal replaces the first
   await window.inbox.trashSession(id);
-  if (v?.kind === 'session' && v.id === id) navigate(next ? { kind: 'session', id: next.id, tab: 'thread' } : { kind: 'empty' });
+  if (v?.kind === 'session' && v.id === id) navigate(next ? { kind: 'session', id: next.id, tab: 'thread' } : { kind: 'home' });
   else refresh();
 }
 
@@ -110,10 +110,6 @@ function confirmRemove(s: Session): void {
   d.showModal();
   syncView();
 }
-
-registerView('empty', (root) => {
-  root.innerHTML = `<div class="head"><div class="ttl"><span class="name">No agents</span></div></div><div class="none empty">Removed agents are in Trash, at the bottom of the sidebar.</div>`;
-});
 
 // --- swipe: a trackpad's horizontal wheel, or a mouse drag ---
 

@@ -16,25 +16,18 @@ export const openAsks = (s: Snapshot): Ask[] => s.asks.filter((a) => a.state ===
 
 export const dotClass = (s: Session): string => (!online(s) ? 'off' : s.status === 'busy' ? 'busy' : 'idle');
 
-// Unread agent messages, counted from when each session was last looked at (or first seen).
-// ponytail: kept in the renderer, so a reload marks everything read; move to the store if that matters.
-const seen = new Map<string, number>();
-const unread = new Map<string, { at: number; n: number }>();
+// Unread agent messages: agent items after the session's seenAt, which Core raises while its thread is open.
+const unread = new Map<string, { key: string; n: number }>();
 
 function unreadCount(s: Session, viewing: boolean): number {
-  const since = seen.get(s.id);
-  if (since === undefined || viewing) {
-    seen.set(s.id, s.lastActivity);
-    unread.delete(s.id);
-    return 0;
-  }
-  if (s.lastActivity <= since) return 0;
-  const u = unread.get(s.id);
-  if (u?.at !== s.lastActivity) {
-    unread.set(s.id, { at: s.lastActivity, n: u?.n ?? 0 });
+  const since = s.seenAt ?? s.lastActivity;
+  if (viewing || s.lastActivity <= since) return 0;
+  const key = `${since}:${s.lastActivity}`, u = unread.get(s.id);
+  if (u?.key !== key) {
+    unread.set(s.id, { key, n: u?.n ?? 0 });
     void window.inbox.getThread(s.id).then((items) => {
-      if (seen.get(s.id) !== since) return; // looked at meanwhile
-      unread.set(s.id, { at: s.lastActivity, n: items.filter((i) => i.kind === 'agent' && i.ts > since).length });
+      if (unread.get(s.id)?.key !== key) return; // newer activity or a newer seenAt meanwhile
+      unread.set(s.id, { key, n: items.filter((i) => i.kind === 'agent' && i.ts > since).length });
       refresh();
     }).catch(console.error); // keeps the last count until the next activity
   }
@@ -90,7 +83,7 @@ const LAPTOP = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="tru
 const GLOBE = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.4 8h11.2M8 2.2c-2 2.2-2 9.4 0 11.6M8 2.2c2 2.2 2 9.4 0 11.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>';
 
 /** The icon saying whether an agent runs on this Mac or on a remote machine. */
-const where = (s: Session, machineLabel: string): string =>
+export const where = (s: Session, machineLabel: string): string =>
   s.machine === 'local'
     ? `<span class="where" role="img" aria-label="Local agent on this Mac" title="Local agent on this Mac">${LAPTOP}</span>`
     : `<span class="where remote" role="img" aria-label="Remote agent on ${esc(machineLabel)}" title="Remote agent on ${esc(machineLabel)}">${GLOBE}</span>`;

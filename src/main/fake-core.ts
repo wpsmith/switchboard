@@ -3,12 +3,13 @@ import { THREAD_PAGE, type CoreApi } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
 import { argsOf, CommandRegistry } from './commands/registry';
 import { registerClaudeCommands } from './commands/claude';
-import type { HfModel, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
+import { registerHomeCommands } from './commands/home';
+import type { FeedEntry, HfModel, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
 import { settingsFileNames } from './launch/settings-files';
-import { deepMerge } from './store/repo';
+import { deepMerge, FEED_MAX } from './store/repo';
 
 export interface FakeCall {
   method: keyof CoreApi;
@@ -30,11 +31,14 @@ export interface FakeCall {
  * searchModels serves `hfModels`, modelQuants serves `quants` (model id -> quantizations), and pullModel shows
  * half its progress, then finishes: the model is set, and the state is ready.
  * Optional `claudeFiles` stand in for the names in ~/.claude; listClaudeSettingsFiles serves the settings ones under /fake/.claude.
+ * The home feed (Task 5): getFeed serves the optional `feed`; markSeen and setViewing raise seenAt, as Core does.
+ * With `closeOnAnswer`, send (with an ask) and answerOption mark the ask answered, and markHandled marks it handled.
+ * Tests push Snapshot changes in with `patch`.
  */
 export class FakeCore {
   readonly api: CoreApi;
   readonly calls: FakeCall[] = [];
-  /** The Claude settings commands, plus any a test registers; 'runCommand' fires for the window's ones. */
+  /** The Claude settings and home commands, plus any a test registers; 'runCommand' fires for the window's ones. */
   readonly commands: CommandRegistry = new CommandRegistry((c) => this.emitter.emit('runCommand', c));
   private emitter = new EventEmitter();
   private saved: SavedAnswer[] = [];
@@ -47,26 +51,43 @@ export class FakeCore {
     hooks: HookSetup = { hookPlan: async () => ({ needed: false, diff: '', settingsPath: '' }), hookApply: async () => ({ backupPath: '' }) },
     checks: Record<MachineId, MachineState> = {},
     models: { setups?: ModelSetup[]; hfModels?: HfModel[]; quants?: Record<string, string[]> } = {},
-    claudeFiles: string[] = []
+    claudeFiles: string[] = [],
+    home: { feed?: FeedEntry[]; closeOnAnswer?: boolean } = {}
   ) {
     registerClaudeCommands(this.commands);
+    registerHomeCommands(this.commands);
     const setups = [...(models.setups ?? [])];
     const sent = async (): Promise<SendResult> => sendResult;
     const nothing = async (): Promise<void> => {};
+    const close = (askId: string | undefined, state: 'answered' | 'handled'): void => {
+      if (!askId || !home.closeOnAnswer) return;
+      this.patch({ asks: this.snap.asks.map((a) => (a.id === askId && a.state === 'open' ? { ...a, state, closedAt: Date.now() } : a)) });
+    };
+    const raiseSeen = (id: string, ts: number): void =>
+      this.patch({ sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, seenAt: Math.max(s.seenAt ?? s.lastActivity, ts) } : s)) });
     const impl: CoreApi = {
       getSnapshot: async () => this.snap,
       getThread: async (id, beforeId) => {
         const t = threads[id] ?? [], end = beforeId === undefined ? t.length : t.findIndex((i) => i.id === beforeId);
         return end < 0 ? [] : t.slice(Math.max(0, end - THREAD_PAGE), end);
       },
-      getFeed: async () => [], // T5 gives FakeCore a feed
-      markSeen: nothing,
-      send: sent,
-      answerOption: sent,
+      getFeed: async (since) => {
+        const gone = new Set(this.snap.sessions.filter((s) => s.trashedAt != null).map((s) => s.id));
+        return (home.feed ?? []).filter((e) => e.item.ts >= since && !gone.has(e.item.sessionId)).sort((a, b) => b.item.ts - a.item.ts).slice(0, FEED_MAX);
+      },
+      markSeen: async (id, ts) => raiseSeen(id, ts),
+      send: async (_id, _text, askId) => {
+        if (sendResult.ok) close(askId, 'answered');
+        return sendResult;
+      },
+      answerOption: async (askId) => {
+        if (sendResult.ok) close(askId, 'answered');
+        return sendResult;
+      },
       launch: sent,
       relayNotes: sent,
       relaunchForReview: sent,
-      markHandled: nothing,
+      markHandled: async (id) => close(id, 'handled'),
       reopen: nothing,
       toggleTodo: async (itemId) => {
         const t = this.snap.todos.find((x) => x.itemId === itemId);
@@ -91,10 +112,12 @@ export class FakeCore {
       },
       trashSession: async (id) => {
         const asks = this.snap.asks.map((a) => (a.sessionId === id && a.state === 'open' ? { ...a, state: 'handled' as const, closedAt: Date.now() } : a));
-        this.set({ asks, sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, trashedAt: Date.now() } : s)) });
+        this.patch({ asks, sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, trashedAt: Date.now() } : s)) });
       },
-      restoreSession: async (id) => this.set({ sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, trashedAt: null } : s)) }),
-      setViewing: nothing,
+      restoreSession: async (id) => this.patch({ sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, trashedAt: null } : s)) }),
+      setViewing: async (id) => {
+        if (id) raiseSeen(id, Date.now());
+      },
       checkForUpdates: nothing,
       installUpdate: nothing,
       ...hooks,
@@ -112,17 +135,17 @@ export class FakeCore {
       focusTerminal: nothing,
       checkModels: async () => {
         const next = setups.shift();
-        if (next) this.set({ modelSetup: next });
+        if (next) this.patch({ modelSetup: next });
       },
       openOllama: nothing,
       searchModels: async (q) => (models.hfModels ?? []).filter((m) => m.id.toLowerCase().includes(q.toLowerCase())),
       modelQuants: async (id) => models.quants?.[id] ?? [],
       pullModel: async (model) => {
         const setup = this.snap.modelSetup ?? { state: 'no-model' as const, models: [] };
-        this.set({ modelSetup: { ...setup, pull: { model, done: 1_200_000_000, total: 2_400_000_000 } } });
+        this.patch({ modelSetup: { ...setup, pull: { model, done: 1_200_000_000, total: 2_400_000_000 } } });
         await new Promise((r) => setTimeout(r, 300));
         const settings = deepMerge(this.snap.settings, { classifier: { model } });
-        this.set({ settings, classifierStatus: 'model', modelSetup: { state: 'ready', models: [...setup.models, model] } });
+        this.patch({ settings, classifierStatus: 'model', modelSetup: { state: 'ready', models: [...setup.models, model] } });
       },
       cancelPull: nothing,
       listCommands: async () => this.commands.list(),
@@ -164,8 +187,9 @@ export class FakeCore {
     this.emitter.on(ev, cb);
   }
 
-  private set(patch: Partial<Snapshot>): void {
-    this.snap = { ...this.snap, ...patch };
+  /** Replaces parts of the Snapshot and pushes it (Core's changes, and the e2e channel inbox:__patch). */
+  patch(p: Partial<Snapshot>): void {
+    this.snap = { ...this.snap, ...p };
     this.emitter.emit('snapshot', this.snap);
   }
 
@@ -192,8 +216,10 @@ export class FakeCore {
       hfModels?: HfModel[];
       quants?: Record<string, string[]>;
       claudeFiles?: string[];
+      feed?: FeedEntry[];
+      closeOnAnswer?: boolean;
     };
-    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles);
+    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer });
   }
 }

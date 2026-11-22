@@ -8,7 +8,13 @@
 </head>
 <body>
   <div class="win">
-    <div class="bar"><div class="lights" aria-hidden="true"></div><span class="brand"><span class="title">Switchboard</span><span class="ver"></span></span></div>
+    <div class="bar"><div class="lights" aria-hidden="true"></div><span class="brand"><button type="button" class="title" title="Back to Home or Overview, whichever you used last">Switchboard</button><span class="ver"></span></span>
+      <div class="views" role="group" aria-label="View">
+        <button type="button" data-mode="home" aria-label="Home" title="Home (⌘1)" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 7.3L8 2.8l5.5 4.5V13a.7.7 0 0 1-.7.7H9.6V10H6.4v3.7H3.2a.7.7 0 0 1-.7-.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
+        <button type="button" data-mode="overview" aria-label="Overview" title="Overview (⌘2)" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.3" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2.3" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+        <button type="button" data-mode="focus" aria-label="Focus" title="Focus (⌘3)" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 5.5v-2a1 1 0 0 1 1-1h2M10.5 2.5h2a1 1 0 0 1 1 1v2M13.5 10.5v2a1 1 0 0 1-1 1h-2M5.5 13.5h-2a1 1 0 0 1-1-1v-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="2.1" fill="currentColor"/></svg></button>
+      </div>
+    </div>
     <div class="body">
       <nav class="side" id="side" aria-label="Asks and sessions"></nav>
       <section class="main" id="main" aria-live="polite"></section>

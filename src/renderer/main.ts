@@ -5,21 +5,25 @@ import mark from '../../build/logo-mark.svg?raw';
 import type { Snapshot } from '../shared/types';
 import type { RunCommand } from '../shared/commands';
 import { currentView, mount, navigate, refresh, setSnapshot } from './router';
-import { openAsks, renderSidebar } from './views/sidebar';
+import { renderSidebar } from './views/sidebar';
 import { flashAsk } from './views/pins';
 import { runRendererCommand } from './commands';
+import { paintSwitcher } from './views/home';
 
 import.meta.glob('./views/*.ts', { eager: true });
 
 const CLOCK_TICK_MS = 30_000;
 
 document.querySelector('.brand')!.insertAdjacentHTML('afterbegin', mark);
-mount(document.getElementById('side')!, document.getElementById('main')!, renderSidebar);
+mount(document.getElementById('side')!, document.getElementById('main')!, (root) => {
+  renderSidebar(root);
+  paintSwitcher(); // leaving the home pane unpresses the switcher
+});
 
 let started = false;
 const queued: RunCommand[] = []; // commands main sent before the first Snapshot; they read it
 
-/** Takes each Snapshot; the first one also opens the oldest ask's session, or the first session. */
+/** Takes each Snapshot; the first one also opens the home pane (home feed spec 5.1). */
 function take(s: Snapshot): void {
   setSnapshot(s);
   const ver = document.querySelector<HTMLElement>('.bar .ver')!;
@@ -27,8 +31,7 @@ function take(s: Snapshot): void {
   ver.title = s.version ? `Switchboard version ${s.version}` : '';
   if (started) return;
   started = true;
-  const id = openAsks(s).find((a) => a.sessionId)?.sessionId ?? s.sessions.find((x) => x.trashedAt == null)?.id;
-  if (id && !currentView()) navigate({ kind: 'session', id, tab: 'thread' }); // unless main already asked for a session
+  if (!currentView()) navigate({ kind: 'home' }); // unless main already asked for a session
   for (const c of queued.splice(0)) runRendererCommand(c.id, c.args);
 }
 

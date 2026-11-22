@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURE, launchFake, type FakeApp } from './app';
+import { FIXTURE, launchFake, openAgent, type FakeApp } from './app';
 
 const ORIGINAL = fs.readFileSync(path.resolve(import.meta.dirname, '../fixtures/settings-hooks.json'), 'utf8');
 type Call = { method: string; args: unknown[] };
@@ -55,6 +55,7 @@ test('first run shows the planned change, and Replace notify.sh makes it with a 
 
   f = await launch(); // a fresh FakeCore has no hooksOffered flag either, but nothing is needed now
   await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ hooksOffered: true }] });
+  await openAgent(f.window, 'claymore-b8'); // launch shows the home pane
   await expect(f.window.locator('.head .name')).toHaveText('claymore-b8'); // the inbox, as usual
   await expect(setup(f)).toHaveCount(0);
   expect(fs.readdirSync(dir)).toHaveLength(2); // nothing written again

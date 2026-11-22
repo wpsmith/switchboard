@@ -22,6 +22,7 @@ import { THREAD_PAGE, type CoreApi } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
 import { argsOf, CommandRegistry } from './commands/registry';
 import { registerClaudeCommands } from './commands/claude';
+import { registerHomeCommands } from './commands/home';
 import { deepMerge, type Repo } from './store/repo';
 import type { SettingsStore } from './config/settings-store';
 import type { Sender } from './send/sender';
@@ -186,6 +187,7 @@ export class Core {
   constructor(private readonly deps: CoreDeps) {
     registerClaudeCommands(this.commands);
     const { repo } = deps;
+    registerHomeCommands(this.commands);
     const launcher = new Launcher(deps.runners, deps.now);
     for (const { host } of deps.hosts ?? []) if (this.hostOn(host) && !deps.runners.has(host) && deps.connect) deps.runners.set(host, deps.connect(host));
     for (const [id, runner] of deps.runners) if (id !== 'local') this.addMonitor(id, runner);
