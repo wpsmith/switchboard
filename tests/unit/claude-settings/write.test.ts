@@ -167,6 +167,41 @@ describe('writeSettingsFile', () => {
       expect(tree(backups)).toEqual([]);
     });
 
+    it('a write by someone else after the backup, just before the rename, is a conflict: theirs stays, no *.tmp', async () => {
+      const ref = localRef();
+      seed(ref);
+      const theirs = '{"permissions":{"allow":["Bash(ls)"]}}';
+      let opened = false;
+      const io: Partial<WriteIo> = {
+        open: (async (p: string, ...rest: unknown[]) => {
+          const fh = await (fsp.open as (...a: unknown[]) => Promise<fsp.FileHandle>)(p, ...rest);
+          if (!opened && p.endsWith('.tmp')) {
+            opened = true;
+            fs.writeFileSync(ref.path, theirs); // Claude Code's "don't ask again", mid-save
+          }
+          return fh;
+        }) as WriteIo['open']
+      };
+      expect(await writeSettingsFile(ref, NEXT, hashText(ORIGINAL), opts({ io }))).toMatchObject({ ok: false, reason: 'conflict' });
+      expect(fs.readFileSync(ref.path, 'utf8')).toBe(theirs);
+      expect(tmpsIn(path.dirname(ref.path))).toEqual([]);
+    });
+
+    it('a file deleted after the backup, just before the rename, is a conflict and is not recreated', async () => {
+      const ref = localRef();
+      seed(ref);
+      const io: Partial<WriteIo> = {
+        stat: (async (p: string) => {
+          const st = await fsp.stat(p);
+          fs.rmSync(ref.path);
+          return st;
+        }) as WriteIo['stat']
+      };
+      expect(await writeSettingsFile(ref, NEXT, hashText(ORIGINAL), opts({ io }))).toMatchObject({ ok: false, reason: 'conflict' });
+      expect(fs.existsSync(ref.path)).toBe(false);
+      expect(tmpsIn(path.dirname(ref.path))).toEqual([]);
+    });
+
     it('a baseHash for a file that has since been deleted is a conflict too', async () => {
       const ref = localRef();
       expect(await writeSettingsFile(ref, NEXT, hashText(ORIGINAL), opts())).toMatchObject({ ok: false, reason: 'conflict' });
@@ -250,7 +285,7 @@ describe('writeSettingsFile', () => {
       let reads = 0;
       const io: Partial<WriteIo> = {
         readFile: (async (file: unknown, o: unknown) => {
-          if (file === ref.path && ++reads === 2) return Buffer.from('{"not": "what was written"}');
+          if (file === ref.path && ++reads === 3) return Buffer.from('{"not": "what was written"}'); // after the hash and the pre-rename look
           return fsp.readFile(file as string, o as undefined);
         }) as WriteIo['readFile']
       };
@@ -368,6 +403,17 @@ describe('writeSettingsFile', () => {
       expect(mode(shared.path)).toBe(0o644);
       expect(mode(mcp.path)).toBe(0o644);
     });
+  });
+
+  it('a new 0644 file is 0644 even under a 077 umask', async () => {
+    const old = process.umask(0o077);
+    try {
+      const shared: Ref = { path: path.join(project, '.claude/settings.json'), kind: 'claude-project', readOnly: false, format: 'json' };
+      expect(await writeSettingsFile(shared, '{}', null, opts())).toMatchObject({ ok: true, mode: 0o644 });
+      expect(mode(shared.path)).toBe(0o644);
+    } finally {
+      process.umask(old);
+    }
   });
 
   it('an existing 0640 file keeps 0640', async () => {

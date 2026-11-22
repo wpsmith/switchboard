@@ -134,6 +134,15 @@ export async function writeSettingsFile(
     } finally {
       await fh.close();
     }
+    // Claude Code writes settings.local.json itself, so look again just before the rename: a change since step 4
+    // would otherwise be lost, and it isn't in the backup. ponytail: a window of one read remains; Claude Code
+    // honours no lock, so closing it fully isn't possible from here.
+    const again = await io.readFile(real).catch((e) => (code(e) === 'ENOENT' ? null : Promise.reject(e)));
+    if (again === null ? current !== null : !current?.equals(again)) {
+      await io.rm(t, { force: true }).catch(() => {});
+      tmp = null;
+      return no('conflict', `${name} changed on disk`);
+    }
     await io.rename(t, real);
     tmp = null;
   } catch (e) {
