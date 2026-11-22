@@ -34,13 +34,15 @@ async function until<T>(f: () => T | undefined | null | false, ms = 3000): Promi
   }
 }
 
-function line(type: 'user' | 'assistant', text: string, opts: { sid?: string; ts?: number; entrypoint?: string } = {}): string {
+function line(type: 'user' | 'assistant', text: string, opts: { sid?: string; ts?: number; entrypoint?: string; apiError?: true } = {}): string {
   const common = {
     uuid: randomUUID(), timestamp: new Date(opts.ts ?? Date.now()).toISOString(), userType: 'external',
     entrypoint: opts.entrypoint ?? 'cli', cwd: '/private/tmp/pa-fx', sessionId: opts.sid ?? SID, version: '2.1.329'
   };
   const l = type === 'assistant'
-    ? { parentUuid: null, isSidechain: false, type, message: { role: 'assistant', content: [{ type: 'text', text }] }, ...common }
+    ? opts.apiError
+      ? { parentUuid: null, isSidechain: false, type, message: { model: '<synthetic>', role: 'assistant', content: [{ type: 'text', text }] }, error: 'unknown', isApiErrorMessage: true, ...common }
+      : { parentUuid: null, isSidechain: false, type, message: { role: 'assistant', content: [{ type: 'text', text }] }, ...common }
     : { parentUuid: null, isSidechain: false, type, message: { role: 'user', content: text }, origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human', ...common };
   return JSON.stringify(l) + '\n';
 }
@@ -1086,5 +1088,48 @@ describe('listClaudeSettingsFiles (spec 6.10)', () => {
 
   test('no such folder: none', async () => {
     expect(await w.core.api.listClaudeSettingsFiles()).toEqual([]);
+  });
+});
+
+describe('Core: failure asks', () => {
+  const ERROR = 'API Error: 529 overloaded. Retried 10 times, then stopped.';
+  const fail = (ts?: number) => fs.appendFileSync(w.transcriptOf(SID), line('assistant', ERROR, { ts, apiError: true }));
+  const stop = () => w.core.hookEvent({ event: 'stop', sessionId: SID, message: '', cwd: '', env: {}, tty: null });
+
+  // Spec 6, core 1.
+  test('an API error, then idle, raises one failure ask and one failed notification; a later send closes it once its echo is read', async () => {
+    fail();
+    await until(() => thread().some((i) => i.text === ERROR));
+    stop();
+    const ask = await until(() => openAsks().find((a) => a.kind === 'failure'));
+    expect(ask).toMatchObject({ blocked: true, question: 'The turn stopped with an error.', context: ERROR });
+    await until(() => w.notes.some((n) => n.event === 'failed'));
+    expect(w.notes.filter((n) => n.askId === ask.id)).toEqual([expect.objectContaining({ event: 'failed', sessionId: SID })]);
+    expect(w.notes.some((n) => n.event === 'blocked')).toBe(false);
+    w.core.hookEvent({ event: 'stop', sessionId: SID, message: '', cwd: '', env: {}, tty: null }); // a second idle raises nothing more
+    await new Promise((r) => setTimeout(r, 50));
+    expect(openAsks().filter((a) => a.kind === 'failure')).toHaveLength(1);
+
+    expect(await w.core.api.send(SID, 'continue')).toMatchObject({ ok: true });
+    expect(w.repo.ask(ask.id)).toMatchObject({ state: 'open' });
+    w.type('continue');
+    const echo = await until(() => thread().find((i) => i.kind === 'user' && i.text === 'continue'));
+    expect(echo).toMatchObject({ source: 'app' });
+    await until(() => w.repo.ask(ask.id)?.state === 'answered');
+    expect(w.repo.ask(ask.id)).toMatchObject({ answerItemId: echo.id });
+  });
+
+  test('a terminal line after a newer text ask closes both the text ask and the failure', async () => {
+    const t = Date.now();
+    fail(t);
+    await until(() => thread().some((i) => i.text === ERROR));
+    stop();
+    const failure = await until(() => openAsks().find((a) => a.kind === 'failure'));
+    w.say(MAILPIT, t + 1000);
+    const text = await until(() => openAsks().find((a) => a.kind === 'text'));
+    w.type('use 1025', t + 2000);
+    await until(() => openAsks().length === 0);
+    expect(w.repo.ask(failure.id)).toMatchObject({ state: 'answered-in-terminal' });
+    expect(w.repo.ask(text.id)).toMatchObject({ state: 'answered-in-terminal' });
   });
 });

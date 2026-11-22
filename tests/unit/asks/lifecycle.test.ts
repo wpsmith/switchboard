@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Ask, ThreadItem } from '../../../src/shared/types';
-import { answerFromApp, closeOnUserMessage, markHandled, reopen } from '../../../src/main/asks/lifecycle';
+import { answerFromApp, closeFailures, closeOnUserMessage, markHandled, reopen } from '../../../src/main/asks/lifecycle';
 
 function ask(id: string, since: number, over: Partial<Ask> = {}): Ask {
   return {
@@ -86,5 +86,25 @@ describe('ask state changes', () => {
       state: 'handled',
       closedAt: now
     });
+  });
+});
+
+describe('closeFailures', () => {
+  const now = 1000;
+  const fail = ask('F', 100, { kind: 'failure', blocked: true });
+  const textAsk = ask('T', 200);
+
+  it('a terminal user item closes the failure as answered-in-terminal', () => {
+    expect(closeFailures([fail, textAsk], typed, now)).toEqual([{ ...fail, state: 'answered-in-terminal', answerItemId: 'm1', closedAt: now }]);
+  });
+
+  it('an app item with no askId closes it as answered', () => {
+    const sent: ThreadItem = { ...typed, id: 'm2', text: 'continue', source: 'app' };
+    expect(closeFailures([fail], sent, now)).toEqual([{ ...fail, state: 'answered', answerItemId: 'm2', closedAt: now }]);
+  });
+
+  it('an item from another session, or from before the failure, closes nothing', () => {
+    expect(closeFailures([fail], { ...typed, sessionId: 's2' }, now)).toEqual([]);
+    expect(closeFailures([fail], { ...typed, ts: 50 }, now)).toEqual([]);
   });
 });
