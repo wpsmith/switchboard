@@ -35,6 +35,7 @@
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "1.1.2",
-    "@anthropic-ai/sdk": "1.11.0"
+    "@anthropic-ai/sdk": "1.11.0",
+    "monaco-editor": "0.57.0"
   }
 }
