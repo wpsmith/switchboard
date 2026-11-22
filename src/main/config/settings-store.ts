@@ -88,23 +88,9 @@ export class SettingsStore {
 
   /** Reloads on outside changes and calls onChange; the app's own writes don't count. Returns a stop function. */
   watch(): () => void {
-    const dir = path.dirname(this.file);
-    // ponytail: the folder is made here so it can be watched; if it's deleted while the app runs, changes go
-    // unseen until the next start or app write. Watch the parent too if that matters.
-    fs.mkdirSync(dir, { recursive: true });
-    let timer: NodeJS.Timeout | undefined;
-    const w = fs.watch(dir, (_event, name) => {
-      if (name && name !== path.basename(this.file)) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (this.load()) this.onChange();
-      }, DEBOUNCE_MS);
+    return watchFile(this.file, () => {
+      if (this.load()) this.onChange();
     });
-    w.on('error', () => {}); // the folder went away: see above
-    return () => {
-      clearTimeout(timer);
-      w.close();
-    };
   }
 
   private kept(): string {
@@ -146,6 +132,25 @@ export class SettingsStore {
       this.issues = parsed.problems;
     }
   }
+}
+
+/** Calls `changed` DEBOUNCE_MS after the file (or its folder's view of it) changes. Returns a stop function. */
+export function watchFile(file: string, changed: () => void): () => void {
+  const dir = path.dirname(file);
+  // ponytail: the folder is made here so it can be watched; if it's deleted while the app runs, changes go
+  // unseen until the next start or app write. Watch the parent too if that matters.
+  fs.mkdirSync(dir, { recursive: true });
+  let timer: NodeJS.Timeout | undefined;
+  const w = fs.watch(dir, (_event, name) => {
+    if (name && name !== path.basename(file)) return;
+    clearTimeout(timer);
+    timer = setTimeout(changed, DEBOUNCE_MS);
+  });
+  w.on('error', () => {}); // the folder went away: see above
+  return () => {
+    clearTimeout(timer);
+    w.close();
+  };
 }
 
 /**

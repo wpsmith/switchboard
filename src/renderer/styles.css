@@ -487,3 +487,33 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .hpane { grid-row: 1 / -1; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
 .hpane .hnone { padding: 48px 18px; text-align: center; color: var(--ink-2); }
 .hpane .hnone p { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--ink); }
+
+/* The command palette and quick open (spec 5.2): one overlay at the top of the main pane. */
+.body { position: relative; }
+.pal-wrap { position: absolute; inset: 0 0 0 300px; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding-top: 10px; }
+.pal { width: min(560px, calc(100% - 32px)); background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 16px 40px -12px var(--shadow); overflow: hidden; }
+.pal input { display: block; width: calc(100% - 16px); margin: 8px; font: inherit; font-size: 13.5px; color: var(--ink); background: var(--field); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 10px; }
+.pal input:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.pal-list { max-height: 360px; overflow-y: auto; padding: 0 4px 6px; }
+.pal .row { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 6px; cursor: pointer; min-width: 0; }
+.pal .row:hover { background: var(--hover-2); }
+.pal .row[aria-selected="true"] { background: var(--teal-soft); }
+.pal .ttl { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal .cat { color: var(--ink-2); }
+.pal .dir { flex: 1 1 0; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal .tag { margin-left: auto; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.pal .row kbd, .kb-row kbd { margin-left: auto; font: 11.5px var(--ui); color: var(--ink-2); background: var(--fill); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.pal .tag + kbd { margin-left: 0; }
+.pal .none { padding: 8px 10px; color: var(--ink-3); }
+
+/* Keyboard Shortcuts (spec 5.4) */
+.main .head #kbq { margin-left: auto; font: inherit; height: 30px; width: 240px; border-radius: 8px; border: 1px solid var(--field-line); background: var(--field); color: var(--ink); padding: 0 10px; }
+.kb { grid-row: 2 / -1; overflow-y: auto; }
+.kb-note:empty { display: none; }
+.kb-note { margin: 10px 18px 0; padding: 8px 10px; border-radius: 8px; background: var(--late-soft); color: var(--late); border: 1px solid var(--late-line); }
+.kb-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 220px) 230px; justify-items: start; gap: 12px; align-items: center; width: 100%; text-align: left; font: inherit; color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--line); padding: 7px 18px; }
+.kb-row:hover { background: var(--hover); }
+.kb-row .dim { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kb-row.rec { background: var(--teal-soft); }
+.kb-row .hint { font-size: 12px; color: var(--teal); white-space: nowrap; }
+.kb-row > :last-child { justify-self: end; }

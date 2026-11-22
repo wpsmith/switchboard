@@ -4,7 +4,8 @@ import type { RunCommand } from '../shared/commands';
 import { argsOf, CommandRegistry } from './commands/registry';
 import { registerClaudeCommands } from './commands/claude';
 import { registerHomeCommands } from './commands/home';
-import type { FeedEntry, HfModel, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
+import { DEFAULT_KEYBINDINGS } from './config/keybindings';
+import type { FeedEntry, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
@@ -45,6 +46,8 @@ export class FakeCore {
   readonly commands: CommandRegistry = new CommandRegistry((c) => this.emitter.emit('runCommand', c));
   private emitter = new EventEmitter();
   private saved: SavedAnswer[] = [];
+  /** The defaults; addKeybinding appends in memory, as keybindings.json would. */
+  private keybindings: Keybinding[] = DEFAULT_KEYBINDINGS;
 
   constructor(
     private snap: Snapshot,
@@ -153,6 +156,11 @@ export class FakeCore {
       cancelPull: nothing,
       listCommands: async () => this.commands.list(),
       executeCommand: (id, args) => this.commands.execute(id, argsOf(args), { kind: 'ui' }, this.snap.settings),
+      getKeybindings: async () => this.keybindings,
+      addKeybinding: async (b) => {
+        this.keybindings = [...this.keybindings, b];
+        this.emitter.emit('snapshot', this.snap);
+      },
       searchSaved: async (q) =>
         this.saved.filter((x) => `${x.question} ${x.answer} ${x.sessionName}`.toLowerCase().includes(q.toLowerCase())),
       listFolders: async (_machine, path) => folders[path] ?? [],

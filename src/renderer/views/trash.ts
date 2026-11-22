@@ -89,7 +89,7 @@ export const undoRemove = (): void => void (undo && restoreAgent(undo.id));
 export const undoAvailable = (): boolean => undo !== null;
 
 /** Spec 6.11: Remove and Cancel; Enter, Delete or Backspace confirms, Escape cancels. */
-function confirmRemove(s: Session): void {
+export function confirmRemove(s: Session): void {
   const d = document.createElement('dialog');
   d.className = 'confirm';
   d.setAttribute('aria-labelledby', 'confirm-ttl');
@@ -197,13 +197,7 @@ window.addEventListener('click', (e) => {
   if (s) confirmRemove(s);
 }, true);
 
-const typing = (el: Element | null): boolean =>
-  el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
-
+// ⌘Z is keybindings.json's (agent.undoRemove); the listener in palette.ts keeps it from the Edit menu's Undo.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && revealed) reveal(null);
-  if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'z' && undo && !typing(document.activeElement) && !document.querySelector('dialog[open]')) {
-    e.preventDefault(); // otherwise the Edit menu's Undo
-    void execute('agent.undoRemove');
-  }
 });

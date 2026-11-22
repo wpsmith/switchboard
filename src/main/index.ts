@@ -25,7 +25,7 @@ import { Sender } from './send/sender';
 import { openDb } from './store/db';
 import { Repo } from './store/repo';
 import { BUILTIN_SETTINGS } from './config/schema';
-import { movePreferences, SettingsStore } from './config/settings-store';
+import { movePreferences, SettingsStore, watchFile } from './config/settings-store';
 import { loginPath, mergePath } from './login-path';
 import { askTarget, trayMenu, trayTitle } from './tray';
 import { repoSlug } from './update/check';
@@ -372,6 +372,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     now: Date.now,
     projectsDir: paths.projectsDir,
     claudeDir: dirname(paths.claudeSettings),
+    keybindingsFile: paths.keybindingsFile,
     attachmentsDir: join(paths.dataDir, 'attachments'),
     hookSetup: settingsHooks,
     version: app.getVersion() + (app.isPackaged ? '' : '-dev'),
@@ -390,9 +391,11 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
   });
   const closeCli = wireCommands(core);
+  const stopKeys = watchFile(paths.keybindingsFile, () => core.keybindingsChanged()); // live, as settings.json is
   stop = async () => {
     closeCli();
     stopWatching();
+    stopKeys();
     await core.stop();
     await hooks.close();
   };

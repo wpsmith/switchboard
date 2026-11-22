@@ -13,7 +13,8 @@ import type {
   NotifyEvent,
   DeepPartial,
   HfModel,
-  FeedEntry
+  FeedEntry,
+  Keybinding
 } from './types';
 import type { CommandInfo, CommandResult, RunCommand } from './commands';
 
@@ -86,6 +87,10 @@ export interface InboxApi {
   listCommands(): Promise<CommandInfo[]>;
   /** Runs a command as the app's own UI (caller `ui`). Never rejects: a failure is `{ ok: false }`. */
   executeCommand(id: string, args?: unknown): Promise<CommandResult>;
+  /** The default keybindings followed by keybindings.json's entries (spec 5.4); keys.ts resolves them. */
+  getKeybindings(): Promise<Keybinding[]>;
+  /** Appends a binding to keybindings.json, keeping its comments. Rejects when the file doesn't parse. */
+  addKeybinding(b: Keybinding): Promise<void>;
   onSnapshot(cb: (s: Snapshot) => void): () => void;
   /** Main runs a `runsIn: 'renderer'` command in the window. */
   onRunCommand(cb: (c: RunCommand) => void): () => void;
@@ -150,6 +155,8 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   cancelPull: 'inbox:cancelPull',
   listCommands: 'inbox:listCommands',
   executeCommand: 'inbox:executeCommand',
+  getKeybindings: 'inbox:getKeybindings',
+  addKeybinding: 'inbox:addKeybinding',
   onSnapshot: 'inbox:onSnapshot'
 };
 

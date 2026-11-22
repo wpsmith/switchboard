@@ -25,6 +25,7 @@ import { registerClaudeCommands } from './commands/claude';
 import { registerHomeCommands } from './commands/home';
 import { deepMerge, type Repo } from './store/repo';
 import type { SettingsStore } from './config/settings-store';
+import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from './config/keybindings';
 import type { Sender } from './send/sender';
 import type { AskDetector, DetectorEvent } from './asks/detector';
 import { answerFromApp, closeFailures, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
@@ -88,6 +89,8 @@ export interface CoreDeps {
   updates?: Updates;
   /** The local model's setup (spec 6.4.1); main passes it, tests may leave it out (no setup card). */
   models?: LocalModels;
+  /** keybindings.json (spec 5.4); left out, only the defaults apply and none can be added. */
+  keybindingsFile?: string;
   /** ~/.claude, whose settings*.json names the New session form offers (spec 6.10); left out, it offers none. */
   claudeDir?: string;
 }
@@ -182,10 +185,12 @@ export class Core {
   private modelCheck: Promise<void> = Promise.resolve();
   private launched = new Map<string, { machine: MachineId; name: string; until: number }>(); // recently launched sessions for auto-open
   private kicks = new Map<MachineId, () => Promise<void>>(); // runs a remote machine's loop now
-  private gaps = new Map<string, { n: number; ts: number }>(); // session -> messages read so far in a catch-up after an outage
+  private gaps = new Map<string, { n: number; ts: number }>();
+  private keys: ReturnType<typeof loadKeybindings> = { bindings: DEFAULT_KEYBINDINGS, problems: [] }; // session -> messages read so far in a catch-up after an outage
 
   constructor(private readonly deps: CoreDeps) {
     registerClaudeCommands(this.commands);
+    this.loadKeys();
     const { repo } = deps;
     registerHomeCommands(this.commands);
     const launcher = new Launcher(deps.runners, deps.now);
@@ -272,6 +277,13 @@ export class Core {
       setViewing: async (id) => this.setViewing(id),
       listCommands: async () => this.commands.list(),
       executeCommand: (id, args) => this.commands.execute(id, argsOf(args), { kind: 'ui' }, this.settings()),
+      getKeybindings: async () => this.keys.bindings,
+      addKeybinding: async (b) => {
+        const { key, command } = argsOf(b);
+        if (!deps.keybindingsFile || typeof key !== 'string' || typeof command !== 'string' || !key.trim() || !command) throw new Error('A keybinding needs a key and a command.');
+        addBinding(deps.keybindingsFile, { key, command }); // IPC args are untrusted: only these two are written
+        this.keybindingsChanged();
+      },
       ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply') })
     };
     deps.updates?.onChange(() => this.changed());
@@ -376,6 +388,18 @@ export class Core {
     this.changed();
   }
 
+  /** keybindings.json changed (on disk, or by addKeybinding): reload it. A broken file keeps the last good list. */
+  keybindingsChanged(): void {
+    this.loadKeys();
+    this.changed(); // the window refetches getKeybindings with each Snapshot
+  }
+
+  private loadKeys(): void {
+    if (!this.deps.keybindingsFile) return;
+    const next = loadKeybindings(this.deps.keybindingsFile, DEFAULT_KEYBINDINGS);
+    this.keys = next.broken ? { bindings: this.keys.bindings, problems: next.problems } : next;
+  }
+
   /** The preferences, with the app state the database keeps. */
   private settings(): Settings {
     const { preferencesMoved: _, ...state } = this.deps.repo.settings();
@@ -405,7 +429,7 @@ export class Core {
       todos: repo.todos(),
       reviews: repo.reviews(),
       settings: this.settings(),
-      configProblems: this.deps.settings.problems(),
+      configProblems: [...this.deps.settings.problems(), ...this.keys.problems],
       classifierStatus: this.modelReady() ? 'model' : 'rules-only',
       ...(classifierModel && { classifierModel }),
       ...(modelSetup && { modelSetup }),
