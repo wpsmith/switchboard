@@ -57,7 +57,7 @@ async function main(argv: string[]): Promise<number> {
   } catch (e) {
     if (!(e instanceof NotUp)) throw e;
     // Not running, starting up, or quitting: start it (or bring it forward), then wait for the socket.
-    spawn('open', ['-b', BUNDLE_ID], { stdio: 'ignore' }).on('error', () => {});
+    spawn('open', ['-b', BUNDLE_ID], { stdio: 'ignore' }).on('error', () => {}).unref();
     for (const end = performance.timeOrigin + WAIT_MS; !r && Date.now() < end; ) {
       await sleep(Math.min(POLL_MS, end - Date.now()));
       r = await request(argv).catch((err: unknown) => {

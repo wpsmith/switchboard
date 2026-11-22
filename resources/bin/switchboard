@@ -9,7 +9,7 @@ while [ -L "$self" ]; do
     *) self=$(dirname "$self")/$link ;;
   esac
 done
-bundle=$(cd -P "$(dirname "$self")/../../.." && pwd -P)   # <bundle>/Contents/Resources/bin -> <bundle>
+bundle=$(CDPATH= cd -P "$(dirname "$self")/../../.." && pwd -P)   # <bundle>/Contents/Resources/bin -> <bundle>
 ELECTRON_RUN_AS_NODE=1
 export ELECTRON_RUN_AS_NODE
 exec "$bundle/Contents/MacOS/Switchboard" "$bundle/Contents/Resources/cli/switchboard.js" "$@"

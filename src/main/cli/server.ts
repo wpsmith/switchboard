@@ -19,7 +19,8 @@ export interface CliReply {
   stderr: string;
 }
 
-const MAX_REQUEST = 1 << 20;
+export const MAX_REQUEST = 4 << 20;   // macOS caps argv at 1 MB, so a real request fits even JSON-escaped
+const REQUEST_MS = 10_000;     // the request line must arrive this soon; a connection that sends nothing is dropped
 
 /** Listens on `sock` (a stale file there is removed first). Returns a close that also removes the file. */
 export function startCliServer(sock: string, handle: (req: CliRequest) => Promise<CliReply>): () => void {
@@ -29,6 +30,7 @@ export function startCliServer(sock: string, handle: (req: CliRequest) => Promis
     conns.add(c);
     c.on('close', () => conns.delete(c));
     c.on('error', () => {}); // the terminal went away; nothing to tell it
+    c.setTimeout(REQUEST_MS, () => c.destroy());
     let buf = '';
     const reply = (r: CliReply) => c.end(`${JSON.stringify(r)}\n`);
     c.setEncoding('utf8');
@@ -37,6 +39,7 @@ export function startCliServer(sock: string, handle: (req: CliRequest) => Promis
       const nl = buf.indexOf('\n');
       if (nl < 0) return void (buf.length > MAX_REQUEST && c.destroy());
       c.removeAllListeners('data');
+      c.setTimeout(0);
       let req: Partial<CliRequest> | undefined;
       try {
         req = JSON.parse(buf.slice(0, nl)) as Partial<CliRequest>;
@@ -50,7 +53,13 @@ export function startCliServer(sock: string, handle: (req: CliRequest) => Promis
     });
   });
   server.on('error', (e) => console.error('switchboard: the terminal command socket failed:', e.message));
-  server.listen(sock, () => fs.chmodSync(sock, 0o600));
+  // The socket is 0600 from the moment it exists: a pipe binds synchronously inside listen(), under this umask.
+  const umask = process.umask(0o177);
+  try {
+    server.listen(sock, () => fs.chmodSync(sock, 0o600));
+  } finally {
+    process.umask(umask);
+  }
   return () => {
     for (const c of conns) c.destroy();
     server.close();

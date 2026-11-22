@@ -4,6 +4,7 @@
 // first on PATH stands in for `open -b com.switchboard.app`, so no test ever starts the real app.
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { execFile, spawn } from 'node:child_process';
+import { connect } from 'node:net';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,7 +12,7 @@ import path from 'node:path';
 import { FakeCore } from '../../src/main/fake-core';
 import { registerBuiltins } from '../../src/main/commands/builtins';
 import { SEND_OFF } from '../../src/main/commands/registry';
-import { cliHandler, startCliServer } from '../../src/main/cli/server';
+import { cliHandler, MAX_REQUEST, startCliServer } from '../../src/main/cli/server';
 
 const REPO = path.resolve(__dirname, '../..');
 const CLI = path.join(REPO, 'out/cli/switchboard.js');
@@ -75,6 +76,51 @@ describe('the switchboard command against a running app', () => {
   test('bad usage exits 2, and --version prints the app version', async () => {
     expect((await cli(['nosuch'], data)).code).toBe(2);
     expect(await cli(['--version'], data)).toMatchObject({ code: 0, stdout: '9.9.9\n' });
+  });
+});
+
+/** Writes raw bytes to a socket and resolves with everything it sends back before it closes. */
+function raw(sock: string, data: string): Promise<string> {
+  return new Promise((resolve) => {
+    let buf = '';
+    const c = connect(sock, () => c.write(data));
+    c.setEncoding('utf8');
+    c.on('data', (d: string) => (buf += d));
+    c.on('error', () => {});   // EPIPE when the server cuts an oversize request off mid-write
+    c.on('close', () => resolve(buf));
+  });
+}
+
+describe('the socket server on requests the CLI never sends', () => {
+  const sock = path.join(dataDir(), 'cli.sock');
+  let calls = 0, close: () => void;
+  beforeAll(() => {
+    close = startCliServer(sock, async () => (calls++, { exit: 0, stdout: 'ran\n', stderr: '' }));
+  });
+  afterAll(() => close());
+
+  test('the socket file is 0600 the moment it exists, before listen calls back', () => {
+    const s2 = path.join(path.dirname(sock), 'early.sock');
+    const close2 = startCliServer(s2, async () => ({ exit: 0, stdout: '', stderr: '' }));
+    try {
+      expect(fs.statSync(s2).mode & 0o777).toBe(0o600);
+    } finally {
+      close2();
+    }
+  });
+
+  test('malformed requests get exit 2 and never reach the handler', async () => {
+    for (const bad of ['not json\n', 'null\n', '{"argv":"waiting","cwd":"/"}\n', '{"argv":[1],"cwd":"/"}\n', '{"argv":[]}\n']) {
+      expect(JSON.parse(await raw(sock, bad)), bad).toMatchObject({ exit: 2, stdout: '' });
+    }
+    expect(calls).toBe(0);
+  });
+
+  test('a request past the size cap is cut off unanswered', async () => {
+    expect(await raw(sock, `{"argv":["${'x'.repeat(MAX_REQUEST)}`)).toBe('');
+    expect(calls).toBe(0);
+    expect(await raw(sock, '{"argv":[],"cwd":"/"}\n')).toContain('ran');   // and the server still serves the next one
+    expect(calls).toBe(1);
   });
 });
 
