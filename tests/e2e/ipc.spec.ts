@@ -21,7 +21,7 @@ test('listCommands and executeCommand reach the FakeCore, and its call log recor
     const inbox = (window as unknown as { inbox: Api }).inbox;
     return { list: await inbox.listCommands(), run: await inbox.executeCommand('no.such', { x: 1 }), calls: await inbox.__calls() };
   });
-  expect(r.list).toEqual([]);
+  expect((r.list as { id: string }[]).map((c) => c.id)).toEqual(['claude.editUserSettings', 'claude.editProjectSettings', 'claude.openSettingsFiles', 'jsonEditor.save']);
   expect(r.run.ok).toBe(false);
   expect(r.calls).toContainEqual({ method: 'executeCommand', args: ['no.such', { x: 1 }] });
 });

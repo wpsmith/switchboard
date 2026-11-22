@@ -457,3 +457,7 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .side:has(.undo) { scroll-padding-bottom: 44px; } /* focus and scrolling into view keep rows clear of the note */
 .side .undo { position: sticky; bottom: 0; z-index: 2; padding: 8px 14px; background: var(--side); border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px; }
 .main .none.empty { padding: 18px; color: var(--ink-3); }
+/* The Claude settings screen (docs/designs/claude-settings-editor.html). Monaco's colours come from these
+   variables too, at runtime (claude/theme.ts). */
+.cs { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.cs-ed, .cs-diff { flex: 1; min-height: 0; }

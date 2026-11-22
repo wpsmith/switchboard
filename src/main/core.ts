@@ -21,6 +21,7 @@ import type {
 import { THREAD_PAGE, type CoreApi } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
 import { argsOf, CommandRegistry } from './commands/registry';
+import { registerClaudeCommands } from './commands/claude';
 import { deepMerge, type Repo } from './store/repo';
 import type { SettingsStore } from './config/settings-store';
 import type { Sender } from './send/sender';
@@ -179,6 +180,7 @@ export class Core {
   private gaps = new Map<string, { n: number; ts: number }>(); // session -> messages read so far in a catch-up after an outage
 
   constructor(private readonly deps: CoreDeps) {
+    registerClaudeCommands(this.commands);
     const { repo } = deps;
     const launcher = new Launcher(deps.runners, deps.now);
     for (const { host } of deps.hosts ?? []) if (this.hostOn(host) && !deps.runners.has(host) && deps.connect) deps.runners.set(host, deps.connect(host));
