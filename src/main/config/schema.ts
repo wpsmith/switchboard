@@ -77,7 +77,7 @@ export function toFlat(s: DeepPartial<Settings>, specs: SettingSpec[] = BUILTIN_
 
 const isMap = (v: unknown): boolean => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-function fits(spec: SettingSpec, v: unknown): boolean {
+export function fits(spec: SettingSpec, v: unknown): boolean {
   switch (spec.type) {
     case 'boolean':
       return typeof v === 'boolean';

@@ -9,7 +9,7 @@ import type { ConfigProblem, DeepPartial, Settings } from '../../shared/types';
 import { DEFAULT_SETTINGS } from '../../shared/defaults';
 import { appState, deepMerge, type Repo } from '../store/repo';
 import { parseJsonc, setTopLevelKey } from './jsonc';
-import { fromFlat, valueAt, type SettingSpec } from './schema';
+import { fits, fromFlat, valueAt, type SettingSpec } from './schema';
 
 const DEBOUNCE_MS = 200;
 const KEPT = 'Your last saved settings are still in use.';
@@ -58,10 +58,14 @@ export class SettingsStore {
 
   /**
    * Writes the settings `patch` sets; app state in it is ignored. A value equal to its default, or null, removes the key.
+   * A value of the wrong type is ignored for its key, as when reading: the patch comes over IPC unchecked.
    * Throws, without touching the file, when the file doesn't parse: problems() then says why.
    */
   update(patch: DeepPartial<Settings>): void {
-    const touched = this.specs.filter((s) => valueAt(patch, s.id) !== undefined);
+    const touched = this.specs.filter((s) => {
+      const v = valueAt(patch, s.id);
+      return v === null || (v !== undefined && fits(s, v));
+    });
     if (touched.length === 0) return;
     const text = this.read(); // fresh, so a hand edit since the last read is kept (Review Focus 1)
     const parsed = this.parse(text);

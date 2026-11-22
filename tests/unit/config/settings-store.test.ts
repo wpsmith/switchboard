@@ -128,6 +128,14 @@ describe('SettingsStore', () => {
     expect(s.get().classifier.region).toBeUndefined();
   });
 
+  test('a patch value of the wrong type is ignored for that key, never written (the IPC patch is unchecked)', () => {
+    write('{\n  "retentionDays": 30\n}\n');
+    const s = store();
+    s.update({ retentionDays: 'soon', notify: { soundsOn: 1, quiet: { on: true } }, hosts: [] } as never);
+    expect(parseJsonc(read()).value).toEqual({ retentionDays: 30, 'notify.quiet.on': true });
+    expect(s.problems()).toEqual([]);
+  });
+
   test('an update to a broken file never rewrites it: it throws, and the notice shows', () => {
     write('{ "retentionDays": 30,, }');
     const s = store();
