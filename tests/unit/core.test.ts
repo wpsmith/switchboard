@@ -71,12 +71,13 @@ interface World {
   model: { status: 'model' | 'rules-only'; classify: ClassifyFn };
   asksOf(sid: string): { id: string; state: string; since: number }[];
   lavish: { list: string; poll: string };
+  db: ReturnType<typeof openDb>;
 }
 
 let w: World;
 let tmp: string;
 
-function makeWorld(opts: { modelOff?: boolean } = {}): World {
+function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } = {}): World {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-'));
   const projectsDir = path.join(tmp, 'projects');
   const transcriptOf = (sid: string) => path.join(projectsDir, '-private-tmp-pa-fx', `${sid}.jsonl`);
@@ -117,7 +118,7 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
 
   const model = { status: 'model' as 'model' | 'rules-only', classify: (async () => null) as ClassifyFn };
   const classify: ClassifyFn = (t) => model.classify(t);
-  const db = openDb(':memory:');
+  const db = opts.db ?? openDb(':memory:');
   const repo = new Repo(db);
   const clock = { t: Date.now() };
   let n = 0;
@@ -138,7 +139,7 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
   const notes: NotifyRequest[] = [];
   core.on('notify', (x) => notes.push(x));
   return {
-    core, repo, notes, agents, calls, timeouts, inputs, clock, model, transcriptOf, lavish,
+    core, repo, db, notes, agents, calls, timeouts, inputs, clock, model, transcriptOf, lavish,
     asksOf: (sid) => db.prepare('SELECT id, state, since FROM asks WHERE session_id = ? ORDER BY since').all(sid) as never,
     setScreen: (name) => (screenText = screen(name)),
     say: (text, ts) => fs.appendFileSync(transcriptOf(SID), line('assistant', text, { ts })),
@@ -1086,5 +1087,132 @@ describe('listClaudeSettingsFiles (spec 6.10)', () => {
 
   test('no such folder: none', async () => {
     expect(await w.core.api.listClaudeSettingsFiles()).toEqual([]);
+  });
+});
+
+// Home feed Task 3: marks on thread items, each agent's latest activity, and per-agent seenAt.
+describe('Core: marks, activity and seen', () => {
+  const item = (text: string) => thread().find((i) => i.text === text);
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+  const stop = () => w.core.hookEvent({ event: 'stop', sessionId: SID, message: '', cwd: '', env: {}, tty: null });
+  /** Idle in discovery too, so the next poll doesn't make it busy again. */
+  const goIdle = () => {
+    w.agents[0] = { ...AGENT, status: 'idle' };
+    stop();
+  };
+  const toolUse = (ts: number) => JSON.stringify({
+    parentUuid: null, isSidechain: false, type: 'assistant', uuid: randomUUID(), timestamp: new Date(ts).toISOString(), userType: 'external',
+    entrypoint: 'cli', cwd: '/private/tmp/pa-fx', sessionId: SID, version: '2.1.329',
+    message: { role: 'assistant', content: [{ type: 'tool_use', id: `toolu_${randomUUID()}`, name: 'Bash', input: { command: 'ls' } }] }
+  }) + '\n';
+
+  test('an app status request marks the reply update; it notifies only when the thread is not viewed (spec 6, core 2)', async () => {
+    w.core.setViewing(SID);
+    await w.core.api.send(SID, 'give me an update');
+    w.say('Pass 2 is done.');
+    await until(() => item('Pass 2 is done.')?.mark === 'update');
+    await settle();
+    expect(w.notes.filter((n) => n.event === 'update')).toEqual([]);
+
+    w.core.setViewing(null);
+    await w.core.api.send(SID, 'give me an update');
+    w.say('Pass 3 is done.');
+    await until(() => item('Pass 3 is done.')?.mark === 'update');
+    await settle();
+    expect(w.notes.filter((n) => n.event === 'update')).toHaveLength(1);
+  });
+
+  test('a status request typed in the terminal and the reply, read in one batch, mark the reply (spec 6, core 3)', async () => {
+    const t = Date.now();
+    fs.appendFileSync(w.transcriptOf(SID), line('user', 'Give me an update on the export.', { ts: t }) + line('assistant', 'Export: pass 2 of 3 is done.', { ts: t + 1000 }));
+    await until(() => item('Export: pass 2 of 3 is done.'));
+    expect(item('Export: pass 2 of 3 is done.')?.mark).toBe('update');
+    expect(item('Give me an update on the export.')).toMatchObject({ source: 'terminal' });
+  });
+
+  test('a catch-up batch older than QUIET_MS marks the update without notifying', async () => {
+    const sid = randomUUID(), t = w.clock.t, HOUR = 3_600_000;
+    fs.writeFileSync(w.transcriptOf(sid), line('user', 'give me an update', { sid, ts: t - HOUR - 1000 }) + line('assistant', 'Pass 2 is done.', { sid, ts: t - HOUR }));
+    w.agents.push({ ...AGENT, sessionId: sid, name: 'old-news', pid: 4545 });
+    const reply = await until(() => w.repo.thread(sid).find((i) => i.kind === 'agent'));
+    expect(reply.mark).toBe('update');
+    await settle();
+    expect(w.notes.filter((n) => n.event === 'update')).toEqual([]);
+  });
+
+  test('the Stop hook marks the last agent line of the turn turn-end (spec 6, core 4)', async () => {
+    const t = Date.now();
+    w.say('Reading the totals.', t);
+    w.say('Totals match last month.', t + 1000);
+    await until(() => item('Totals match last month.'));
+    stop();
+    await until(() => item('Totals match last month.')?.mark === 'turn-end');
+    expect(item('Reading the totals.')?.mark).toBeUndefined();
+  });
+
+  test('the Stop hook before the turn\'s last line is read: the mark moves to the late line (Review Focus 2)', async () => {
+    const t = Date.now();
+    w.say('Reading the totals.', t);
+    await until(() => item('Reading the totals.'));
+    goIdle();
+    await until(() => item('Reading the totals.')?.mark === 'turn-end');
+    w.say('Totals match last month.', t + 1000);
+    await until(() => item('Totals match last month.')?.mark === 'turn-end');
+    expect(item('Reading the totals.')?.mark).toBeUndefined();
+
+    w.type('thanks', t + 2000);
+    w.say('You are welcome.', t + 3000);
+    await until(() => item('You are welcome.'));
+    await settle();
+    expect(item('You are welcome.')?.mark).toBeUndefined();
+    expect(item('Totals match last month.')?.mark).toBe('turn-end');
+  });
+
+  test('an update the turn ends on stays update', async () => {
+    await w.core.api.send(SID, 'give me an update');
+    w.say('Pass 2 is done.');
+    await until(() => item('Pass 2 is done.')?.mark === 'update');
+    goIdle();
+    await until(() => w.notes.find((n) => n.event === 'turn-finished'));
+    await settle();
+    expect(item('Pass 2 is done.')?.mark).toBe('update');
+  });
+
+  test('activity follows the latest agent or tools item, never a receipt, and a fresh Core seeds it (spec 6, core 5)', async () => {
+    const t = Date.now();
+    w.say('Reading the totals.', t);
+    await until(() => session()?.activity?.text === 'Reading the totals.');
+    expect(session()?.activity).toEqual({ text: 'Reading the totals.', ts: t });
+    fs.appendFileSync(w.transcriptOf(SID), toolUse(t + 1000) + line('user', 'carry on', { ts: t + 2000 }));
+    await until(() => session()?.activity?.text.startsWith('Ran 1 tool'));
+    await w.core.api.send(SID, 'hi');
+    expect(thread().some((i) => i.kind === 'receipt')).toBe(true);
+    expect(session()?.activity?.text).toMatch(/^Ran 1 tool/);
+
+    const db = w.db, oldTmp = tmp;
+    await w.core.stop();
+    w = makeWorld({ db });
+    fs.rmSync(oldTmp, { recursive: true, force: true });
+    await w.core.start();
+    expect(session()?.activity?.text).toMatch(/^Ran 1 tool/);
+  });
+
+  test('seenAt: viewing raises it to now, a viewed agent line raises it to its time, markSeen never lowers it, a new session starts at now', async () => {
+    w.clock.t += 1000;
+    w.core.setViewing(SID);
+    expect(session()?.seenAt).toBe(w.clock.t);
+    const later = w.clock.t + 5000;
+    w.say('Totals match last month.', later);
+    await until(() => session()?.seenAt === later);
+    await w.core.api.markSeen(SID, 5);
+    expect(session()?.seenAt).toBe(later);
+    expect(w.repo.listSessions().find((s) => s.id === SID)?.seenAt).toBe(later);
+
+    w.clock.t += 1000;
+    const loose = { ...AGENT, sessionId: randomUUID(), name: 'loose', pid: 4343 };
+    fs.writeFileSync(w.transcriptOf(loose.sessionId), line('user', 'hi', { sid: loose.sessionId, ts: w.clock.t - 60_000 }));
+    w.agents.push(loose);
+    const s = await until(() => w.core.snapshot().sessions.find((x) => x.name === 'loose'));
+    expect(s.seenAt).toBe(w.clock.t);
   });
 });
