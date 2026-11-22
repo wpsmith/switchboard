@@ -1,6 +1,9 @@
 // The window's buttons go through executeCommand (plan Task 4), on a FakeCore (see ./app.ts).
 // MOCK: FakeCore stands in for the real Core; its call log shows each executeCommand and what it called.
 import { test, expect } from '@playwright/test';
+import { execFile } from 'node:child_process';
+import path from 'node:path';
+import { promisify } from 'node:util';
 import { launchFake, type FakeApp } from './app';
 
 const CLAYMORE = '5e550001-0000-4000-8000-000000000001';
@@ -9,8 +12,9 @@ type Call = { method: string; args: unknown[] };
 let f: FakeApp;
 const calls = () => f.window.evaluate(() => (window as unknown as { inbox: { __calls(): Promise<Call[]> } }).inbox.__calls());
 const sessionRow = (name: string) => f.window.locator('.side .item.compact[data-go]', { hasText: name });
-/** Runs a command the way the terminal does: from main, so with the window closed too. */
-const fromCli = (id: string, args: unknown = {}) => f.app.evaluate(({ ipcMain }, [id, args]) => void ipcMain.emit('inbox:__cli', {}, id, args), [id, args] as const);
+const CLI = path.resolve(import.meta.dirname, '../../out/cli/switchboard.js');
+/** Runs the built `switchboard` command against this app's socket (plan Task 7), so with the window closed too. */
+const fromCli = (...argv: string[]) => promisify(execFile)(process.execPath, [CLI, ...argv], { env: { ...process.env, SWITCHBOARD_DATA_DIR: f.dataDir }, timeout: 20_000 });
 
 test.afterEach(async () => {
   await f?.close();
@@ -46,13 +50,13 @@ test('a window command from the terminal opens the window when it is closed', as
   await f.window.close();
   await expect.poll(() => f.app.windows().length).toBe(0);
   const opened = f.app.waitForEvent('window');
-  await fromCli('agent.open', { id: STRETCH });
+  await fromCli('--command', 'agent.open', '--id', STRETCH);
   f.window = await opened;
   await expect(f.window.locator('.head .name')).toHaveText('stretch-3f');
   await f.window.close();
   await expect.poll(() => f.app.windows().length).toBe(0);
   const again = f.app.waitForEvent('window');
-  await fromCli('app.focus');
+  await fromCli();
   f.window = await again;
   await expect(f.window.locator('.side')).toContainText('Waiting on you');
 });

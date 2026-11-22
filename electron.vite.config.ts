@@ -3,15 +3,16 @@ import { resolve } from 'path';
 import { renameSync, mkdirSync, rmSync } from 'fs';
 import type { Plugin } from 'vite';
 
-function moveHookScript(): Plugin {
+// The hook script and the terminal command's CLI run with plain Node, outside the app: each moves from out/main/<dir> to out/<dir>.
+function moveNodeScripts(): Plugin {
   return {
-    name: 'move-hook-script',
+    name: 'move-node-scripts',
     writeBundle() {
-      const from = resolve(__dirname, 'out/main/hook/switchboard-hook.js');
-      const to = resolve(__dirname, 'out/hook/switchboard-hook.js');
-      mkdirSync(resolve(__dirname, 'out/hook'), { recursive: true });
-      renameSync(from, to);
-      rmSync(resolve(__dirname, 'out/main/hook'), { recursive: true, force: true });
+      for (const [dir, file] of [['hook', 'switchboard-hook.js'], ['cli', 'switchboard.js']]) {
+        mkdirSync(resolve(__dirname, 'out', dir), { recursive: true });
+        renameSync(resolve(__dirname, 'out/main', dir, file), resolve(__dirname, 'out', dir, file));
+        rmSync(resolve(__dirname, 'out/main', dir), { recursive: true, force: true });
+      }
     }
   };
 }
@@ -22,9 +23,10 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/main/index.ts'),
-          'hook/switchboard-hook': resolve(__dirname, 'src/hook/switchboard-hook.ts')
+          'hook/switchboard-hook': resolve(__dirname, 'src/hook/switchboard-hook.ts'),
+          'cli/switchboard': resolve(__dirname, 'src/cli/switchboard.ts')
         },
-        plugins: [moveHookScript()]
+        plugins: [moveNodeScripts()]
       }
     }
   },

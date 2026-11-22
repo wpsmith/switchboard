@@ -16,8 +16,8 @@ import { parseSshConfig } from './machines/sshconfig';
 import { FakeCore } from './fake-core';
 import { hookCommand, hookScript, hookSetup } from './hooks/install-flow';
 import { navigateTo, registerIpc, runInWindow } from './ipc-handlers';
-import { argsOf } from './commands/registry';
 import { registerBuiltins } from './commands/builtins';
+import { cliHandler, startCliServer } from './cli/server';
 import { startHookServer, type HookServer } from './notify/hook-server';
 import { deliveryFor, PANEL_WIDTH, PanelManager, type PanelWindow } from './notify/panels';
 import { playSound } from './notify/sounds';
@@ -112,11 +112,17 @@ function focusWindow(): BrowserWindow {
   return win;
 }
 
-/** Built-in commands; a window command opens the window first, so one run while it's closed still lands. */
-function wireCommands(src: Core | FakeCore): void {
+/**
+ * Built-in commands; a window command opens the window first, so one run while it's closed still lands.
+ * Starts the terminal command's socket (spec 5.6); returns its close.
+ */
+function wireCommands(src: Core | FakeCore): () => void {
   const toWindow = (c: RunCommand) => runInWindow(focusWindow(), c);
   registerBuiltins(src.commands, src.api, { focusWindow, toWindow });
   src.on('runCommand', toWindow);
+  // Only one instance runs (the lock below), so a socket file already there is stale; startCliServer removes it.
+  const version = app.getVersion() + (app.isPackaged ? '' : '-dev');
+  return startCliServer(paths.cliSock, cliHandler(src.commands, async () => (await src.api.getSnapshot()).settings, version));
 }
 
 /**
@@ -314,9 +320,8 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     f.on('navigate', (n) => {
       if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
     });
-    wireCommands(f);
-    // Tests run a command as the terminal would (from main, so with the window closed too), until plan Task 7's socket.
-    ipcMain.on('inbox:__cli', (_e, id: string, args: unknown) => void f.api.getSnapshot().then((s) => f.commands.execute(id, argsOf(args), { kind: 'cli' }, s.settings)));
+    const closeCli = wireCommands(f);
+    stop = async () => closeCli();
     return { api: f.api, started: Promise.resolve() };
   }
   updater = startUpdater();
@@ -383,8 +388,9 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   core.on('navigate', (n) => {
     if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
   });
-  wireCommands(core);
+  const closeCli = wireCommands(core);
   stop = async () => {
+    closeCli();
     stopWatching();
     await core.stop();
     await hooks.close();

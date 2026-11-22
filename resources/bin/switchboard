@@ -1,0 +1,15 @@
+#!/bin/sh
+# The `switchboard` command (spec 5.5): linked onto PATH, it finds the app bundle it lives in, following
+# links, and runs the bundle's own Node on the CLI file there, as VS Code's `code` does.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+bundle=$(cd -P "$(dirname "$self")/../../.." && pwd -P)   # <bundle>/Contents/Resources/bin -> <bundle>
+ELECTRON_RUN_AS_NODE=1
+export ELECTRON_RUN_AS_NODE
+exec "$bundle/Contents/MacOS/Switchboard" "$bundle/Contents/Resources/cli/switchboard.js" "$@"
