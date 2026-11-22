@@ -19,9 +19,22 @@ export interface TranscriptEntry {
   isToolResult: boolean;
   /** The `tool_use_id` of each tool_result block in a user entry. */
   toolResultIds: string[];
+  /** The `tool_use_id` of each tool_result block whose text includes REJECTED_TEXT. The text isn't kept. */
+  rejectedIds: string[];
+  /** The line's `permissionMode`, when it's a string. */
+  permissionMode?: string;
   isSidechain: boolean;
   isCrossSession: boolean;
   isSystemOrigin: boolean;
+}
+
+/** Claude Code's tool_result text when the user rejects a tool use at its permission prompt. */
+export const REJECTED_TEXT = "doesn't want to proceed with this tool use";
+
+function resultText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.map((b) => (b?.type === 'text' && typeof b.text === 'string' ? b.text : '')).join('\n');
 }
 
 /** Claude Code's wrappers for command output, notifications and other sessions: never a message the user typed. */
@@ -80,6 +93,8 @@ export function parseLine(line: string): TranscriptEntry | null {
   let toolUses: ToolUse[] = [];
   let isToolResult = false;
   const toolResultIds: string[] = [];
+  const rejectedIds: string[] = [];
+  const permissionMode = typeof obj.permissionMode === 'string' ? obj.permissionMode : undefined;
   let isCrossSession = false;
   let isSystemOrigin = false;
 
@@ -106,7 +121,9 @@ export function parseLine(line: string): TranscriptEntry | null {
       for (const block of content) {
         if (block?.type !== 'tool_result') continue;
         isToolResult = true;
-        if (typeof block.tool_use_id === 'string') toolResultIds.push(block.tool_use_id);
+        if (typeof block.tool_use_id !== 'string') continue;
+        toolResultIds.push(block.tool_use_id);
+        if (resultText(block.content).includes(REJECTED_TEXT)) rejectedIds.push(block.tool_use_id);
       }
     }
 
@@ -156,6 +173,8 @@ export function parseLine(line: string): TranscriptEntry | null {
     toolUses,
     isToolResult,
     toolResultIds,
+    rejectedIds,
+    permissionMode,
     isSidechain,
     isCrossSession,
     isSystemOrigin,

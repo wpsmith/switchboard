@@ -37,7 +37,7 @@ describe('ask rules on the real-message corpus', () => {
       if (m.isAsk) continue;
       let id = 0;
       const d = new AskDetector({ classify: null, minModelChars: 40, idGen: () => `ask${++id}` });
-      const entry = { uuid: `c${i}`, parentUuid: null, type: 'assistant', ts: 1, sessionId: 's', cwd: '/', text: m.text, toolUses: [], isToolResult: false, toolResultIds: [], isSidechain: false, isCrossSession: false, isSystemOrigin: false };
+      const entry = { uuid: `c${i}`, parentUuid: null, type: 'assistant', ts: 1, sessionId: 's', cwd: '/', text: m.text, toolUses: [], isToolResult: false, toolResultIds: [], rejectedIds: [], isSidechain: false, isCrossSession: false, isSystemOrigin: false };
       const asks = [
         ...(await d.handle({ type: 'entry', sessionId: 's', machine: 'local', entry, item: { id: entry.uuid, sessionId: 's', kind: 'agent', ts: 1, text: m.text } })),
         ...(await d.handle({ type: 'status', sessionId: 's', status: 'idle', at: 2 }))

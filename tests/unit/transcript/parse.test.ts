@@ -8,6 +8,7 @@ import {
   summarizeTools,
   askUserQuestions,
   lavishFiles,
+  REJECTED_TEXT,
   type TranscriptEntry,
 } from '../../../src/main/transcript/parse';
 
@@ -262,5 +263,45 @@ describe('user line kinds', () => {
   it('keeps a plain line from a transcript older than the origin fields', () => {
     const line = JSON.stringify({ type: 'user', uuid: 'old1', message: { role: 'user', content: 'yes, go ahead' } });
     expect(parseLine(line)!.isSystemOrigin).toBe(false);
+  });
+});
+
+describe('parseLine: rejections and permission modes', () => {
+  const entries = parseFixture('transcript-permissions.jsonl');
+  const resultOf = (id: string) => entries.find((e) => e.toolResultIds.includes(id))!;
+
+  it('records the rejected use on its result line, and nothing on any other line', () => {
+    expect(resultOf('toolu_perm_02').rejectedIds).toEqual(['toolu_perm_02']);
+    for (const e of entries) if (e !== resultOf('toolu_perm_02')) expect(e.rejectedIds).toEqual([]);
+  });
+
+  it('records each line\'s permissionMode when it is a string', () => {
+    const typed = entries.filter((e) => e.type === 'user' && !e.isToolResult);
+    expect(typed.map((e) => e.permissionMode)).toEqual(['default', 'bypassPermissions']);
+    expect(resultOf('toolu_perm_01').permissionMode).toBeUndefined();
+    expect(parseLine(JSON.stringify({ type: 'user', uuid: 'm', permissionMode: 3, message: { content: 'x' } }))!.permissionMode).toBeUndefined();
+  });
+
+  it('keeps toolResultIds as before', () => {
+    expect(entries.flatMap((e) => e.toolResultIds)).toEqual([
+      'toolu_perm_01', 'toolu_perm_02', 'toolu_perm_03', 'toolu_perm_04', 'toolu_perm_05', 'toolu_perm_06'
+    ]);
+  });
+
+  it('finds a rejection in text blocks too, and only for that block', () => {
+    const line = JSON.stringify({
+      type: 'user', uuid: 'r', message: { role: 'user', content: [
+        { type: 'tool_result', tool_use_id: 'ok1', content: [{ type: 'text', text: 'fine' }] },
+        { type: 'tool_result', tool_use_id: 'no1', content: [{ type: 'text', text: `The user ${REJECTED_TEXT}.` }] }
+      ] }
+    });
+    const e = parseLine(line)!;
+    expect(e.toolResultIds).toEqual(['ok1', 'no1']);
+    expect(e.rejectedIds).toEqual(['no1']);
+  });
+
+  it('keeps no field holding the rejection text', () => {
+    expect(JSON.stringify(entries)).not.toContain(REJECTED_TEXT);
+    expect(JSON.stringify(entries)).not.toContain('STOP what you are doing');
   });
 });
