@@ -49,6 +49,13 @@ describe('SettingsStore', () => {
     expect(parseJsonc(read()).value).toEqual({ retentionDays: 30 });
   });
 
+  test("the New session form's Settings choice is kept in settings.json (spec 6.10)", () => {
+    const s = store();
+    s.update({ launch: { settingsFile: '/x/.claude/settings.og.json' } });
+    expect(parseJsonc(read()).value).toEqual({ 'launch.settingsFile': '/x/.claude/settings.og.json' });
+    expect(store().get().launch?.settingsFile).toBe('/x/.claude/settings.og.json');
+  });
+
   test('a map merges like the old settings did', () => {
     const s = store();
     s.update({ hosts: { a: true } });
@@ -195,6 +202,7 @@ describe('movePreferences', () => {
       hosts: { devbox: false, buildbox: true },
       launchAtLogin: false,
       cli: { installed: true, shortName: 'sb', aliases: { w: 'waiting' }, allowSend: true },
+      launch: { settingsFile: '/x/.claude/settings.og.json' },
       home: { view: 'home', sortOrder: 'newest' },
       hooksOffered: true,
       imported: true,

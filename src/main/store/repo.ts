@@ -12,6 +12,7 @@ import type {
   MachineId,
   FeedEntry
 } from '../../shared/types';
+import { THREAD_PAGE } from '../../shared/ipc';
 
 // A type, not an interface: node:sqlite rows are Records, and only a type literal converts from one.
 type AskRow = {
@@ -190,8 +191,17 @@ export class Repo {
     return this.items('SELECT * FROM items WHERE id = ?', id)[0] ?? null;
   }
 
-  thread(sessionId: string, limit = 500): ThreadItem[] {
-    return this.items('SELECT * FROM items WHERE session_id = ? ORDER BY ts ASC LIMIT ?', sessionId, limit);
+  /**
+   * The newest `limit` items of a session (older than item `beforeId`, if given), oldest first.
+   * Equal timestamps keep insertion order (rowid), so paging by item never skips or repeats one.
+   */
+  thread(sessionId: string, limit = THREAD_PAGE, beforeId?: string): ThreadItem[] {
+    const older = beforeId === undefined ? '' : 'AND (ts, rowid) < (SELECT ts, rowid FROM items WHERE id = ?)';
+    const params = beforeId === undefined ? [sessionId, limit] : [sessionId, beforeId, limit];
+    return this.items(
+      `SELECT * FROM (SELECT *, rowid AS r FROM items WHERE session_id = ? ${older} ORDER BY ts DESC, rowid DESC LIMIT ?) ORDER BY ts ASC, r ASC`,
+      ...params
+    );
   }
 
   setMark(itemId: string, mark: ThreadItem['mark'] | null): void {

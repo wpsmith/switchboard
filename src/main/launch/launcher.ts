@@ -1,7 +1,7 @@
 import os from 'node:os';
 import type { CommandRunner, LaunchForm, MachineId, SendResult } from '../../shared/types';
 import { finalSlug } from '../exec/quote';
-import { launchArgv, LAUNCH_FLAGS } from './command';
+import { launchArgv, LAUNCH_FLAGS, settingsArgs } from './command';
 
 const LAUNCH_MS = 10_000;
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -42,7 +42,7 @@ export class Launcher {
       if (!paneId) return held('herdr pane split returned no pane id');
 
       // Step 3: start agent
-      const startArgs = ['herdr', 'agent', 'start', slug, '--kind', 'claude', '--pane', paneId, '--', ...LAUNCH_FLAGS];
+      const startArgs = ['herdr', 'agent', 'start', slug, '--kind', 'claude', '--pane', paneId, '--', ...LAUNCH_FLAGS, ...settingsArgs(form)];
       if (form.prompt) startArgs.push(form.prompt);
       const start = await runner.run(startArgs, { timeoutMs: LAUNCH_MS });
       if (start.code !== 0) return held(`herdr agent start failed: ${start.stderr.trim()}`);

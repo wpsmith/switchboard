@@ -132,6 +132,7 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
     now: () => clock.t,
     projectsDir,
     attachmentsDir: path.join(tmp, 'attachments'),
+    claudeDir: path.join(tmp, 'claude'),
     pageTitle: async () => null
   });
   const notes: NotifyRequest[] = [];
@@ -1071,5 +1072,19 @@ describe('Core', () => {
       expect(w.notes.filter((x) => x.event === 'turn-finished'), 'a removed agent shows no panels').toEqual([]);
       expect(w.repo.listSessions().find((s) => s.id === SID)?.trashedAt).toBe(w.clock.t);
     });
+  });
+});
+
+describe('listClaudeSettingsFiles (spec 6.10)', () => {
+  test('lists the settings*.json variants in claudeDir as paths, by name only', async () => {
+    const dir = path.join(tmp, 'claude');
+    fs.mkdirSync(dir);
+    for (const n of ['settings.json', 'settings.local.json', 'settings.og.json', 'settings.bedrock.json', 'settings.json.bak'])
+      fs.writeFileSync(path.join(dir, n), '{}');
+    expect(await w.core.api.listClaudeSettingsFiles()).toEqual([path.join(dir, 'settings.bedrock.json'), path.join(dir, 'settings.og.json')]);
+  });
+
+  test('no such folder: none', async () => {
+    expect(await w.core.api.listClaudeSettingsFiles()).toEqual([]);
   });
 });

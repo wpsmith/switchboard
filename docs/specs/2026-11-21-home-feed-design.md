@@ -59,7 +59,7 @@ The home feed is that place. It is the main pane whenever no agent is open. It c
 - **The busy agent's latest activity** isn't in the Snapshot. Only `lastActivity` (a time) is.
 - **The sidebar already has** collapsible sections with counts when collapsed, and the laptop and globe icons for local and remote agents (`where()` in `sidebar.ts`). The home pane reuses the icons and leaves the sidebar as it is.
 - **Markdown:** `src/renderer/markdown.ts` exports `renderMarkdown`, `renderInline` and `stripMarkdown`. Thread messages already use them.
-- **The title bar** (`.bar` in `src/renderer/index.html`) holds the traffic lights, the Brand logo, the title and the version label (`.ver`). It is a drag region; `.bar button` is already `no-drag`.
+- **The title bar** (`.bar` in `src/renderer/index.html`) holds the traffic lights, the Switchboard mark, the title and the version label (`.ver`). It is a drag region; `.bar button` is already `no-drag`.
 - **Settings** are one JSON blob in the SQLite `settings` table today. The commands plan, stage 1, moves preferences to `settings.json` and keeps app state in the database.
 - **In-flight work:**
   - **G5 (removing agents, main spec 6.11)** adds `sessions.trashed_at` and a Trash section. It is on branch `task-G5`, not yet in `main`. G5's schema change and this design's both need a new `PRAGMA user_version`; whichever merges second takes the next number.

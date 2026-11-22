@@ -1,4 +1,9 @@
-# Switchboard
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="build/logo-lockup-dark.svg">
+    <img src="build/logo-lockup.svg" alt="Switchboard" width="300" height="60">
+  </picture>
+</h1>
 
 Switchboard is a macOS menu bar app and window that collects your Claude Code sessions in one place, on this Mac
 and on remote machines over SSH. It shows what each agent is waiting on you for, oldest first, keeps each

@@ -17,9 +17,13 @@ import type {
 } from './types';
 import type { CommandInfo, CommandResult, RunCommand } from './commands';
 
+/** Thread items per getThread page; a shorter page means the session's first item is in it. */
+export const THREAD_PAGE = 500;
+
 export interface InboxApi {
   getSnapshot(): Promise<Snapshot>;
-  getThread(sessionId: string): Promise<ThreadItem[]>;
+  /** The newest THREAD_PAGE items, oldest first; with beforeId, the page just older than that item. */
+  getThread(sessionId: string, beforeId?: string): Promise<ThreadItem[]>;
   /** The home feed (spec 5.8): marked items, receipts and gaps since `since`, newest first, at most 500. */
   getFeed(since: number): Promise<FeedEntry[]>;
   /** Raises the session's seenAt to `ts` (never lowers it). */
@@ -42,6 +46,8 @@ export interface InboxApi {
   previewLaunch(form: LaunchForm): Promise<string>;
   launch(form: LaunchForm): Promise<SendResult>;
   listFolders(machine: MachineId, path: string): Promise<string[]>;
+  /** This Mac's ~/.claude settings files besides settings.json, as absolute paths, sorted (spec 6.10). Names only; never read. */
+  listClaudeSettingsFiles(): Promise<string[]>;
   relayNotes(reviewId: string): Promise<SendResult>;
   relaunchForReview(reviewId: string): Promise<SendResult>;
   endReview(reviewId: string): Promise<void>;
@@ -123,6 +129,7 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   previewLaunch: 'inbox:previewLaunch',
   launch: 'inbox:launch',
   listFolders: 'inbox:listFolders',
+  listClaudeSettingsFiles: 'inbox:listClaudeSettingsFiles',
   relayNotes: 'inbox:relayNotes',
   relaunchForReview: 'inbox:relaunchForReview',
   endReview: 'inbox:endReview',

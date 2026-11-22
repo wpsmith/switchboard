@@ -164,6 +164,8 @@ export interface Settings {
   hooksOffered?: boolean;
   /** Set once the first-launch import has read every transcript; unset means it hasn't finished (spec 6.2). */
   imported?: boolean;
+  /** The New session form's last Settings choice (spec 6.10): a settings file's path, or '' for settings.json alone. */
+  launch?: { settingsFile?: string };
   /** The home pane (home feed spec 5.7). */
   home: { view: 'home' | 'overview'; sortOrder: 'oldest' | 'newest' };
   /** App state: when the user last chose Mark all as seen; unset means everything since yesterday is new. */
@@ -223,6 +225,8 @@ export interface LaunchForm {
   name: string;
   prompt: string;
   where: 'tmux' | 'herdr';
+  /** A ~/.claude settings file's absolute path, passed as `--settings` (spec 6.10); unset means settings.json alone. Local only. */
+  settingsFile?: string;
 }
 
 export type HeldReason =
