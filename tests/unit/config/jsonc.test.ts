@@ -1,7 +1,7 @@
 // JSONC (spec 5.4): comments and trailing commas allowed; edits splice the text, keeping comments,
 // key order and unknown keys byte for byte.
 import { describe, expect, test } from 'vitest';
-import { appendToArray, parseJsonc, setTopLevelKey } from '../../../src/main/config/jsonc';
+import { appendToArray, editStringList, parseJsonc, setTopLevelKey } from '../../../src/main/config/jsonc';
 
 function value(text: string): unknown {
   const r = parseJsonc(text);
@@ -198,5 +198,54 @@ describe('appendToArray', () => {
 
   test('refuses a non-array', () => {
     expect(() => appendToArray('{}', 1)).toThrow(/array/);
+  });
+});
+
+describe('editStringList', () => {
+  const P = ['permissions', 'allow'];
+
+  test('creates the objects and the array along the path', () => {
+    expect(JSON.parse(editStringList('{}', P, { add: ['Bash(x)'] }))).toEqual({ permissions: { allow: ['Bash(x)'] } });
+    expect(JSON.parse(editStringList('', P, { add: ['Bash(x)'] }))).toEqual({ permissions: { allow: ['Bash(x)'] } });
+    const out = editStringList('{\n  "permissions": {\n    "deny": []\n  }\n}\n', P, { add: ['Bash(x)'] });
+    expect(out).toBe('{\n  "permissions": {\n    "deny": [],\n    "allow": [\n      "Bash(x)"\n    ]\n  }\n}\n');
+  });
+
+  test('keeps the bytes of every other key, and comments', () => {
+    const env = '"env": {\n    "A": "1" // why\n  }';
+    const out = editStringList(`{\n  ${env},\n  "permissions": {\n    "allow": [\n      "Bash(a)"\n    ]\n  }\n}\n`, P, { add: ['Bash(b)'] });
+    expect(out).toContain(env);
+    expect(value(out)).toEqual({ env: { A: '1' }, permissions: { allow: ['Bash(a)', 'Bash(b)'] } });
+  });
+
+  test('removing the last element leaves an empty list', () => {
+    const out = editStringList('{\n  "permissions": {\n    "allow": [\n      "Bash(a)"\n    ]\n  }\n}\n', P, { remove: ['Bash(a)'] });
+    expect(JSON.parse(out)).toEqual({ permissions: { allow: [] } });
+    expect(out).toContain('"allow": []');
+  });
+
+  test('removes every exact match, then adds only what is missing', () => {
+    const text = '{ "permissions": { "allow": ["a", "b", "a"] } }';
+    expect(JSON.parse(editStringList(text, P, { remove: ['a'], add: ['b', 'c', 'c'] }))).toEqual({ permissions: { allow: ['b', 'c'] } });
+    expect(editStringList(text, P, { add: ['b'] })).toBe(text);
+  });
+
+  test('keeps four-space indentation', () => {
+    const out = editStringList('{\n    "permissions": {\n        "allow": [\n            "a"\n        ]\n    }\n}\n', P, { add: ['b'] });
+    expect(out).toBe('{\n    "permissions": {\n        "allow": [\n            "a",\n            "b"\n        ]\n    }\n}\n');
+    const fresh = editStringList('{\n    "model": "x"\n}\n', P, { add: ['b'] });
+    expect(fresh).toBe('{\n    "model": "x",\n    "permissions": {\n        "allow": [\n            "b"\n        ]\n    }\n}\n');
+  });
+
+  test('adding to an empty nested list indents it', () => {
+    const out = editStringList('{\n  "permissions": {\n    "allow": []\n  }\n}\n', P, { add: ['a'] });
+    expect(out).toBe('{\n  "permissions": {\n    "allow": [\n      "a"\n    ]\n  }\n}\n');
+  });
+
+  test('throws on a broken file, an array at the top, or a path through a non-object', () => {
+    expect(() => editStringList('[', P, { add: ['a'] })).toThrow();
+    expect(() => editStringList('[]', P, { add: ['a'] })).toThrow(/object/);
+    expect(() => editStringList('{ "permissions": 1 }', P, { add: ['a'] })).toThrow();
+    expect(() => editStringList('{ "permissions": { "allow": {} } }', P, { add: ['a'] })).toThrow();
   });
 });

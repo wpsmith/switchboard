@@ -50,9 +50,9 @@ export interface Lists {
   ask: string[];
 }
 
-const SHELL = new Set(['Bash', 'PowerShell']);
-const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-const READS = new Set(['Read', 'Glob', 'Grep', 'LS']);
+export const SHELL = new Set(['Bash', 'PowerShell']);
+export const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
+export const READS = new Set(['Read', 'Glob', 'Grep', 'LS']);
 /** Tools whose path rules Claude Code accepts but never matches. */
 const NO_PATH_RULES = new Set(['Write', 'MultiEdit', 'NotebookEdit', 'Glob', 'Grep', 'LS']);
 /**

@@ -24,3 +24,38 @@ export interface SettingsProvider {
   list(machine: MachineId): Promise<SettingsFileRef[]>;
   schemaFor(ref: SettingsFileRef): Promise<object | null>;
 }
+
+// Permission insights (spec 5.6–5.9, plan Task 10).
+export type Risk = 'low' | 'medium' | 'high';
+export type Section = 'allow' | 'deny' | 'cleanup' | 'promote' | 'covered' | 'conflicts' | 'overridden';
+export interface Suggestion {
+  key: string; // `${section}:${list}:${rule}`
+  section: Section;
+  action: 'add' | 'remove' | 'replace' | 'remove-from-projects' | 'open' | 'none';
+  list: 'allow' | 'deny' | 'ask';
+  rule: string;
+  /** Added in the same edit: `editStringList(text, ['permissions', list], { remove: [rule], add: with })` applies any remove or replace. */
+  with?: string[];
+  label?: 'Unused' | 'Duplicate' | 'Contradiction' | 'Wider than what ran' | 'Covered by user settings' | 'Covered by settings.json' | 'Overridden';
+  reason?: string;
+  uses?: number;
+  sessions?: number;
+  promptsSaved?: number;
+  rejected?: number;
+  blocksApproved?: number;
+  risk?: Risk;
+  what?: string;
+  wide?: boolean;
+  projects?: string[];
+  targets?: { path: string; line: number; rule: string; hash: string }[];
+}
+export interface Insights {
+  scope: 'project' | 'user';
+  banner?: string;
+  sessions?: number;
+  since?: number | null;
+  coverage?: { rules: number; pct: number; current: number };
+  grouping: { by: 'model'; model: string; refining: boolean } | { by: 'prefix' };
+  summary?: string;
+  suggestions: Suggestion[];
+}
