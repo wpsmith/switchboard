@@ -1,11 +1,14 @@
 // Checks the built renderer (npm run build): Monaco's two workers are bundled as files, and Monaco itself is
-// a lazy chunk, not part of the entry. Skipped when out/ hasn't been built.
+// a lazy chunk, not part of the entry. Skipped when out/ hasn't been built since the editor's source changed
+// (npm test runs before npm run build in the gates).
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const ASSETS = path.resolve(import.meta.dirname, '../../out/renderer/assets');
-const files = fs.existsSync(ASSETS) ? fs.readdirSync(ASSETS) : [];
+const SRC = path.resolve(import.meta.dirname, '../../src/renderer/claude/monaco.ts');
+const fresh = fs.existsSync(ASSETS) && fs.statSync(ASSETS).mtimeMs >= fs.statSync(SRC).mtimeMs;
+const files = fresh ? fs.readdirSync(ASSETS) : [];
 
 describe.skipIf(!files.length)('the built renderer', () => {
   it('holds json.worker and editor.worker files', () => {
