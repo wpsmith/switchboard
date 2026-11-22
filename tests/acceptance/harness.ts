@@ -38,6 +38,7 @@ export interface StubSession {
   name: string;
   pid: number;           // the stub's pid, as `claude agents --json` reports it
   say(text: string): Promise<void>;               // appends an assistant text line to the transcript
+  sayApiError(text: string): Promise<void>;       // appends an API error line, as Claude Code writes one when a turn fails
   typeInTerminal(text: string): Promise<void>;    // appends a typed user line the app didn't send
   setStatus(status: Status): Promise<void>;       // what `claude agents --json` reports
   setScreen(name: string): Promise<void>;         // a file in tests/fixtures/screens, without .txt
@@ -110,6 +111,16 @@ function lavishCallLine(file: string, s: { id: string; cwd: string }, at = new D
       content: [{ type: 'tool_use', id: `toolu_accept_${randomUUID()}`, name: 'Bash',
         input: { command: `LAVISH_AXI_NO_OPEN=1 lavish-axi ${file}`, description: 'Open review page in Lavish Editor without launching browser' } }],
       stop_reason: 'tool_use' },
+    uuid: randomUUID(), timestamp: at.toISOString(), userType: 'external', entrypoint: 'cli',
+    cwd: s.cwd, sessionId: s.id, version: '2.1.329', gitBranch: 'HEAD' }) + '\n';
+}
+
+// An API error as Claude Code writes it: a synthetic assistant message flagged isApiErrorMessage (home feed spec 5.8).
+function apiErrorLine(text: string, s: { id: string; cwd: string }, at = new Date()): string {
+  return JSON.stringify({ parentUuid: null, isSidechain: false, type: 'assistant',
+    message: { id: randomUUID(), model: '<synthetic>', role: 'assistant', stop_reason: 'stop_sequence', stop_sequence: '',
+      type: 'message', content: [{ type: 'text', text }] },
+    error: 'overloaded', isApiErrorMessage: true,
     uuid: randomUUID(), timestamp: at.toISOString(), userType: 'external', entrypoint: 'cli',
     cwd: s.cwd, sessionId: s.id, version: '2.1.329', gitBranch: 'HEAD' }) + '\n';
 }
@@ -285,6 +296,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
       return {
         id, name, pid,
         async say(text) { fs.appendFileSync(transcript, transcriptLine('assistant', text, s)); },
+        async sayApiError(text) { fs.appendFileSync(transcript, apiErrorLine(text, s)); },
         async typeInTerminal(text) { fs.appendFileSync(transcript, transcriptLine('user', text, s)); },
         async setStatus(status) { row.status = status; writeAgents(); },
         async setScreen(n) { fs.writeFileSync(path.join(state, 'screen'), n); },
@@ -397,6 +409,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     return {
       id, name, pid,
       async say(text) { await remoteAppend(transcript, transcriptLine('assistant', text, s)); },
+      async sayApiError(text) { await remoteAppend(transcript, apiErrorLine(text, s)); },
       async typeInTerminal(text) { await remoteAppend(transcript, transcriptLine('user', text, s)); },
       async setStatus(status) { row.status = status; await writeRemoteAgents(); },
       async setScreen(n) { await remoteWrite(`${state}/screen`, n); },
