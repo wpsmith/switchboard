@@ -12,11 +12,14 @@ files:
 asarUnpack:
   - out/hook/**
 # The `switchboard` command (spec 5.5): Contents/Resources/bin/switchboard runs Contents/Resources/cli/switchboard.js.
+# The bundled Claude Code settings schema (scripts/refresh-schema.mjs): Contents/Resources/schemas.
 extraResources:
   - from: out/cli
     to: cli
   - from: resources/bin
     to: bin
+  - from: resources/schemas
+    to: schemas
 electronDist: node_modules/electron/dist
 mac:
   category: public.app-category.developer-tools
