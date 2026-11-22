@@ -70,7 +70,12 @@ run npm test
 # TCP sometimes fails here (EBADF), so a failed fetch retries once on Electron's own Node.
 run node scripts/refresh-schema.mjs || run env ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/refresh-schema.mjs
 run git add resources/schemas
-# --force only because of that staged change: the tree was checked clean above.
+# --force only because of that staged change. The tree was checked clean above; check again that nothing but the
+# schema changed since (the tests or the build tools writing into the tree), since --force would no longer refuse it.
+if [ -n "$(git status --porcelain -- . ':!resources/schemas')" ]; then
+  echo "release: files other than resources/schemas changed during the release. Look at git status." >&2
+  exit 1
+fi
 run npm version "$bump" -m 'chore(release): %s' --force
 run npm run build
 if [ -n "${SWITCHBOARD_SIGN_IDENTITY:-}" ] && [ -n "${SWITCHBOARD_NOTARY_PROFILE:-}" ]; then

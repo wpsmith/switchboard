@@ -1,4 +1,5 @@
-// `npm run release` (spec 6.12), only ever with --dry-run: it prints each command instead of running it.
+// `npm run release` (spec 6.12), with --dry-run: it prints each command instead of running it. One test runs it for real
+// with npm as a logging stub, to check the guard before `npm version --force`.
 // Runs scripts/release.sh for real in a throwaway git repo (a copy of the script and a package.json), so the
 // clean-tree and branch checks see real git. No mocks; nothing is built, pushed or released.
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -111,5 +112,26 @@ describe('release.sh --dry-run', () => {
     const r = release(repo(), ['--dry-run', 'huge']);
     expect(r.code).not.toBe(0);
     expect(r.err).toMatch(/usage/);
+  });
+});
+
+describe('release.sh before npm version --force', () => {
+  // Not a dry run: npm is a stub on PATH that logs its arguments, and `npm test` leaves a stray file in the tree,
+  // so the check before --force is the only thing that can stop the version commit.
+  test('refuses when anything but resources/schemas changed after the first check', () => {
+    const dir = repo();
+    fs.writeFileSync(path.join(dir, 'scripts/refresh-schema.mjs'), ''); // a no-op refresh
+    fs.mkdirSync(path.join(dir, 'resources/schemas'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'resources/schemas/claude-code-settings.json'), '{}');
+    spawnSync('git', ['add', '.'], { cwd: dir, env: { ...process.env, ...GIT_ENV } });
+    spawnSync('git', ['commit', '-q', '-m', 'schemas'], { cwd: dir, env: { ...process.env, ...GIT_ENV } });
+    const bin = path.join(dir, '.bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'npm'), `#!/bin/sh\necho "$*" >> "${dir}/npm.log"\n[ "$1" = test ] && echo x > "${dir}/stray.txt"\nexit 0\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, '.git/info/exclude'), '.bin/\nnpm.log\n');
+    const r = release(dir, [], { PATH: `${bin}:${process.env.PATH}` });
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/other than resources\/schemas changed/);
+    expect(fs.readFileSync(path.join(dir, 'npm.log'), 'utf8')).not.toMatch(/^version/m);
   });
 });
