@@ -1,11 +1,16 @@
 // The packaged app's PATH: an app opened from the Dock gets launchd's minimal PATH, so the login shell's is
 // put in front of it (tmux, claude, herdr, aws and lavish-axi live there). No mocks: mergePath is pure, and
 // loginPath runs real throwaway scripts in place of the login shell.
-import { afterAll, describe, expect, test } from 'vitest';
+import { afterAll, describe, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { loginPath, mergePath } from '../../src/main/login-path';
+
+// Each test spawns shells; on a busy Mac one spawn can take seconds, so allow far more than vitest's 5 s.
+vi.setConfig({ testTimeout: 60_000 });
+// loginPath's own limit is 5 s; the tests that want an answer give the shell longer, so load can't turn it into null.
+const PATIENT_MS = 45_000;
 
 const HOME = '/Users/t';
 const LAUNCHD = '/usr/bin:/bin:/usr/sbin:/sbin';
@@ -43,18 +48,34 @@ describe('loginPath', () => {
   };
 
   test("is the PATH the shell prints, after any greeting from an rc file", async () => {
-    expect(await loginPath(shell('greets', 'echo "Welcome back"; printf %s /x/bin:/y/bin'))).toBe('/x/bin:/y/bin');
+    expect(await loginPath(shell('greets', 'echo "Welcome back"; printf %s /x/bin:/y/bin'), PATIENT_MS)).toBe('/x/bin:/y/bin');
   });
 
   test('is null when the shell fails or prints no PATH', async () => {
-    expect(await loginPath(shell('fails', 'exit 1'))).toBeNull();
-    expect(await loginPath(shell('silent', 'true'))).toBeNull();
-    expect(await loginPath(path.join(dir, 'no-such-shell'))).toBeNull();
+    expect(await loginPath(shell('fails', 'exit 1'), PATIENT_MS)).toBeNull();
+    expect(await loginPath(shell('silent', 'true'), PATIENT_MS)).toBeNull();
+    expect(await loginPath(path.join(dir, 'no-such-shell'), PATIENT_MS)).toBeNull();
   });
 
+  test('gives up after `ms`', async () => {
+    const t0 = Date.now();
+    expect(await loginPath(shell('sleeps', 'sleep 30'), 300)).toBeNull();
+    expect(Date.now() - t0).toBeLessThan(20_000); // the shell would take 30 s; the rest is room for a busy Mac
+  });
+
+  // No race with a real clock: a busy Mac can take longer than any short limit just to start the shell, and then it
+  // is killed before its child exists. So the test fires the limit itself, once the shell says its child is running.
+  // That child touches `done` after 20 s, just before it lets go of the pipe: if loginPath waited for the shell or
+  // its child, `done` would exist by the time it answered.
   test('gives up at the time limit, even if the shell ignores SIGTERM and a child holds its output open', async () => {
-    const start = Date.now();
-    expect(await loginPath(shell('hangs', "trap '' TERM; sleep 5 & sleep 5"), 300)).toBeNull();
-    expect(Date.now() - start).toBeLessThan(2_000);
+    const ready = path.join(dir, 'hangs-ready');
+    const done = path.join(dir, 'hangs-done');
+    let fire!: () => void;
+    const limit = new Promise<void>((r) => (fire = r));
+    const answer = loginPath(shell('hangs', `trap '' TERM; (sleep 20; touch '${done}') & touch '${ready}'; sleep 20`), limit);
+    await vi.waitFor(() => expect(fs.existsSync(ready)).toBe(true), { timeout: 30_000, interval: 50 });
+    fire();
+    expect(await answer).toBeNull();
+    expect(fs.existsSync(done)).toBe(false);
   });
 });

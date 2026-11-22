@@ -2,12 +2,15 @@
 // MOCK: the SshRunner quoting test puts a fake `ssh` (a temp script that prints its last argument,
 // the remote command) first on PATH, so no real connection is made. The LocalRunner tmuxPrefix test
 // puts a fake `tmux` (a temp script that prints its arguments) first on PATH. Everything else is real.
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { LocalRunner } from '../../../src/main/exec/runner';
 import { SshRunner, classifySshError, sshBaseArgs, defaultControlDir, ensureControlDir } from '../../../src/main/exec/ssh';
+
+// Most tests here spawn processes; on a busy Mac one spawn can take seconds, so allow far more than vitest's 5 s.
+vi.setConfig({ testTimeout: 60_000 });
 
 describe('defaultControlDir', () => {
   test('returns /tmp/switchboard-<uid>/ssh and is short enough for macOS socket path limit', () => {
@@ -113,11 +116,12 @@ describe('SshRunner', () => {
     const r = await new SshRunner({ host: 'cutlass', controlDir: '/d' }).run(['test']);
     const elapsed = Date.now() - t0;
 
-    // Should timeout (non-zero code) around 30 seconds
+    // Should time out (non-zero code) at 30 seconds: not before, and well before the fake ssh's 60 s sleep ends.
+    // The upper bound leaves room for a slow spawn and a late timer on a busy Mac.
     expect(r.code).not.toBe(0);
     expect(elapsed).toBeGreaterThan(29000);
-    expect(elapsed).toBeLessThan(32000);
-  }, 35000); // Allow 35 seconds for this test since it tests a 30s timeout
+    expect(elapsed).toBeLessThan(45000);
+  }, 60_000); // the fake ssh sleeps 60 s, so without the timeout this test fails here
 });
 
 describe('classifySshError', () => {
@@ -159,20 +163,28 @@ describe('LocalRunner', () => {
     expect(r.code).not.toBe(0);
   });
 
-  test('times out with a non-zero code within 1 second', async () => {
+  // The child sleeps 30 s; answering well before that means the 200 ms timeout ended it. The margin is for a slow
+  // spawn on a busy Mac, not for the timeout.
+  test('times out with a non-zero code long before the command would end', async () => {
     const t0 = Date.now();
-    const r = await new LocalRunner().run(['sh', '-c', 'sleep 5'], { timeoutMs: 200 });
+    const r = await new LocalRunner().run(['sh', '-c', 'sleep 30'], { timeoutMs: 200 });
     expect(r.code).not.toBe(0);
-    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(Date.now() - t0).toBeLessThan(20_000);
   });
 
   // Like an ssh ControlMaster client: its stdout fd is also held by a process outside its group.
-  test('times out even when another process group still holds stdout', async () => {
-    const holder = "require('child_process').spawn('sleep', ['5'], { detached: true, stdio: 'inherit' }).unref(); setTimeout(() => {}, 5000)";
+  // stop() is what a run's timeout calls. It is called once the holder says its detached sleep is running: on a busy Mac
+  // node can take longer than any short timeout just to start, and would be killed before the sleep existed.
+  test('stops even when another process group still holds stdout', async () => {
+    const holder = "require('child_process').spawn('sleep', ['30'], { detached: true, stdio: 'inherit' }).unref(); console.log('holding'); setTimeout(() => {}, 30000)";
+    const chunks: string[] = [];
+    const s = new LocalRunner().stream([process.execPath, '-e', holder], (c) => chunks.push(c));
+    await vi.waitFor(() => expect(chunks.join('')).toContain('holding'), { timeout: 30_000, interval: 50 });
     const t0 = Date.now();
-    const r = await new LocalRunner().run([process.execPath, '-e', holder], { timeoutMs: 200 });
+    s.stop();
+    const r = await s.done;
     expect(r.code).not.toBe(0);
-    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(Date.now() - t0).toBeLessThan(20_000); // the sleep holds stdout for 30 s; the rest is room for a busy Mac
   });
 
   test('tmuxPrefix goes after tmux on run and stream, and other commands are left alone', async () => {

@@ -18,6 +18,12 @@ if (process.env.CLAUDE_CODE_ENTRYPOINT?.startsWith('sdk')) {
   process.exit(0);
 }
 
+// How long to wait for the socket to connect and for `ps` to name the tty. Claude Code waits for the hook, so
+// both are short; SWITCHBOARD_HOOK_TIMEOUT_MS overrides both (tests on a busy machine pass a generous value).
+const overrideMs = Number(process.env.SWITCHBOARD_HOOK_TIMEOUT_MS) || 0;
+const CONNECT_MS = overrideMs || 200;
+const PS_MS = overrideMs || 1000;
+
 // Determine socket path
 const sockPath =
   process.env.SWITCHBOARD_HOOK_SOCKET ||
@@ -72,7 +78,7 @@ process.stdin.on('end', () => {
     const timeout = setTimeout(() => {
       socket.destroy();
       process.exit(0);
-    }, 200);
+    }, CONNECT_MS);
 
     socket.on('connect', () => {
       clearTimeout(timeout);
@@ -101,7 +107,7 @@ process.stdin.on('end', () => {
  */
 function getTty(): string | null {
   try {
-    const tty = execFileSync('ps', ['-o', 'tty=', '-p', String(process.ppid)], { encoding: 'utf-8', timeout: 1000 }).trim();
+    const tty = execFileSync('ps', ['-o', 'tty=', '-p', String(process.ppid)], { encoding: 'utf-8', timeout: PS_MS }).trim();
     return /^ttys?\w+$/.test(tty) ? `/dev/${tty}` : null; // '??' when there is none
   } catch {
     return null;

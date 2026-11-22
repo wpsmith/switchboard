@@ -7,7 +7,12 @@ import { createConnection } from 'net';
 import type { HookMessage } from '../../../src/shared/types.js';
 import { startHookServer } from '../../../src/main/notify/hook-server.js';
 
-describe('startHookServer', { timeout: 20_000 }, () => {
+// The hook's own limits (200 ms to connect, 1 s for ps) are for Claude Code's sake; a busy Mac can blow through them
+// before the socket even answers, so the delivery tests give the hook longer.
+const PATIENT_HOOK = { SWITCHBOARD_HOOK_TIMEOUT_MS: '10000' };
+
+// Each test spawns node; on a busy Mac that alone can take seconds.
+describe('startHookServer', { timeout: 60_000 }, () => {
   let tmpDir: string;
   let sockPath: string;
 
@@ -44,6 +49,7 @@ describe('startHookServer', { timeout: 20_000 }, () => {
     const hookProc = spawn('node', ['--experimental-strip-types', hookScript, 'notification'], {
       env: {
         ...process.env,
+        ...PATIENT_HOOK,
         SWITCHBOARD_HOOK_SOCKET: sockPath,
         TMUX_PANE: '%42'
       },
@@ -57,8 +63,7 @@ describe('startHookServer', { timeout: 20_000 }, () => {
       hookProc.on('exit', resolve);
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
+    await expect.poll(() => messages.length, { timeout: 10_000 }).toBe(1);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({
       event: 'notification',
@@ -93,6 +98,7 @@ describe('startHookServer', { timeout: 20_000 }, () => {
     const hookProc = spawn('node', ['--experimental-strip-types', hookScript, 'stop'], {
       env: {
         ...process.env,
+        ...PATIENT_HOOK,
         SWITCHBOARD_HOOK_SOCKET: sockPath
       },
       stdio: ['pipe', 'inherit', 'inherit']
@@ -105,8 +111,7 @@ describe('startHookServer', { timeout: 20_000 }, () => {
       hookProc.on('exit', resolve);
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
+    await expect.poll(() => messages.length, { timeout: 10_000 }).toBe(1);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({
       event: 'stop',
@@ -139,6 +144,7 @@ describe('startHookServer', { timeout: 20_000 }, () => {
     const hookProc = spawn('node', ['--experimental-strip-types', hookScript], {
       env: {
         ...process.env,
+        ...PATIENT_HOOK,
         SWITCHBOARD_HOOK_SOCKET: sockPath,
         TMUX_PANE: '%42'
       },
@@ -152,8 +158,7 @@ describe('startHookServer', { timeout: 20_000 }, () => {
       hookProc.on('exit', resolve);
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
+    await expect.poll(() => messages.length, { timeout: 10_000 }).toBe(1);
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({
       event: 'stop',
@@ -180,14 +185,15 @@ describe('startHookServer', { timeout: 20_000 }, () => {
     await new Promise((r) => client.once('connect', r));
     client.on('error', () => {});
     const t0 = Date.now();
-    const closed = await Promise.race([server.close().then(() => true), new Promise((r) => setTimeout(() => r(false), 1000))]);
+    // A hang is forever; 5 s only leaves room for a busy Mac.
+    const closed = await Promise.race([server.close().then(() => true), new Promise((r) => setTimeout(() => r(false), 5000))]);
     client.destroy();
-    expect(closed, 'closed within 1 s').toBe(true);
-    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(closed, 'closed within 5 s').toBe(true);
+    expect(Date.now() - t0).toBeLessThan(5000);
   });
 });
 
-describe('switchboard-hook script', { timeout: 20_000 }, () => {
+describe('switchboard-hook script', { timeout: 60_000 }, () => {
   it('exits 0 without connecting when CLAUDE_CODE_ENTRYPOINT=sdk-cli', async () => {
     const hookScript = join(
       process.cwd(),
@@ -238,6 +244,8 @@ describe('switchboard-hook script', { timeout: 20_000 }, () => {
       expect(r.code).toBe(0);
       hook.push(r.ms);
     }
-    expect(median(hook)).toBeLessThan(median(base) + 500);
+    // Under load both medians grow together, so the bound scales with the baseline: up to twice bare node, plus
+    // 500 ms. A hook that hangs, or does seconds of work before it notices there is no socket, still fails.
+    expect(median(hook)).toBeLessThan(2 * median(base) + 500);
   });
 });
