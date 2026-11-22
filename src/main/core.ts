@@ -695,6 +695,7 @@ export class Core {
     if (!s || !this.running) return;
     const { repo, now } = this.deps;
     let last = s.lastActivity;
+    let apiError = false;
     for (const line of lines) {
       const entry = parseLine(line);
       if (!entry) continue;
@@ -703,6 +704,7 @@ export class Core {
       const items = this.itemsFor(sessionId, entry);
       if (items.length > 0 && repo.addItems(items) === 0) continue; // already stored: read twice
       if (catchUp?.gap) this.countGap(sessionId, items);
+      if (entry.isApiError && !entry.isSidechain) apiError = true;
       for (const it of items) {
         last = Math.max(last, it.ts);
         if (it.kind === 'user') {
@@ -720,6 +722,10 @@ export class Core {
       this.later(sessionId, () => this.detect({ type: 'entry', sessionId, machine: s.machine, entry, item }, catchUp));
       for (const it of items) if (it.kind === 'user' && !entry.isCrossSession) this.later(sessionId, () => this.onUserItem(it));
     }
+    // An API error read after the session went idle (the Stop hook or the poll came first) still raises its failure;
+    // queued after the batch's entries, so a line after the error in this batch forgets it first.
+    if (apiError && this.sessions.get(sessionId)?.status === 'idle')
+      this.later(sessionId, () => this.detect({ type: 'status', sessionId, status: 'idle', at: now() }, catchUp));
     if (catchUp?.gap && catchUp.last) this.closeGap(sessionId);
     repo.setOffset(s.transcriptPath, s.machine, newOffset);
     if (last !== s.lastActivity) {

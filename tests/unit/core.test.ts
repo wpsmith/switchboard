@@ -1120,6 +1120,19 @@ describe('Core: failure asks', () => {
     expect(w.repo.ask(ask.id)).toMatchObject({ answerItemId: echo.id });
   });
 
+  test('an API error read after the session already went idle still raises one failure ask', async () => {
+    w.agents[0] = { ...AGENT, status: 'idle' };
+    stop();
+    await until(() => w.core.snapshot().sessions.find((s) => s.id === SID)?.status === 'idle');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(openAsks().filter((a) => a.kind === 'failure')).toHaveLength(0);
+    fail();
+    const ask = await until(() => openAsks().find((a) => a.kind === 'failure'));
+    expect(ask).toMatchObject({ question: 'The turn stopped with an error.', context: ERROR });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(openAsks().filter((a) => a.kind === 'failure')).toHaveLength(1);
+  });
+
   test('a terminal line after a newer text ask closes both the text ask and the failure', async () => {
     const t = Date.now();
     fail(t);
