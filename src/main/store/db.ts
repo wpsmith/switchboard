@@ -129,4 +129,14 @@ function migrate(db: DatabaseSync) {
       PRAGMA user_version = 4;
     `);
   }
+
+  if (current < 5) {
+    db.exec(`
+      ALTER TABLE items ADD COLUMN mark TEXT;
+      ALTER TABLE sessions ADD COLUMN seen_at INTEGER NOT NULL DEFAULT 0;
+      UPDATE sessions SET seen_at = last_activity;
+      CREATE INDEX items_ts ON items(ts);
+      PRAGMA user_version = 5;
+    `);
+  }
 }

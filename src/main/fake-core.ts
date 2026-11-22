@@ -51,6 +51,8 @@ export class FakeCore {
     const impl: CoreApi = {
       getSnapshot: async () => this.snap,
       getThread: async (id) => threads[id] ?? [],
+      getFeed: async () => [], // T5 gives FakeCore a feed
+      markSeen: nothing,
       send: sent,
       answerOption: sent,
       launch: sent,

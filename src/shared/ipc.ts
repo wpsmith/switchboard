@@ -12,13 +12,18 @@ import type {
   MachineState,
   NotifyEvent,
   DeepPartial,
-  HfModel
+  HfModel,
+  FeedEntry
 } from './types';
 import type { CommandInfo, CommandResult, RunCommand } from './commands';
 
 export interface InboxApi {
   getSnapshot(): Promise<Snapshot>;
   getThread(sessionId: string): Promise<ThreadItem[]>;
+  /** The home feed (spec 5.8): marked items, receipts and gaps since `since`, newest first, at most 500. */
+  getFeed(since: number): Promise<FeedEntry[]>;
+  /** Raises the session's seenAt to `ts` (never lowers it). */
+  markSeen(sessionId: string, ts: number): Promise<void>;
   /** images (spec 6.5, Task 31): pasted, dropped or picked in the composer; saved as PNGs and listed after the text. */
   send(sessionId: string, text: string, askId?: string, images?: ImageUpload[]): Promise<SendResult>;
   answerOption(askId: string, optionIndex: number): Promise<SendResult>;
@@ -101,6 +106,8 @@ export const RUN_COMMAND_CHANNEL = 'inbox:runCommand';
 export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   getSnapshot: 'inbox:getSnapshot',
   getThread: 'inbox:getThread',
+  getFeed: 'inbox:getFeed',
+  markSeen: 'inbox:markSeen',
   send: 'inbox:send',
   answerOption: 'inbox:answerOption',
   markHandled: 'inbox:markHandled',

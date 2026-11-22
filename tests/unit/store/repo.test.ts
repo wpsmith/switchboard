@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { openDb } from '../../../src/main/store/db';
-import { Repo } from '../../../src/main/store/repo';
+import { FEED_MAX, FEED_SQL, Repo } from '../../../src/main/store/repo';
 import type { ThreadItem, Session, Ask, SavedAnswer, Review } from '../../../src/shared/types';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -134,8 +134,10 @@ describe('Repo', () => {
       expect(repo.settings()).toEqual({});
       repo.updateSettings({ notify: { reminderEveryMin: 15 }, hooksOffered: true });
       repo.updateSettings({ classifier: { provider: 'bedrock', setupDismissed: true }, imported: true });
-      expect(repo.settings()).toEqual({ hooksOffered: true, imported: true, classifier: { setupDismissed: true } });
-      expect(repo.settingsBlob()).toEqual({ hooksOffered: true, imported: true, classifier: { setupDismissed: true } });
+      repo.updateSettings({ home: { view: 'home' }, homeSeenAt: 7_000 });
+      const state = { hooksOffered: true, imported: true, classifier: { setupDismissed: true }, homeSeenAt: 7_000 };
+      expect(repo.settings()).toEqual(state);
+      expect(repo.settingsBlob()).toEqual(state);
     } finally {
       cleanup();
     }
@@ -164,7 +166,7 @@ describe('Repo', () => {
       const stmt = db.prepare('PRAGMA table_info(items)');
       const columns = stmt.all() as Array<{ name: string }>;
       const columnNames = columns.map(c => c.name);
-      expect(columnNames).toEqual(['id', 'session_id', 'kind', 'ts', 'text', 'source', 'ask_id', 'review_id']);
+      expect(columnNames).toEqual(['id', 'session_id', 'kind', 'ts', 'text', 'source', 'ask_id', 'review_id', 'mark']);
     } finally {
       cleanup();
     }
@@ -178,17 +180,129 @@ describe('Repo', () => {
       };
       repo.upsertSession(s);
       // Back to the version 3 file an older build left behind.
-      db.exec('ALTER TABLE sessions DROP COLUMN trashed_at; PRAGMA user_version = 3;');
+      db.exec(`ALTER TABLE sessions DROP COLUMN trashed_at; ALTER TABLE sessions DROP COLUMN seen_at;
+               ALTER TABLE items DROP COLUMN mark; DROP INDEX items_ts; PRAGMA user_version = 3;`);
       db.close();
       const again = openDb(path);
-      expect((again.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4);
+      expect((again.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(5);
       const r = new Repo(again);
-      expect(r.listSessions()).toEqual([{ ...s, trashedAt: null }]);
+      expect(r.listSessions()).toEqual([{ ...s, trashedAt: null, seenAt: 1_000 }]);
       r.upsertSession({ ...s, trashedAt: 5_000 });
       expect(r.listSessions()[0].trashedAt).toBe(5_000);
       again.close();
     } finally {
       cleanup();
     }
+  });
+
+  describe('home feed (T1)', () => {
+    const session = (id: string, extra: Partial<Session> = {}): Session => ({
+      id, machine: 'local', name: id, cwd: `/Users/me/Projects/demo/${id}`, transcriptPath: `/Users/me/.claude/projects/demo/${id}.jsonl`,
+      pid: null, status: 'idle', target: { kind: 'none' }, muted: false, lastActivity: 1_000, ...extra
+    });
+    const item = (id: string, sessionId: string, kind: ThreadItem['kind'], ts: number, mark?: ThreadItem['mark']): ThreadItem => ({
+      id, sessionId, kind, ts, text: `${id} text`, ...(mark && { mark })
+    });
+
+    test('seenAt round-trips; a session upserted without it reads back seenAt === lastActivity', () => {
+      const { repo, cleanup } = tempDb();
+      try {
+        repo.upsertSession(session('api-7a', { seenAt: 900, lastActivity: 2_000 }));
+        repo.upsertSession(session('docs-91', { lastActivity: 3_000 }));
+        const byId = Object.fromEntries(repo.listSessions().map((s) => [s.id, s]));
+        expect(byId['api-7a'].seenAt).toBe(900);
+        expect(byId['docs-91'].seenAt).toBe(3_000);
+      } finally {
+        cleanup();
+      }
+    });
+
+    test('addItems stores a mark; setMark sets and clears it', () => {
+      const { repo, cleanup } = tempDb();
+      try {
+        repo.addItems([item('a', 'api-7a', 'agent', 1, 'update'), item('b', 'api-7a', 'agent', 2)]);
+        expect(repo.item('a')?.mark).toBe('update');
+        expect(repo.thread('api-7a').map((i) => i.mark)).toEqual(['update', undefined]);
+        repo.setMark('b', 'turn-end');
+        expect(repo.item('b')?.mark).toBe('turn-end');
+        repo.setMark('b', null);
+        expect(repo.item('b')?.mark).toBeUndefined();
+      } finally {
+        cleanup();
+      }
+    });
+
+    test('feed: marked items, receipts and gaps since the bound, newest first; not unmarked, user, old or trashed items', () => {
+      const { repo, cleanup } = tempDb();
+      try {
+        repo.upsertSession(session('api-7a'));
+        repo.upsertSession(session('old-3d', { trashedAt: 50 }));
+        repo.addItems([
+          item('before', 'api-7a', 'agent', 99, 'update'),
+          item('ask', 'api-7a', 'user', 100),
+          item('upd', 'api-7a', 'agent', 110, 'update'),
+          item('plain', 'api-7a', 'agent', 120),
+          item('rcpt', 'api-7a', 'receipt', 130),
+          item('gap', 'api-7a', 'gap', 140),
+          item('tools', 'api-7a', 'tools', 145),
+          item('user2', 'api-7a', 'user', 150),
+          item('end', 'api-7a', 'agent', 160, 'turn-end'),
+          item('trashed', 'old-3d', 'agent', 170, 'turn-end')
+        ]);
+        const feed = repo.feed(100);
+        expect(feed.map((e) => e.item.id)).toEqual(['end', 'gap', 'rcpt', 'upd']);
+        expect(feed.find((e) => e.item.id === 'upd')?.asked?.id).toBe('ask');
+        expect(feed.find((e) => e.item.id === 'end')?.asked).toBeUndefined();
+      } finally {
+        cleanup();
+      }
+    });
+
+    test(`feed caps at FEED_MAX (${FEED_MAX}), keeping the newest`, () => {
+      const { repo, cleanup } = tempDb();
+      try {
+        repo.upsertSession(session('api-7a'));
+        repo.addItems(Array.from({ length: 600 }, (_, n) => item(`m${n}`, 'api-7a', 'agent', n, 'turn-end')));
+        const feed = repo.feed(0);
+        expect(feed).toHaveLength(500);
+        expect(feed[0].item.id).toBe('m599');
+        expect(feed[499].item.id).toBe('m100');
+      } finally {
+        cleanup();
+      }
+    });
+
+    test('Review Focus 5: the feed query uses the items_ts index', () => {
+      const { db, cleanup } = tempDb();
+      try {
+        const plan = db.prepare(`EXPLAIN QUERY PLAN ${FEED_SQL}`).all(0, FEED_MAX) as { detail: string }[];
+        expect(plan.map((r) => r.detail).join('\n')).toContain('items_ts');
+      } finally {
+        cleanup();
+      }
+    });
+
+    test('lastAgentSinceUser: the newest agent item after the newest user item, or null', () => {
+      const { repo, cleanup } = tempDb();
+      try {
+        repo.addItems([item('A', 'api-7a', 'agent', 1), item('U', 'api-7a', 'user', 2), item('B', 'api-7a', 'agent', 3), item('C', 'api-7a', 'agent', 4)]);
+        expect(repo.lastAgentSinceUser('api-7a')?.id).toBe('C');
+        repo.addItems([item('A', 'docs-91', 'agent', 1), item('U', 'docs-91', 'user', 2)].map((i) => ({ ...i, id: `d-${i.id}` })));
+        expect(repo.lastAgentSinceUser('docs-91')).toBeNull();
+      } finally {
+        cleanup();
+      }
+    });
+
+    test('latestActivity: the newest agent or tools item, never a receipt', () => {
+      const { repo, cleanup } = tempDb();
+      try {
+        repo.addItems([item('a', 'api-7a', 'agent', 1), item('t', 'api-7a', 'tools', 2), item('r', 'api-7a', 'receipt', 3), item('u', 'api-7a', 'user', 4)]);
+        expect(repo.latestActivity('api-7a')?.id).toBe('t');
+        expect(repo.latestActivity('none')).toBeNull();
+      } finally {
+        cleanup();
+      }
+    });
   });
 });

@@ -37,6 +37,10 @@ export interface Session {
   lastActivity: number;
   /** When it was removed from Switchboard (spec 6.11); null or missing while it shows. Its ~/.claude files stay. */
   trashedAt?: number | null;
+  /** Seen up to here: when the user last had its thread open, or Mark read's time. The store always fills it in. */
+  seenAt?: number;
+  /** Its latest agent message or tool-run summary, raw. In the Snapshot only, never stored. */
+  activity?: { text: string; ts: number };
 }
 
 export type ThreadItemKind = 'agent' | 'user' | 'tools' | 'receipt' | 'review' | 'gap';
@@ -50,9 +54,17 @@ export interface ThreadItem {
   source?: 'app' | 'terminal';
   askId?: string;
   reviewId?: string;
+  /** `update`: it answers a status request; `turn-end`: the last agent line of a finished turn. */
+  mark?: 'update' | 'turn-end';
 }
 
-export type AskKind = 'question-prompt' | 'text' | 'permission' | 'trust' | 'review' | 'machine';
+/** A home feed row (spec 5.8); `asked` is the status request an `update` answers. */
+export interface FeedEntry {
+  item: ThreadItem;
+  asked?: ThreadItem;
+}
+
+export type AskKind = 'question-prompt' | 'text' | 'permission' | 'trust' | 'review' | 'machine' | 'failure';
 export type AskState = 'open' | 'answered' | 'answered-in-terminal' | 'handled';
 
 export interface Ask {
@@ -152,6 +164,10 @@ export interface Settings {
   hooksOffered?: boolean;
   /** Set once the first-launch import has read every transcript; unset means it hasn't finished (spec 6.2). */
   imported?: boolean;
+  /** The home pane (home feed spec 5.7). */
+  home: { view: 'home' | 'overview'; sortOrder: 'oldest' | 'newest' };
+  /** App state: when the user last chose Mark all as seen; unset means everything since yesterday is new. */
+  homeSeenAt?: number;
 }
 
 export interface Snapshot {
