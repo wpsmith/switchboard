@@ -186,6 +186,11 @@ export class Core {
     this.api = {
       getSnapshot: async () => this.snapshot(),
       getThread: async (id, beforeId) => repo.thread(id, THREAD_PAGE, beforeId),
+      getFeed: async (since) => repo.feed(since),
+      markSeen: async (id, ts) => {
+        const s = this.sessions.get(id);
+        if (s) this.store({ ...s, seenAt: Math.max(s.seenAt ?? s.lastActivity, ts) });
+      },
       send: (id, text, askId, images) => this.send(id, text, askId, images),
       answerOption: (askId, i) => this.answerOption(askId, i),
       markHandled: async (id) => this.updateAsk(id, markHandled),
