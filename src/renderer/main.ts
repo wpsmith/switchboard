@@ -4,19 +4,23 @@ import './styles.css';
 import mark from '../../build/logo-mark.svg?raw';
 import type { Snapshot } from '../shared/types';
 import { currentView, mount, navigate, refresh, setSnapshot } from './router';
-import { openAsks, renderSidebar } from './views/sidebar';
+import { renderSidebar } from './views/sidebar';
 import { flashAsk } from './views/pins';
+import { paintSwitcher } from './views/home';
 
 import.meta.glob('./views/*.ts', { eager: true });
 
 const CLOCK_TICK_MS = 30_000;
 
 document.querySelector('.brand')!.insertAdjacentHTML('afterbegin', mark);
-mount(document.getElementById('side')!, document.getElementById('main')!, renderSidebar);
+mount(document.getElementById('side')!, document.getElementById('main')!, (root) => {
+  renderSidebar(root);
+  paintSwitcher(); // leaving the home pane unpresses the switcher
+});
 
 let started = false;
 
-/** Takes each Snapshot; the first one also opens the oldest ask's session, or the first session. */
+/** Takes each Snapshot; the first one also opens the home pane (home feed spec 5.1). */
 function take(s: Snapshot): void {
   setSnapshot(s);
   const ver = document.querySelector<HTMLElement>('.bar .ver')!;
@@ -24,9 +28,7 @@ function take(s: Snapshot): void {
   ver.title = s.version ? `Switchboard version ${s.version}` : '';
   if (started) return;
   started = true;
-  if (currentView()) return; // main already asked for a session
-  const id = openAsks(s).find((a) => a.sessionId)?.sessionId ?? s.sessions.find((x) => x.trashedAt == null)?.id;
-  if (id) navigate({ kind: 'session', id, tab: 'thread' });
+  if (!currentView()) navigate({ kind: 'home' }); // unless main already asked for a session
 }
 
 window.inbox.onSnapshot(take);

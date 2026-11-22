@@ -293,6 +293,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     const f = FakeCore.fromFile(fs.readFileSync(fake, 'utf8'), process.env.SWITCHBOARD_CLAUDE_SETTINGS ? settingsHooks : undefined);
     ipcMain.handle('inbox:__calls', () => f.calls);
     ipcMain.on('inbox:__notify', (_e, n: NotifyRequest) => f.emitNotify(n)); // tests emit from main, never a page
+    ipcMain.on('inbox:__patch', (_e, p: Partial<Snapshot>) => f.patch(p)); // likewise: a Snapshot change from Core
     f.on('notify', (n) => onNotify(f.api, n));
     f.on('navigate', (n) => {
       if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });

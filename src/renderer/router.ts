@@ -11,7 +11,7 @@ export type View =
   | { kind: 'hook' }
   | { kind: 'review'; id: string }
   | { kind: 'signin'; machine: string }
-  | { kind: 'empty' }; // no agents left to show (spec 6.11)
+  | { kind: 'home' }; // the home pane: Home, Overview or Focus (home feed spec 5.1)
 
 type Render = (root: HTMLElement, v: View) => void;
 
@@ -92,3 +92,10 @@ export const machineOf = (s: Session): Machine | undefined => snap?.machines.fin
 export const online = (s: Session): boolean => machineOf(s)?.state === 'connected';
 /** Replies and quick answers need a pane to type into on a connected machine. */
 export const canSend = (s: Session): boolean => online(s) && s.target.kind !== 'none';
+
+/** Why replies can't be sent to `s` (its machine is off, or no pane to type into), or null when they can. */
+export function cantReply(s: Session): string | null {
+  const m = machineOf(s);
+  if (m?.state !== 'connected') return `${m?.label ?? s.machine} is ${STATE_WORD[m?.state ?? 'unreachable']}`;
+  return s.target.kind === 'none' ? 'Not in tmux or herdr' : null;
+}

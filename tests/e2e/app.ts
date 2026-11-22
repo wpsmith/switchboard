@@ -5,6 +5,7 @@ import { _electron as electron, type ElectronApplication, type Page } from 'play
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import type { Snapshot } from '../../src/shared/types';
 
 const REPO = path.resolve(import.meta.dirname, '../..');
 export const FIXTURE = path.join(REPO, 'tests/fixtures/snapshot-core.json');
@@ -49,3 +50,20 @@ export async function launchFake(fixture = FIXTURE, extraArgs: string[] = [], ex
     }
   };
 }
+
+/** Opens an agent's thread from its sidebar row (launch shows the home pane, not an agent). */
+export async function openAgent(w: Page, name: string): Promise<void> {
+  await w.locator('.side .swipe .item', { hasText: name }).first().click();
+  await w.locator('.main .head .name', { hasText: name }).first().waitFor();
+}
+
+/** Replaces parts of FakeCore's Snapshot and pushes it, the way Core pushes a change. */
+export async function patchSnapshot(app: ElectronApplication, p: Partial<Snapshot>): Promise<void> {
+  await app.evaluate(({ ipcMain }, p) => void ipcMain.emit('inbox:__patch', {}, p), p);
+}
+
+export type FakeCall = { method: string; args: unknown[] };
+
+/** Every call the window made to FakeCore, in order. */
+export const fakeCalls = (w: Page): Promise<FakeCall[]> =>
+  w.evaluate(() => (window as unknown as { inbox: { __calls(): Promise<FakeCall[]> } }).inbox.__calls());

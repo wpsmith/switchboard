@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FIXTURE, launchFake, menuHookFile, type FakeApp } from './app';
+import { HOME_COMMANDS } from '../../src/main/commands/home';
 import type { Snapshot } from '../../src/shared/types';
 
 const { threads: _threads, ...SNAPSHOT } = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
@@ -21,7 +22,7 @@ test('listCommands and executeCommand reach the FakeCore, and its call log recor
     const inbox = (window as unknown as { inbox: Api }).inbox;
     return { list: await inbox.listCommands(), run: await inbox.executeCommand('no.such', { x: 1 }), calls: await inbox.__calls() };
   });
-  expect(r.list).toEqual([]);
+  expect(r.list).toEqual(HOME_COMMANDS); // FakeCore registers the home commands, as Core does
   expect(r.run.ok).toBe(false);
   expect(r.calls).toContainEqual({ method: 'executeCommand', args: ['no.such', { x: 1 }] });
 });
