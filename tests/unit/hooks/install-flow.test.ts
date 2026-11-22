@@ -11,6 +11,7 @@ import { build } from 'vite';
 import type { HookMessage } from '../../../src/shared/types';
 import { startHookServer } from '../../../src/main/notify/hook-server';
 import { hookCommand, hookScript, hookSetup } from '../../../src/main/hooks/install-flow';
+import { planHookEdit } from '../../../src/main/hooks/settings-edit';
 
 const REPO = path.resolve(import.meta.dirname, '../../..');
 const FIXTURE = fs.readFileSync(path.join(REPO, 'tests/fixtures/settings-hooks.json'), 'utf8');
@@ -129,7 +130,8 @@ describe('hookSetup', () => {
   it('plans the notify.sh swap, applies it with a backup of the original bytes, then needs nothing', async () => {
     const file = path.join(tmp, 'settings.json');
     fs.writeFileSync(file, FIXTURE);
-    const flow = hookSetup(file, CMD, () => new Date('2026-11-19T09:18:00.000Z'));
+    const backups = path.join(tmp, 'data', 'backups');
+    const flow = hookSetup(file, CMD, backups, () => new Date('2026-11-19T09:18:00.000Z'));
 
     const plan = await flow.hookPlan();
     expect(plan.needed).toBe(true);
@@ -139,8 +141,11 @@ describe('hookSetup', () => {
     expect(fs.readFileSync(file, 'utf8')).toBe(FIXTURE); // planning never writes
 
     const { backupPath } = await flow.hookApply();
-    expect(backupPath).toBe(`${file}.switchboard-backup-20261119T091800`);
+    expect(backupPath.startsWith(path.join(backups, 'claude-user') + path.sep)).toBe(true);
+    expect(fs.statSync(backupPath).mode & 0o777).toBe(0o600);
     expect(fs.readFileSync(backupPath, 'utf8')).toBe(FIXTURE);
+    expect(fs.readdirSync(tmp).filter((n) => n.includes('.switchboard-backup-'))).toEqual([]);
+    expect(fs.readFileSync(file, 'utf8')).toBe(planHookEdit(FIXTURE, CMD).after);
     const after = JSON.parse(fs.readFileSync(file, 'utf8'));
     expect(after.hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: `${CMD} stop`, timeout: 5 }] }]);
     expect(after.hooks.Notification).toEqual([{ hooks: [{ type: 'command', command: `${CMD} notification`, timeout: 5 }] }]);
@@ -155,7 +160,7 @@ describe('hookSetup', () => {
       Stop: [{ hooks: [{ type: 'command', command: `${OLD} stop`, timeout: 5 }] }],
       Notification: [{ hooks: [{ type: 'command', command: `${OLD} notification`, timeout: 5 }] }]
     } }, null, 2));
-    const flow = hookSetup(file, CMD);
+    const flow = hookSetup(file, CMD, path.join(tmp, 'data', 'backups'));
     expect(await flow.hookPlan()).toMatchObject({ needed: true, update: true });
     await flow.hookApply();
     const after = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -180,14 +185,14 @@ describe('hookSetup', () => {
       fs.writeFileSync(script, '');
       const file = settingsWith('other-build.json', hookCommand(ELECTRON, script));
       const before = fs.readFileSync(file, 'utf8');
-      expect(await hookSetup(file, CMD).hookPlan()).toMatchObject({ needed: false, update: false });
-      await hookSetup(file, CMD).hookApply();
+      expect(await hookSetup(file, CMD, path.join(tmp, 'data', 'backups')).hookPlan()).toMatchObject({ needed: false, update: false });
+      await hookSetup(file, CMD, path.join(tmp, 'data', 'backups')).hookApply();
       expect(fs.readFileSync(file, 'utf8')).toBe(before);
     });
 
     it('is offered as an update once its script is gone', async () => {
       const file = settingsWith('gone-build.json', hookCommand(ELECTRON, path.join(tmp, 'gone/out/hook/switchboard-hook.js')));
-      expect(await hookSetup(file, CMD).hookPlan()).toMatchObject({ needed: true, update: true });
+      expect(await hookSetup(file, CMD, path.join(tmp, 'data', 'backups')).hookPlan()).toMatchObject({ needed: true, update: true });
     });
   });
 });

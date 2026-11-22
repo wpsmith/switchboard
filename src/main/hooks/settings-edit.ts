@@ -1,4 +1,6 @@
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync } from 'fs';
+import { readFile } from 'fs/promises';
+import { hashText, writeSettingsFile } from '../claude-settings/write';
 
 export interface HookEditResult {
   after: string;
@@ -162,22 +164,16 @@ function generateDiff(before: string[], after: string[]): string {
   return lines.join('\n');
 }
 
-export function applyHookEdit(
-  settingsPath: string,
-  hookCmd: string,
-  now: Date
-): ApplyResult {
-  const original = readFileSync(settingsPath, 'utf-8');
-
-  // Create backup with timestamp
-  const timestamp = now.toISOString().replace(/[-:]/g, '').split('.')[0];
-  const backupPath = `${settingsPath}.switchboard-backup-${timestamp}`;
-
-  writeFileSync(backupPath, original, 'utf-8');
-
-  // Apply the edit
-  const result = planHookEdit(original, hookCmd);
-  writeFileSync(settingsPath, result.after, 'utf-8');
-
-  return { backupPath };
+/** Applies the plan through writeSettingsFile: a 0600 backup in the data folder first, then an atomic write (spec 5.5). */
+export async function applyHookEdit(settingsPath: string, hookCmd: string, o: { backupsDir: string; now: Date }): Promise<ApplyResult> {
+  const original = await readFile(settingsPath, 'utf-8');
+  const { after } = planHookEdit(original, hookCmd);
+  const r = await writeSettingsFile({ path: settingsPath, kind: 'claude-user', readOnly: false, format: 'json' }, after, hashText(original), {
+    saveAnyway: true,
+    backupsDir: o.backupsDir,
+    rulePattern: null,
+    now: () => o.now
+  });
+  if (!r.ok) throw new Error(r.message);
+  return { backupPath: r.backup ?? '' }; // never null: the file was just read, and a missing one is a conflict
 }

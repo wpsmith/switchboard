@@ -41,7 +41,7 @@ const FIRST_CHECK_MS = 60_000; // spec 6.12
 const CHECK_EVERY_MS = 6 * 3_600_000;
 
 const paths = appPaths();
-const settingsHooks = hookSetup(paths.claudeSettings, hookCommand(process.execPath, hookScript(__dirname)));
+const settingsHooks = hookSetup(paths.claudeSettings, hookCommand(process.execPath, hookScript(__dirname)), paths.backupsDir);
 fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 }); // holds thread text and the hook socket
 // Electron's own files and the single-instance lock follow the data folder, so test runs stay apart.
 app.setPath('userData', paths.dataDir);

@@ -18,12 +18,12 @@ export function hookCommand(appExe: string, hookJs: string): string {
 export type HookSetup = Pick<CoreApi, 'hookPlan' | 'hookApply'>;
 
 /** The plan and the edit behind the hook-setup view (spec 6.9), on `settingsPath`. */
-export function hookSetup(settingsPath: string, hookCmd: string, now: () => Date = () => new Date()): HookSetup {
+export function hookSetup(settingsPath: string, hookCmd: string, backupsDir: string, now: () => Date = () => new Date()): HookSetup {
   return {
     hookPlan: async () => {
       const p = planHookEdit(readFileSync(settingsPath, 'utf8'), hookCmd);
       return { needed: p.removed + p.added > 0, update: p.update, diff: p.diff, settingsPath };
     },
-    hookApply: async () => applyHookEdit(settingsPath, hookCmd, now())
+    hookApply: () => applyHookEdit(settingsPath, hookCmd, { backupsDir, now: now() })
   };
 }

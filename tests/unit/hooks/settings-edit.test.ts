@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, realpathSync, chmodSync, statSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { planHookEdit, applyHookEdit } from '../../../src/main/hooks/settings-edit.js';
+import { stableId } from '../../../src/main/claude-settings/write.js';
 
 describe('planHookEdit with real nested shape', () => {
   const fixtureContent = readFileSync(
@@ -131,31 +132,43 @@ describe('planHookEdit with real nested shape', () => {
 });
 
 describe('applyHookEdit', () => {
-  it('writes a timestamped backup with original bytes', () => {
-    const tmpDir = mkdtempSync(join(tmpdir(), 'settings-edit-test-'));
+  it('writes through writeSettingsFile: a 0600 backup of the original bytes in the data folder, none beside the file', async () => {
+    const tmpDir = realpathSync(mkdtempSync(join(tmpdir(), 'settings-edit-test-')));
     const settingsPath = join(tmpDir, 'settings.json');
+    const backupsDir = join(tmpDir, 'data', 'backups');
     const originalContent = readFileSync(
       new URL('../../fixtures/settings-hooks.json', import.meta.url),
       'utf-8'
     );
-    writeFileSync(settingsPath, originalContent, 'utf-8');
+    writeFileSync(settingsPath, originalContent, { mode: 0o644 });
+    chmodSync(settingsPath, 0o644);
 
     const now = new Date('2026-11-19T09:18:00.000Z');
     const hookCmd = '/usr/local/bin/switchboard-hook';
 
-    const result = applyHookEdit(settingsPath, hookCmd, now);
+    const result = await applyHookEdit(settingsPath, hookCmd, { backupsDir, now });
 
     expect(result.backupPath).toBe(
-      `${settingsPath}.switchboard-backup-20261119T091800`
+      join(backupsDir, 'claude-user', stableId(settingsPath), 'settings.json.2026-11-19T09-18-00.000Z.bak')
     );
-
-    const backupContent = readFileSync(result.backupPath, 'utf-8');
-    expect(backupContent).toBe(originalContent);
+    expect(statSync(result.backupPath).mode & 0o777).toBe(0o600);
+    expect(readFileSync(result.backupPath, 'utf-8')).toBe(originalContent);
+    expect(readdirSync(tmpDir).sort()).toEqual(['data', 'settings.json']);
 
     const updatedContent = readFileSync(settingsPath, 'utf-8');
-    const parsed = JSON.parse(updatedContent);
-    expect(parsed.hooks.Stop[0].hooks[0].command).toContain('switchboard-hook');
+    expect(updatedContent).toBe(planHookEdit(originalContent, hookCmd).after);
+    expect(statSync(settingsPath).mode & 0o777).toBe(0o644); // never loosened or tightened
 
+    rmSync(tmpDir, { recursive: true });
+  });
+
+  it('a file that is not strict JSON throws, with nothing written or backed up', async () => {
+    const tmpDir = realpathSync(mkdtempSync(join(tmpdir(), 'settings-edit-test-')));
+    const settingsPath = join(tmpDir, 'settings.json');
+    writeFileSync(settingsPath, '{"a":1,}'); // a trailing comma: not strict JSON, so planning throws first
+    await expect(applyHookEdit(settingsPath, '/usr/local/bin/switchboard-hook', { backupsDir: join(tmpDir, 'b'), now: new Date() })).rejects.toThrow();
+    expect(readFileSync(settingsPath, 'utf-8')).toBe('{"a":1,}');
+    expect(readdirSync(tmpDir)).toEqual(['settings.json']);
     rmSync(tmpDir, { recursive: true });
   });
 });

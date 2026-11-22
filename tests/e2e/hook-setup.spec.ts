@@ -18,6 +18,11 @@ let fixture: string; // the core fixture as a first run: no hooksOffered flag
 const calls = (a: FakeApp) => a.window.evaluate(() => (window as unknown as { inbox: { __calls(): Promise<Call[]> } }).inbox.__calls());
 const launch = () => launchFake(fixture, [], { SWITCHBOARD_CLAUDE_SETTINGS: settings });
 const setup = (a: FakeApp) => a.window.locator('.hooks');
+/** Every .bak under <data>/backups/claude-user/<id>/. */
+const backupsOf = (a: FakeApp) => {
+  const root = path.join(a.dataDir, 'backups', 'claude-user');
+  return fs.readdirSync(root).flatMap((id) => fs.readdirSync(path.join(root, id)).filter((n) => n.endsWith('.bak')).map((n) => path.join(root, id, n)));
+};
 
 test.beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-settings-'));
@@ -42,11 +47,14 @@ test('first run shows the planned change, and Replace notify.sh makes it with a 
   await expect(setup(f)).toContainText(settings);
   await setup(f).getByRole('button', { name: 'Replace notify.sh' }).click();
 
-  await expect(setup(f).getByRole('status')).toContainText('.switchboard-backup-');
-  const backups = fs.readdirSync(dir).filter((n) => n.startsWith('settings.json.switchboard-backup-'));
+  // The backup goes to the data folder, 0600, never beside the file (spec 5.5).
+  await expect(setup(f).getByRole('status')).toContainText(path.join(f.dataDir, 'backups', 'claude-user'));
+  const backups = backupsOf(f);
   expect(backups).toHaveLength(1);
-  expect(fs.readFileSync(path.join(dir, backups[0]), 'utf8')).toBe(ORIGINAL);
-  await expect(setup(f).getByRole('status')).toContainText(path.join(dir, backups[0]));
+  expect(fs.readFileSync(backups[0], 'utf8')).toBe(ORIGINAL);
+  expect(fs.statSync(backups[0]).mode & 0o777).toBe(0o600);
+  await expect(setup(f).getByRole('status')).toContainText(backups[0]);
+  expect(fs.readdirSync(dir)).toEqual(['settings.json']);
   const after = fs.readFileSync(settings, 'utf8');
   expect(after).not.toContain('notify.sh');
   expect(JSON.parse(after).hooks.Stop[0].hooks[0].command).toMatch(/^ELECTRON_RUN_AS_NODE=1 ".+" ".+switchboard-hook\.js" stop$/);
@@ -58,7 +66,7 @@ test('first run shows the planned change, and Replace notify.sh makes it with a 
   await openAgent(f.window, 'claymore-b8'); // launch shows the home pane
   await expect(f.window.locator('.head .name')).toHaveText('claymore-b8'); // the inbox, as usual
   await expect(setup(f)).toHaveCount(0);
-  expect(fs.readdirSync(dir)).toHaveLength(2); // nothing written again
+  expect(fs.readdirSync(dir)).toEqual(['settings.json']); // nothing written again
 });
 
 test('Not now sets the flag, leaves settings.json alone, and Notification settings can reopen it', async () => {
@@ -87,7 +95,8 @@ test('at any start, a Switchboard hook from an older app path is offered as an u
   await expect(setup(f).locator('pre')).toContainText('/Users/me/old/');
   await expect(f.window.locator('.head .name')).toHaveText("Update Switchboard's hook");
   await setup(f).getByRole('button', { name: 'Update the hook' }).click();
-  await expect(setup(f).getByRole('status')).toContainText('.switchboard-backup-');
+  await expect(setup(f).getByRole('status')).toContainText(path.join(f.dataDir, 'backups', 'claude-user'));
+  expect(backupsOf(f)).toHaveLength(1);
   const after = JSON.parse(fs.readFileSync(settings, 'utf8'));
   expect(after.hooks.Stop).toHaveLength(1);
   expect(after.hooks.Stop[0].hooks).toHaveLength(1);

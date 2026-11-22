@@ -24,3 +24,16 @@ export interface SettingsProvider {
   list(machine: MachineId): Promise<SettingsFileRef[]>;
   schemaFor(ref: SettingsFileRef): Promise<object | null>;
 }
+
+/** Why writeSettingsFile wrote nothing, or (for 'write' after the rename) why the read-back failed (spec 5.5). */
+export type WriteRefusal = 'not-listed' | 'read-only' | 'syntax' | 'shape' | 'rule' | 'conflict' | 'backup' | 'write';
+export type WriteResult =
+  | { ok: true; hash: string; backup: string | null; created: boolean; createdDir: boolean; mode: number; at: number }
+  | { ok: false; reason: WriteRefusal; message: string; rules?: string[]; line?: number };
+export interface BackupInfo {
+  file: string;
+  at: number;
+  size: number;
+  /** A `<name>.switchboard-backup-*` beside the file, from before backups moved to the data folder; never pruned. */
+  older: boolean;
+}
