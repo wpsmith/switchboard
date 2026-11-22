@@ -24,3 +24,6 @@ export interface SettingsProvider {
   list(machine: MachineId): Promise<SettingsFileRef[]>;
   schemaFor(ref: SettingsFileRef): Promise<object | null>;
 }
+
+/** A suggested rule's risk (plan Task 6, 10). */
+export type Risk = 'low' | 'medium' | 'high';
