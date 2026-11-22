@@ -3,12 +3,9 @@
 // Marks and failures come from real transcripts, so these run the built app against real tmux and the stub transcript.
 // MOCK: tests/stubs/claude stands in for Claude Code (main spec 7). tmux is real, on a private server.
 import { test, expect } from '@playwright/test';
-import type { Ask, Snapshot, ThreadItem } from '../../src/shared/types';
+import type { Ask, FeedEntry, Snapshot } from '../../src/shared/types';
 import { launchAccept, type Accept } from './harness';
 
-// The shapes T1 adds; declared here so the test doesn't wait on them to compile.
-type Mark = 'update' | 'turn-end';
-interface FeedEntry { item: ThreadItem & { mark?: Mark }; asked?: ThreadItem }
 interface Inbox { getFeed(since: number): Promise<FeedEntry[]>; getSnapshot(): Promise<Snapshot> }
 
 let acc: Accept;
@@ -19,9 +16,12 @@ test.afterEach(async () => { await acc?.close(); });
 const DETECT_MS = 15_000;
 
 const feed = () => acc.window.evaluate(() => (window as unknown as { inbox: Inbox }).inbox.getFeed(0));
-const openAsks = async () => (await acc.window.evaluate(() => (window as unknown as { inbox: Inbox }).inbox.getSnapshot()))
-  .asks.filter((a: Ask) => a.state === 'open');
+const snapshot = () => acc.window.evaluate(() => (window as unknown as { inbox: Inbox }).inbox.getSnapshot());
+const openAsks = async () => (await snapshot()).asks.filter((a: Ask) => a.state === 'open');
 const entry = async (text: string) => (await feed()).find((e) => e.item.text === text);
+// turnFinished runs only when the discovery poll sees busy turn into idle, so wait until the app has seen busy.
+const seenBusy = (name: string) => expect.poll(async () => (await snapshot()).sessions.find((x) => x.name === name)?.status,
+  { message: `${name} reads busy`, timeout: DETECT_MS }).toBe('busy');
 
 test.describe('home feed', () => {
   // Spec 5.8 (2): "Also update: status requests typed in the terminal (onUserItem with source: 'terminal') now count too.
@@ -42,6 +42,7 @@ test.describe('home feed', () => {
   test("a turn's last agent line gets turn-end", async () => {
     const s = await acc.addSession('docs-91');
     await s.setStatus('busy');
+    await seenBusy('docs-91');
     await s.say('Totals match last month.');
     await s.setStatus('idle');
     await expect.poll(async () => (await entry('Totals match last month.'))?.item.mark,
@@ -54,12 +55,13 @@ test.describe('home feed', () => {
   test('an API error, then idle, raises one failure ask with a failed panel', async () => {
     const s = await acc.addSession('eval-12');
     await s.setStatus('busy');
+    await seenBusy('eval-12');
     await s.sayApiError('API Error: 529 overloaded. Retried 10 times, then stopped.');
     await s.setStatus('idle');
 
-    await expect.poll(async () => (await openAsks()).filter((a) => (a.kind as string) === 'failure').length,
+    await expect.poll(async () => (await openAsks()).filter((a) => a.kind === 'failure').length,
       { message: 'one open failure ask', timeout: DETECT_MS }).toBe(1);
-    const [ask] = (await openAsks()).filter((a) => (a.kind as string) === 'failure');
+    const [ask] = (await openAsks()).filter((a) => a.kind === 'failure');
     expect(ask.question).toBe('The turn stopped with an error.');
     expect(ask.context).toContain('529 overloaded');
 
