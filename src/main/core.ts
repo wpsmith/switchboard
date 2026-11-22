@@ -159,6 +159,10 @@ export class Core {
   private caughtUp = new Map<string, number>(); // ask id -> when a catch-up read stored it without notifying
   private appSent = new Map<string, { text: string; askId?: string }[]>();
   private wantUpdate = new Set<string>();
+  /** Sessions whose turn ended, with the item marked turn-end (null: none); a late agent line takes the mark (Review Focus 2). */
+  private turnEnd = new Map<string, string | null>();
+  /** Each session's latest agent or tools item, for the Snapshot. */
+  private activity = new Map<string, { text: string; ts: number }>();
   private reminded = new Map<string, number[]>();
   private hooks = new Map<string, HookMessage>(); // the last hook message per session: where its terminal is
   private screening = new Set<string>();
@@ -294,7 +298,11 @@ export class Core {
     if (firstLaunch && this.deps.detector.modelMinChars !== null)
       this.imported = repo.unaskedAgentItems(now() - STALE_MS, this.deps.detector.modelMinChars, RECHECK_MAX);
     this.checkImported();
-    for (const s of repo.listSessions()) this.sessions.set(s.id, s);
+    for (const s of repo.listSessions()) {
+      this.sessions.set(s.id, s);
+      const a = repo.latestActivity(s.id);
+      if (a) this.activity.set(s.id, { text: a.text, ts: a.ts });
+    }
     // Seed reminder clocks for existing open asks so they don't burst at first poll (Ruling 25)
     for (const a of repo.openAsks()) this.caughtUp.set(a.id, now());
     this.addMachines(this.deps.runners);
@@ -387,7 +395,10 @@ export class Core {
       ...(this.importing && { importing: this.importing }),
       ...(this.deps.version && { version: this.deps.version }),
       machines: [...this.machines.values()],
-      sessions: [...this.sessions.values()],
+      sessions: [...this.sessions.values()].map((s) => {
+        const activity = this.activity.get(s.id);
+        return activity ? { ...s, activity } : s;
+      }),
       asks: noQuickAnswers(boundedAsks, allAsks),
       todos: repo.todos(),
       reviews: repo.reviews(),
@@ -411,6 +422,8 @@ export class Core {
   /** The session whose thread the UI shows, if any; an update you're looking at needs no panel. */
   setViewing(sessionId: string | null): void {
     this.viewing = sessionId;
+    const s = sessionId === null ? undefined : this.sessions.get(sessionId);
+    if (s) this.store({ ...s, seenAt: Math.max(s.seenAt ?? 0, this.deps.now()) });
   }
 
   hookEvent(m: HookMessage): void {
@@ -614,7 +627,7 @@ export class Core {
     for (const old of ended) this.setStatus({ ...old, status: 'ended' }, old);
     for (const l of live) {
       const old = this.sessions.get(l.id);
-      this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now(), trashedAt: old?.trashedAt ?? null }, old);
+      this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now(), trashedAt: old?.trashedAt ?? null, seenAt: old?.seenAt ?? this.deps.now() }, old);
       // Auto-open newly discovered sessions that match a recent launch (T21b)
       if (!old) this.checkLaunchedMatch(l);
     }
@@ -648,6 +661,7 @@ export class Core {
     if (old && JSON.stringify(old) === JSON.stringify(s)) return;
     this.store(s);
     if (!old || old.status === s.status) return;
+    if (s.status === 'busy') this.turnEnd.delete(s.id);
     // Busy again after it was seen waiting on the hook's prompt; a busy that only catches up with the turn that asked doesn't count.
     const waited = this.notBusyAt.get(s.id);
     if (s.status === 'busy' && waited !== undefined) this.later(s.id, () => this.closeHookAsks(s.id, waited));
@@ -691,7 +705,15 @@ export class Core {
       if (catchUp?.gap) this.countGap(sessionId, items);
       for (const it of items) {
         last = Math.max(last, it.ts);
-        if (it.kind === 'agent' && !(catchUp && now() - it.ts > QUIET_MS)) this.maybeUpdate(s, it);
+        if (it.kind === 'user') {
+          this.turnEnd.delete(sessionId);
+          if (it.source === 'terminal' && isStatusRequest(it.text)) this.wantUpdate.add(sessionId); // a reply in this batch is marked
+        }
+        if ((it.kind === 'agent' || it.kind === 'tools') && it.ts >= (this.activity.get(sessionId)?.ts ?? -Infinity))
+          this.activity.set(sessionId, { text: it.text, ts: it.ts });
+        if (it.kind !== 'agent') continue;
+        const update = this.maybeUpdate(s, it, !!catchUp && now() - it.ts > QUIET_MS);
+        if (this.turnEnd.has(sessionId) && this.sessions.get(sessionId)?.status !== 'busy') this.setTurnEnd(sessionId, update ? null : it);
       }
       const item = items.find((i) => i.id === entry.uuid && i.kind === 'agent') ?? null;
       if (entry.type === 'assistant' && !entry.isSidechain) this.later(sessionId, () => this.closeHookAsks(sessionId, entry.ts));
@@ -700,7 +722,10 @@ export class Core {
     }
     if (catchUp?.gap && catchUp.last) this.closeGap(sessionId);
     repo.setOffset(s.transcriptPath, s.machine, newOffset);
-    if (last !== s.lastActivity) this.store({ ...this.sessions.get(sessionId)!, lastActivity: last });
+    if (last !== s.lastActivity) {
+      const cur = this.sessions.get(sessionId)!;
+      this.store({ ...cur, lastActivity: last, ...(this.viewing === sessionId && { seenAt: Math.max(cur.seenAt ?? 0, last) }) });
+    }
     this.changed();
   }
 
@@ -742,9 +767,22 @@ export class Core {
     return i < 0 ? undefined : list.splice(i, 1)[0];
   }
 
-  private maybeUpdate(s: Session, item: ThreadItem): void {
-    if (!this.wantUpdate.delete(s.id) || this.viewing === s.id) return;
-    this.notify({ event: 'update', sessionId: s.id, askId: null, title: s.name, body: item.text, options: [] });
+  /** Marks the agent's reply to a status request `update`; `quiet` (an old catch-up line) and a viewed thread get no panel. */
+  // ponytail: wantUpdate is in memory, so a status request pending across a restart is not marked.
+  private maybeUpdate(s: Session, item: ThreadItem, quiet: boolean): boolean {
+    if (!this.wantUpdate.delete(s.id)) return false;
+    this.deps.repo.setMark(item.id, 'update');
+    if (!quiet && this.viewing !== s.id) this.notify({ event: 'update', sessionId: s.id, askId: null, title: s.name, body: item.text, options: [] });
+    return true;
+  }
+
+  /** Moves the session's turn-end mark to `item` (null: the turn ended on an update, which keeps its mark). */
+  private setTurnEnd(sessionId: string, item: ThreadItem | null): void {
+    const old = this.turnEnd.get(sessionId);
+    if (old) this.deps.repo.setMark(old, null);
+    if (item) this.deps.repo.setMark(item.id, 'turn-end');
+    this.turnEnd.set(sessionId, item?.id ?? null);
+    this.changed();
   }
 
   private onUserItem(item: ThreadItem): void {
@@ -1024,7 +1062,15 @@ export class Core {
   }
 
   private turnFinished(s: Session): void {
+    this.later(s.id, () => this.markTurnEnd(s.id));
     this.notify({ event: 'turn-finished', sessionId: s.id, askId: null, title: s.name, body: 'Finished its turn', options: [] });
+  }
+
+  /** The turn's last agent line so far gets turn-end, unless it is an update. */
+  private markTurnEnd(sessionId: string): void {
+    const it = this.deps.repo.lastAgentSinceUser(sessionId);
+    this.turnEnd.delete(sessionId); // nothing to clear yet: this is the turn's first mark
+    this.setTurnEnd(sessionId, it && it.mark !== 'update' ? it : null);
   }
 
   private notify(n: NotifyRequest): void {
