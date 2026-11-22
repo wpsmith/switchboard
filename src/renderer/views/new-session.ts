@@ -3,8 +3,9 @@
 import type { LaunchForm } from '../../shared/types';
 import { finalSlug, slug } from '../../main/exec/quote';
 import { chosenSettings } from '../../main/launch/settings-files';
-import { esc } from '../format';
-import { registerView, snapshot, STATE_WORD } from '../router';
+import { esc, home } from '../format';
+import { currentView, navigate, registerView, snapshot, STATE_WORD } from '../router';
+import { execute } from '../commands';
 
 const FOLDER_SVG = '<svg viewBox="0 0 20 16" width="17" height="14" aria-hidden="true"><path d="M1 3a2 2 0 0 1 2-2h4.2l2 2H17a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="currentColor"/></svg>';
 const DEFAULT_DIR = '~/Projects/personal/assistant'; // the prototype's default
@@ -33,6 +34,25 @@ const machineOptions = (): string =>
       return `<option value="${esc(m.id)}" ${m.id === form.machine ? 'selected' : ''} ${up ? '' : 'disabled'}>${esc(m.label)}${up ? '' : ` (${STATE_WORD[m.state]})`}</option>`;
     })
     .join('');
+
+/**
+ * agent.newSession without a folder (spec 5.2), or agents.openFolder with no agent there (spec 5.6): the form,
+ * with whatever the command was given filled in.
+ */
+export function openNewSession(a: Record<string, unknown>): void {
+  const s = (k: string): string | undefined => (typeof a[k] === 'string' && a[k] !== '' ? (a[k] as string) : undefined);
+  const dir = s('folder');
+  form = {
+    ...form,
+    ...(dir ? { dir: home(dir), name: slug(base(dir)), nameEdited: false } : {}),
+    ...(s('name') ? { name: slug(s('name')!), nameEdited: true } : {}),
+    ...(s('prompt') ? { prompt: s('prompt')! } : {}),
+    ...(s('machine') ? { machine: s('machine')! } : {}),
+    ...(a.where === 'tmux' || a.where === 'herdr' ? { where: a.where } : {})
+  };
+  if (currentView()?.kind === 'new') document.querySelector('#nsf')?.remove(); // drawn again from `form`
+  navigate({ kind: 'new' });
+}
 
 registerView('new', (root) => {
   const f0 = root.querySelector<HTMLFormElement>('#nsf');
@@ -180,9 +200,10 @@ async function start(f: HTMLFormElement): Promise<void> {
   status.textContent = '';
   let ok = false, msg: string;
   try {
-    const r = await window.inbox.launch(value());
+    const v = value();
+    const r = await execute('agent.newSession', { folder: v.dir, name: v.name, prompt: v.prompt, machine: v.machine, where: v.where, settingsFile: v.settingsFile });
     ok = r.ok;
-    msg = r.ok ? r.receipt : r.detail;
+    msg = r.ok ? (r.value as { receipt: string }).receipt : r.error;
   } catch (err) {
     msg = String(err);
   }

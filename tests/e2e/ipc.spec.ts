@@ -21,7 +21,7 @@ test('listCommands and executeCommand reach the FakeCore, and its call log recor
     const inbox = (window as unknown as { inbox: Api }).inbox;
     return { list: await inbox.listCommands(), run: await inbox.executeCommand('no.such', { x: 1 }), calls: await inbox.__calls() };
   });
-  expect(r.list).toEqual([]);
+  expect(r.list).toContainEqual(expect.objectContaining({ id: 'app.focus', runsIn: 'main' })); // the built-ins (Task 4)
   expect(r.run.ok).toBe(false);
   expect(r.calls).toContainEqual({ method: 'executeCommand', args: ['no.such', { x: 1 }] });
 });

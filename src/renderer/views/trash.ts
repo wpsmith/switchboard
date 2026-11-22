@@ -4,6 +4,7 @@ import type { Session, Snapshot } from '../../shared/types';
 import { esc } from '../format';
 import { currentView, navigate, refresh, registerView, snapshot } from '../router';
 import { syncView } from './review';
+import { execute } from '../commands';
 
 const SLIDE = 56; // px the row slides to show the trash button
 const REVEAL = 40; // px of horizontal movement that reveals (or, swiping back, hides) it
@@ -55,8 +56,8 @@ function reveal(id: string | null): void {
   refresh();
 }
 
-/** Removes the agent at once. If it's on screen, the next agent in the sidebar shows, or the empty state. */
-async function remove(id: string): Promise<void> {
+/** agent.remove: removes the agent at once. If it's on screen, the next agent in the sidebar shows, or the empty state. */
+export async function removeAgent(id: string): Promise<void> {
   const snap = snapshot(), s = snap.sessions.find((x) => x.id === id);
   if (!s) return;
   const v = currentView();
@@ -74,13 +75,18 @@ async function remove(id: string): Promise<void> {
   else refresh();
 }
 
-function restore(id: string): void {
+/** agent.restore */
+export function restoreAgent(id: string): void {
   if (undo?.id === id) {
     clearTimeout(undo.timer);
     undo = null;
   }
   void window.inbox.restoreSession(id).then(refresh).catch(console.error);
 }
+
+/** agent.undoRemove: brings back the last agent removed, within the 30 s the undo lasts. */
+export const undoRemove = (): void => void (undo && restoreAgent(undo.id));
+export const undoAvailable = (): boolean => undo !== null;
 
 /** Spec 6.11: Remove and Cancel; Enter, Delete or Backspace confirms, Escape cancels. */
 function confirmRemove(s: Session): void {
@@ -98,7 +104,7 @@ function confirmRemove(s: Session): void {
   d.addEventListener('close', () => {
     d.remove();
     syncView();
-    if (d.returnValue === 'remove') void remove(s.id).catch(console.error);
+    if (d.returnValue === 'remove') void execute('agent.remove', { id: s.id });
   });
   document.body.append(d);
   d.showModal();
@@ -188,9 +194,9 @@ window.addEventListener('click', (e) => {
   }
   const t = e.target as Element;
   const b = t.closest<HTMLButtonElement>('[data-trash], [data-restore], .main [data-remove]');
-  if (b?.dataset.trash) return void remove(b.dataset.trash).catch(console.error);
+  if (b?.dataset.trash) return void execute('agent.remove', { id: b.dataset.trash });
   if (revealed) setTimeout(() => reveal(null)); // a click anywhere else hides it, once the click has done its job
-  if (b?.dataset.restore) return restore(b.dataset.restore);
+  if (b?.dataset.restore) return void execute('agent.restore', { id: b.dataset.restore });
   const s = b?.dataset.remove ? snapshot().sessions.find((x) => x.id === b.dataset.remove) : undefined;
   if (s) confirmRemove(s);
 }, true);
@@ -202,6 +208,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && revealed) reveal(null);
   if (e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey && e.key.toLowerCase() === 'z' && undo && !typing(document.activeElement) && !document.querySelector('dialog[open]')) {
     e.preventDefault(); // otherwise the Edit menu's Undo
-    restore(undo.id);
+    void execute('agent.undoRemove');
   }
 });

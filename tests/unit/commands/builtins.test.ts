@@ -1,0 +1,109 @@
+import { describe, expect, it, vi } from 'vitest';
+import { CommandRegistry } from '../../../src/main/commands/registry';
+import { registerBuiltins } from '../../../src/main/commands/builtins';
+import { DEFAULT_SETTINGS } from '../../../src/shared/defaults';
+import type { CoreApi } from '../../../src/shared/ipc';
+import type { Ask, Session, Snapshot } from '../../../src/shared/types';
+
+// MOCK: a CoreApi stub holding a Snapshot; the builtins only call through CoreApi, so no real Core is needed.
+const IDS = [
+  'agent.newSession', 'agent.open', 'agent.remove', 'agent.restore', 'agent.undoRemove', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send',
+  'asks.listWaiting', 'asks.answerOption', 'asks.markHandled', 'asks.reopen', 'asks.next', 'asks.previous',
+  'agents.openFolder',
+  'app.focus', 'app.showCommands', 'app.quickOpen', 'app.checkForUpdates', 'app.installUpdate', 'app.installCommand', 'app.uninstallCommand', 'app.toggleSounds',
+  'settings.open', 'settings.openAll', 'keybindings.open'
+];
+
+const session = (id: string, cwd: string, extra: Partial<Session> = {}): Session => ({
+  id, machine: 'local', name: id, cwd, transcriptPath: '', pid: null, status: 'idle', target: { kind: 'tmux', label: '%1' }, muted: false, lastActivity: 0, ...extra
+} as Session);
+const ask = (id: string, since: number, extra: Partial<Ask> = {}): Ask => ({
+  id, sessionId: 's1', machine: 'local', kind: 'question-prompt', itemId: null, question: `q ${id}`, context: '', options: ['Yes', 'No'], blocked: false, since, state: 'open', answerItemId: null, closedAt: null, ...extra
+});
+
+function setup(snap: Partial<Snapshot>) {
+  const full = { sessions: [], asks: [], machines: [{ id: 'local', label: 'This Mac' }, { id: 'box', label: 'Box' }], settings: DEFAULT_SETTINGS, ...snap } as unknown as Snapshot;
+  const api = {
+    getSnapshot: vi.fn(async () => full),
+    launch: vi.fn(async () => ({ ok: true as const, receipt: 'Started' })),
+    send: vi.fn(async () => ({ ok: true as const, receipt: 'Typed' })),
+    answerOption: vi.fn(async () => ({ ok: true as const, receipt: 'Pressed' })),
+    setMuted: vi.fn(async () => {}),
+    updateSettings: vi.fn(async () => {})
+  };
+  const toWindow = vi.fn(), focusWindow = vi.fn();
+  const reg = new CommandRegistry(() => {});
+  registerBuiltins(reg, api as unknown as CoreApi, { focusWindow, toWindow });
+  const run = (id: string, args: Record<string, unknown> = {}) => reg.execute(id, args, { kind: 'ui' }, DEFAULT_SETTINGS);
+  return { reg, api, toWindow, focusWindow, run };
+}
+
+describe('registerBuiltins', () => {
+  it('registers every built-in once, with unique ids and short names', () => {
+    const list = setup({}).reg.list();
+    expect(list.map((c) => c.id).sort()).toEqual([...IDS].sort());
+    const cli = list.flatMap((c) => (c.cli ? [c.cli] : []));
+    expect(new Set(cli).size).toBe(cli.length);
+    expect(cli.sort()).toEqual(['new', 'waiting']);
+    for (const c of list) expect(c.title.startsWith(`${c.category}: `), c.id).toBe(true);
+    expect(list.find((c) => c.id === 'agent.send')?.capability).toBe('agents.send');
+    expect(list.find((c) => c.id === 'asks.answerOption')?.capability).toBe('asks.answer');
+  });
+
+  it('lists open asks oldest first, each with its agent and machine', async () => {
+    const { run } = setup({
+      sessions: [session('s1', '/x', { name: 'alpha', machine: 'box' })],
+      asks: [ask('late', 30, { machine: 'box' }), ask('done', 10, { state: 'handled' }), ask('early', 20, { machine: 'box' })]
+    });
+    const r = await run('asks.listWaiting');
+    expect(r.ok && (r.value as (Ask & { sessionName: string; machineLabel: string })[]).map((a) => [a.id, a.sessionName, a.machineLabel])).toEqual([
+      ['early', 'alpha', 'Box'],
+      ['late', 'alpha', 'Box']
+    ]);
+  });
+
+  it('opens a parent folder on the agents in its subfolders (spec 5.6)', async () => {
+    const sessions = [session('a', '/p/one'), session('b', '/p/two/deep'), session('c', '/pp'), session('d', '/p/gone', { trashedAt: 1 }), session('e', '/p/r', { machine: 'box' })];
+    const one = setup({ sessions });
+    await one.run('agents.openFolder', { folder: '/p/two/' });
+    expect(one.toWindow).toHaveBeenCalledWith({ id: 'agent.open', args: { id: 'b' } });
+    const several = setup({ sessions });
+    await several.run('agents.openFolder', { folder: '/p' });
+    expect(several.toWindow).toHaveBeenCalledWith({ id: 'app.quickOpen', args: { ids: ['a', 'b'] } });
+    const none = setup({ sessions });
+    await none.run('agents.openFolder', { folder: '/q' });
+    expect(none.toWindow).toHaveBeenCalledWith({ id: 'agent.newSession', args: { folder: '/q' } });
+  });
+
+  it('opens the New session form without a folder, and starts one with it', async () => {
+    const { run, api, toWindow } = setup({});
+    expect(await run('agent.newSession')).toEqual({ ok: true });
+    expect(toWindow).toHaveBeenCalledWith({ id: 'agent.newSession', args: {} });
+    expect(await run('agent.newSession', { folder: '/w/My App', prompt: 'hi', settingsFile: '/s.json' })).toEqual({ ok: true, value: { name: 'my-app', where: 'tmux', receipt: 'Started' } });
+    expect(api.launch).toHaveBeenCalledWith({ machine: 'local', dir: '/w/My App', name: 'my-app', prompt: 'hi', where: 'tmux', settingsFile: '/s.json' });
+  });
+
+  it('answers a text ask by typing the option and a menu by its index; a held send is an error', async () => {
+    const { run, api } = setup({ asks: [ask('t', 1, { kind: 'text' }), ask('m', 2)] });
+    await run('asks.answerOption', { askId: 't', index: 1 });
+    expect(api.send).toHaveBeenCalledWith('s1', 'No', 't');
+    await run('asks.answerOption', { askId: 'm', index: 0 });
+    expect(api.answerOption).toHaveBeenCalledWith('m', 0);
+    api.answerOption.mockResolvedValueOnce({ ok: false, held: 'pane-gone', detail: 'Box is offline' } as never);
+    expect(await run('asks.answerOption', { askId: 'm', index: 0 })).toEqual({ ok: false, error: 'Box is offline' });
+  });
+
+  it('toggles mute and sounds from what the snapshot says', async () => {
+    const { run, api } = setup({ sessions: [session('s1', '/x', { muted: true })] });
+    await run('agent.toggleMute', { id: 's1' });
+    expect(api.setMuted).toHaveBeenCalledWith('s1', false);
+    await run('app.toggleSounds');
+    expect(api.updateSettings).toHaveBeenCalledWith({ notify: { soundsOn: !DEFAULT_SETTINGS.notify.soundsOn } });
+  });
+
+  it('app.focus brings the window forward', async () => {
+    const { run, focusWindow } = setup({});
+    await run('app.focus');
+    expect(focusWindow).toHaveBeenCalled();
+  });
+});

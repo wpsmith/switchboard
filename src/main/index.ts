@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { dirname, join } from 'node:path';
 import { PANEL_CHANNEL, PANEL_STATE_CHANNEL, REVIEW_CHANNELS, type CoreApi, type PanelAction, type PanelView } from '../shared/ipc';
 import type { CommandRunner, MachineId, Settings, Snapshot } from '../shared/types';
+import type { RunCommand } from '../shared/commands';
 import { appPaths } from './app-paths';
 import { createClassifier } from './asks/classifier';
 import { AskDetector } from './asks/detector';
@@ -15,6 +16,8 @@ import { parseSshConfig } from './machines/sshconfig';
 import { FakeCore } from './fake-core';
 import { hookCommand, hookScript, hookSetup } from './hooks/install-flow';
 import { navigateTo, registerIpc, runInWindow } from './ipc-handlers';
+import { argsOf } from './commands/registry';
+import { registerBuiltins } from './commands/builtins';
 import { startHookServer, type HookServer } from './notify/hook-server';
 import { deliveryFor, PANEL_WIDTH, PanelManager, type PanelWindow } from './notify/panels';
 import { playSound } from './notify/sounds';
@@ -100,6 +103,20 @@ function showWindow(hash?: string): BrowserWindow {
     void coreApi?.setViewing(null).catch(report); // no window, so no thread on screen
   });
   return mainWindow;
+}
+
+/** Opens the window if it's closed and brings the app forward: a command from the terminal acts on a window you can see. */
+function focusWindow(): BrowserWindow {
+  const win = showWindow();
+  if (!BACKGROUND) app.focus({ steal: true });
+  return win;
+}
+
+/** Built-in commands; a window command opens the window first, so one run while it's closed still lands. */
+function wireCommands(src: Core | FakeCore): void {
+  const toWindow = (c: RunCommand) => runInWindow(focusWindow(), c);
+  registerBuiltins(src.commands, src.api, { focusWindow, toWindow });
+  src.on('runCommand', toWindow);
 }
 
 /**
@@ -297,9 +314,9 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     f.on('navigate', (n) => {
       if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
     });
-    f.on('runCommand', (c) => {
-      if (mainWindow) runInWindow(mainWindow, c);
-    });
+    wireCommands(f);
+    // Tests run a command as the terminal would (from main, so with the window closed too), until plan Task 7's socket.
+    ipcMain.on('inbox:__cli', (_e, id: string, args: unknown) => void f.api.getSnapshot().then((s) => f.commands.execute(id, argsOf(args), { kind: 'cli' }, s.settings)));
     return { api: f.api, started: Promise.resolve() };
   }
   updater = startUpdater();
@@ -366,9 +383,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
   core.on('navigate', (n) => {
     if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
   });
-  core.on('runCommand', (c) => {
-    if (mainWindow) runInWindow(mainWindow, c);
-  });
+  wireCommands(core);
   stop = async () => {
     stopWatching();
     await core.stop();
