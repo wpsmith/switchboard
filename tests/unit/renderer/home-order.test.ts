@@ -223,7 +223,8 @@ describe('groupFeed', () => {
 
 describe('Review Focus 4: midnight and DST', () => {
   const TZ = process.env.TZ;
-  afterEach(() => { process.env.TZ = TZ; });
+  // Assigning undefined would set TZ to the string "undefined", so an unset TZ is deleted again.
+  afterEach(() => { if (TZ === undefined) delete process.env.TZ; else process.env.TZ = TZ; });
 
   test('crossing midnight moves 22:00 to yesterday and drops the day before', () => {
     const entries = [update('api-7a', at(20, 22)), update('docs-91', at(19, 12))];
