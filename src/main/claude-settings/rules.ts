@@ -1,4 +1,4 @@
-import { isAbsolute, matchesGlob, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import type { ToolUse } from '../transcript/parse';
 
 /**
@@ -17,9 +17,16 @@ import type { ToolUse } from '../transcript/parse';
  *   subdomains at any depth but not `x`; any other `*` stays within one label; `domain:*` matches all.
  * - MCP: `mcp__s` and `mcp__s__*` match the server's tools; globs after `mcp__s__`; an `mcp__` rule with
  *   parentheses is skipped by Claude Code, so it matches nothing.
- * ponytail: not modelled, each a known gap: wrapper stripping (`timeout`, `nice`, `xargs`, safe env assignments),
- * Bash's built-in read-only commands, `Tool(param:value)` rules, `!` negations, a user file's `/x` anchoring at
- * `~/.claude`, and gitignore's dotfile matching (`path.matchesGlob`'s `*` and `**` skip dotfiles).
+ * - Wrappers: Claude Code strips `timeout`, `time`, `nice`, `nohup`, `stdbuf`, `command`, `builtin`, `noglob`, bare
+ *   `xargs` and safe env assignments before matching; deny and ask match past any assignment. A relative
+ *   `dir/**` deny or ask matches that folder at any depth. A user file's `/x` anchors at `~/.claude`.
+ * Two strengths, so every gap errs safe (rechecked 2026-11-22):
+ * - strict, for uses that ran: no wrapper stripping, so coverage is undercounted, never overclaimed;
+ * - loose (`ruleReaches`), for rejected uses and for deny and ask: any part, every word-suffix after a wrapper or
+ *   assignment, and `dir/**` at any depth. A superset of Claude Code's matching, so a suggested allow that would
+ *   let a rejected use through is always caught.
+ * ponytail: not modelled, each a known gap that only undercounts: Bash's built-in read-only commands, nested
+ * subshells, `Tool(param:value)` rules and `!` negations (both match nothing).
  */
 
 export interface ToolUseRecord {
@@ -104,6 +111,41 @@ export function parseRule(rule: string): { tool: string; spec?: string } | null 
 
 const escape = (s: string) => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
 
+/** A gitignore-style glob on an absolute path: `**` crosses folders, `*`, `?` and `[...]` stay in one, all match dotfiles. */
+function globMatches(p: string, pattern: string): boolean {
+  let re = '';
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i];
+    const close = c === '[' ? pattern.indexOf(']', i + 2) : -1;
+    if (c === '*' && pattern[i + 1] === '*') {
+      i++;
+      if (pattern[i + 1] === '/') {
+        i++;
+        re += '(?:.*/)?';
+      } else re += '.*';
+    } else if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '[^/]';
+    else if (close > 0) {
+      re += `[${pattern.slice(i + 1, close).replace(/^!/, '^').replace(/\\/g, '\\\\')}]`;
+      i = close;
+    } else re += escape(c);
+  }
+  try {
+    return new RegExp(`^${re}$`).test(p);
+  } catch {
+    return false; // not usable as a pattern: approves nothing
+  }
+}
+
+/** Claude Code's wrappers, and a leading `VAR=value`: it matches the command after them. */
+const WRAPPER = /^(?:timeout|time|nice|nohup|stdbuf|command|builtin|noglob|xargs|[A-Za-z_]\w*=\S*)$/;
+/** The command, plus every word-suffix after a leading wrapper or assignment: more than Claude Code strips, never less. */
+function looseForms(command: string): string[] {
+  const words = command.split(/\s+/);
+  if (!WRAPPER.test(words[0])) return [command];
+  return [command, ...words.slice(1).map((_, i) => words.slice(i + 1).join(' '))];
+}
+
 /** A Bash-style pattern: `*` is any text; `P *` and `P:*` also match `P` when that is the only `*`. */
 function wildcard(spec: string, text: string): boolean {
   const p = spec.endsWith(':*') ? `${spec.slice(0, -2)} *` : spec;
@@ -119,12 +161,13 @@ function domainMatches(spec: string, host: string): boolean {
   return new RegExp(`^${d.split('*').map(escape).join('[^.]*')}$`).test(host);
 }
 
-function absPattern(spec: string, ctx: MatchCtx): string {
+function absPattern(spec: string, ctx: MatchCtx, loose = false): string {
   if (spec.startsWith('//')) return spec.slice(1);
   if (spec.startsWith('~/')) return `${ctx.home}/${spec.slice(2)}`;
   if (spec.startsWith('/')) return `${ctx.project}${spec}`;
   const rel = spec.startsWith('./') ? spec.slice(2) : spec;
-  return rel.replace(/\/$/, '').includes('/') ? `${ctx.project}/${rel}` : `${ctx.project}/**/${rel}`;
+  const anyDepth = !rel.replace(/\/$/, '').includes('/') || (loose && !spec.startsWith('./') && /^[^/*]+\/\*\*$/.test(rel));
+  return anyDepth ? `${ctx.project}/**/${rel}` : `${ctx.project}/${rel}`;
 }
 
 function mcpMatches(rule: string, tool: string): boolean {
@@ -132,15 +175,18 @@ function mcpMatches(rule: string, tool: string): boolean {
   return tool === rule || (rule.split('__').length === 2 && tool.startsWith(`${rule}__`));
 }
 
-/** One rule against one use; a shell use here is a single command, never compound. */
-function matchOne(r: { tool: string; spec?: string }, use: ToolUseRecord, ctx: MatchCtx): boolean {
+/** One rule against one use; a shell use here is a single command, never compound. `loose`: see the header. */
+function matchOne(r: { tool: string; spec?: string }, use: ToolUseRecord, ctx: MatchCtx, loose = false): boolean {
   if (r.tool.startsWith('mcp__')) return r.spec === undefined && mcpMatches(r.tool, use.tool);
   const family = r.tool === 'Edit' ? EDITS : r.tool === 'Read' ? READS : null;
   if (family ? !family.has(use.tool) : r.tool !== use.tool) return false;
   if (r.spec === undefined || r.spec === '*') return true;
   if (NO_PATH_RULES.has(r.tool)) return false;
-  if (SHELL.has(r.tool)) return use.command !== undefined && wildcard(r.spec, use.command.trim());
-  if (family) return use.path !== undefined && matchesGlob(use.path, absPattern(r.spec, ctx));
+  if (SHELL.has(r.tool)) {
+    const spec = r.spec;
+    return use.command !== undefined && (loose ? looseForms(use.command.trim()) : [use.command.trim()]).some((c) => wildcard(spec, c));
+  }
+  if (family) return use.path !== undefined && globMatches(use.path, absPattern(r.spec, ctx, loose));
   if (r.tool === 'WebFetch') return r.spec.startsWith('domain:') && use.domain !== undefined && domainMatches(r.spec.slice(7), use.domain);
   if (r.tool === 'Agent' || r.tool === 'Skill') return use.arg !== undefined && wildcard(r.spec, use.arg);
   return false;
@@ -154,24 +200,38 @@ function parts(use: ToolUseRecord): ToolUseRecord[] {
 
 const isBare = (r: { spec?: string }) => r.spec === undefined || r.spec === '*';
 
+/** For a rejected use, the same as `ruleReaches`: whether the rule could have let it through, or blocks it. */
 export function ruleMatches(rule: string, use: ToolUseRecord, ctx: MatchCtx): boolean {
   return anyRuleMatches([rule], use, ctx);
 }
 
-/** Every part of a compound command matched by some rule (a different one per part is fine). */
+/** Every part of a compound command matched by some rule (a different one per part is fine). A rejected use: any part, loosely. */
 export function anyRuleMatches(rules: string[], use: ToolUseRecord, ctx: MatchCtx): boolean {
+  return use.outcome === 'rejected' ? anyPartMatches(rules, use, ctx) : everyPartMatches(rules, use, ctx);
+}
+
+/** Strict: how allow rules apply. */
+function everyPartMatches(rules: string[], use: ToolUseRecord, ctx: MatchCtx): boolean {
   const parsed = rules.map(parseRule).filter((r) => r !== null);
   if (parsed.some((r) => isBare(r) && matchOne(r, use, ctx))) return true;
   const ps = parts(use);
   return ps.length > 0 && ps.every((p) => parsed.some((r) => matchOne(r, p, ctx)));
 }
 
-/** Some part matched by some rule: how deny and ask apply. */
+/** Some part matched by some rule, loosely: how deny and ask apply, and the check against rejected uses. */
 function anyPartMatches(rules: string[], use: ToolUseRecord, ctx: MatchCtx): boolean {
   const parsed = rules.map(parseRule).filter((r) => r !== null);
   const ps = parts(use);
-  return [use, ...ps].some((p) => parsed.some((r) => matchOne(r, p, ctx)));
+  return [use, ...ps].some((p) => parsed.some((r) => matchOne(r, p, ctx, true)));
 }
+
+/** Whether the rule reaches any part of the use, loosely (see the header): for deny counts and rejected uses. */
+export function ruleReaches(rule: string, use: ToolUseRecord, ctx: MatchCtx): boolean {
+  return anyPartMatches([rule], use, ctx);
+}
+
+/** A user file's `/x` path rule anchors at `~/.claude`, not the project. */
+const userAnchored = (rule: string) => rule.replace(/^((?:Read|Edit)\()\/(?!\/)/, '$1~/.claude/');
 
 /**
  * Every use `b` matches, `a` matches: `b`'s specifier is read literally, so its `*` is a character `a`'s `*` can match.
@@ -201,10 +261,11 @@ export function decide(
   layers: { managed: Lists | null; local: Lists; project: Lists; user: Lists },
   ctx: MatchCtx
 ): 'deny' | 'ask' | 'allow' | null {
-  const all = [layers.managed, layers.local, layers.project, layers.user].filter((l) => l !== null);
+  const user = { allow: layers.user.allow.map(userAnchored), deny: layers.user.deny.map(userAnchored), ask: layers.user.ask.map(userAnchored) };
+  const all = [layers.managed, layers.local, layers.project, user].filter((l) => l !== null);
   if (anyPartMatches(all.flatMap((l) => l.deny), use, ctx)) return 'deny';
   if (anyPartMatches(all.flatMap((l) => l.ask), use, ctx)) return 'ask';
-  if (anyRuleMatches(all.flatMap((l) => l.allow), use, ctx)) return 'allow';
+  if (everyPartMatches(all.flatMap((l) => l.allow), use, ctx)) return 'allow';
   return null;
 }
 

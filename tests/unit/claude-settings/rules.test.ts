@@ -12,6 +12,7 @@ import {
   decide,
   promptWorthy,
   splitCompound,
+  ruleReaches,
   type ToolUseRecord,
   type Lists
 } from '../../../src/main/claude-settings/rules';
@@ -105,6 +106,12 @@ describe('ruleMatches', () => {
     ['Edit(src/**)', file('Edit', `${P}/src/a/b.ts`), true],
     ['Edit(src/**)', file('Edit', `${P}/vendor/src/b.ts`), false],
     ['Edit(./Finance (2024)/**)', file('Edit', `${P}/Finance (2024)/q1.csv`), true],
+    // gitignore globs: * and ** match dotfiles, [...] is a class, braces are literal
+    ['Edit(src/**)', file('Edit', `${P}/src/.env.local`), true],
+    ['Read(/**)', file('Read', `${P}/.git/config`), true],
+    ['Edit(src/[ab].ts)', file('Edit', `${P}/src/a.ts`), true],
+    ['Edit(src/[ab].ts)', file('Edit', `${P}/src/c.ts`), false],
+    ['Edit(src/{a,b}.ts)', file('Edit', `${P}/src/a.ts`), false],
     // Edit rules cover every editing tool; Read rules cover the search tools
     ['Edit(src/**)', file('Write', `${P}/src/new.ts`), true],
     ['Edit(src/**)', file('NotebookEdit', `${P}/src/n.ipynb`), true],
@@ -153,6 +160,30 @@ describe('ruleMatches', () => {
     expect(fixture('Read').path).toBe('/etc/hosts');
     expect(fixture('WebFetch').domain).toBe('docs.example.com');
     expect(fixtureUses.map((u) => u.command).filter(Boolean)).toEqual(['npm test', 'npm publish', 'git status && git diff']);
+  });
+});
+
+// Review Focus 5: a suggested allow must never pass a rejected use, so a rejected use is matched loosely, the way
+// deny and ask match (any part, past wrappers and assignments, `dir/**` at any depth). Ran uses stay strict.
+describe('a rejected use, matched loosely', () => {
+  const rejected = (u: ToolUseRecord): ToolUseRecord => ({ ...u, outcome: 'rejected' });
+  it.each<[string, ToolUseRecord]>([
+    ['Bash(npm test:*)', bash('timeout 60 npm test -u')],
+    ['Bash(npm test:*)', bash('NODE_ENV=test npm test -u')],
+    ['Bash(npm test:*)', bash('nice -n 10 npm test')],
+    ['Bash(grep:*)', bash('ls | xargs grep secret')],
+    ['Bash(npm publish:*)', bash('cd pkg && npm publish')],
+    ['Read(secrets/**)', file('Read', `${P}/vendor/secrets/key.pem`)]
+  ])('%s reaches %j when it was rejected, not when it ran', (rule, u) => {
+    expect(ruleMatches(rule, rejected(u), ctx)).toBe(true);
+    expect(anyRuleMatches(['Bash(echo:*)', rule], rejected(u), ctx)).toBe(true);
+    expect(ruleReaches(rule, u, ctx)).toBe(true);
+    expect(ruleMatches(rule, u, ctx)).toBe(false); // strict: coverage is undercounted, never overclaimed
+  });
+
+  it('still needs the rule to match some part', () => {
+    expect(ruleMatches('Bash(npm test:*)', rejected(bash('npm publish')), ctx)).toBe(false);
+    expect(ruleMatches('Edit(src/**)', rejected(file('Edit', `${P}/lib/a.ts`)), ctx)).toBe(false);
   });
 });
 
@@ -261,6 +292,20 @@ describe('decide', () => {
     const u = bash('git status && git diff');
     expect(decide(u, layers({ user: { allow: ['Bash(git status:*)'] }, local: { allow: ['Bash(git diff:*)'] } }), ctx)).toBe('allow');
     expect(decide(u, layers({ user: { allow: ['Bash(git status:*)'] } }), ctx)).toBeNull();
+  });
+
+  it('denies past wrappers and any leading assignment, and allows only strictly', () => {
+    expect(decide(bash('FOO=bar rm -rf tmp'), layers({ project: { deny: ['Bash(rm:*)'] } }), ctx)).toBe('deny');
+    expect(decide(bash('timeout 5 git push'), layers({ user: { ask: ['Bash(git push:*)'] } }), ctx)).toBe('ask');
+    expect(decide(bash('timeout 5 npm test'), layers({ project: { allow: ['Bash(npm test:*)'] } }), ctx)).toBeNull();
+  });
+
+  it("anchors a user file's /x path rule at ~/.claude, a project file's at the project", () => {
+    const edit = (p: string) => file('Edit', p);
+    expect(decide(edit(`${P}/src/a.ts`), layers({ user: { allow: ['Edit(/src/**)'] } }), ctx)).toBeNull();
+    expect(decide(edit('/Users/me/.claude/src/a.ts'), layers({ user: { allow: ['Edit(/src/**)'] } }), ctx)).toBe('allow');
+    expect(decide(edit(`${P}/src/a.ts`), layers({ project: { allow: ['Edit(/src/**)'] } }), ctx)).toBe('allow');
+    expect(decide(edit(`${P}/src/a.ts`), layers({ user: { allow: ['Edit(//Users/me/Projects/**)'] } }), ctx)).toBe('allow');
   });
 
   it('denies a compound command when any part is denied', () => {
