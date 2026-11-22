@@ -281,6 +281,14 @@ describe('Repo', () => {
         expect(feed.map((e) => e.item.id)).toEqual(['end', 'gap', 'rcpt', 'upd']);
         expect(feed.find((e) => e.item.id === 'upd')?.asked?.id).toBe('ask');
         expect(feed.find((e) => e.item.id === 'end')?.asked).toBeUndefined();
+        // Each update gets its own session's request; one with no request before it has no asked.
+        repo.upsertSession(session('docs-91'));
+        repo.addItems([item('d-upd0', 'docs-91', 'agent', 105, 'update'), item('d-ask', 'docs-91', 'user', 112),
+          item('d-upd', 'docs-91', 'agent', 115, 'update')]);
+        const byId = Object.fromEntries(repo.feed(100).map((e) => [e.item.id, e.asked?.id]));
+        expect(byId).toMatchObject({ upd: 'ask', 'd-upd': 'd-ask' });
+        expect(byId['d-upd0']).toBeUndefined();
+        expect('d-upd0' in byId).toBe(true);
       } finally {
         cleanup();
       }
@@ -303,8 +311,12 @@ describe('Repo', () => {
     test('Review Focus 5: the feed query uses the items_ts index', () => {
       const { db, cleanup } = tempDb();
       try {
-        const plan = db.prepare(`EXPLAIN QUERY PLAN ${FEED_SQL}`).all(0, FEED_MAX) as { detail: string }[];
-        expect(plan.map((r) => r.detail).join('\n')).toContain('items_ts');
+        const plan = (db.prepare(`EXPLAIN QUERY PLAN ${FEED_SQL}`).all(0, FEED_MAX) as { detail: string }[]).map((r) => r.detail).join('\n');
+        expect(plan).toContain('items_ts');
+        // The scan's order comes from the index (no sort of everything since the bound), and each update's asked
+        // lookup is on items_session_ts.
+        expect(plan).not.toMatch(/TEMP B-TREE/);
+        expect(plan).toContain('items_session_ts');
       } finally {
         cleanup();
       }

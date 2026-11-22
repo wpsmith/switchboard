@@ -54,4 +54,26 @@ describe('migration 5', () => {
       }
     });
   }
+
+  test('a step that fails rolls the whole migration back, and the next start runs it', () => {
+    const { path, cleanup } = oldDb(4);
+    try {
+      // An index already named items_ts makes the step's last statement fail, after mark and seen_at were added.
+      let db = new DatabaseSync(path);
+      db.exec('CREATE INDEX items_ts ON items(id)');
+      db.close();
+      expect(() => openDb(path)).toThrow(/items_ts/);
+      db = new DatabaseSync(path);
+      expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4);
+      expect(columns(db, 'items')).not.toContain('mark');
+      expect(columns(db, 'sessions')).not.toContain('seen_at');
+      db.exec('DROP INDEX items_ts');
+      db.close();
+      db = openDb(path);
+      expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(5);
+      db.close();
+    } finally {
+      cleanup();
+    }
+  });
 });

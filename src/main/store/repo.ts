@@ -47,11 +47,38 @@ const toAsk = (r: AskRow): Ask => ({
   closedAt: r.closed_at
 });
 
+type ItemRow = {
+  id: string;
+  session_id: string;
+  kind: string;
+  ts: number;
+  text: string;
+  source: string | null;
+  ask_id: string | null;
+  review_id: string | null;
+  mark: string | null;
+};
+
+const toItem = (r: ItemRow): ThreadItem => ({
+  id: r.id,
+  sessionId: r.session_id,
+  kind: r.kind as ThreadItem['kind'],
+  ts: r.ts,
+  text: r.text,
+  source: r.source as 'app' | 'terminal' | undefined,
+  askId: r.ask_id ?? undefined,
+  reviewId: r.review_id ?? undefined,
+  mark: (r.mark ?? undefined) as ThreadItem['mark']
+});
+
 /** getFeed's cap (home feed spec 5.8). */
 export const FEED_MAX = 500;
 
 /** The home feed's one scan, on the items_ts index: (since, limit). Exported for its EXPLAIN QUERY PLAN test. */
-export const FEED_SQL = `SELECT * FROM items i
+export const FEED_SQL = `SELECT i.*, CASE WHEN i.mark = 'update' THEN
+    (SELECT u.id FROM items u WHERE u.session_id = i.session_id AND u.kind = 'user' AND u.ts <= i.ts
+     ORDER BY u.ts DESC, u.rowid DESC LIMIT 1) END AS asked_id
+  FROM items i
   WHERE i.ts >= ? AND (i.mark IS NOT NULL OR i.kind IN ('receipt', 'gap'))
   AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.id = i.session_id AND s.trashed_at IS NOT NULL)
   ORDER BY i.ts DESC, i.rowid DESC LIMIT ?`;
@@ -213,13 +240,15 @@ export class Repo {
    * `asked` is its session's newest user item at or before it.
    */
   feed(since: number, limit = FEED_MAX): FeedEntry[] {
-    return this.items(FEED_SQL, since, limit).map((item) => {
-      if (item.mark !== 'update') return { item };
-      const asked = this.items(
-        `SELECT * FROM items WHERE session_id = ? AND kind = 'user' AND ts <= ? ORDER BY ts DESC, rowid DESC LIMIT 1`,
-        item.sessionId, item.ts
-      )[0];
-      return asked ? { item, asked } : { item };
+    // Two queries whatever the count: the feed (each update's asked id found on items_session_ts), then those asks.
+    const rows = this.db.prepare(FEED_SQL).all(since, limit) as Array<ItemRow & { asked_id: string | null }>;
+    const askedIds = rows.flatMap((r) => (r.asked_id ? [r.asked_id] : []));
+    const asked = new Map(
+      this.items('SELECT * FROM items WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(askedIds)).map((i) => [i.id, i])
+    );
+    return rows.map((r) => {
+      const item = toItem(r), a = r.asked_id ? asked.get(r.asked_id) : undefined;
+      return a ? { item, asked: a } : { item };
     });
   }
 
@@ -259,29 +288,7 @@ export class Repo {
   }
 
   private items(sql: string, ...params: (string | number)[]): ThreadItem[] {
-    const rows = this.db.prepare(sql).all(...params) as Array<{
-      id: string;
-      session_id: string;
-      kind: string;
-      ts: number;
-      text: string;
-      source: string | null;
-      ask_id: string | null;
-      review_id: string | null;
-      mark: string | null;
-    }>;
-
-    return rows.map(r => ({
-      id: r.id,
-      sessionId: r.session_id,
-      kind: r.kind as ThreadItem['kind'],
-      ts: r.ts,
-      text: r.text,
-      source: r.source as 'app' | 'terminal' | undefined,
-      askId: r.ask_id ?? undefined,
-      reviewId: r.review_id ?? undefined,
-      mark: (r.mark ?? undefined) as ThreadItem['mark']
-    }));
+    return (this.db.prepare(sql).all(...params) as ItemRow[]).map(toItem);
   }
 
   upsertAsk(a: Ask): void {
