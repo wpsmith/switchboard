@@ -21,6 +21,18 @@ export function closeOnUserMessage(open: Ask[], item: ThreadItem, now: number): 
 }
 
 /**
+ * Any user message, typed in the terminal or sent from the app, closes every open failure ask
+ * of its session raised before it (home feed spec 5.8). Returns the asks it changed.
+ */
+export function closeFailures(open: Ask[], item: ThreadItem, now: number): Ask[] {
+  if (item.kind !== 'user') return [];
+  const state = item.source === 'app' ? 'answered' : 'answered-in-terminal';
+  return open
+    .filter((a) => a.state === 'open' && a.kind === 'failure' && a.sessionId === item.sessionId && a.since <= item.ts)
+    .map((a) => ({ ...a, state, answerItemId: item.id, closedAt: now }));
+}
+
+/**
  * An AskUserQuestion menu answered with keys in the terminal: the tool_result for its tool use
  * closes the prompt's asks, unless the app answered first (Ruling 20). Returns the asks it changed.
  */

@@ -264,3 +264,11 @@ describe('user line kinds', () => {
     expect(parseLine(line)!.isSystemOrigin).toBe(false);
   });
 });
+
+describe('API error lines', () => {
+  it('flags the isApiErrorMessage line and no other', () => {
+    const entries = parseFixture('transcript-api-error.jsonl');
+    expect(entries.map((e) => e.isApiError)).toEqual([false, false, true]);
+    expect(entries[2]).toMatchObject({ type: 'assistant', text: 'API Error: 529 overloaded. Retried 10 times, then stopped.' });
+  });
+});

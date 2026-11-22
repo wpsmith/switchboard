@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ClassifyFn, ThreadItem } from '../../../src/shared/types';
 import { parseLine, askUserQuestions, type TranscriptEntry } from '../../../src/main/transcript/parse';
-import { AskDetector, type DetectorEvent } from '../../../src/main/asks/detector';
+import { AskDetector, FAILURE_QUESTION, type DetectorEvent } from '../../../src/main/asks/detector';
 
 const fixtures = join(__dirname, '../../fixtures');
 const screen = (name: string) => readFileSync(join(fixtures, 'screens', `${name}.txt`), 'utf-8');
@@ -27,6 +27,7 @@ function entry(over: Partial<TranscriptEntry> = {}): TranscriptEntry {
     isToolResult: false,
     isSidechain: false,
     isCrossSession: false,
+    isApiError: false,
     ...over
   };
 }
@@ -265,5 +266,47 @@ describe('AskDetector: model fallback', () => {
     const d = detector(classify, 40);
     await d.handle(agent(LONG));
     expect(await d.handle(idle())).toMatchObject([{ blocked: true }]);
+  });
+});
+
+describe('AskDetector: failures', () => {
+  const FX = readFileSync(join(fixtures, 'transcript-api-error.jsonl'), 'utf-8').split('\n').map(parseLine).filter((e): e is TranscriptEntry => e !== null);
+  const events = (): DetectorEvent[] =>
+    FX.map((e) => ({
+      type: 'entry',
+      sessionId: 's1',
+      machine: 'local',
+      entry: { ...e, sessionId: 's1' },
+      item: e.type === 'assistant' && e.text ? { id: e.uuid, sessionId: 's1', kind: 'agent', ts: e.ts, text: e.text } : null
+    }));
+  async function feed(d: AskDetector): Promise<unknown[]> {
+    const out: unknown[] = [];
+    for (const ev of events()) out.push(...(await d.handle(ev)));
+    return out;
+  }
+
+  it('an API error, then idle, raises one blocked failure ask with the error and the last step', async () => {
+    const d = detector();
+    expect(await feed(d)).toEqual([]); // the error line raises no text ask
+    const asks = await d.handle(idle());
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatchObject({ kind: 'failure', blocked: true, question: 'The turn stopped with an error.', itemId: FX[2].uuid, since: FX[2].ts, options: [] });
+    expect(asks[0].question).toBe(FAILURE_QUESTION);
+    expect(asks[0].context).toMatch(/^API Error: 529 overloaded/);
+    expect(asks[0].context).toContain('Last step: Ran 1 tool: Bash');
+  });
+
+  it('two idle events in a row (the Stop hook, then agents --json) give one ask', async () => {
+    const d = detector();
+    await feed(d);
+    expect(await d.handle(idle())).toHaveLength(1);
+    expect(await d.handle(idle())).toEqual([]);
+  });
+
+  it('an assistant text entry after the error means it carried on: idle gives none', async () => {
+    const d = detector();
+    await feed(d);
+    await d.handle(agent('Retried by hand; the backfill is running again.'));
+    expect(await d.handle(idle())).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 import type { Ask, ClassifyFn, MachineId, SessionStatus, ThreadItem } from '../../shared/types';
-import { askUserQuestions, type TranscriptEntry } from '../transcript/parse';
+import { askUserQuestions, summarizeTools, type TranscriptEntry } from '../transcript/parse';
 import { detectByRules } from './rules';
 import { promptOptions, promptText, unnumbered, type ScreenState } from '../send/screen';
 
@@ -10,6 +10,8 @@ export type DetectorEvent =
   | { type: 'screen'; sessionId: string; machine: MachineId; state: ScreenState; text: string; at: number }
   // A Notification hook whose screen couldn't be read (the hook's message is all there is)
   | { type: 'notification'; sessionId: string; machine: MachineId; message: string; at: number };
+
+export const FAILURE_QUESTION = 'The turn stopped with an error.';
 
 const SCREEN_QUESTION = {
   permission: 'Do you want to proceed?',
@@ -27,6 +29,10 @@ export class AskDetector {
   /** Last permission/trust screen per session, so a repeated read adds no second ask. */
   private screens = new Map<string, string>();
   private machines = new Map<string, MachineId>();
+  /** Tool names of each session's assistant entries since its last assistant text or typed user entry. */
+  private tools = new Map<string, string[]>();
+  /** Each session's last API error, while nothing has come after it; raised as a failure ask on idle. */
+  private failures = new Map<string, { itemId: string; text: string; ts: number; tools: string[] }>();
 
   constructor(private deps: { classify: ClassifyFn | null; minModelChars: number; idGen: () => string }) {}
 
@@ -73,11 +79,22 @@ export class AskDetector {
     rulesOnly = false
   ): Promise<Ask[]> {
     // Anything the agent (or the user) does after a went-ahead ask means it didn't stop on it.
-    if (entry.type === 'assistant' || entry.type === 'user') this.pending.delete(sessionId);
+    if (entry.type === 'assistant' || entry.type === 'user') {
+      this.pending.delete(sessionId);
+      this.failures.delete(sessionId);
+    }
     this.forgetHook(sessionId); // it carried on, so the prompt the hook told of is gone
-    if (entry.isSidechain || entry.type !== 'assistant') return [];
+    if (entry.isSidechain) return [];
+    if (entry.type === 'user' && !entry.isToolResult && !entry.isSystemOrigin) this.tools.delete(sessionId);
+    if (entry.type !== 'assistant') return [];
 
     const itemId = item?.id ?? entry.uuid;
+    const tools = entry.text && !entry.isApiError ? [] : (this.tools.get(sessionId) ?? []);
+    this.tools.set(sessionId, [...tools, ...entry.toolUses.map((t) => t.name)]);
+    if (entry.isApiError) {
+      this.failures.set(sessionId, { itemId, text: entry.text, ts: entry.ts, tools });
+      return [];
+    }
     const asks = askUserQuestions(entry).map((q) =>
       this.make(sessionId, machine, {
         kind: 'question-prompt',
@@ -119,7 +136,16 @@ export class AskDetector {
     const ask = this.pending.get(sessionId);
     this.pending.delete(sessionId);
     if (status === 'ended') this.screens.delete(sessionId);
-    return status === 'idle' && ask ? [{ ...ask, blocked: true }] : [];
+    if (status !== 'idle') return [];
+    const asks = ask ? [{ ...ask, blocked: true }] : [];
+    const f = this.failures.get(sessionId);
+    this.failures.delete(sessionId);
+    if (f) {
+      const context = f.text + (f.tools.length ? '\n\nLast step: ' + summarizeTools(f.tools) : '');
+      const machine = this.machines.get(sessionId) ?? 'local';
+      asks.push(this.make(sessionId, machine, { kind: 'failure', itemId: f.itemId, question: FAILURE_QUESTION, context, options: [], blocked: true, since: f.ts }));
+    }
+    return asks;
   }
 
   private onScreen(ev: Extract<DetectorEvent, { type: 'screen' }>): Ask[] {

@@ -25,7 +25,7 @@ import { deepMerge, type Repo } from './store/repo';
 import type { SettingsStore } from './config/settings-store';
 import type { Sender } from './send/sender';
 import type { AskDetector, DetectorEvent } from './asks/detector';
-import { answerFromApp, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
+import { answerFromApp, closeFailures, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
 import { isStatusRequest } from './asks/rules';
 import { nextItems, parseLine, type TranscriptEntry } from './transcript/parse';
 import { importAll } from './transcript/import';
@@ -755,6 +755,8 @@ export class Core {
       const ask = repo.ask(item.askId);
       if (ask && (ask.state === 'open' || ask.state === 'answered')) repo.upsertAsk(answerFromApp(ask, item, now));
     }
+    // Sending anything, such as "continue", answers a failure, with or without its askId (home feed spec 5.8).
+    for (const a of closeFailures(repo.openAsks(), item, now)) repo.upsertAsk(a);
     this.changed();
   }
 
@@ -797,7 +799,7 @@ export class Core {
         // A missed ask is what the app exists to prevent: a removed agent that asks comes back (spec 6.11).
         if (stored.state === 'open' && stored.sessionId) this.untrash(stored.sessionId);
         if (catchUp && now() - a.since > QUIET_MS) this.caughtUp.set(a.id, now());
-        else this.notifyAsk(a.blocked ? 'blocked' : 'went-ahead', a, asks);
+        else this.notifyAsk(a.kind === 'failure' ? 'failed' : a.blocked ? 'blocked' : 'went-ahead', a, asks);
       } else if (old.blocked !== a.blocked) {
         // A blocked flip changes only `blocked`: an ask closed meanwhile stays closed (Ruling 16).
         repo.upsertAsk({ ...old, blocked: a.blocked });

@@ -22,6 +22,8 @@ export interface TranscriptEntry {
   isSidechain: boolean;
   isCrossSession: boolean;
   isSystemOrigin: boolean;
+  /** Claude Code's own line for a turn that stopped on an API error (`isApiErrorMessage`). */
+  isApiError: boolean;
 }
 
 /** Claude Code's wrappers for command output, notifications and other sessions: never a message the user typed. */
@@ -159,6 +161,7 @@ export function parseLine(line: string): TranscriptEntry | null {
     isSidechain,
     isCrossSession,
     isSystemOrigin,
+    isApiError: obj.isApiErrorMessage === true,
   };
 }
 
