@@ -22,6 +22,11 @@ beforeAll(() => {
 });
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
+// The hook's own limits (200 ms to connect, 1 s for ps) are for Claude Code's sake; on a busy Mac ps alone can take
+// longer, which made the tty null. The tests that run the hook give it longer, and allow a minute each.
+const PATIENT_HOOK = { SWITCHBOARD_HOOK_TIMEOUT_MS: '10000' };
+const SPAWN_TEST_MS = 60_000;
+
 let built: Promise<string> | undefined;
 /** The hook as the app build makes it (src/hook -> one ES module), built once into a temp folder. */
 function builtHook(): Promise<string> {
@@ -73,16 +78,16 @@ describe('hookCommand', () => {
       const input = JSON.stringify({ session_id: 's-1', hook_event_name: 'Stop', message: 'Done', cwd: '/tmp' });
       await new Promise<void>((resolve, reject) => {
         const child = execFile('/bin/sh', ['-c', `${hookCommand(ELECTRON, path.join(outDir, 'switchboard-hook.js'))} stop`], {
-          env: { PATH: process.env.PATH, HOME: os.homedir(), SWITCHBOARD_HOOK_SOCKET: sock, TMUX_PANE: '%7' }
+          env: { PATH: process.env.PATH, HOME: os.homedir(), ...PATIENT_HOOK, SWITCHBOARD_HOOK_SOCKET: sock, TMUX_PANE: '%7' }
         }, (err) => (err ? reject(err) : resolve()));
         child.stdin!.end(input);
       });
-      await expect.poll(() => got.length).toBe(1);
+      await expect.poll(() => got.length, { timeout: 10_000 }).toBe(1);
       expect(got[0]).toMatchObject({ event: 'stop', sessionId: 's-1', message: 'Done', cwd: '/tmp', env: { TMUX_PANE: '%7' } });
     } finally {
       await server.close();
     }
-  }, 30_000);
+  }, SPAWN_TEST_MS);
 });
 
 describe('the hook\'s tty', () => {
@@ -102,7 +107,7 @@ describe('the hook\'s tty', () => {
         // script needs a stdin it can ask for terminal settings: /dev/null, not a pipe.
         const child = spawn('/usr/bin/script', ['-q', '/dev/null', '/bin/sh', '-c', `ps -o tty= -p $$; ${sh}`], {
           stdio: ['ignore', 'pipe', 'pipe'],
-          env: { PATH: process.env.PATH, HOME: os.homedir(), SWITCHBOARD_HOOK_SOCKET: sock }
+          env: { PATH: process.env.PATH, HOME: os.homedir(), ...PATIENT_HOOK, SWITCHBOARD_HOOK_SOCKET: sock }
         });
         let out = '';
         child.stdout.on('data', (d) => (out += d));
@@ -110,12 +115,12 @@ describe('the hook\'s tty', () => {
         child.on('close', (code) => (code === 0 ? resolve(out.replace(/\^D|[\b\r\n]/g, '').trim()) : reject(new Error(`script exited ${code}`))));
       });
       expect(ttyOfSh).toMatch(/^ttys\d+$/);
-      await expect.poll(() => got.length).toBe(1);
+      await expect.poll(() => got.length, { timeout: 10_000 }).toBe(1);
       expect(got[0].tty).toBe(`/dev/${ttyOfSh}`);
     } finally {
       await server.close();
     }
-  }, 30_000);
+  }, SPAWN_TEST_MS);
 });
 
 describe('hookSetup', () => {

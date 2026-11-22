@@ -1,11 +1,15 @@
 // `npm run ship`, only ever with --dry-run: it prints each step instead of running it.
 // Runs scripts/ship.sh for real in a throwaway git repo (a copy of the script and a package.json), so the
 // clean-tree and branch checks see real git. HOME is a temp dir. No mocks; nothing is built or installed.
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+
+// Every test runs git and bash several times over (a throwaway repo, then the script); on a busy Mac that takes
+// well over vitest's 5 s default.
+vi.setConfig({ testTimeout: 60_000 });
 
 const SCRIPT = path.resolve(__dirname, '../../scripts/ship.sh');
 const dirs: string[] = [];
