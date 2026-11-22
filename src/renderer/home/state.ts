@@ -11,9 +11,9 @@ export const home = {
   lastFeedMode: 'overview' as 'home' | 'overview',
   entries: [] as FeedEntry[],
   fetchedSince: 0,
-  /** Per visit: drafts typed into card composers, by ask id. */
+  /** Per visit: each answered or handled ask's receipt line, by ask id (groupFeed's done rows). */
   visit: new Map<string, string>(),
-  /** Per visit: receipts and handled notes kept on screen, by ask id. */
+  /** Per visit: why a send was held, by ask id; the card and its draft stay. */
   held: new Map<string, string>(),
   openReply: new Set<string>(),
   openLong: new Set<string>(),
