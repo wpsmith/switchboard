@@ -11,6 +11,12 @@ files:
 # Claude Code runs the hook with the app as Node, which can't read inside app.asar (see hookScript).
 asarUnpack:
   - out/hook/**
+# The `switchboard` command (spec 5.5): Contents/Resources/bin/switchboard runs Contents/Resources/cli/switchboard.js.
+extraResources:
+  - from: out/cli
+    to: cli
+  - from: resources/bin
+    to: bin
 electronDist: node_modules/electron/dist
 mac:
   category: public.app-category.developer-tools

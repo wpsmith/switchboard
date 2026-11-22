@@ -257,7 +257,11 @@
       "provider": "bedrock"
     },
     "hosts": {},
-    "launchAtLogin": true
+    "launchAtLogin": true,
+    "cli": {
+      "aliases": {},
+      "allowSend": false
+    }
   },
   "classifierStatus": "model",
   "configProblems": [],
