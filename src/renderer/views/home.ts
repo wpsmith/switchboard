@@ -44,7 +44,7 @@ export function paintSwitcher(): void {
   for (const b of document.querySelectorAll<HTMLButtonElement>('.views [data-mode]')) b.setAttribute('aria-pressed', String(on && b.dataset.mode === home.mode));
 }
 
-/** Runs a home command (commands plan Task 4 calls this first); false when `id` isn't one. */
+/** Runs a home command; runRendererCommand (commands.ts) calls it. False when `id` isn't one. */
 export function runHomeCommand(id: string): boolean {
   const mode = COMMAND_MODE[id];
   if (mode) showHome(mode);
@@ -87,4 +87,3 @@ document.addEventListener('keydown', (e) => {
   showHome(mode);
 });
 
-window.inbox.onRunCommand((c) => void runHomeCommand(c.id));

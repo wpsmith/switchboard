@@ -105,6 +105,20 @@ test('commands: view.focus runs in the window, and the five home commands are li
   ]);
 });
 
+test('commands: runRendererCommand runs each home command exactly once', async () => {
+  f = await launchFake(homeFixture());
+  const w = f.window;
+  await expect(paneName(w)).toHaveText('Overview');
+  type Api = { executeCommand(id: string): Promise<{ ok: boolean }> };
+  for (const id of ['home.toggleSort', 'home.markAllSeen', 'view.home'])
+    expect(await w.evaluate((c) => (window as unknown as { inbox: Api }).inbox.executeCommand(c), id)).toEqual({ ok: true });
+  await expect(paneName(w)).toHaveText('Home');
+  await expect.poll(async () => (await settingsCalls(w)).length).toBe(3);
+  await new Promise((r) => setTimeout(r, 300)); // a second subscriber would have written by now
+  const calls = (await settingsCalls(w)) as Record<string, unknown>[];
+  expect(calls).toEqual([{ home: { sortOrder: 'newest' } }, { homeSeenAt: expect.any(Number) }, { home: { view: 'home' } }]);
+});
+
 test('unread counts come from seenAt, so they survive a reload', async () => {
   f = await launchFake(homeFixture());
   const w = f.window, row = w.locator('.side .swipe .item', { hasText: 'eval-12' });

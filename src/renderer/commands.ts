@@ -7,6 +7,7 @@ import { flashAsk } from './views/pins';
 import { removed, removeAgent, restoreAgent, undoAvailable, undoRemove } from './views/trash';
 import { openNewSession } from './views/new-session';
 import { jsonEditorFocus, runClaudeCommand } from './views/claude-settings';
+import { runHomeCommand } from './views/home';
 
 /** The agent on screen, if any. */
 export function openAgent(): string | undefined {
@@ -70,7 +71,7 @@ function stepAsk(by: 1 | -1): void {
 /** A `runsIn: 'renderer'` command, sent by main (RUN_COMMAND_CHANNEL). */
 export function runRendererCommand(id: string, args: Record<string, unknown>): void {
   if (runClaudeCommand(id, args)) return;
-  // home feed plan T5: `if (runHomeCommand(id)) return;` goes next.
+  if (runHomeCommand(id)) return;
   const agent = str(args.id) ?? openAgent();
   switch (id) {
     case 'agent.open': {
