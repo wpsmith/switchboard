@@ -1,0 +1,102 @@
+// The window's side of commands (spec 5.1, 5.3): the context keys `when` is checked against, the
+// commands that run here (`runsIn: 'renderer'`), and `execute`, which every button calls.
+import type { CommandResult } from '../shared/commands';
+import { currentView, navigate, snapshot } from './router';
+import { openAsks } from './views/sidebar';
+import { flashAsk } from './views/pins';
+import { removed, removeAgent, restoreAgent, undoAvailable, undoRemove } from './views/trash';
+import { openNewSession } from './views/new-session';
+
+/** The agent on screen, if any. */
+export function openAgent(): string | undefined {
+  const v = currentView();
+  if (v?.kind !== 'session') return undefined;
+  const s = snapshot().sessions.find((x) => x.id === v.id);
+  return s && !removed(s) ? s.id : undefined;
+}
+
+const typing = (el: Element | null): boolean =>
+  el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
+
+// The ask asks.next/previous last went to; askSelected while it's still open and on screen.
+let selected: string | null = null;
+
+export function context(): Record<string, boolean> {
+  const snap = snapshot(), id = openAgent(), open = snap.sessions.find((s) => s.id === id);
+  const ask = selected ? snap.asks.find((a) => a.id === selected && a.state === 'open') : undefined;
+  return {
+    agentOpen: !!open,
+    agentRemote: !!open && open.machine !== 'local',
+    askSelected: !!ask && ask.sessionId === id,
+    textInputFocus: typing(document.activeElement),
+    paletteOpen: !!document.querySelector('[role=dialog][aria-label="Command palette"]'), // plan Task 5's overlay
+    dialogOpen: !!document.querySelector('dialog[open]'),
+    undoRemoveAvailable: undoAvailable(),
+    trashNotEmpty: snap.sessions.some(removed)
+    // claude settings editor plan T1 adds: jsonEditorFocus: jsonEditorFocus()
+  };
+}
+
+/** The commands whose `id` arg is the open agent by default. */
+const ON_AGENT = new Set(['agent.remove', 'agent.restore', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send']);
+
+/**
+ * Runs a command as the window's UI; ON_AGENT commands act on the open agent unless `args` name one.
+ * A failure is logged; callers that show it (quick answers, New session) read the result.
+ */
+export async function execute(id: string, args: Record<string, unknown> = {}): Promise<CommandResult> {
+  const agent = openAgent();
+  const r = await window.inbox.executeCommand(id, ON_AGENT.has(id) && args.id === undefined && agent ? { ...args, id: agent } : args);
+  if (!r.ok) console.error(`switchboard: ${id}: ${r.error}`);
+  return r;
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
+
+/** Moves to the open ask after (or before) the selected one, oldest first, and opens its agent. */
+function stepAsk(by: 1 | -1): void {
+  const snap = snapshot(), gone = new Set(snap.sessions.filter(removed).map((s) => s.id));
+  const asks = openAsks(snap).filter((a) => a.sessionId && !gone.has(a.sessionId));
+  if (!asks.length) return;
+  const at = asks.findIndex((a) => a.id === selected);
+  const here = at >= 0 ? at : asks.findIndex((a) => a.sessionId === openAgent());
+  const next = asks[here < 0 ? (by > 0 ? 0 : asks.length - 1) : Math.max(0, Math.min(asks.length - 1, here + by))]!;
+  selected = next.id;
+  flashAsk(next.id);
+  navigate({ kind: 'session', id: next.sessionId!, tab: 'thread' });
+}
+
+/** A `runsIn: 'renderer'` command, sent by main (RUN_COMMAND_CHANNEL). */
+export function runRendererCommand(id: string, args: Record<string, unknown>): void {
+  // claude settings editor plan T1: `if (runClaudeCommand(id, args)) return;` goes first.
+  // home feed plan T5: `if (runHomeCommand(id)) return;` goes next.
+  const agent = str(args.id) ?? openAgent();
+  switch (id) {
+    case 'agent.open': {
+      const s = snapshot().sessions.find((x) => x.id === str(args.id));
+      if (s) navigate({ kind: 'session', id: s.id, tab: 'thread' });
+      return;
+    }
+    case 'agent.newSession':
+      return openNewSession(args);
+    case 'agent.remove':
+      if (agent) void removeAgent(agent).catch(console.error);
+      return;
+    case 'agent.restore':
+      if (agent) restoreAgent(agent);
+      return;
+    case 'agent.undoRemove':
+      return undoRemove();
+    case 'asks.next':
+      return stepAsk(1);
+    case 'asks.previous':
+      return stepAsk(-1);
+    case 'settings.open':
+    case 'settings.openAll': // until the All settings screen (plan Task 6)
+      return navigate({ kind: 'notif' });
+    case 'app.showCommands':
+    case 'app.quickOpen': // args.ids: only those agents (spec 5.6)
+    case 'keybindings.open':
+      return; // the palette, quick open and the shortcuts list come with plan Task 5
+  }
+}

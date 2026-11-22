@@ -4,6 +4,7 @@
 import type { ImageUpload, MachineId, MachineState, Session } from '../../shared/types';
 import { esc } from '../format';
 import { machineOf, navigate, online, snapshot, STATE_WORD } from '../router';
+import { execute } from '../commands';
 
 const CLIP = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13.2 7.4l-5 5a3.2 3.2 0 0 1-4.6-4.6l5.4-5.4a2.1 2.1 0 0 1 3 3L6.6 10.8a1 1 0 0 1-1.4-1.4l4.8-4.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const HINT = 'Enter to send, Shift+Enter for a new line';
@@ -92,7 +93,7 @@ function wire(root: HTMLElement, sessionId: string): void {
 
 function wireNotice(root: HTMLElement, s: Session): void {
   const btn = (k: string) => root.querySelector<HTMLButtonElement>(`[data-${k}]`);
-  btn('term')?.addEventListener('click', () => void window.inbox.focusTerminal(s.id).catch(console.error));
+  btn('term')?.addEventListener('click', () => void execute('agent.showInTerminal', { id: s.id }));
   btn('resume')?.addEventListener('click', (e) => {
     const b = e.currentTarget as HTMLButtonElement;
     void navigator.clipboard.writeText(`cd ${shellWord(s.cwd)} && claude --resume ${s.id}`).then(() => {

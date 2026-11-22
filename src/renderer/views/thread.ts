@@ -9,6 +9,7 @@ import { renderPins, todoBtn } from './pins';
 import { paint, reviewCard, reviewFrame, reviewTabs } from './review';
 import { savedAnswers } from './saved';
 import { headTrash } from './trash';
+import { execute } from '../commands';
 
 // The thread shown: its newest page, refetched whenever a new Snapshot arrives (the store changed), after any earlier
 // pages the user loaded. more: the oldest loaded item isn't the session's first.
@@ -154,6 +155,6 @@ document.addEventListener('click', (e) => {
     if (root) loadEarlier(root);
   } else if (b?.dataset.todo) void window.inbox.toggleTodo(b.dataset.todo).catch(console.error);
   else if (b?.dataset.save) void window.inbox.saveAnswer(b.dataset.save).catch(console.error);
-  else if (b?.dataset.reopen) void window.inbox.reopen(b.dataset.reopen).catch(console.error);
-  else if (b?.dataset.mute) void window.inbox.setMuted(b.dataset.mute, b.dataset.muted !== 'true').catch(console.error);
+  else if (b?.dataset.reopen) void execute('asks.reopen', { askId: b.dataset.reopen });
+  else if (b?.dataset.mute) void execute('agent.toggleMute', { id: b.dataset.mute });
 });

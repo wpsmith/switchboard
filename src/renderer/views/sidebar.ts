@@ -9,6 +9,7 @@ import { flashMsg } from './thread';
 import { todoGroup } from './todos';
 import { drawSetupCard } from './ask-detection';
 import { agentOrder, removed, swipeRow, trashRows, undoNote } from './trash';
+import { execute } from '../commands';
 
 /** Open asks, oldest first. */
 export const openAsks = (s: Snapshot): Ask[] => s.asks.filter((a) => a.state === 'open').sort((x, y) => x.since - y.since);
@@ -195,9 +196,9 @@ document.addEventListener('click', (e) => {
     localStorage.setItem(SHUT_KEY, JSON.stringify([...shut]));
     return refresh();
   }
-  if (b.dataset.upd) return void window.inbox.installUpdate(b.dataset.upd as 'now' | 'quit' | 'later').catch(console.error);
-  if (b.dataset.new) return navigate({ kind: 'new' });
-  if (b.dataset.notif) return navigate({ kind: 'notif' });
+  if (b.dataset.upd) return void execute('app.installUpdate', { when: b.dataset.upd });
+  if (b.dataset.new) return void execute('agent.newSession');
+  if (b.dataset.notif) return void execute('settings.open');
   if (b.dataset.asks) return navigate({ kind: 'asks' });
   if (b.dataset.saved) return navigate({ kind: 'saved' });
   if (b.dataset.orv) return navigate({ kind: 'review', id: b.dataset.orv });
