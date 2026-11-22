@@ -92,6 +92,7 @@ test('with only the data folder set, every Claude path moves under <data>/test-h
   expect(p.desktopConfigLibrary).toBe('/tmp/x/test-home/Library/Application Support/Claude-3p/configLibrary');
   expect(p.desktopMcp).toBe('/tmp/x/test-home/Library/Application Support/Claude/claude_desktop_config.json');
   expect(p.projectsDir).toBe('/tmp/x/test-home/.claude/projects');
+  expect(p.sshConfig).toBe('/tmp/x/test-home/.ssh/config'); // not a Claude path, but no test may read the real host names
   expect(p.schemaUrl).toBe('');
   expect(p.schemaCatalogUrl).toBe('');
 });
@@ -100,8 +101,7 @@ test('with the data folder set, no path resolves to the real home or the real ma
   for (const v of VARS) vi.stubEnv(v, undefined);
   vi.stubEnv('SWITCHBOARD_DATA_DIR', '/tmp/x');
   const home = os.homedir();
-  // sshConfig is the one exception: it isn't a Claude path, and the test harnesses set SWITCHBOARD_SSH_CONFIG.
-  const { sshConfig: _ssh, tmuxArgs: _t, ...rest } = appPaths();
+  const { tmuxArgs: _t, ...rest } = appPaths();
   for (const [k, v] of Object.entries(rest)) {
     if (v === '') continue;
     expect(v.startsWith(home + '/') || v === home, `${k}: ${v}`).toBe(false);

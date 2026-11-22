@@ -34,7 +34,7 @@ export function appPaths(): AppPaths {
   const dataDir = env.SWITCHBOARD_DATA_DIR || path.join(home, 'Library/Application Support/Switchboard');
   const userDir = env.SWITCHBOARD_USER_DIR || path.join(dataDir, 'User');
   // The test guard: every test sets SWITCHBOARD_DATA_DIR and the real app never does, so in tests each
-  // Claude path without its own override lands under <data>/test-home/, and nothing is fetched.
+  // Claude path (and the SSH config) without its own override lands under <data>/test-home/, and nothing is fetched.
   const test = !!env.SWITCHBOARD_DATA_DIR;
   const claudeHome = test ? path.join(dataDir, 'test-home') : home;
   const root = test ? claudeHome : '/';
@@ -46,7 +46,7 @@ export function appPaths(): AppPaths {
     sshDir: defaultControlDir(), // short /tmp path: macOS caps socket paths at 104 bytes (Ruling 14)
     projectsDir: env.SWITCHBOARD_PROJECTS_DIR || path.join(claudeHome, '.claude/projects'),
     tmuxArgs: (env.SWITCHBOARD_TMUX_ARGS ?? '').split(/\s+/).filter(Boolean),
-    sshConfig: env.SWITCHBOARD_SSH_CONFIG || path.join(home, '.ssh/config'),
+    sshConfig: env.SWITCHBOARD_SSH_CONFIG || path.join(claudeHome, '.ssh/config'), // under test-home in tests too: no test reads the real host names
     claudeSettings: env.SWITCHBOARD_CLAUDE_SETTINGS || path.join(claudeHome, '.claude/settings.json'),
     userDir,
     settingsFile: path.join(userDir, 'settings.json'),
