@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes a Switchboard release (spec 6.12): npm run release [patch|minor|major] [-- --dry-run]
-# Tests, bumps the version (a commit and a v<version> tag), builds the DMG and the zip the updater uses,
+# Tests, refreshes the bundled schema, bumps the version (a commit and a v<version> tag), builds the DMG and the zip the updater uses,
 # pushes main and the tag, and creates the GitHub release. --dry-run prints each command instead of running it.
 # Signs and notarizes only when SWITCHBOARD_SIGN_IDENTITY and SWITCHBOARD_NOTARY_PROFILE are both set.
 set -euo pipefail
@@ -66,7 +66,12 @@ EOF
 
 run npm run typecheck
 run npm test
-run npm version "$bump" -m 'chore(release): %s'
+# The bundled schema, refreshed and staged so the version commit carries it when it changed. Homebrew Node's outbound
+# TCP sometimes fails here (EBADF), so a failed fetch retries once on Electron's own Node.
+run node scripts/refresh-schema.mjs || run env ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/refresh-schema.mjs
+run git add resources/schemas
+# --force only because of that staged change: the tree was checked clean above.
+run npm version "$bump" -m 'chore(release): %s' --force
 run npm run build
 if [ -n "${SWITCHBOARD_SIGN_IDENTITY:-}" ] && [ -n "${SWITCHBOARD_NOTARY_PROFILE:-}" ]; then
   # electron-builder signs with the identity (it wants the name without its prefix), then notarizes and staples.

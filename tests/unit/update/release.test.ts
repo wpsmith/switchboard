@@ -61,11 +61,13 @@ describe('release.sh --dry-run', () => {
   test('on a clean main, prints every command of an unsigned patch release in order', () => {
     const r = release(repo(), ['--dry-run']);
     expect(r.code).toBe(0);
-    const cmds = r.out.split('\n').filter((l) => /^(npm|electron-builder|env|git|gh) /.test(l));
+    const cmds = r.out.split('\n').filter((l) => /^(node|npm|electron-builder|env|git|gh) /.test(l));
     expect(cmds).toEqual([
       'npm run typecheck',
       'npm test',
-      "npm version patch -m 'chore(release): %s'",
+      'node scripts/refresh-schema.mjs',
+      'git add resources/schemas',
+      "npm version patch -m 'chore(release): %s' --force",
       'npm run build',
       'electron-builder --mac dmg zip --arm64 -c.mac.notarize=false',
       'git push --atomic origin main v0.1.1',
