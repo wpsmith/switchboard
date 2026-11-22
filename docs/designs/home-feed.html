@@ -14,7 +14,7 @@
     --teal: #0E7C74; --teal-soft: #E1F2F0; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
     --wait: #996102; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
     --late: #BA3E0C; --late-soft: #FFE7DA; --late-line: #F6C9B0;
-    --logo: #009999; --brand: #009999; --focus: #7CC4BD; --divider: #C9CED4;
+    --brand: #009999; --mark-jack: #E9ECEF; --mark-wait: #C48509; --focus: #7CC4BD; --divider: #C9CED4;
     --light-red: #FF5F57; --light-yellow: #FEBC2E; --light-green: #28C840;
     --edge: rgba(0,0,0,.2); --shadow: rgba(20,30,45,.45); --shadow-soft: rgba(20,30,45,.4);
     --track: rgba(0,0,0,.12); --hover: rgba(0,0,0,.035); --hover-2: rgba(0,0,0,.04); --tint: rgba(0,0,0,.05); --tint-2: rgba(0,0,0,.06);
@@ -32,7 +32,7 @@
       --teal: #3DBDB0; --teal-soft: #16302E; --on-teal: #0A1A18; --on-ink: #181B20;
       --wait: #F2B84B; --wait-soft: #33270D; --wait-line: #574215;
       --late: #FF8F66; --late-soft: #3A1E12; --late-line: #66331C;
-      --logo: #FFFFFF; --focus: #5CC2B8; --divider: #3A4048;
+      --mark-jack: #0A0D10; --mark-wait: #F2B84B; --focus: #5CC2B8; --divider: #3A4048;
       --edge: rgba(255,255,255,.14); --shadow: rgba(0,0,0,.6); --shadow-soft: rgba(0,0,0,.55);
       --track: rgba(255,255,255,.18); --hover: rgba(255,255,255,.04); --hover-2: rgba(255,255,255,.05); --tint: rgba(255,255,255,.07); --tint-2: rgba(255,255,255,.08);
       --idle: #5C646E; --off-ring: #6B737D; --dash: #4A515A; --folder: #7FA6D6;
@@ -53,8 +53,11 @@
   .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
   .lights i:nth-child(1){background:var(--light-red)}.lights i:nth-child(2){background:var(--light-yellow)}.lights i:nth-child(3){background:var(--light-green)}
   .brand { display: flex; align-items: center; gap: 10px; }
-  .brand .brand { color: var(--logo); display: block; }
-  .bdiv { width: 1px; height: 16px; background: var(--divider); }
+  .brand .mark { width: 18px; height: 18px; display: block; margin-right: -4px; }
+  .mark .jack { fill: var(--mark-jack); stroke: var(--off-ring); }
+  .mark .cable { stroke: var(--teal); }
+  .mark .plug { fill: var(--teal); }
+  .mark .wait { fill: var(--mark-wait); }
   .bar .title { font: inherit; font-weight: 600; color: var(--ink-2); border: 0; background: none; padding: 2px 6px; border-radius: 5px; }
   .bar .title:hover { background: var(--tint-2); color: var(--ink); }
   .bar .ver { margin-left: -4px; font-size: 11px; color: var(--ink-3); }
@@ -330,7 +333,7 @@
     </div>
   </div>
   <div class="win">
-    <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="brand" width="86" height="14" role="img" aria-label="Brand" viewBox="0 0 76 12" xmlns="http://www.w3.org/2000/svg"> <path fill="currentColor" d="M0 0h76v12H0z" fill-rule="evenodd" /> </svg><span class="bdiv" aria-hidden="true"></span><button class="title" data-act="home" title="Back to Home or Overview, whichever you used last">Switchboard</button><span class="ver" title="Switchboard version 0.1.0">0.1.0</span></span>
+    <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="mark" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><g class="jack" fill="#E9ECEF" stroke="#A3AAB3" stroke-width="1.5"><circle cx="6" cy="6" r="4"/><circle cx="18" cy="6" r="4"/><circle cx="6" cy="18" r="4"/><circle cx="18" cy="18" r="4"/></g><path class="cable" d="M6 6C6 13 18 11 18 18" fill="none" stroke="#0E7C74" stroke-width="3" stroke-linecap="round"/><g class="plug" fill="#0E7C74"><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/></g><circle class="wait" cx="18" cy="6" r="2.3" fill="#C48509"/></svg><button class="title" data-act="home" title="Back to Home or Overview, whichever you used last">Switchboard</button><span class="ver" title="Switchboard version 0.1.0">0.1.0</span></span>
       <div class="views" role="group" aria-label="View">
         <button type="button" data-view="a" aria-label="Home" title="Home (⌘1)" aria-pressed="true"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 7.3L8 2.8l5.5 4.5V13a.7.7 0 0 1-.7.7H9.6V10H6.4v3.7H3.2a.7.7 0 0 1-.7-.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
         <button type="button" data-view="b" aria-label="Overview" title="Overview (⌘2)" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.3" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2.3" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>

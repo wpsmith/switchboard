@@ -1,7 +1,7 @@
 import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme, screen, session, shell, Tray, WebContentsView, type Rectangle, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { PANEL_CHANNEL, PANEL_STATE_CHANNEL, REVIEW_CHANNELS, type CoreApi, type PanelAction, type PanelView } from '../shared/ipc';
 import type { CommandRunner, MachineId, Settings, Snapshot } from '../shared/types';
 import { appPaths } from './app-paths';
@@ -79,7 +79,7 @@ function showWindow(hash?: string): BrowserWindow {
     height: 760,
     title: 'Switchboard',
     backgroundColor: windowBackground(),
-    // The renderer draws the title bar (Brand logo, spec 6.11); the traffic lights sit in its 38 px.
+    // The renderer draws the title bar (Switchboard logo, spec 6.11); the traffic lights sit in its 38 px.
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 14, y: 13 },
     webPreferences: {
@@ -348,6 +348,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     pollMs: POLL_MS,
     now: Date.now,
     projectsDir: paths.projectsDir,
+    claudeDir: dirname(paths.claudeSettings),
     attachmentsDir: join(paths.dataDir, 'attachments'),
     hookSetup: settingsHooks,
     version: app.getVersion() + (app.isPackaged ? '' : '-dev'),

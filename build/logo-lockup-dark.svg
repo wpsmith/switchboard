@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="60" viewBox="0 0 300 60" role="img" aria-label="Switchboard">
+  <g transform="translate(4 7) scale(1.9167)">
+    <g fill="#0A0D10" stroke="#6B737D" stroke-width="1.5"><circle cx="6" cy="6" r="4"/><circle cx="18" cy="6" r="4"/><circle cx="6" cy="18" r="4"/><circle cx="18" cy="18" r="4"/></g>
+    <path d="M6 6C6 13 18 11 18 18" fill="none" stroke="#3DBDB0" stroke-width="3" stroke-linecap="round"/>
+    <g fill="#3DBDB0"><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/></g>
+    <circle cx="18" cy="6" r="2.3" fill="#F2B84B"/>
+  </g>
+  <!-- SF Pro Display Semibold, as text: outline to paths before using it off macOS. -->
+  <text x="62" y="45" fill="#E4E7EB" font-family="-apple-system, 'SF Pro Display', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="38" font-weight="600" letter-spacing="-0.46">Switchboard</text>
+</svg>

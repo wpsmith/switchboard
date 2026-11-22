@@ -1,5 +1,5 @@
 // The settings in settings.json (spec 5.4): flat dotted ids that mirror the Settings tree. App state
-// (hooksOffered, imported, classifier.setupDismissed) isn't here: the database keeps it (store/repo.ts).
+// (hooksOffered, imported, classifier.setupDismissed, homeSeenAt) isn't here: the database keeps it (store/repo.ts).
 
 import type { DeepPartial, Settings } from '../../shared/types';
 import { DEFAULT_SETTINGS } from '../../shared/defaults';
@@ -56,10 +56,13 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('classifier.model', 'string', 'Ask detection', 'The Ollama model, as Ollama names it.'),
   spec('hosts', 'map', 'Machines', 'Remote machines from ~/.ssh/config: host -> whether it is on.'),
   spec('launchAtLogin', 'boolean', 'General', 'Open Switchboard when you log in.'),
+  spec('launch.settingsFile', 'string', 'New session', "The ~/.claude settings file new sessions on this Mac add with --settings; empty for settings.json alone."),
   spec('cli.installed', 'boolean', 'Terminal command', 'Whether the switchboard command was installed.'),
   spec('cli.shortName', 'string', 'Terminal command', 'A shorter name for the switchboard command.'),
   spec('cli.aliases', 'map', 'Terminal command', 'Short names for subcommands: alias -> subcommand.'),
-  spec('cli.allowSend', 'boolean', 'Terminal command', 'Let the switchboard command send text to agents.')
+  spec('cli.allowSend', 'boolean', 'Terminal command', 'Let the switchboard command send text to agents.'),
+  spec('home.view', 'enum', 'Home', 'Which view the home pane opens in: Home, or Overview with its four tiles.', ['home', 'overview']),
+  spec('home.sortOrder', 'enum', 'Home', 'Time order within each group of the home feed. Blocked asks always lead Needs you.', ['oldest', 'newest'])
 ];
 
 /** Each setting's value in `s`, by id; unset ones are left out. */

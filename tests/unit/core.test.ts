@@ -132,6 +132,7 @@ function makeWorld(opts: { modelOff?: boolean } = {}): World {
     now: () => clock.t,
     projectsDir,
     attachmentsDir: path.join(tmp, 'attachments'),
+    claudeDir: path.join(tmp, 'claude'),
     pageTitle: async () => null
   });
   const notes: NotifyRequest[] = [];
@@ -497,9 +498,9 @@ describe('Core', () => {
   // Spec 5.4: preferences live in settings.json, app state in the database; the snapshot shows both.
   test('updateSettings writes preferences to settings.json and app state to the database', async () => {
     const file = path.join(tmp, 'User', 'settings.json');
-    await w.core.api.updateSettings({ notify: { soundsOn: false }, classifier: { setupDismissed: true }, hooksOffered: true });
-    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ 'notify.soundsOn': false });
-    expect(w.repo.settings()).toMatchObject({ hooksOffered: true, classifier: { setupDismissed: true } });
+    await w.core.api.updateSettings({ notify: { soundsOn: false }, classifier: { setupDismissed: true }, hooksOffered: true, home: { view: 'home' }, homeSeenAt: 7_000 });
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ 'notify.soundsOn': false, 'home.view': 'home' });
+    expect(w.repo.settings()).toMatchObject({ hooksOffered: true, classifier: { setupDismissed: true }, homeSeenAt: 7_000 });
     const s = w.core.snapshot();
     expect(s.settings.notify.soundsOn).toBe(false);
     expect(s.settings.hooksOffered).toBe(true);
@@ -520,6 +521,17 @@ describe('Core', () => {
     expect(w.core.snapshot().classifierStatus).toBe('model');
     w.model.status = 'rules-only';
     expect(w.core.snapshot().classifierStatus).toBe('rules-only');
+  });
+
+  test('markSeen raises seenAt and stores it, and never lowers it; getFeed reads the repo', async () => {
+    const seen = () => w.repo.listSessions().find((s) => s.id === SID)?.seenAt;
+    const before = session()!.seenAt ?? session()!.lastActivity;
+    await w.core.api.markSeen(SID, before + 1_000);
+    expect(seen()).toBe(before + 1_000);
+    await w.core.api.markSeen(SID, 5);
+    expect(seen()).toBe(before + 1_000);
+    w.repo.addItems([{ id: 'feed-1', sessionId: SID, kind: 'receipt', ts: 1, text: 'Typed into demo:1' }]);
+    expect((await w.core.api.getFeed(0)).map((e) => e.item.id)).toContain('feed-1');
   });
 
   test('setMuted persists, and a muted session\'s notify request decides to badge', async () => {
@@ -1060,5 +1072,19 @@ describe('Core', () => {
       expect(w.notes.filter((x) => x.event === 'turn-finished'), 'a removed agent shows no panels').toEqual([]);
       expect(w.repo.listSessions().find((s) => s.id === SID)?.trashedAt).toBe(w.clock.t);
     });
+  });
+});
+
+describe('listClaudeSettingsFiles (spec 6.10)', () => {
+  test('lists the settings*.json variants in claudeDir as paths, by name only', async () => {
+    const dir = path.join(tmp, 'claude');
+    fs.mkdirSync(dir);
+    for (const n of ['settings.json', 'settings.local.json', 'settings.og.json', 'settings.bedrock.json', 'settings.json.bak'])
+      fs.writeFileSync(path.join(dir, n), '{}');
+    expect(await w.core.api.listClaudeSettingsFiles()).toEqual([path.join(dir, 'settings.bedrock.json'), path.join(dir, 'settings.og.json')]);
+  });
+
+  test('no such folder: none', async () => {
+    expect(await w.core.api.listClaudeSettingsFiles()).toEqual([]);
   });
 });

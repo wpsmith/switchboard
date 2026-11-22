@@ -17,6 +17,8 @@ function luminance(css: string): number {
 }
 const style = (p: Page, sel: string, prop: 'color' | 'backgroundColor') =>
   p.locator(sel).first().evaluate((el, prop) => getComputedStyle(el)[prop], prop);
+const mark = (sel: string, prop: 'fill' | 'stroke') =>
+  f.window.locator(`.bar .mark ${sel}`).first().evaluate((el, prop) => getComputedStyle(el)[prop], prop);
 const setSystem = (mode: 'dark' | 'light') =>
   f.app.evaluate(({ nativeTheme }, mode) => { nativeTheme.themeSource = mode; }, mode);
 const bgOfMain = () => f.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('panel.html'))!.getBackgroundColor());
@@ -31,11 +33,15 @@ test('the main window switches palettes live, logo included', async () => {
   await f.window.evaluate(() => { (window as unknown as { __same: boolean }).__same = true; });
   await f.window.emulateMedia({ colorScheme: 'dark' });
   expect(luminance(await style(f.window, 'body', 'backgroundColor'))).toBeLessThan(0.2);
-  expect(await style(f.window, '.brand', 'color')).toBe('rgb(255, 255, 255)');
+  expect(await mark('.jack', 'stroke')).toBe('rgb(107, 115, 125)');
+  expect(await mark('.wait', 'fill')).toBe('rgb(242, 184, 75)');
+  expect(await mark('.cable', 'stroke')).toBe('rgb(61, 189, 176)');
 
   await f.window.emulateMedia({ colorScheme: 'light' });
   expect(luminance(await style(f.window, 'body', 'backgroundColor'))).toBeGreaterThan(0.8);
-  expect(await style(f.window, '.brand', 'color')).toBe('rgb(0, 153, 153)');
+  expect(await mark('.jack', 'stroke')).toBe('rgb(163, 170, 179)');
+  expect(await mark('.wait', 'fill')).toBe('rgb(196, 133, 9)');
+  expect(await mark('.cable', 'stroke')).toBe('rgb(14, 124, 116)');
   expect(await f.window.evaluate(() => (window as unknown as { __same?: boolean }).__same)).toBe(true); // no reload
 });
 

@@ -1,6 +1,6 @@
 # Switchboard: Claude settings editor with permission insights — design
 
-Date: 2026-11-21. Decided with the first user in conversation on 2026-11-21. Builds on the main design (`2026-11-19-agent-inbox-design.md`, "the main spec") and the commands and config design (`2026-11-21-commands-config-cli-plugins-design.md`, "the commands spec"). The commands spec's 5.4 says "Settings: Open Settings (JSON)" uses this design's built-in JSON editor.
+Date: 2026-11-21. Approved by the first user 2026-11-21. Decided with the first user in conversation on 2026-11-21. Builds on the main design (`2026-11-19-agent-inbox-design.md`, "the main spec") and the commands and config design (`2026-11-21-commands-config-cli-plugins-design.md`, "the commands spec"). The commands spec's 5.4 says "Settings: Open Settings (JSON)" uses this design's built-in JSON editor.
 
 ## 1. Why
 

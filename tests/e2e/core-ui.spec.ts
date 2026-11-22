@@ -281,9 +281,10 @@ test('stage 5 is hidden: no Agents tab, workflow cards or agent rows (spec 6.11,
   await expect(f.window.getByText(/Workflow/)).toHaveCount(0);
 });
 
-test('the title bar carries the Brand logo', async () => {
+test('the title bar carries the Switchboard mark', async () => {
   f = await launchFake();
-  await expect(f.window.locator('.bar svg[aria-label="Brand"]')).toBeVisible();
+  await expect(f.window.locator('.bar svg.mark')).toBeVisible();
+  expect(await f.window.locator('.bar svg.mark').boundingBox()).toMatchObject({ width: 18, height: 18 });
   await expect(f.window.locator('.bar .title')).toHaveText('Switchboard');
 });
 

@@ -49,6 +49,13 @@ describe('SettingsStore', () => {
     expect(parseJsonc(read()).value).toEqual({ retentionDays: 30 });
   });
 
+  test("the New session form's Settings choice is kept in settings.json (spec 6.10)", () => {
+    const s = store();
+    s.update({ launch: { settingsFile: '/x/.claude/settings.og.json' } });
+    expect(parseJsonc(read()).value).toEqual({ 'launch.settingsFile': '/x/.claude/settings.og.json' });
+    expect(store().get().launch?.settingsFile).toBe('/x/.claude/settings.og.json');
+  });
+
   test('a map merges like the old settings did', () => {
     const s = store();
     s.update({ hosts: { a: true } });
@@ -195,8 +202,11 @@ describe('movePreferences', () => {
       hosts: { devbox: false, buildbox: true },
       launchAtLogin: false,
       cli: { installed: true, shortName: 'sb', aliases: { w: 'waiting' }, allowSend: true },
+      launch: { settingsFile: '/x/.claude/settings.og.json' },
+      home: { view: 'home', sortOrder: 'newest' },
       hooksOffered: true,
-      imported: true
+      imported: true,
+      homeSeenAt: 7_000
     };
     // The fixture must cover every setting: a setting added later without a value here fails this test.
     const flat = toFlat(changed);
@@ -213,10 +223,10 @@ describe('movePreferences', () => {
     movePreferences(repo, s, path.join(dir, 'settings-before-files.json'));
 
     const { setupDismissed, ...prefs } = changed.classifier;
-    const { hooksOffered, imported, ...rest } = changed;
+    const { hooksOffered, imported, homeSeenAt, ...rest } = changed;
     expect(s.get()).toEqual({ ...rest, classifier: prefs });
     expect(s.problems()).toEqual([]);
-    expect(repo.settings()).toEqual({ hooksOffered, imported, classifier: { setupDismissed }, preferencesMoved: true });
+    expect(repo.settings()).toEqual({ hooksOffered, imported, homeSeenAt, classifier: { setupDismissed }, preferencesMoved: true });
     // And a fresh start reads them all back from the file.
     expect(store().get()).toEqual({ ...rest, classifier: prefs });
   });

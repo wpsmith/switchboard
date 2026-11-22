@@ -1,4 +1,5 @@
 // A session's pane: header, pinned asks, thread and composer (prototype markers 11-16), ported from renderMain.
+import { THREAD_PAGE } from '../../shared/ipc';
 import type { Session, Snapshot, ThreadItem } from '../../shared/types';
 import { esc, hhmm, home } from '../format';
 import { renderMarkdown } from '../markdown';
@@ -9,8 +10,10 @@ import { paint, reviewCard, reviewFrame, reviewTabs } from './review';
 import { savedAnswers } from './saved';
 import { headTrash } from './trash';
 
-// The thread shown, refetched whenever a new Snapshot arrives (the store changed).
-let thread: { id: string; snap: Snapshot | null; items: ThreadItem[]; html: string } = { id: '', snap: null, items: [], html: '' };
+// The thread shown: its newest page, refetched whenever a new Snapshot arrives (the store changed), after any earlier
+// pages the user loaded. more: the oldest loaded item isn't the session's first.
+let thread: { id: string; snap: Snapshot | null; items: ThreadItem[]; html: string; more: boolean; loading: boolean } =
+  { id: '', snap: null, items: [], html: '', more: false, loading: false };
 let flash: string | null = null;
 
 /** Scrolls to this message and highlights it once the thread shows it (a to-do row's click, prototype marker 6). */
@@ -65,21 +68,45 @@ function itemHtml(i: ThreadItem, snap: Snapshot): string {
   }
 }
 
-function paintThread(root: HTMLElement): void {
+/** Draws the thread; prepended: an earlier page went on top, so what the user was looking at stays put. */
+function paintThread(root: HTMLElement, prepended = false): void {
   const box = root.querySelector<HTMLElement>('.msgs');
   if (!box) return;
-  const html = thread.items.map((i) => itemHtml(i, snapshot())).join('');
+  const earlier = thread.more ? `<button class="linkbtn earlier" data-earlier ${thread.loading ? 'disabled' : ''}>Earlier messages</button>` : '';
+  const html = earlier + thread.items.map((i) => itemHtml(i, snapshot())).join('');
   if (html !== thread.html || !box.childElementCount) {
     const atEnd = !thread.html || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    const fromBottom = box.scrollHeight - box.scrollTop;
     thread.html = html;
     box.innerHTML = html;
-    if (atEnd) box.scrollTop = box.scrollHeight;
+    if (prepended) box.scrollTop = box.scrollHeight - fromBottom;
+    else if (atEnd) box.scrollTop = box.scrollHeight;
   }
   const el = flash ? box.querySelector(`#msg-${CSS.escape(flash)}`) : null;
-  if (!el) return;
+  if (!el) {
+    if (flash && thread.more) loadEarlier(root); // a to-do's message older than what's loaded: page back to it
+    return;
+  }
   flash = null;
   el.classList.add('flash');
   el.scrollIntoView({ block: 'nearest' });
+}
+
+/** Puts the page just older than the oldest loaded item on top. */
+function loadEarlier(root: HTMLElement): void {
+  const { id } = thread, first = thread.items[0]?.id;
+  if (thread.loading || !first) return;
+  thread.loading = true;
+  paintThread(root);
+  void window.inbox.getThread(id, first).then((older) => {
+    if (thread.id !== id || thread.items[0]?.id !== first) return; // moved on, or the thread was replaced
+    thread.items = [...older, ...thread.items];
+    thread.more = older.length >= THREAD_PAGE;
+  }).catch(console.error).finally(() => {
+    if (thread.id !== id) return;
+    thread.loading = false;
+    paintThread(root, true);
+  });
 }
 
 registerView('session', (root, v) => {
@@ -99,7 +126,8 @@ registerView('session', (root, v) => {
   }
   if (!root.querySelector('.msgs')) {
     root.innerHTML = `<div class="head"></div><div class="tabs"></div><div class="pins"></div><div class="msgs" id="msgs"></div><div class="compose"></div>`;
-    thread = { id: s.id, snap: null, items: thread.id === s.id ? thread.items : [], html: '' };
+    const same = thread.id === s.id;
+    thread = { id: s.id, snap: null, items: same ? thread.items : [], html: '', more: same && thread.more, loading: false };
   }
   root.querySelector('.head')!.innerHTML = head;
   root.querySelector('.tabs')!.innerHTML = reviewTabs(s, 'thread');
@@ -109,7 +137,10 @@ registerView('session', (root, v) => {
     thread.snap = snap;
     void window.inbox.getThread(s.id).then((items) => {
       if (thread.id !== s.id || thread.snap !== snap) return; // a newer fetch is on its way
-      thread.items = items;
+      // Keep the earlier pages the newest page still joins onto; otherwise the newest page alone.
+      const at = items.length ? thread.items.findIndex((x) => x.id === items[0].id) : -1;
+      if (at > 0) thread.items = [...thread.items.slice(0, at), ...items];
+      else [thread.items, thread.more] = [items, items.length >= THREAD_PAGE];
       paintThread(root);
     }).catch(console.error); // keeps the last thread; the next Snapshot retries
   }
@@ -118,7 +149,10 @@ registerView('session', (root, v) => {
 
 document.addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLButtonElement>('.main button');
-  if (b?.dataset.todo) void window.inbox.toggleTodo(b.dataset.todo).catch(console.error);
+  if (b?.dataset.earlier !== undefined) {
+    const root = b?.closest<HTMLElement>('.msgs')?.parentElement;
+    if (root) loadEarlier(root);
+  } else if (b?.dataset.todo) void window.inbox.toggleTodo(b.dataset.todo).catch(console.error);
   else if (b?.dataset.save) void window.inbox.saveAnswer(b.dataset.save).catch(console.error);
   else if (b?.dataset.reopen) void window.inbox.reopen(b.dataset.reopen).catch(console.error);
   else if (b?.dataset.mute) void window.inbox.setMuted(b.dataset.mute, b.dataset.muted !== 'true').catch(console.error);

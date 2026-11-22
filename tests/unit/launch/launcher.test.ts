@@ -101,3 +101,19 @@ describe('Launcher', () => {
     expect(res).toEqual({ ok: false, held: 'error', detail: 'herdr pane split failed: no workspace open' });
   });
 });
+
+describe('Launcher with a chosen settings file', () => {
+  const file = '/Volumes/My Disk/.claude/settings.bedrock.json';
+
+  test('tmux: --settings and the path go to claude as two argv items', async () => {
+    const { r, calls } = runner();
+    await new Launcher(new Map([['local', r]]), () => AT).launch({ ...form, settingsFile: file });
+    expect(calls[0].slice(7)).toEqual(['claude', '--dangerously-skip-permissions', '--verbose', '--chrome', '--settings', file, 'hello']);
+  });
+
+  test('herdr: after --, before the first message', async () => {
+    const { r, calls } = runner({ code: 0, stdout: 'w7:p2\n', stderr: '' });
+    await new Launcher(new Map([['local', r]]), () => AT).launch({ ...form, where: 'herdr', settingsFile: file });
+    expect(calls[1]).toEqual(['herdr', 'agent', 'start', 'my-fix-session', '--kind', 'claude', '--pane', 'w7:p2', '--', '--dangerously-skip-permissions', '--verbose', '--chrome', '--settings', file, 'hello']);
+  });
+});

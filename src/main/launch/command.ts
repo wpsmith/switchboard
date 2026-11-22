@@ -11,6 +11,10 @@ import type { LaunchForm } from '../../shared/types';
  */
 export const LAUNCH_FLAGS = ['--dangerously-skip-permissions', '--verbose', '--chrome'] as const;
 
+/** `--settings <file>` for a settings file chosen in the form (spec 6.10); local only, since the path is on this Mac. */
+export const settingsArgs = (form: LaunchForm): string[] =>
+  form.machine === 'local' && form.settingsFile ? ['--settings', form.settingsFile] : [];
+
 /**
  * Builds tmux argv. Locally there's no shell, so ~ is expanded with os.homedir(); on a remote,
  * SshRunner leaves a leading ~ unquoted for the remote shell to expand.
@@ -22,7 +26,7 @@ export function launchArgv(form: LaunchForm): string[] {
 
   const argv = [
     'tmux', 'new-session', '-d', '-s', form.name, '-c', dir,
-    'claude', ...LAUNCH_FLAGS
+    'claude', ...LAUNCH_FLAGS, ...settingsArgs(form)
   ];
 
   if (form.prompt) {
@@ -66,17 +70,18 @@ export function launchCommandString(form: LaunchForm): string {
  * For local herdr, returns two-line format with pane split then agent start.
  */
 export function launchPreview(form: LaunchForm): string {
+  const settingsPart = settingsArgs(form).length ? ` --settings ${shq(form.settingsFile!)}` : '';
   if (form.machine === 'local' && form.where === 'tmux') {
     const tmuxPart = `tmux new-session -d -s ${form.name} -c ${shq(form.dir)}`;
     const promptPart = form.prompt ? ` ${shq(form.prompt)}` : '';
-    const claudePart = `claude ${LAUNCH_FLAGS.join(' ')}${promptPart}`;
+    const claudePart = `claude ${LAUNCH_FLAGS.join(' ')}${settingsPart}${promptPart}`;
     return `${tmuxPart} \\\n  ${claudePart}`;
   }
 
   if (form.machine === 'local' && form.where === 'herdr') {
     const splitLine = `pane=$(herdr pane split --direction right --cwd ${shq(form.dir)})   # new pane, prints its id`;
     const promptPart = form.prompt ? ` ${shq(form.prompt)}` : '';
-    const startLine = `herdr agent start ${form.name} --kind claude --pane "$pane" -- ${LAUNCH_FLAGS.join(' ')}${promptPart}`;
+    const startLine = `herdr agent start ${form.name} --kind claude --pane "$pane" -- ${LAUNCH_FLAGS.join(' ')}${settingsPart}${promptPart}`;
     return `${splitLine}\n${startLine}`;
   }
 

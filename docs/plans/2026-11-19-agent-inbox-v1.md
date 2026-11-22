@@ -880,7 +880,7 @@ export function markHandled(ask: Ask): Ask; export function reopen(ask: Ask): As
 **Files:**
 - Create:
   - `src/renderer/styles.css`, ported from the prototype's `<style>` (minus the annotation and demo styles)
-  - `src/renderer/assets/brand-logo.svg`
+  - `build/logo-mark.svg`, the Switchboard mark
   - `src/renderer/router.ts`
   - `src/renderer/views/sidebar.ts`, `thread.ts`, `pins.ts`, `composer.ts`
   - `src/renderer/format.ts`
@@ -903,7 +903,7 @@ export function markHandled(ask: Ask): Ask; export function reopen(ask: Ask): As
   - A held `SendResult` keeps the text in the composer and shows `detail`.
   - stretch-81 (target `none`) shows the read-only text from the prototype, and the input is disabled.
   - The session header shows the folder on a second line.
-  - The title bar contains `svg[aria-label="Brand"]`.
+  - The title bar contains the Switchboard mark, `svg.mark`.
   - With `classifierStatus: 'rules-only'` in the snapshot, the sidebar footer shows `Ask detection: rules only` (spec 6.4.1).
   - Unit tests on `format.ts`:
     - `ago(130)` is `'2h 10m'`;

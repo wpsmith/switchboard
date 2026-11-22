@@ -9,8 +9,10 @@ import type {
   Review,
   Settings,
   DeepPartial,
-  MachineId
+  MachineId,
+  FeedEntry
 } from '../../shared/types';
+import { THREAD_PAGE } from '../../shared/ipc';
 
 // A type, not an interface: node:sqlite rows are Records, and only a type literal converts from one.
 type AskRow = {
@@ -45,6 +47,42 @@ const toAsk = (r: AskRow): Ask => ({
   closedAt: r.closed_at
 });
 
+type ItemRow = {
+  id: string;
+  session_id: string;
+  kind: string;
+  ts: number;
+  text: string;
+  source: string | null;
+  ask_id: string | null;
+  review_id: string | null;
+  mark: string | null;
+};
+
+const toItem = (r: ItemRow): ThreadItem => ({
+  id: r.id,
+  sessionId: r.session_id,
+  kind: r.kind as ThreadItem['kind'],
+  ts: r.ts,
+  text: r.text,
+  source: r.source as 'app' | 'terminal' | undefined,
+  askId: r.ask_id ?? undefined,
+  reviewId: r.review_id ?? undefined,
+  mark: (r.mark ?? undefined) as ThreadItem['mark']
+});
+
+/** getFeed's cap (home feed spec 5.8). */
+export const FEED_MAX = 500;
+
+/** The home feed's one scan, on the items_ts index: (since, limit). Exported for its EXPLAIN QUERY PLAN test. */
+export const FEED_SQL = `SELECT i.*, CASE WHEN i.mark = 'update' THEN
+    (SELECT u.id FROM items u WHERE u.session_id = i.session_id AND u.kind = 'user' AND u.ts <= i.ts
+     ORDER BY u.ts DESC, u.rowid DESC LIMIT 1) END AS asked_id
+  FROM items i
+  WHERE i.ts >= ? AND (i.mark IS NOT NULL OR i.kind IN ('receipt', 'gap'))
+  AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.id = i.session_id AND s.trashed_at IS NOT NULL)
+  ORDER BY i.ts DESC, i.rowid DESC LIMIT ?`;
+
 export class Repo {
   private db: DatabaseSync;
 
@@ -71,8 +109,8 @@ export class Repo {
       .prepare(
         `INSERT INTO sessions (id, machine, name, cwd, transcript_path, pid, status,
                                target_kind, target_machine, target_pane, target_label,
-                               muted, last_activity, trashed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                               muted, last_activity, trashed_at, seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            machine = excluded.machine,
            name = excluded.name,
@@ -86,7 +124,8 @@ export class Repo {
            target_label = excluded.target_label,
            muted = excluded.muted,
            last_activity = excluded.last_activity,
-           trashed_at = excluded.trashed_at`
+           trashed_at = excluded.trashed_at,
+           seen_at = excluded.seen_at`
       )
       .run(
         s.id,
@@ -102,7 +141,8 @@ export class Repo {
         s.target.kind !== 'none' ? s.target.label : null,
         s.muted ? 1 : 0,
         s.lastActivity,
-        s.trashedAt ?? null
+        s.trashedAt ?? null,
+        s.seenAt ?? s.lastActivity
       );
   }
 
@@ -122,6 +162,7 @@ export class Repo {
       muted: number;
       last_activity: number;
       trashed_at: number | null;
+      seen_at: number;
     }>;
 
     return rows.map(r => ({
@@ -143,14 +184,15 @@ export class Repo {
             },
       muted: r.muted === 1,
       lastActivity: r.last_activity,
-      trashedAt: r.trashed_at
+      trashedAt: r.trashed_at,
+      seenAt: r.seen_at
     }));
   }
 
   addItems(items: ThreadItem[]): number {
     const stmt = this.db.prepare(
-      `INSERT INTO items (id, session_id, kind, ts, text, source, ask_id, review_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO items (id, session_id, kind, ts, text, source, ask_id, review_id, mark)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO NOTHING`
     );
 
@@ -164,7 +206,8 @@ export class Repo {
         item.text,
         item.source ?? null,
         item.askId ?? null,
-        item.reviewId ?? null
+        item.reviewId ?? null,
+        item.mark ?? null
       );
       if (result.changes > 0) inserted++;
     }
@@ -175,8 +218,56 @@ export class Repo {
     return this.items('SELECT * FROM items WHERE id = ?', id)[0] ?? null;
   }
 
-  thread(sessionId: string, limit = 500): ThreadItem[] {
-    return this.items('SELECT * FROM items WHERE session_id = ? ORDER BY ts ASC LIMIT ?', sessionId, limit);
+  /**
+   * The newest `limit` items of a session (older than item `beforeId`, if given), oldest first.
+   * Equal timestamps keep insertion order (rowid), so paging by item never skips or repeats one.
+   */
+  thread(sessionId: string, limit = THREAD_PAGE, beforeId?: string): ThreadItem[] {
+    const older = beforeId === undefined ? '' : 'AND (ts, rowid) < (SELECT ts, rowid FROM items WHERE id = ?)';
+    const params = beforeId === undefined ? [sessionId, limit] : [sessionId, beforeId, limit];
+    return this.items(
+      `SELECT * FROM (SELECT *, rowid AS r FROM items WHERE session_id = ? ${older} ORDER BY ts DESC, rowid DESC LIMIT ?) ORDER BY ts ASC, r ASC`,
+      ...params
+    );
+  }
+
+  setMark(itemId: string, mark: ThreadItem['mark'] | null): void {
+    this.db.prepare('UPDATE items SET mark = ? WHERE id = ?').run(mark ?? null, itemId);
+  }
+
+  /**
+   * The home feed since `since`: marked items, receipts and gaps of sessions not trashed, newest first. An update's
+   * `asked` is its session's newest user item at or before it.
+   */
+  feed(since: number, limit = FEED_MAX): FeedEntry[] {
+    // Two queries whatever the count: the feed (each update's asked id found on items_session_ts), then those asks.
+    const rows = this.db.prepare(FEED_SQL).all(since, limit) as Array<ItemRow & { asked_id: string | null }>;
+    const askedIds = rows.flatMap((r) => (r.asked_id ? [r.asked_id] : []));
+    const asked = new Map(
+      this.items('SELECT * FROM items WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(askedIds)).map((i) => [i.id, i])
+    );
+    return rows.map((r) => {
+      const item = toItem(r), a = r.asked_id ? asked.get(r.asked_id) : undefined;
+      return a ? { item, asked: a } : { item };
+    });
+  }
+
+  /** The newest agent item after the session's newest user item (any, if it has none). */
+  lastAgentSinceUser(sessionId: string): ThreadItem | null {
+    return this.items(
+      `SELECT * FROM items WHERE session_id = ? AND kind = 'agent'
+       AND ts > COALESCE((SELECT MAX(ts) FROM items WHERE session_id = ? AND kind = 'user'), -1)
+       ORDER BY ts DESC, rowid DESC LIMIT 1`,
+      sessionId, sessionId
+    )[0] ?? null;
+  }
+
+  /** The newest agent or tools item: what the session is doing. */
+  latestActivity(sessionId: string): ThreadItem | null {
+    return this.items(
+      `SELECT * FROM items WHERE session_id = ? AND kind IN ('agent', 'tools') ORDER BY ts DESC, rowid DESC LIMIT 1`,
+      sessionId
+    )[0] ?? null;
   }
 
   /** Agent items newer than `since`, at least `minChars` long, that no ask came from; newest first. */
@@ -197,27 +288,7 @@ export class Repo {
   }
 
   private items(sql: string, ...params: (string | number)[]): ThreadItem[] {
-    const rows = this.db.prepare(sql).all(...params) as Array<{
-      id: string;
-      session_id: string;
-      kind: string;
-      ts: number;
-      text: string;
-      source: string | null;
-      ask_id: string | null;
-      review_id: string | null;
-    }>;
-
-    return rows.map(r => ({
-      id: r.id,
-      sessionId: r.session_id,
-      kind: r.kind as ThreadItem['kind'],
-      ts: r.ts,
-      text: r.text,
-      source: r.source as 'app' | 'terminal' | undefined,
-      askId: r.ask_id ?? undefined,
-      reviewId: r.review_id ?? undefined
-    }));
+    return (this.db.prepare(sql).all(...params) as ItemRow[]).map(toItem);
   }
 
   upsertAsk(a: Ask): void {
@@ -494,15 +565,17 @@ export type AppState = {
   classifier?: { setupDismissed?: boolean };
   /** Set once the preferences in this row were moved to settings.json. */
   preferencesMoved?: true;
+  homeSeenAt?: number;
 };
 
 /** The app state in `o`, leaving out what isn't set. */
 export function appState(o: DeepPartial<Settings> & { preferencesMoved?: true }): AppState {
-  const { hooksOffered, imported, preferencesMoved } = o;
+  const { hooksOffered, imported, preferencesMoved, homeSeenAt } = o;
   const setupDismissed = o.classifier?.setupDismissed;
   return {
     ...(hooksOffered !== undefined && { hooksOffered }),
     ...(imported !== undefined && { imported }),
+    ...(homeSeenAt !== undefined && { homeSeenAt }),
     ...(setupDismissed !== undefined && { classifier: { setupDismissed } }),
     ...(preferencesMoved && { preferencesMoved })
   };

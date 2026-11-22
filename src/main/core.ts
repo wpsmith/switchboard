@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import type {
   Ask,
   AskKind,
@@ -16,7 +18,7 @@ import type {
   Snapshot,
   ThreadItem
 } from '../shared/types';
-import type { CoreApi } from '../shared/ipc';
+import { THREAD_PAGE, type CoreApi } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
 import { argsOf, CommandRegistry } from './commands/registry';
 import { deepMerge, type Repo } from './store/repo';
@@ -33,6 +35,7 @@ import { dueReminders } from './notify/reminders';
 import { focusCommands } from './notify/focus';
 import { launchPreview } from './launch/command';
 import { listFolders } from './launch/folders';
+import { settingsFileNames } from './launch/settings-files';
 import { Launcher } from './launch/launcher';
 import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
 import { finalSlug } from './exec/quote';
@@ -83,6 +86,8 @@ export interface CoreDeps {
   updates?: Updates;
   /** The local model's setup (spec 6.4.1); main passes it, tests may leave it out (no setup card). */
   models?: LocalModels;
+  /** ~/.claude, whose settings*.json names the New session form offers (spec 6.10); left out, it offers none. */
+  claudeDir?: string;
 }
 
 /** What Core needs of the Updater (src/main/update/updater.ts). */
@@ -180,7 +185,12 @@ export class Core {
     for (const [id, runner] of deps.runners) if (id !== 'local') this.addMonitor(id, runner);
     this.api = {
       getSnapshot: async () => this.snapshot(),
-      getThread: async (id) => repo.thread(id),
+      getThread: async (id, beforeId) => repo.thread(id, THREAD_PAGE, beforeId),
+      getFeed: async (since) => repo.feed(since),
+      markSeen: async (id, ts) => {
+        const s = this.sessions.get(id);
+        if (s) this.store({ ...s, seenAt: Math.max(s.seenAt ?? s.lastActivity, ts) });
+      },
       send: (id, text, askId, images) => this.send(id, text, askId, images),
       answerOption: (askId, i) => this.answerOption(askId, i),
       markHandled: async (id) => this.updateAsk(id, markHandled),
@@ -223,6 +233,12 @@ export class Core {
         const r = deps.runners.get(machine);
         if (!r) throw new Error(`No connection to ${machine}`);
         return listFolders(r, path);
+      },
+      listClaudeSettingsFiles: async () => {
+        const dir = deps.claudeDir;
+        if (!dir) return [];
+        const names = await readdir(dir).catch(() => []);
+        return settingsFileNames(names).map((n) => join(dir, n));
       },
       relayNotes: (id) => this.onReview(id, (r) => r.relayNotes(id), held('Unknown review')),
       relaunchForReview: (id) => this.onReview(id, (r) => r.relaunch(id), held('Unknown review')),

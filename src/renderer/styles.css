@@ -13,7 +13,7 @@
   --teal: #0E7C74; --teal-soft: #E1F2F0; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
   --wait: #996102; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
   --late: #BA3E0C; --late-soft: #FFE7DA; --late-line: #F6C9B0;
-  --logo: #009999; --brand: #009999; --focus: #7CC4BD; --divider: #C9CED4;
+  --brand: #009999; --mark-jack: #E9ECEF; --mark-wait: #C48509; --focus: #7CC4BD; --divider: #C9CED4;
   --light-red: #FF5F57; --light-yellow: #FEBC2E; --light-green: #28C840;
   --edge: rgba(0,0,0,.2); --shadow: rgba(20,30,45,.45); --shadow-soft: rgba(20,30,45,.4); --backdrop: rgba(20,30,45,.25);
   --track: rgba(0,0,0,.12); --hover: rgba(0,0,0,.035); --hover-2: rgba(0,0,0,.04); --tint: rgba(0,0,0,.05); --tint-2: rgba(0,0,0,.06);
@@ -33,7 +33,7 @@
     --teal: #3DBDB0; --teal-soft: #16302E; --on-teal: #0A1A18; --on-ink: #181B20;
     --wait: #F2B84B; --wait-soft: #33270D; --wait-line: #574215;
     --late: #FF8F66; --late-soft: #3A1E12; --late-line: #66331C;
-    --logo: #FFFFFF; --focus: #5CC2B8; --divider: #3A4048;
+    --mark-jack: #0A0D10; --mark-wait: #F2B84B; --focus: #5CC2B8; --divider: #3A4048;
     --edge: rgba(255,255,255,.14); --shadow: rgba(0,0,0,.6); --shadow-soft: rgba(0,0,0,.55); --backdrop: rgba(0,0,0,.5);
     --track: rgba(255,255,255,.18); --hover: rgba(255,255,255,.04); --hover-2: rgba(255,255,255,.05); --tint: rgba(255,255,255,.07); --tint-2: rgba(255,255,255,.08);
     --idle: #5C646E; --off-ring: #6B737D; --dash: #4A515A; --folder: #7FA6D6;
@@ -57,8 +57,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
 .lights i:nth-child(1){background:var(--light-red)}.lights i:nth-child(2){background:var(--light-yellow)}.lights i:nth-child(3){background:var(--light-green)}
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand .brand { color: var(--logo); display: block; }
-.bdiv { width: 1px; height: 16px; background: var(--divider); }
+/* The Switchboard mark (build/logo-mark.svg): its colours are the light ones, so theme them here. */
+.brand .mark { width: 18px; height: 18px; display: block; margin-right: -4px; }
+.mark .jack { fill: var(--mark-jack); stroke: var(--off-ring); }
+.mark .cable { stroke: var(--teal); }
+.mark .plug { fill: var(--teal); }
+.mark .wait { fill: var(--mark-wait); }
 .bar .title { font-weight: 600; color: var(--ink-2); }
 .bar .ver { margin-left: -4px; font-size: 11px; color: var(--ink-3); }
 .body { display: grid; grid-template-columns: 300px minmax(0,1fr); height: 640px; }
@@ -176,6 +180,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .tools { font-size: 11.5px; color: var(--ink-3); border-left: 2px solid var(--line); padding-left: 9px; }
 .receipt { font-size: 11.5px; color: var(--teal); text-align: right; }
 .linkbtn { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--teal); padding: 0; text-decoration: underline; }
+.linkbtn.earlier { align-self: center; }
 .typing { font-size: 12px; color: var(--ink-3); font-style: italic; }
 
 .compose { border-top: 1px solid var(--line); padding: 10px 14px; display: grid; gap: 6px; }
