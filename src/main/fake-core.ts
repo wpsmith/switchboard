@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { THREAD_PAGE, type CoreApi } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
 import { argsOf, CommandRegistry } from './commands/registry';
+import { registerClaudeCommands } from './commands/claude';
 import type { HfModel, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
@@ -33,7 +34,7 @@ export interface FakeCall {
 export class FakeCore {
   readonly api: CoreApi;
   readonly calls: FakeCall[] = [];
-  /** Empty until tests or later tasks register commands; 'runCommand' fires for the window's ones. */
+  /** The Claude settings commands, plus any a test registers; 'runCommand' fires for the window's ones. */
   readonly commands: CommandRegistry = new CommandRegistry((c) => this.emitter.emit('runCommand', c));
   private emitter = new EventEmitter();
   private saved: SavedAnswer[] = [];
@@ -48,6 +49,7 @@ export class FakeCore {
     models: { setups?: ModelSetup[]; hfModels?: HfModel[]; quants?: Record<string, string[]> } = {},
     claudeFiles: string[] = []
   ) {
+    registerClaudeCommands(this.commands);
     const setups = [...(models.setups ?? [])];
     const sent = async (): Promise<SendResult> => sendResult;
     const nothing = async (): Promise<void> => {};

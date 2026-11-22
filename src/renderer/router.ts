@@ -11,6 +11,7 @@ export type View =
   | { kind: 'hook' }
   | { kind: 'review'; id: string }
   | { kind: 'signin'; machine: string }
+  | { kind: 'claude'; path?: string; project?: string }
   | { kind: 'empty' }; // no agents left to show (spec 6.11)
 
 type Render = (root: HTMLElement, v: View) => void;

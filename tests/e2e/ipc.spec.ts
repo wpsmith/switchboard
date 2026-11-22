@@ -22,6 +22,7 @@ test('listCommands and executeCommand reach the FakeCore, and its call log recor
     return { list: await inbox.listCommands(), run: await inbox.executeCommand('no.such', { x: 1 }), calls: await inbox.__calls() };
   });
   expect(r.list).toContainEqual(expect.objectContaining({ id: 'app.focus', runsIn: 'main' })); // the built-ins (Task 4)
+  expect(r.list).toContainEqual(expect.objectContaining({ id: 'claude.openSettingsFiles', runsIn: 'renderer' })); // commands/claude.ts
   expect(r.run.ok).toBe(false);
   expect(r.calls).toContainEqual({ method: 'executeCommand', args: ['no.such', { x: 1 }] });
 });

@@ -1,0 +1,147 @@
+// The JSON editor: Monaco with only its JSON language, loaded lazily by views/claude-settings.ts
+// (`await import('../claude/monaco')`) so it lands in its own chunk. Its two workers are bundled by Vite
+// (`?worker`) and load from the app's own files; schemas come only from main (enableSchemaRequest: false).
+import * as monaco from 'monaco-editor/editor/editor.api';
+import { jsonDefaults } from 'monaco-editor/languages/features/json/register';
+// editor.api is the bare editor: the JSON mode only loads these contributions lazily, after an editor exists,
+// so the ones this screen uses are imported here. No language but JSON.
+import 'monaco-editor/editor/browser/coreCommands';
+import 'monaco-editor/editor/contrib/suggest/browser/suggestController';
+import 'monaco-editor/editor/contrib/hover/browser/hoverContribution';
+import 'monaco-editor/editor/contrib/find/browser/findController';
+import 'monaco-editor/editor/contrib/folding/browser/folding';
+import 'monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching';
+import 'monaco-editor/editor/contrib/clipboard/browser/clipboard';
+import 'monaco-editor/editor/contrib/contextmenu/browser/contextmenu';
+import 'monaco-editor/editor/contrib/wordOperations/browser/wordOperations';
+import 'monaco-editor/editor/contrib/linesOperations/browser/linesOperations';
+import 'monaco-editor/editor/contrib/comment/browser/comment';
+import 'monaco-editor/editor/contrib/gotoError/browser/gotoError';
+import 'monaco-editor/features/codicon/register'; // the package maps every subpath to .js, so not the .css itself
+import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
+import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
+import { themeFromCss } from './theme';
+
+self.MonacoEnvironment = { getWorker: (_id, label) => (label === 'json' ? new JsonWorker() : new EditorWorker()) };
+
+export interface Marker { line: number; column: number; message: string; severity: 'error' | 'warning' }
+export interface JsonEditor {
+  open(f: { uri: string; text: string; schema: object | null; strict: boolean; readOnly: boolean }): void;
+  text(): string;
+  /** Replaces the text as one undoable edit spanning only the changed range (common prefix and suffix kept). */
+  applyText(text: string): void;
+  /** Replaces the text and clears undo history (load, reload, revert). */
+  load(text: string): void;
+  markers(): Marker[];
+  onChange(cb: () => void): void;
+  onMarkers(cb: (m: Marker[]) => void): void;
+  reveal(line: number, column: number): void;
+  showDiff(left: { text: string; label: string }, right: { text: string; label: string }): void;
+  closeDiff(): void;
+  focused(): boolean;
+  dispose(): void;
+}
+
+const DARK = matchMedia('(prefers-color-scheme: dark)');
+
+function defineThemes(): void {
+  const css = getComputedStyle(document.documentElement);
+  const get = (n: string) => css.getPropertyValue(n);
+  // Both read the variables as they are now; only the current palette's values are right, and that's the one shown.
+  monaco.editor.defineTheme('switchboard-light', themeFromCss(get, false));
+  monaco.editor.defineTheme('switchboard-dark', themeFromCss(get, true));
+  monaco.editor.setTheme(DARK.matches ? 'switchboard-dark' : 'switchboard-light');
+}
+defineThemes();
+DARK.addEventListener('change', defineThemes);
+
+const toMarker = (m: monaco.editor.IMarker): Marker => ({
+  line: m.startLineNumber, column: m.startColumn, message: m.message,
+  severity: m.severity === monaco.MarkerSeverity.Error ? 'error' : 'warning'
+});
+
+export async function createJsonEditor(host: HTMLElement, o: { onSave(): void }): Promise<JsonEditor> {
+  const opts = { automaticLayout: true, fontFamily: getComputedStyle(host).getPropertyValue('--mono').trim(), fontSize: 12, minimap: { enabled: false }, scrollBeyondLastLine: false };
+  const ed = monaco.editor.create(host, { ...opts, model: null });
+  ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => o.onSave()); // until keybindings.json (commands plan Task 5)
+  let model: monaco.editor.ITextModel | null = null;
+  let diff: { ed: monaco.editor.IStandaloneDiffEditor; host: HTMLElement; models: monaco.editor.ITextModel[] } | null = null;
+  const changes: (() => void)[] = [];
+  const markerCbs: ((m: Marker[]) => void)[] = [];
+  const markers = (): Marker[] => (model ? monaco.editor.getModelMarkers({ resource: model.uri }).map(toMarker) : []);
+  const sub = monaco.editor.onDidChangeMarkers((uris) => {
+    if (model && uris.some((u) => u.toString() === model!.uri.toString())) for (const cb of markerCbs) cb(markers());
+  });
+  ed.onDidChangeModelContent(() => { for (const cb of changes) cb(); });
+
+  const api: JsonEditor = {
+    open({ uri, text, schema, strict, readOnly }) {
+      jsonDefaults.setDiagnosticsOptions({
+        validate: true, enableSchemaRequest: false, schemaValidation: 'error',
+        comments: strict ? 'error' : 'ignore', trailingCommas: strict ? 'error' : 'ignore',
+        schemas: schema ? [{ uri: uri + '#schema', fileMatch: [uri], schema }] : []
+      });
+      const old = model;
+      const u = monaco.Uri.parse(uri);
+      monaco.editor.getModel(u)?.dispose();
+      model = monaco.editor.createModel(text, 'json', u);
+      ed.setModel(model);
+      ed.updateOptions({ readOnly });
+      old?.dispose();
+    },
+    text: () => model?.getValue() ?? '',
+    applyText(text) {
+      if (!model) return;
+      const cur = model.getValue();
+      if (cur === text) return;
+      let p = 0;
+      while (p < cur.length && p < text.length && cur[p] === text[p]) p++;
+      let s = 0;
+      while (s < cur.length - p && s < text.length - p && cur[cur.length - 1 - s] === text[text.length - 1 - s]) s++;
+      const a = model.getPositionAt(p), b = model.getPositionAt(cur.length - s);
+      model.pushStackElement();
+      model.pushEditOperations([], [{ range: new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column), text: text.slice(p, text.length - s) }], () => null);
+      model.pushStackElement();
+    },
+    load(text) {
+      model?.setValue(text); // setValue resets the undo stack
+    },
+    markers,
+    onChange: (cb) => void changes.push(cb),
+    onMarkers: (cb) => void markerCbs.push(cb),
+    reveal(line, column) {
+      ed.revealPositionInCenter({ lineNumber: line, column });
+      ed.setPosition({ lineNumber: line, column });
+      ed.focus();
+    },
+    showDiff(left, right) {
+      api.closeDiff();
+      const box = document.createElement('div');
+      box.className = 'cs-diff';
+      host.after(box);
+      host.hidden = true;
+      const d = monaco.editor.createDiffEditor(box, { ...opts, readOnly: true, originalEditable: false });
+      const models = [monaco.editor.createModel(left.text, 'json'), monaco.editor.createModel(right.text, 'json')];
+      d.setModel({ original: models[0], modified: models[1] });
+      box.setAttribute('aria-label', `${left.label} compared with ${right.label}`);
+      diff = { ed: d, host: box, models };
+    },
+    closeDiff() {
+      if (!diff) return;
+      diff.ed.dispose();
+      for (const m of diff.models) m.dispose();
+      diff.host.remove();
+      diff = null;
+      host.hidden = false;
+    },
+    focused: () => ed.hasTextFocus(),
+    dispose() {
+      api.closeDiff();
+      sub.dispose();
+      ed.dispose();
+      model?.dispose();
+      model = null;
+    }
+  };
+  return api;
+}
