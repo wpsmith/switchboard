@@ -15,6 +15,16 @@ export interface AppPaths {
   userDir: string;
   settingsFile: string;
   keybindingsFile: string;
+  claudeManaged: string;
+  /** Claude Desktop's configurations: `_meta.json` plus one `<id>.json` each (spec 5.1). */
+  desktopConfigLibrary: string;
+  desktopMcp: string;
+  backupsDir: string;
+  schemasDir: string;
+  insightsDb: string;
+  /** '' means "don't fetch". */
+  schemaUrl: string;
+  schemaCatalogUrl: string;
 }
 
 /** Where the app keeps and finds things. Each SWITCHBOARD_* variable is a test-only override (Global Constraints). */
@@ -23,17 +33,31 @@ export function appPaths(): AppPaths {
   const home = os.homedir();
   const dataDir = env.SWITCHBOARD_DATA_DIR || path.join(home, 'Library/Application Support/Switchboard');
   const userDir = env.SWITCHBOARD_USER_DIR || path.join(dataDir, 'User');
+  // The test guard: every test sets SWITCHBOARD_DATA_DIR and the real app never does, so in tests each
+  // Claude path without its own override lands under <data>/test-home/, and nothing is fetched.
+  const test = !!env.SWITCHBOARD_DATA_DIR;
+  const claudeHome = test ? path.join(dataDir, 'test-home') : home;
+  const root = test ? claudeHome : '/';
+  const url = (v: string | undefined, real: string) => v ?? (test ? '' : real);
   return {
     dataDir,
     dbPath: path.join(dataDir, 'inbox.db'),
     hookSock: path.join(dataDir, 'hook.sock'),
     sshDir: defaultControlDir(), // short /tmp path: macOS caps socket paths at 104 bytes (Ruling 14)
-    projectsDir: env.SWITCHBOARD_PROJECTS_DIR || path.join(home, '.claude/projects'),
+    projectsDir: env.SWITCHBOARD_PROJECTS_DIR || path.join(claudeHome, '.claude/projects'),
     tmuxArgs: (env.SWITCHBOARD_TMUX_ARGS ?? '').split(/\s+/).filter(Boolean),
     sshConfig: env.SWITCHBOARD_SSH_CONFIG || path.join(home, '.ssh/config'),
-    claudeSettings: env.SWITCHBOARD_CLAUDE_SETTINGS || path.join(home, '.claude/settings.json'),
+    claudeSettings: env.SWITCHBOARD_CLAUDE_SETTINGS || path.join(claudeHome, '.claude/settings.json'),
     userDir,
     settingsFile: path.join(userDir, 'settings.json'),
-    keybindingsFile: path.join(userDir, 'keybindings.json')
+    keybindingsFile: path.join(userDir, 'keybindings.json'),
+    claudeManaged: env.SWITCHBOARD_CLAUDE_MANAGED || path.join(root, 'Library/Application Support/ClaudeCode/managed-settings.json'),
+    desktopConfigLibrary: env.SWITCHBOARD_DESKTOP_CONFIG_LIBRARY || path.join(claudeHome, 'Library/Application Support/Claude-3p/configLibrary'),
+    desktopMcp: env.SWITCHBOARD_DESKTOP_MCP || path.join(claudeHome, 'Library/Application Support/Claude/claude_desktop_config.json'),
+    backupsDir: path.join(dataDir, 'backups'),
+    schemasDir: path.join(dataDir, 'schemas'),
+    insightsDb: path.join(dataDir, 'insights.db'),
+    schemaUrl: url(env.SWITCHBOARD_SCHEMA_URL, 'https://json.schemastore.org/claude-code-settings.json'),
+    schemaCatalogUrl: url(env.SWITCHBOARD_SCHEMA_CATALOG_URL, 'https://www.schemastore.org/api/json/catalog.json')
   };
 }
