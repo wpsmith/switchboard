@@ -59,6 +59,8 @@ export class FakeCore {
         const t = threads[id] ?? [], end = beforeId === undefined ? t.length : t.findIndex((i) => i.id === beforeId);
         return end < 0 ? [] : t.slice(Math.max(0, end - THREAD_PAGE), end);
       },
+      getFeed: async () => [], // T5 gives FakeCore a feed
+      markSeen: nothing,
       send: sent,
       answerOption: sent,
       launch: sent,

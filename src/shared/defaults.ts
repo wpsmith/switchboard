@@ -28,7 +28,8 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   hosts: {},
   launchAtLogin: true,
-  cli: { aliases: {}, allowSend: false }
+  cli: { aliases: {}, allowSend: false },
+  home: { view: 'overview', sortOrder: 'oldest' }
 };
 
 /** Agent messages shorter than this aren't sent to the model (spec 6.4.1: the builder's cut-off). */

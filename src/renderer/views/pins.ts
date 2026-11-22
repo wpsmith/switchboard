@@ -4,6 +4,7 @@ import { clock, esc, minsSince } from '../format';
 import { renderInline } from '../markdown';
 import { canSend, snapshot } from '../router';
 import { replyTo, showHeld } from './composer';
+import { execute } from '../commands';
 
 const TODO_OFF = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 5.4v5.2M5.4 8h5.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 const TODO_ON = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="3" fill="currentColor"/><path d="M5.2 8.2l1.9 1.9 3.8-4" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -48,19 +49,13 @@ export function renderPins(el: HTMLElement, s: Session): void {
 document.addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLButtonElement>('.pins button');
   if (!b || b.dataset.todo) return;
-  const snap = snapshot();
   const { answer, replyto, dismiss } = b.dataset; // Open review: review.ts
   if (answer) {
-    const a = snap.asks.find((x) => x.id === answer);
-    if (!a?.sessionId) return;
-    const i = Number(b.dataset.i);
-    // Text asks are answered by typing the option; menus (question, permission, trust prompts) by key presses.
-    const sent = a.kind === 'text' ? window.inbox.send(a.sessionId, a.options[i]!, a.id) : window.inbox.answerOption(a.id, i);
     b.disabled = true;
-    void sent
-      .then((r) => (r.ok ? undefined : showHeld(r.detail)))
+    void execute('asks.answerOption', { askId: answer, index: Number(b.dataset.i) })
+      .then((r) => (r.ok ? undefined : showHeld(r.error)))
       .catch((err: unknown) => showHeld(String(err)))
       .finally(() => (b.disabled = false));
   } else if (replyto) replyTo(replyto);
-  else if (dismiss) void window.inbox.markHandled(dismiss).catch(console.error);
+  else if (dismiss) void execute('asks.markHandled', { askId: dismiss });
 });

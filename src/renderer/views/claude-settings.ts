@@ -15,8 +15,6 @@ export function runClaudeCommand(id: string, _args: Record<string, unknown>): bo
 
 export const jsonEditorFocus = (): boolean => editor?.focused() ?? false;
 
-window.inbox.onRunCommand((c) => runClaudeCommand(c.id, c.args)); // until runRendererCommand (commands plan Task 4)
-
 registerView('claude', (root) => {
   if (root.querySelector('.cs')) return; // a Snapshot redraw: keep the editor
   editor?.dispose();

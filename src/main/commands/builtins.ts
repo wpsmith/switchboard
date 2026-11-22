@@ -1,0 +1,153 @@
+// The built-in commands (spec 5.1, plan Task 4). Every button in the window calls one of these through
+// executeCommand, so the palette, keybindings and the terminal reach exactly what a click does.
+// The claude.* and settings/keybindings JSON commands are commands/claude.ts's; view.* and home.* are home.ts's.
+import type { ArgSpec, RunCommand } from '../../shared/commands';
+import type { CoreApi } from '../../shared/ipc';
+import type { LaunchForm, SendResult } from '../../shared/types';
+import { finalSlug } from '../exec/quote';
+import type { Command, CommandRegistry } from './registry';
+
+export interface BuiltinDeps {
+  /** Opens the main window if it's closed, and brings it forward. */
+  focusWindow(): void;
+  /** Same, then runs `c` in the window (renderer/commands.ts). */
+  toWindow(c: RunCommand): void;
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
+const need = (v: unknown, what: string): string => str(v) ?? fail(`Name ${what}.`);
+const fail = (msg: string): never => {
+  throw new Error(msg);
+};
+/** A held send is the command's error, so the window shows it and the terminal exits 1. */
+const sent = (r: SendResult): string => (r.ok ? r.receipt : fail(r.detail));
+
+const ID: ArgSpec = { name: 'id', type: 'string', description: 'The agent; the open one by default' };
+const ASK: ArgSpec = { name: 'askId', type: 'string', required: true, description: 'The ask' };
+
+export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: BuiltinDeps): void {
+  const snap = () => api.getSnapshot();
+  const cmd = (c: Omit<Command, 'runsIn'> & { runsIn?: Command['runsIn'] }) => reg.register({ runsIn: c.run ? 'main' : 'renderer', ...c });
+
+  // --- Agent ---
+  cmd({
+    id: 'agent.newSession', title: 'Agent: New Session', category: 'Agent', cli: 'new', runsIn: 'main',
+    args: [
+      { name: 'folder', type: 'string', positional: true, description: 'Where it starts; without one, the New session form opens' },
+      { name: 'name', type: 'string', description: 'The session name; the folder name by default' },
+      { name: 'prompt', type: 'string', description: 'The first message' },
+      { name: 'machine', type: 'string', description: 'A host from ~/.ssh/config; this Mac by default' },
+      { name: 'where', type: 'string', description: 'tmux or herdr; tmux by default' },
+      { name: 'settingsFile', type: 'string', description: 'A ~/.claude settings file, passed as --settings (this Mac only)' }
+    ],
+    // Spec 5.2: it needs a folder, so without one it opens its own form (filled with any other args given).
+    run: async (a) => {
+      const dir = str(a.folder);
+      if (!dir) return void deps.toWindow({ id: 'agent.newSession', args: a });
+      const machine = str(a.machine) ?? 'local', settingsFile = str(a.settingsFile);
+      const form: LaunchForm = {
+        machine, dir, name: finalSlug(str(a.name) ?? dir.replace(/\/+$/, '').split('/').pop() ?? ''), prompt: str(a.prompt)?.trim() ?? '',
+        where: a.where === 'herdr' ? 'herdr' : 'tmux', ...(machine === 'local' && settingsFile ? { settingsFile } : {})
+      };
+      return { name: form.name, where: form.where, receipt: sent(await api.launch(form)) };
+    }
+  });
+  cmd({ id: 'agent.open', title: 'Agent: Open Agent', category: 'Agent', args: [{ ...ID, required: true }] });
+  cmd({ id: 'agent.remove', title: 'Agent: Remove This Agent', category: 'Agent', when: 'agentOpen', args: [ID] });
+  cmd({ id: 'agent.restore', title: 'Agent: Restore From Trash', category: 'Agent', when: 'trashNotEmpty', args: [ID] });
+  cmd({ id: 'agent.undoRemove', title: 'Agent: Undo Remove', category: 'Agent', when: 'undoRemoveAvailable' });
+  cmd({
+    id: 'agent.toggleMute', title: 'Agent: Toggle Mute', category: 'Agent', when: 'agentOpen', args: [ID],
+    run: async (a) => {
+      const id = need(a.id, 'an agent with --id'), s = (await snap()).sessions.find((x) => x.id === id) ?? fail(`There's no agent ${id}.`);
+      await api.setMuted(id, !s.muted);
+      return { muted: !s.muted };
+    }
+  });
+  cmd({
+    id: 'agent.showInTerminal', title: 'Agent: Show in Terminal', category: 'Agent', when: 'agentOpen', args: [ID],
+    run: (a) => api.focusTerminal(need(a.id, 'an agent with --id'))
+  });
+  cmd({
+    id: 'agent.send', title: 'Agent: Send Text', category: 'Agent', when: 'agentOpen', capability: 'agents.send',
+    args: [ID, { name: 'text', type: 'string', positional: true, required: true, description: 'What to type into the agent' }],
+    run: async (a) => sent(await api.send(need(a.id, 'an agent with --id'), need(a.text, 'the text to send')))
+  });
+
+  // --- Asks ---
+  cmd({
+    id: 'asks.listWaiting', title: 'Asks: List Waiting', category: 'Asks', cli: 'waiting',
+    run: async () => {
+      const s = await snap();
+      const label = (m: string) => s.machines.find((x) => x.id === m)?.label ?? m;
+      return s.asks
+        .filter((a) => a.state === 'open')
+        .sort((x, y) => x.since - y.since)
+        .map((a) => ({ ...a, sessionName: s.sessions.find((x) => x.id === a.sessionId)?.name ?? '', machineLabel: label(a.machine) }));
+    }
+  });
+  cmd({
+    id: 'asks.answerOption', title: 'Asks: Answer With Option', category: 'Asks', capability: 'asks.answer',
+    args: [ASK, { name: 'index', type: 'string', required: true, description: 'The option, counting from 0' }],
+    // Text asks are answered by typing the option; menus (question, permission, trust prompts) by key presses.
+    run: async (a) => {
+      const id = need(a.askId, 'an ask with --askId'), i = Number(a.index);
+      const q = (await snap()).asks.find((x) => x.id === id) ?? fail(`There's no ask ${id}.`);
+      if (!Number.isInteger(i) || !q.options[i]) fail(`${id} has no option ${String(a.index)}.`);
+      return sent(q.kind === 'text' && q.sessionId ? await api.send(q.sessionId, q.options[i]!, id) : await api.answerOption(id, i));
+    }
+  });
+  cmd({ id: 'asks.markHandled', title: 'Asks: Mark Handled', category: 'Asks', args: [ASK], run: (a) => api.markHandled(need(a.askId, 'an ask with --askId')) });
+  cmd({ id: 'asks.reopen', title: 'Asks: Reopen', category: 'Asks', args: [ASK], run: (a) => api.reopen(need(a.askId, 'an ask with --askId')) });
+  cmd({ id: 'asks.next', title: 'Asks: Next Waiting', category: 'Asks' });
+  cmd({ id: 'asks.previous', title: 'Asks: Previous Waiting', category: 'Asks' });
+
+  // --- Agents ---
+  // Spec 5.6: the agents on this Mac in that folder or one inside it. One opens; several go to quick open;
+  // none opens New session there.
+  cmd({
+    id: 'agents.openFolder', title: 'Agents: Open Folder', category: 'Agents',
+    args: [{ name: 'folder', type: 'string', positional: true, required: true, description: 'A folder on this Mac' }],
+    run: async (a) => {
+      const folder = need(a.folder, 'a folder'), f = folder.replace(/\/+$/, '');
+      const ids = (await snap()).sessions
+        .filter((s) => s.machine === 'local' && s.trashedAt == null && (s.cwd === f || s.cwd.startsWith(`${f}/`)))
+        .map((s) => s.id);
+      if (ids.length === 1) deps.toWindow({ id: 'agent.open', args: { id: ids[0] } });
+      else if (ids.length) deps.toWindow({ id: 'app.quickOpen', args: { ids } });
+      else deps.toWindow({ id: 'agent.newSession', args: { folder } });
+      return { matches: ids };
+    }
+  });
+
+  // --- App ---
+  cmd({ id: 'app.focus', title: 'App: Show Switchboard', category: 'App', run: async () => deps.focusWindow() });
+  cmd({ id: 'app.showCommands', title: 'App: Show All Commands', category: 'App' });
+  cmd({ id: 'app.quickOpen', title: 'App: Go to Agent', category: 'App' });
+  cmd({ id: 'app.checkForUpdates', title: 'App: Check for Updates', category: 'App', run: () => api.checkForUpdates() });
+  cmd({
+    id: 'app.installUpdate', title: 'App: Install Update', category: 'App',
+    args: [{ name: 'when', type: 'string', positional: true, description: 'now, quit or later; now by default' }],
+    run: async (a) => {
+      const when = a.when ?? 'now';
+      if (when !== 'now' && when !== 'quit' && when !== 'later') fail('Say now, quit or later.');
+      return api.installUpdate(when as 'now' | 'quit' | 'later');
+    }
+  });
+  // No handler until plan Task 8 wires install.ts; until then they answer "… has no handler."
+  cmd({ id: 'app.installCommand', title: 'App: Install the switchboard Command', category: 'App', runsIn: 'main' });
+  cmd({ id: 'app.uninstallCommand', title: 'App: Uninstall the switchboard Command', category: 'App', runsIn: 'main' });
+  cmd({
+    id: 'app.toggleSounds', title: 'App: Toggle Sounds', category: 'App',
+    run: async () => {
+      const on = !(await snap()).settings.notify.soundsOn;
+      await api.updateSettings({ notify: { soundsOn: on } });
+      return { soundsOn: on };
+    }
+  });
+
+  // --- Settings ---
+  cmd({ id: 'settings.open', title: 'Settings: Open Settings', category: 'Settings' });
+  cmd({ id: 'settings.openAll', title: 'Settings: Open All Settings', category: 'Settings' });
+  cmd({ id: 'keybindings.open', title: 'Settings: Open Keyboard Shortcuts', category: 'Settings' });
+}
