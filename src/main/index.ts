@@ -15,7 +15,9 @@ import { installWakeHandler } from './machines/machine';
 import { parseSshConfig } from './machines/sshconfig';
 import { FakeCore, fakeFixture } from './fake-core';
 import { hookCommand, hookScript, hookSetup } from './hooks/install-flow';
-import { navigateTo, registerIpc, runInWindow } from './ipc-handlers';
+import { navigateTo, registerClaudeIpc, registerIpc, runInWindow, sendClaudeEvent } from './ipc-handlers';
+import { ClaudeSettingsService } from './claude-settings/service';
+import { SchemaCache } from './claude-settings/schema-cache';
 import { registerBuiltins } from './commands/builtins';
 import { cliHandler, startCliServer } from './cli/server';
 import { startHookServer, type HookServer } from './notify/hook-server';
@@ -502,6 +504,7 @@ if (!app.requestSingleInstanceLock()) {
       started.catch(fail);
       coreApi = api;
       registerIpc(api);
+      startClaudeSettings(api);
       registerPanelIpc(api);
       registerReviewIpc(api);
       api.onSnapshot((s) => panels.sync(new Set(s.asks.filter((a) => a.state === 'open').map((a) => a.id))));
@@ -509,6 +512,20 @@ if (!app.requestSingleInstanceLock()) {
       showWindow((await offerHookSetup(api)) ? 'hook-setup' : undefined);
     })
     .catch(fail);
+}
+
+/** The Claude settings editor's service, beside Core (or the FakeCore) rather than inside it; it stops on quit. */
+function startClaudeSettings(api: CoreApi): void {
+  // The bundled schema ships as Contents/Resources/schemas; dev and test runs read the repo's copy (out/main/../../).
+  const bundledDir = app.isPackaged ? join(process.resourcesPath, 'schemas') : join(__dirname, '../../resources/schemas');
+  const schemas = new SchemaCache({ dir: paths.schemasDir, bundledDir, url: paths.schemaUrl, catalogUrl: paths.schemaCatalogUrl });
+  const svc = new ClaudeSettingsService({ paths, sessions: async () => (await api.getSnapshot()).sessions, schemas, emit: sendClaudeEvent });
+  registerClaudeIpc(svc);
+  const stopCore = stop;
+  stop = async () => {
+    svc.stop();
+    await stopCore();
+  };
 }
 
 function report(e: unknown): void {
