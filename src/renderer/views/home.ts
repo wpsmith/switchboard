@@ -6,6 +6,7 @@ import { home, homePrefs, resetVisit, type Mode } from '../home/state';
 import { feedGroups, feedHtml, grow, homeHead, sortToggle } from '../home/cards';
 import { dayStarts } from '../home/order';
 import { removed } from './trash';
+import { renderFocus } from '../home/focus';
 
 const NAME: Record<Mode, string> = { home: 'Home', overview: 'Overview', focus: 'Focus' };
 const COMMAND_MODE: Record<string, Mode> = { 'view.home': 'home', 'view.overview': 'overview', 'view.focus': 'focus' };
@@ -55,7 +56,7 @@ const feedView = (mode: Mode) => (root: HTMLElement): void =>
 export const renderers: Record<Mode, (root: HTMLElement) => void> = {
   home: feedView('home'),
   overview: feedView('overview'),
-  focus: (root) => paint(root, `<div class="hpane">${head('focus')}</div>`)
+  focus: renderFocus
 };
 
 // Launch opens the remembered view (spec 5.2); read once, from the first Snapshot.
