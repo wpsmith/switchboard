@@ -23,6 +23,14 @@ function bins() {
   return { ro, a, off, binDirs: [ro, a, off], path: `${ro}:${a}:/usr/bin` };
 }
 const free = async () => null;
+/** A bundle on disk with the script and an Info.plist naming `id`; returns its script's path. */
+function app(name: string, id: string): string {
+  const b = path.join(fs.mkdtempSync(path.join(tmp, 'apps-')), `${name}.app`);
+  fs.mkdirSync(path.join(b, 'Contents/Resources/bin'), { recursive: true });
+  fs.writeFileSync(path.join(b, 'Contents/Info.plist'), `<plist><dict>\n  <key>CFBundleIdentifier</key>\n  <string>${id}</string>\n</dict></plist>`);
+  fs.writeFileSync(path.join(b, 'Contents/Resources/bin/switchboard'), '#!/bin/sh\n', { mode: 0o755 });
+  return path.join(b, 'Contents/Resources/bin/switchboard');
+}
 const linkAt = (p: string) => (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink() ? fs.readlinkSync(p) : null);
 
 describe('ensureInstalled', () => {
@@ -65,11 +73,23 @@ describe('ensureInstalled', () => {
 
   test('repairs a link of ours into an old bundle, silently', async () => {
     const b = bins();
-    fs.symlinkSync('/Applications/Switchboard old.app/Contents/Resources/bin/switchboard', path.join(b.a, 'switchboard'));
+    fs.symlinkSync(app('Switchboard old', 'com.switchboard.app'), path.join(b.a, 'switchboard'));
     const p = path.join(b.a, 'switchboard');
     const r = await ensureInstalled({ bundle: BUNDLE, ...b, shell: '/bin/zsh', settings: { ...CLI, installed: true }, whatIs: async () => p });
     expect(r).toEqual({ installed: true });
     expect(linkAt(p)).toBe(SCRIPT);
+  });
+
+  test('never repairs a link into another app named Switchboard, or into a bundle that is gone', async () => {
+    const b = bins();
+    const theirs = app('Switchboard', 'com.example.switchboard');
+    const gone = '/Applications/Switchboard gone.app/Contents/Resources/bin/switchboard';
+    fs.symlinkSync(theirs, path.join(b.a, 'switchboard'));
+    fs.symlinkSync(gone, path.join(b.a, 'sb'));
+    const r = await ensureInstalled({ bundle: BUNDLE, ...b, shell: '/bin/zsh', settings: { ...CLI, installed: true, shortName: 'sb' }, whatIs: async (x) => (x === 'switchboard' ? path.join(b.a, x) : null) });
+    expect(r).toEqual({ installed: false, note: `\`switchboard\` is already ${path.join(b.a, 'switchboard')} \`sb\` is already ${path.join(b.a, 'sb')}` });
+    expect(linkAt(path.join(b.a, 'switchboard'))).toBe(theirs);
+    expect(linkAt(path.join(b.a, 'sb'))).toBe(gone);
   });
 
   test('says when no folder on PATH can take it', async () => {
@@ -105,10 +125,13 @@ describe('ensureInstalled', () => {
     const b = bins();
     fs.symlinkSync(SCRIPT, path.join(b.a, 'switchboard'));
     fs.symlinkSync(SCRIPT, path.join(b.a, 'sb'));
+    fs.symlinkSync(SCRIPT, path.join(b.a, 'swb')); // made by hand: not the short name that was set
     fs.symlinkSync('/bin/ls', path.join(b.a, 'other'));
-    const r = await ensureInstalled({ bundle: BUNDLE, ...b, shell: '/bin/zsh', settings: { ...CLI, installed: true }, whatIs: async (x) => path.join(b.a, x) });
+    fs.symlinkSync(app('Switchboard', 'com.example.switchboard'), path.join(b.off, 'sb'));
+    const r = await ensureInstalled({ bundle: BUNDLE, ...b, shell: '/bin/zsh', settings: { ...CLI, installed: true }, drop: 'sb', whatIs: async (x) => path.join(b.a, x) });
     expect(r).toEqual({ installed: true });
-    expect(fs.readdirSync(b.a).sort()).toEqual(['other', 'switchboard']);
+    expect(fs.readdirSync(b.a).sort()).toEqual(['other', 'swb', 'switchboard']);
+    expect(fs.readdirSync(b.off)).toEqual(['sb']);
   });
 
   test('an invalid short name is not installed', async () => {
@@ -119,14 +142,16 @@ describe('ensureInstalled', () => {
   });
 });
 
-test('uninstall removes only links into a Switchboard bundle', () => {
+test('uninstall removes only links into a Switchboard bundle, by its bundle ID', () => {
   const b = bins();
   fs.symlinkSync(SCRIPT, path.join(b.a, 'switchboard'));
-  fs.symlinkSync('/Applications/Old.app/Contents/Resources/bin/switchboard', path.join(b.off, 'sb'));
+  fs.symlinkSync(path.relative(b.off, app('Old', 'com.switchboard.app')), path.join(b.off, 'sb')); // relative, to an older copy
   fs.symlinkSync('/bin/ls', path.join(b.a, 'other'));
+  fs.symlinkSync(app('Switchboard', 'com.example.switchboard'), path.join(b.a, 'theirs'));
+  fs.symlinkSync('/Applications/Switchboard gone.app/Contents/Resources/bin/switchboard', path.join(b.a, 'gone'));
   fs.writeFileSync(path.join(b.off, 'switchboard'), 'mine');
-  expect(uninstall(b.binDirs).sort()).toEqual([path.join(b.a, 'switchboard'), path.join(b.off, 'sb')].sort());
-  expect(fs.readdirSync(b.a)).toEqual(['other']);
+  expect(uninstall(b.binDirs, BUNDLE).sort()).toEqual([path.join(b.a, 'switchboard'), path.join(b.off, 'sb')].sort());
+  expect(fs.readdirSync(b.a).sort()).toEqual(['gone', 'other', 'theirs']);
   expect(fs.readdirSync(b.off)).toEqual(['switchboard']);
 });
 

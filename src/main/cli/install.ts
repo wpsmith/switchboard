@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Settings } from '../../shared/types';
 import { loginShell } from '../login-path';
+import { BUNDLE_ID } from '../update/check';
 
 export const INSTALLED = 'Installed the `switchboard` command.';
 const NO_DIR =
   'No folder on your PATH can take the `switchboard` command. Run `mkdir -p ~/.local/bin`, add `export PATH="$HOME/.local/bin:$PATH"` to ~/.zshrc, then Install again.';
-/** A link into a Switchboard bundle: the script's place in any bundle, this one or an older one. */
-const OURS = /\.app\/Contents\/Resources\/bin\/switchboard$/;
+const SCRIPT = 'Contents/Resources/bin/switchboard'; // the script's place in a bundle
 const SHELL_MS = 5_000;
 const MARK = '@@switchboard-whatis@@'; // what comes before it is an rc file's greeting
 const KIND: Record<string, string> = { alias: 'an alias', function: 'a shell function', builtin: 'a builtin', reserved: 'a reserved word', keyword: 'a reserved word' };
@@ -25,8 +25,10 @@ export async function whatIs(name: string, shell: string, env: NodeJS.ProcessEnv
   const bash = path.basename(shell) === 'bash';
   const check = bash ? 'type -t -- "$1"; type -P -- "$1"' : 'whence -w -- "$1"; whence -p -- "$1"';
   const r = await loginShell(bash || path.basename(shell) === 'zsh' ? shell : '/bin/zsh', `printf '\\n%s\\n' ${MARK}; ${check}`, [name], env, SHELL_MS);
-  if (!r) throw new Error(`Couldn't check \`${name}\` in your shell.`);
-  const [kindLine = '', ...rest] = r.out.slice(r.out.lastIndexOf(MARK) + MARK.length).split('\n').map((l) => l.trim()).filter(Boolean);
+  const at = r ? r.out.lastIndexOf(MARK) : -1;
+  // No mark: the shell died before the check ran, which must never count as "free".
+  if (!r || at < 0) throw new Error(`Couldn't check \`${name}\` in your shell.`);
+  const [kindLine = '', ...rest] = r.out.slice(at + MARK.length).split('\n').map((l) => l.trim()).filter(Boolean);
   const kind = bash ? kindLine : kindLine.slice(`${name}: `.length);
   if (!kind || kind === 'none') return null;
   return KIND[kind] ?? rest.find((l) => l.startsWith('/')) ?? 'a program';
@@ -42,21 +44,24 @@ export interface InstallOptions {
   env?: NodeJS.ProcessEnv;
   /** Tests pass a lookup table; by default the login shell answers. */
   whatIs?: (name: string) => Promise<string | null>;
+  /** The short name the last check installed: its link of ours goes if the setting no longer names it. */
+  drop?: string;
 }
 
 /**
  * Links `switchboard`, and the short name if set, into the first bin folder on PATH the user can write, or repairs
  * a link of ours that points into another bundle. Only when the app runs from /Applications and the user hasn't
- * uninstalled it. A short name that is no longer set loses its link. The note says what happened or what's in the way.
+ * uninstalled it. The `drop` short name, no longer set, loses its link. The note says what happened or what's in the way.
  */
 export async function ensureInstalled(o: InstallOptions): Promise<{ note?: string; installed: boolean }> {
   if (!o.bundle.startsWith('/Applications/') || o.settings.installed === false) return { installed: false };
-  const target = path.join(o.bundle, 'Contents/Resources/bin/switchboard');
+  const target = path.join(o.bundle, SCRIPT);
   const look = o.whatIs ?? ((n: string) => whatIs(n, o.shell, o.env ?? process.env));
   const onPath = new Set((o.path ?? process.env.PATH ?? '').split(':'));
   const dir = o.binDirs.find((d) => onPath.has(d) && writable(d));
   const short = o.settings.shortName || undefined;
-  for (const p of ourLinks(o.binDirs)) if (!["switchboard", short].includes(path.basename(p))) fs.unlinkSync(p);
+  if (o.drop && o.drop !== short && validShortName(o.drop))
+    for (const p of o.binDirs.map((d) => path.join(d, o.drop as string))) if (ours(p, target)) fs.unlinkSync(p);
 
   const main = await place('switchboard', target, o.binDirs, dir, look);
   const notes = [main.note];
@@ -67,7 +72,7 @@ export async function ensureInstalled(o: InstallOptions): Promise<{ note?: strin
 }
 
 async function place(name: string, target: string, binDirs: string[], dir: string | undefined, look: (n: string) => Promise<string | null>) {
-  const mine = binDirs.map((d) => path.join(d, name)).filter((p) => OURS.test(linkTo(p) ?? ''));
+  const mine = binDirs.map((d) => path.join(d, name)).filter((p) => ours(p, target));
   if (mine.length) {
     for (const p of mine) if (linkTo(p) !== target) relink(p, target); // into an old bundle: repaired
     const r = await look(name);
@@ -84,23 +89,38 @@ async function place(name: string, target: string, binDirs: string[], dir: strin
   return { ok: true, note: name === 'switchboard' ? INSTALLED : `\`${name}\` runs Switchboard now.` };
 }
 
-/** Removes every link of ours in `binDirs`, and nothing else; returns what it removed. */
-export function uninstall(binDirs: string[]): string[] {
-  const gone = ourLinks(binDirs);
+/** Removes every link of ours in `binDirs` (see `ours`), and nothing else; returns what it removed. */
+export function uninstall(binDirs: string[], bundle: string | null): string[] {
+  const target = bundle && path.join(bundle, SCRIPT);
+  const gone = binDirs
+    .flatMap((d) => {
+      try {
+        return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isSymbolicLink()).map((e) => path.join(d, e.name));
+      } catch {
+        return []; // a folder that isn't there has none
+      }
+    })
+    .filter((p) => ours(p, target));
   for (const p of gone) fs.unlinkSync(p);
   return gone;
 }
 
-function ourLinks(binDirs: string[]): string[] {
-  return binDirs.flatMap((d) => {
-    let entries: fs.Dirent[] = [];
-    try {
-      entries = fs.readdirSync(d, { withFileTypes: true });
-    } catch {
-      return []; // a folder that isn't there has none
-    }
-    return entries.filter((e) => e.isSymbolicLink()).map((e) => path.join(d, e.name)).filter((p) => OURS.test(linkTo(p) ?? ''));
-  });
+/**
+ * A link of ours: to this bundle's script, or to the script in a bundle whose Info.plist says it's Switchboard (an
+ * older copy). A link into any other app, even one named Switchboard, or into a bundle that's gone, isn't ours.
+ */
+function ours(p: string, target: string | null): boolean {
+  const to = linkTo(p);
+  if (to === null) return false;
+  const abs = path.resolve(path.dirname(p), to);
+  if (abs === target) return true;
+  if (!abs.endsWith(`.app/${SCRIPT}`)) return false;
+  try {
+    const plist = fs.readFileSync(path.join(abs.slice(0, -SCRIPT.length), 'Contents/Info.plist'), 'utf8');
+    return /<key>CFBundleIdentifier<\/key>\s*<string>([^<]*)<\/string>/.exec(plist)?.[1] === BUNDLE_ID;
+  } catch {
+    return false;
+  }
 }
 
 function relink(p: string, target: string): void {

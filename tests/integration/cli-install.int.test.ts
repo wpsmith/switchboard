@@ -36,6 +36,13 @@ describe('whatIs, in a real login zsh', () => {
     expect(await whatIs('sbprog', '/bin/zsh', env)).toBe(path.join(bin, 'sbprog'));
     expect(await whatIs('sbfree123', '/bin/zsh', env)).toBeNull();
   });
+
+  test('a shell that exits before the check throws: it never counts as free', async () => {
+    const dead = path.join(tmp, 'zdot-dead');
+    fs.mkdirSync(dead);
+    fs.writeFileSync(path.join(dead, '.zshrc'), 'exit 1\n');
+    await expect(whatIs('sbfree123', '/bin/zsh', { ...env, ZDOTDIR: dead })).rejects.toThrow("Couldn't check");
+  });
 });
 
 test('ensureInstalled links into the temp bin folder, and uninstall removes only its links', async () => {
@@ -51,7 +58,7 @@ test('ensureInstalled links into the temp bin folder, and uninstall removes only
   expect(taken.note).toBe('`sbf` is already a shell function');
   expect(fs.existsSync(path.join(bin, 'sbf'))).toBe(false);
 
-  uninstall([bin]);
+  uninstall([bin], bundle);
   expect(fs.readdirSync(bin).sort()).toEqual(['other', 'sbprog']);
 });
 

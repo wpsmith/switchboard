@@ -206,7 +206,7 @@ export class Core {
       id: 'app.uninstallCommand', title: 'App: Uninstall the switchboard Command', category: 'App', runsIn: 'main',
       run: async () => {
         deps.settings.update({ cli: { installed: false } }); // first: if settings.json can't take it, nothing is removed
-        const gone = uninstall(deps.cli?.binDirs ?? []);
+        const gone = uninstall(deps.cli?.binDirs ?? [], deps.cli?.bundle ?? null);
         this.cliNote = undefined;
         this.changed();
         return gone.length ? `Removed ${gone.join(', ')}.` : 'There was no switchboard link to remove.';
@@ -410,10 +410,11 @@ export class Core {
     const run = this.cliRun.then(async () => {
       const cli = this.deps.cli;
       if (!cli?.bundle) return undefined;
-      const s = this.settings().cli;
+      const s = this.settings().cli, drop = this.cliShort;
       this.cliShort = s.shortName || undefined;
       try {
-        const r = await ensureInstalled({ bundle: cli.bundle, binDirs: cli.binDirs, shell: cli.shell, settings: s });
+        // ponytail: `drop` is only the short name this run saw; one cleared while the app was closed keeps its link until Uninstall.
+        const r = await ensureInstalled({ bundle: cli.bundle, binDirs: cli.binDirs, shell: cli.shell, settings: s, drop });
         if (r.installed && s.installed === undefined) this.deps.settings.update({ cli: { installed: true } });
         this.cliNote = r.note ? { text: r.note, undo: r.note.startsWith(INSTALLED) } : undefined;
       } catch (e) {
