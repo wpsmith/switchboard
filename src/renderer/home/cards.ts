@@ -10,7 +10,7 @@ import { todoBtn } from '../views/pins';
 import { groupFeed, openNeeds, type FeedGroups, type FeedRow } from './order';
 import { answer, handle, home, homePrefs, pending } from './state';
 
-const I = {
+export const I = {
   check: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   bigcheck: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2 8.8-9.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   ask: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5V11h-.5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
@@ -43,7 +43,7 @@ const tm = (ts: number): string => `<span class="tm">${hhmm(ts)}</span>`;
 const btn = (h: string, label: string, data: Record<string, string | number> = {}, cls = 'lnk', off = false): string =>
   `<button type="button" class="${cls}" data-h="${h}"${Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')}${off ? ' disabled' : ''}>${label}</button>`;
 const openBtn = (sessionId: string, label = 'Open thread'): string => btn('open', label, { sid: sessionId });
-const sinceWord = (seenAt: number | undefined): string => (seenAt ? hhmm(seenAt) : 'yesterday');
+export const sinceWord = (seenAt: number | undefined): string => (seenAt ? hhmm(seenAt) : 'yesterday');
 
 /** The card's first line: dot, local or remote, name, machine tag, folder, then `end`. A machine ask's is the machine. */
 function who(sessionId: string | null, machineId: string, end: string): string {
@@ -63,8 +63,8 @@ export function feedGroups(): FeedGroups {
   return groupFeed({ asks, entries: home.entries, sessions: snap.sessions, now: Date.now(), homeSeenAt: snap.settings.homeSeenAt, sortOrder: homePrefs(snap.settings).sortOrder, visit: home.visit });
 }
 
-const busy = (): Session[] => snapshot().sessions.filter((s) => !s.trashedAt && s.status === 'busy' && online(s));
-const count = (rows: FeedRow[]): number => rows.reduce((n, r) => n + (r.kind === 'turns' ? r.entries.length : 1), 0);
+export const busy = (): Session[] => snapshot().sessions.filter((s) => !s.trashedAt && s.status === 'busy' && online(s));
+export const count = (rows: FeedRow[]): number => rows.reduce((n, r) => n + (r.kind === 'turns' ? r.entries.length : 1), 0);
 
 /** The view's name, the counts line, then `extra` (the sort toggle) and Mark all as seen. */
 export function homeHead(title: string, extra: string): string {

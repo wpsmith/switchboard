@@ -548,3 +548,27 @@ button.fr { font: inherit; font-size: 12.5px; border: 0; background: none; width
 .hpane .calm { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); margin-bottom: 6px; }
 .hpane .calm b { color: var(--ink); display: block; font-size: 14px; }
 .okbadge { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--teal-soft); color: var(--teal); }
+
+/* Overview (home feed spec 5.9, the mockup's .tiles, .tile, .wbar, .filt): four tiles above the feed. */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; padding: 14px 22px 4px; flex: none; }
+.tile { font: inherit; text-align: left; color: inherit; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 10px 12px; display: grid; grid-template-columns: minmax(0,1fr); gap: 5px; align-content: start; min-width: 0; height: 150px; overflow: hidden; }
+.tile:hover { border-color: var(--teal); }
+.tile[aria-pressed="true"] { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); background: var(--teal-soft); }
+.tile .tl { font-size: 12px; font-weight: 600; color: var(--ink-2); display: flex; justify-content: space-between; align-items: center; gap: 6px; white-space: nowrap; }
+.tile .tl .go { color: var(--ink-3); font-weight: 500; font-size: 11px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tile .big { font-size: 28px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; display: flex; gap: 8px; align-items: center; }
+.tile .big small { font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; }
+.tile.hot .big > span:first-child { color: var(--late); }
+.tile .ls { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 11.5px; color: var(--ink-2); min-width: 0; }
+.tile .ls li { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.tile .ls svg, .tile .ls .dot { flex: none; }
+.tile .ls .t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.tile .ls b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.tile .ls .bad { color: var(--late); font-weight: 600; }
+.wbar { display: flex; gap: 2px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--fill); }
+.wbar i { display: block; }
+.wbar .l { background: var(--late); }
+.wbar .w { background: var(--wait); }
+.filt { padding: 8px 22px 0; font-size: 12px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; flex: none; }
+.filt:empty { padding: 0; }
+.filt b { color: var(--ink); }
