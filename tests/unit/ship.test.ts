@@ -69,6 +69,30 @@ describe('ship.sh --dry-run', () => {
     expect(ship(dir, ['--dry-run']).code).toBe(0);
   });
 
+  test('allows a modified tracked file under docs/', () => {
+    const dir = repo();
+    fs.mkdirSync(path.join(dir, 'docs/designs'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'docs/designs/x.html'), 'x');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'design');
+    fs.writeFileSync(path.join(dir, 'docs/designs/x.html'), 'y');
+    expect(ship(dir, ['--dry-run']).code).toBe(0);
+  });
+
+  test('refuses a modified tracked file outside docs/, listing it', () => {
+    const dir = repo();
+    fs.mkdirSync(path.join(dir, 'src'));
+    fs.writeFileSync(path.join(dir, 'src/x.ts'), 'x');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'src');
+    fs.writeFileSync(path.join(dir, 'src/x.ts'), 'y');
+    const r = ship(dir, ['--dry-run']);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/uncommitted changes/);
+    expect(r.err).toContain('src/x.ts');
+    expect(r.out).not.toMatch(/npm version|ditto/);
+  });
+
   test('on a clean main, prints every step with the next minor version, and changes nothing', () => {
     const dir = repo();
     const r = ship(dir, ['--dry-run']);
@@ -77,7 +101,7 @@ describe('ship.sh --dry-run', () => {
     expect(cmds).toEqual([
       'npm version minor --no-git-tag-version',
       'git add package.json package-lock.json',
-      "git commit -q -m 'chore: version 0.2.0'",
+      "git commit -q -m 'chore: version 0.2.0' -- package.json package-lock.json",
       'npm run build',
       'npx electron-builder --mac dir',
       `osascript -e 'tell application "/Applications/Switchboard.app" to quit'`,
