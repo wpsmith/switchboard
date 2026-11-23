@@ -13,7 +13,7 @@ import { LocalRunner } from './exec/runner';
 import { ensureControlDir, SshRunner } from './exec/ssh';
 import { installWakeHandler } from './machines/machine';
 import { parseSshConfig } from './machines/sshconfig';
-import { FakeCore } from './fake-core';
+import { FakeCore, fakeFixture } from './fake-core';
 import { hookCommand, hookScript, hookSetup } from './hooks/install-flow';
 import { navigateTo, registerIpc, runInWindow } from './ipc-handlers';
 import { registerBuiltins } from './commands/builtins';
@@ -310,7 +310,7 @@ function registerPanelIpc(api: CoreApi): void {
  * (the first-launch import, then the first poll) is done; the window needn't wait for it (Ruling 33).
  */
 async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
-  const fake = process.env.SWITCHBOARD_FAKE;
+  const fake = fakeFixture(process.env, app.isPackaged); // the only branch that opens the inbox:__* test channels
   if (fake) {
     // The fake only edits a settings.json the test made; without one, nothing needs replacing.
     const f = FakeCore.fromFile(fs.readFileSync(fake, 'utf8'), process.env.SWITCHBOARD_CLAUDE_SETTINGS ? settingsHooks : undefined);

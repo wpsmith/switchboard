@@ -16,6 +16,9 @@ export interface FakeCall {
   args: unknown[];
 }
 
+/** The FakeCore fixture to run, from SWITCHBOARD_FAKE: never in a packaged app, so its test-only IPC channels can't open there. */
+export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string | undefined => (packaged ? undefined : env.SWITCHBOARD_FAKE || undefined);
+
 /**
  * Stands in for Core in e2e tests (SWITCHBOARD_FAKE=<fixture.json>): serves the fixture's Snapshot,
  * plus its optional `threads` keyed by session id, and records every call for the tests to check.

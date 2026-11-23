@@ -73,6 +73,7 @@ export interface Remote {
 
 export interface Accept {
   window: Page;          // the main window; replaced by restart()
+  electronApp(): ElectronApplication;             // the running app, for checks in main; replaced by restart()
   root: string;          // temp folder holding everything below
   stubState: string;     // STUB_STATE shared by the app and any `claude` the app starts itself
   remote?: Remote;       // with { remote: true }
@@ -267,6 +268,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     stubState: dirs.stub,
     tmux,
     remote,
+    electronApp: () => app!,
 
     async runCli(argv, cwd = root) {
       // 30 s: the CLI itself gives up after 15 s without the socket (plan: Global Constraints).
