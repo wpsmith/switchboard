@@ -1,7 +1,9 @@
 // The home pane's renderer state (home feed spec 5.1): which view shows, the fetched feed, and what one visit
 // to the pane has opened, held or typed. Leaving the pane and coming back starts a new visit.
 import { DEFAULT_SETTINGS } from '../../shared/defaults';
-import type { FeedEntry, Settings } from '../../shared/types';
+import type { Ask, FeedEntry, Settings } from '../../shared/types';
+import { hhmm } from '../format';
+import { refresh } from '../router';
 
 export type Mode = 'home' | 'overview' | 'focus';
 
@@ -36,4 +38,51 @@ export function resetVisit(): void {
   home.filter = null;
   home.banner = null;
   home.focusId = null;
+}
+
+/** Asks being answered right now: they stay cards (with their drafts) until the answer comes back. */
+export const pending = new Set<string>();
+
+/**
+ * Answers `ask` from a card: an option through asks.answerOption (key presses for menus, typed for text
+ * asks), or typed text with send. Sent: the receipt shows in place. Held: the card and its draft stay.
+ */
+export async function answer(ask: Ask, how: { option: number } | { text: string }): Promise<void> {
+  if (pending.has(ask.id)) return; // Enter twice must not type twice
+  pending.add(ask.id);
+  let held: string | null;
+  let receipt = '';
+  try {
+    if ('option' in how) {
+      const r = await window.inbox.executeCommand('asks.answerOption', { askId: ask.id, index: how.option });
+      [held, receipt] = r.ok ? [null, String(r.value)] : [r.error, ''];
+    } else {
+      // agent.send has no askId, so a reply goes the way the thread's composer sends one.
+      const r = await window.inbox.send(ask.sessionId!, how.text, ask.id);
+      [held, receipt] = r.ok ? [null, r.receipt] : [r.detail, ''];
+    }
+  } catch (err) {
+    held = String(err);
+  }
+  pending.delete(ask.id);
+  if (held === null) {
+    home.visit.set(ask.id, receipt);
+    home.held.delete(ask.id);
+    home.openReply.delete(ask.id);
+  } else home.held.set(ask.id, held);
+  refresh();
+}
+
+/** Mark handled: nothing is sent; the card says so in place. */
+export async function handle(askId: string): Promise<void> {
+  home.visit.set(askId, `Marked handled at ${hhmm(Date.now())}. Nothing was sent.`); // before the Snapshot closing it
+  home.held.delete(askId);
+  home.openReply.delete(askId);
+  refresh();
+  const r = await window.inbox.executeCommand('asks.markHandled', { askId }).catch((err: unknown) => ({ ok: false as const, error: String(err) }));
+  if (!r.ok) {
+    home.visit.delete(askId);
+    home.held.set(askId, r.error);
+    refresh();
+  }
 }
