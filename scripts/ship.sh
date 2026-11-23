@@ -94,20 +94,20 @@ else
   echo $$ >"$LOCK/pid"
 fi
 
-# 2. Check: clean main. Untracked files under docs/ (design drafts) don't go into the build, so they're allowed.
+# 2. Check: clean main. Changes under docs/ (design drafts, edited in place) don't go into the build, so they're allowed.
 [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "ships are made only from main; this is $(git rev-parse --abbrev-ref HEAD)."
-dirty=$(git status --porcelain | grep -v '^?? docs/' || true)
+dirty=$(git status --porcelain -- . ':(exclude)docs/')
 [ -z "$dirty" ] || die "the working tree has uncommitted changes. Commit or stash them first:
 $dirty"
 
-# 3. Bump the minor version: a commit, no tag.
+# 3. Bump the minor version: a commit, no tag. The commit names its paths, so anything else staged (docs/) stays out.
 version=$(node -p "require('./package.json').version")
 if [ "$bump" = 1 ]; then
   IFS=. read -r major minor _ <<<"$version"
   version="$major.$((minor + 1)).0"
   run npm version minor --no-git-tag-version
   run git add package.json package-lock.json
-  run git commit -q -m "chore: version $version"
+  run git commit -q -m "chore: version $version" -- package.json package-lock.json
 fi
 sha=$(git rev-parse --short HEAD)
 say "shipping $version"
