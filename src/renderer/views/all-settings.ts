@@ -38,12 +38,12 @@ function rowHtml(s: SettingSpec, settings: Settings): string {
     <div class="aed">${reset}${editor(s, v)}</div></div>`;
 }
 
-/** The terminal command's note (spec 5.5), with `code` for backticks and Undo when it offers one. */
-export const cliNoteHtml = (n: Snapshot['cliNote'], cls = ''): string =>
+/** The terminal command's note (spec 5.5), with `code` for backticks, Undo when it offers one, and × when `dismiss`. */
+export const cliNoteHtml = (n: Snapshot['cliNote'], cls = '', dismiss = false): string =>
   n
     ? `<div class="clinote ${cls}" role="status"><span>${esc(n.text).replace(/`([^`]+)`/g, '<code>$1</code>')}</span>${
         n.undo ? ` <button class="chip ghost" data-cli="app.uninstallCommand">Undo</button>` : ''
-      }</div>`
+      }${dismiss ? `<button class="icon-x clix" data-clix="1" aria-label="Dismiss">×</button>` : ''}</div>`
     : '';
 
 /** Leads the Terminal command section: Install or Uninstall, and what the last install check said. */

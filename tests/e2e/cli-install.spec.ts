@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURE, launchFake, type FakeApp } from './app';
+import { FIXTURE, launchFake, patchSnapshot, type FakeApp } from './app';
 
 const BASE = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
 const temps: string[] = [];
@@ -29,10 +29,21 @@ test.afterEach(async () => {
 test('the first-run note says the command was installed, and Undo uninstalls it', async () => {
   f = await launchFake(fixtureWith({ cliNote: { text: 'Installed the `switchboard` command.', undo: true } }));
   const note = f.window.locator('.side .clinote');
-  await expect(note).toHaveText('Installed the switchboard command. Undo'); // the backticks show as code
+  await expect(note).toHaveText('Installed the switchboard command. Undo×'); // the backticks show as code
   await note.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(calls).toContainEqual({ method: 'executeCommand', args: ['app.uninstallCommand', {}] });
   await expect(note).toHaveCount(0);
+});
+
+test('× dismisses the note without uninstalling, and a new note shows again', async () => {
+  f = await launchFake(fixtureWith({ cliNote: { text: 'Installed the `switchboard` command.', undo: true } }));
+  const note = f.window.locator('.side .clinote');
+  await note.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(note).toHaveCount(0);
+  expect((await calls()).some((c) => c.method === 'executeCommand')).toBe(false); // never undoes the install
+
+  await patchSnapshot(f.app, { cliNote: { text: '`sb` is already a shell function', undo: false } });
+  await expect(note.locator('span')).toHaveText('sb is already a shell function');
 });
 
 test('All settings has the Install row, and a taken short name says what it is', async () => {
