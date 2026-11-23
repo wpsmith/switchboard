@@ -79,6 +79,8 @@ export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>;
   for (const ts of Object.values(threads)) ts.sort((a, b) => a.ts - b.ts);
   feed.sort((a, b) => b.item.ts - a.item.ts);
 
+  // Seen up to the last item, except eval-12 (2 unread) and the two agents whose updates are new.
+  const unseen: Partial<Record<Name, number>> = { 'eval-12': early + MIN / 2, 'api-7a': seen, 'docs-91': seen };
   const last = (n: Name) => Math.max(...threads[n].map((i) => i.ts), ago(240));
   const sessions: Session[] = NAMES.map((n) => {
     const word = n.split('-')[0];
@@ -95,7 +97,7 @@ export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>;
       target: n === 'infra-5e' ? { kind: 'none' } : { kind: 'tmux', machine: n === 'eval-12' ? 'build-box' : 'local', pane: `%${NAMES.indexOf(n) + 1}`, label: `${word}:0` },
       muted: n === 'old-3d',
       lastActivity: last(n),
-      seenAt: n === 'eval-12' ? early + MIN / 2 : last(n),
+      seenAt: unseen[n] ?? last(n),
       ...(busy.has(n) && act ? { activity: { text: act.text, ts: act.ts } } : {})
     };
   });
