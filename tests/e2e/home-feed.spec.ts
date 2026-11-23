@@ -89,6 +89,12 @@ test('a held send keeps the card, the reason and the draft', async () => {
   await box.press('Enter');
   await expect(card(w, 'k-api').locator('.held')).toContainText('A menu is showing in the pane');
   await expect(box).toHaveValue('Use 2525');
+  // A quick answer (typed through asks.answerOption) and Tell it to continue are held the same way.
+  await card(w, 'k-api').getByRole('button', { name: 'Exclude them' }).click();
+  await expect.poll(() => called(w, 'send')).toContainEqual(['api-7a', 'Exclude them', 'k-api']);
+  await card(w, 'k-ingest').getByRole('button', { name: 'Tell it to continue' }).click();
+  await expect(card(w, 'k-ingest').locator('.held')).toContainText('A menu is showing in the pane');
+  await expect(card(w, 'k-api').locator('.held')).toContainText('A menu is showing in the pane');
   await expect(w.locator('.feed .fr.rc')).toHaveCount(0);
 });
 
@@ -193,6 +199,15 @@ test('the review card opens the review tab', async () => {
   await card(w, 'k-docs').getByRole('button', { name: 'Open review' }).click();
   await expect(w.locator('.main .head .name')).toHaveText('docs-91');
   await expect(w.locator('.main .tab.on')).toContainText('Review: Docs outline: two layouts');
+});
+
+test('Open thread leaves the home pane for the agent, and ⌘1 comes back', async () => {
+  const w = await openHome();
+  await card(w, 'k-api').getByRole('button', { name: 'Open thread' }).click();
+  await expect(w.locator('.main .head .name')).toHaveText('api-7a');
+  await expect(w.locator('.hpane')).toHaveCount(0);
+  await w.keyboard.press('Meta+1');
+  await expect(card(w, 'k-api')).toBeVisible();
 });
 
 test('the calm line', async () => {
