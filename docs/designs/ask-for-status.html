@@ -1,0 +1,1043 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switchboard: Ask for status</title>
+<style>
+  /* ---- The app's palette (src/renderer/styles.css), light, then dark ---- */
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    color-scheme: light;
+    --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #646C76;
+    --win: #FFFFFF; --side: #EEEFF2; --line: #E3E5E8;
+    --teal: #0E7C74; --teal-soft: #E1F2F0; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
+    --wait: #996102; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
+    --late: #BA3E0C; --late-soft: #FFE7DA; --late-line: #F6C9B0;
+    --brand: #009999; --mark-jack: #E9ECEF; --mark-wait: #C48509; --focus: #7CC4BD; --divider: #C9CED4;
+    --light-red: #FF5F57; --light-yellow: #FEBC2E; --light-green: #28C840;
+    --edge: rgba(0,0,0,.2); --shadow: rgba(20,30,45,.45); --backdrop: rgba(20,30,45,.25);
+    --track: rgba(0,0,0,.12); --hover: rgba(0,0,0,.035); --tint: rgba(0,0,0,.05); --tint-2: rgba(0,0,0,.06);
+    --idle: #B6BCC4; --off-ring: #A3AAB3; --folder: #6E93C2;
+    --field: #FFFFFF; --field-line: #D5D8DD; --field-off: #F5F6F7; --chip-line: rgba(0,0,0,.14);
+    --bar-2: #FAFAFB; --card: #FCFCFD; --fill: #EEF0F2; --fill-2: #D9DDE2;
+    --code-bg: #1D2228; --code-ink: #E6E8EB; --panel: rgba(250,250,251,.97);
+    --ui: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0D1014; --ink: #E4E7EB; --ink-2: #A3ACB7; --ink-3: #959EA9;
+    --win: #181B20; --side: #1F2329; --line: #2E333B;
+    --teal: #3DBDB0; --teal-soft: #16302E; --on-teal: #0A1A18; --on-ink: #181B20;
+    --wait: #F2B84B; --wait-soft: #33270D; --wait-line: #574215;
+    --late: #FF8F66; --late-soft: #3A1E12; --late-line: #66331C;
+    --mark-jack: #0A0D10; --mark-wait: #F2B84B; --focus: #5CC2B8; --divider: #3A4048;
+    --edge: rgba(255,255,255,.14); --shadow: rgba(0,0,0,.6); --backdrop: rgba(0,0,0,.5);
+    --track: rgba(255,255,255,.18); --hover: rgba(255,255,255,.04); --tint: rgba(255,255,255,.07); --tint-2: rgba(255,255,255,.08);
+    --idle: #5C646E; --off-ring: #6B737D; --folder: #7FA6D6;
+    --field: #23272D; --field-line: #3A4048; --field-off: #1F2328; --chip-line: rgba(255,255,255,.16);
+    --bar-2: #1D2126; --card: #1E2227; --fill: #2A2F36; --fill-2: #363C44;
+    --code-bg: #0E1115; --code-ink: #E4E7EB; --panel: rgba(36,40,46,.97);
+  }
+  html { background: var(--page); color: var(--ink); }
+  body { margin: 0; font: 15px/1.55 var(--ui); -webkit-font-smoothing: antialiased; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+  code, .mono { font-family: var(--mono); font-size: .92em; }
+
+  /* ---- The window ---- */
+  .win { position: relative; background: var(--win); border-radius: 12px; overflow: hidden; font: 13px/1.42 var(--ui);
+    box-shadow: 0 0 0 .5px var(--edge), 0 24px 60px -18px var(--shadow); }
+  .bar { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--side); border-bottom: 1px solid var(--line); }
+  .lights { display: flex; gap: 8px; margin-right: 10px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1){background:var(--light-red)}.lights i:nth-child(2){background:var(--light-yellow)}.lights i:nth-child(3){background:var(--light-green)}
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .mark { width: 18px; height: 18px; display: block; margin-right: -4px; }
+  .mark .jack { fill: var(--mark-jack); stroke: var(--off-ring); }
+  .mark .cable { stroke: var(--teal); }
+  .mark .plug { fill: var(--teal); }
+  .mark .wait { fill: var(--mark-wait); }
+  .bar .title { font: inherit; font-weight: 600; color: var(--ink-2); border: 0; background: none; padding: 2px 6px; border-radius: 5px; }
+  .bar .title:hover { background: var(--tint-2); color: var(--ink); }
+  .bar .ver { margin-left: -4px; font-size: 11px; color: var(--ink-3); }
+  .views { margin-left: auto; display: inline-flex; gap: 1px; padding: 2px; border-radius: 8px; background: var(--fill-2); }
+  .views button { width: 30px; height: 24px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); display: grid; place-items: center; padding: 0; line-height: 0; }
+  .views button:hover { color: var(--ink); background: var(--tint-2); }
+  .views button[aria-pressed="true"] { background: var(--win); color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
+  .body { display: grid; grid-template-columns: 280px minmax(0,1fr); height: 640px; }
+
+  /* sidebar */
+  .side { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; }
+  .grp { font: 600 11px var(--ui); color: var(--ink-3); padding: 14px 14px 6px; display: flex; gap: 6px; align-items: center; }
+  .side .grp ~ .grp { border-top: 1px solid var(--divider); margin-top: 6px; }
+  .mst { font-weight: 500; } .mst.ok { color: var(--teal); } .mst.bad { color: var(--late); }
+  .item { display: grid; gap: 3px; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 7px 14px; }
+  .item:hover { background: var(--hover); }
+  .item.sel { background: var(--teal-soft); box-shadow: inset 3px 0 0 var(--teal); }
+  .item .top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .item .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .name.b { font-weight: 600; }
+  .item .end { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .item .when { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+  .item .snip { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .item.wt { border-bottom: 1px solid var(--line); padding: 9px 14px; }
+  /* A sidebar row: the row is a button, so Ask for status is a sibling laid over its right end (no nested buttons). */
+  .srow { position: relative; }
+  .rowask { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 26px; height: 22px; border: 1px solid var(--chip-line); border-radius: 6px;
+    background: var(--field); color: var(--ink-2); display: none; place-items: center; padding: 0; line-height: 0; }
+  .srow:hover .rowask, .srow:focus-within .rowask, .srow.demo-hover .rowask { display: grid; }
+  .srow:hover .item .end, .srow:focus-within .item .end, .srow.demo-hover .item .end { visibility: hidden; }
+  .rowask:hover { color: var(--teal); border-color: var(--teal); }
+  .rowask[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+  .rowask[aria-disabled="true"]:hover { color: var(--ink-2); border-color: var(--chip-line); }
+  .askedmark { color: var(--teal); display: inline-flex; line-height: 0; }
+
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .dot.busy { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+  .dot.idle { background: var(--idle); }
+  .dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--off-ring); }
+  .where { display: inline-flex; flex: none; color: var(--ink-3); }
+  .where.remote { color: var(--folder); }
+  .mlabel { font-size: 10.5px; font-weight: 500; color: var(--ink-2); background: var(--tint-2); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  .clock { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 8px 2px 4px; white-space: nowrap; color: var(--wait); background: var(--wait-soft); }
+  .clock::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(currentColor calc(var(--p) * 1%), var(--track) 0); }
+  .tag { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  .tag.new, .tag.st { color: var(--teal); background: var(--teal-soft); }
+  .tag.off { color: var(--ink-2); background: var(--tint-2); }
+
+  /* main pane */
+  .main { position: relative; display: grid; grid-template-rows: auto minmax(0,1fr) auto; min-width: 0; height: 640px; }
+  .main.home { grid-template-rows: auto auto auto minmax(0,1fr); }
+  .main.set { grid-template-rows: auto minmax(0,1fr); }
+  .head { position: relative; padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; min-width: 0; }
+  /* The mock draws the button's tooltip once, when you arrive at part 1. */
+  .tipdemo { position: absolute; z-index: 5; top: 44px; right: 40px; max-width: 330px; background: var(--ink); color: var(--on-ink); font-size: 12px; line-height: 1.4; border-radius: 7px; padding: 6px 9px; box-shadow: 0 8px 20px -8px var(--shadow); }
+  .tipdemo::before { content: ""; position: absolute; top: -5px; right: 26px; width: 10px; height: 10px; background: var(--ink); transform: rotate(45deg); }
+  .head .ttl { display: grid; min-width: 0; line-height: 1.3; }
+  .head .dot { align-self: flex-start; margin-top: 5px; }
+  .head .name { font-weight: 700; font-size: 14px; white-space: nowrap; display: flex; gap: 6px; align-items: center; }
+  .head .path { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .via { margin-left: auto; font-size: 11.5px; color: var(--ink-2); background: var(--tint); border-radius: 5px; padding: 2px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .via.off { color: var(--late); background: var(--late-soft); }
+  .hicons { display: flex; align-items: center; gap: 2px; flex: none; }
+  .bell, .htrash, .hask { border: 0; background: none; color: var(--ink-3); padding: 3px; border-radius: 6px; display: grid; place-items: center; line-height: 0; height: 24px; min-width: 24px; }
+  .bell:hover, .htrash:hover, .hask:hover { background: var(--tint-2); color: var(--ink); }
+  .hask { color: var(--ink-2); }
+  .hask:hover { color: var(--teal); background: var(--teal-soft); }
+  .hask[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+  .hask[aria-disabled="true"]:hover { background: none; color: var(--ink-2); }
+  .hask.pill { display: inline-flex; gap: 5px; padding: 0 8px 0 5px; line-height: 1; font: 600 11.5px var(--ui); color: var(--teal); background: var(--teal-soft); border-radius: 999px; }
+  .hask.pending { position: relative; }
+  .hask.pending::after { content: ""; position: absolute; right: 1px; top: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 2px var(--win); }
+  .msgs { padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; min-height: 0; }
+  .m { max-width: 88%; }
+  .m .meta { font-size: 11.5px; color: var(--ink-3); margin-bottom: 2px; display: flex; gap: 8px; align-items: center; }
+  .m.me { align-self: flex-end; }
+  .m.me .meta { justify-content: flex-end; }
+  .m.me .txt { background: var(--ink); color: var(--on-ink); border-radius: 12px 12px 4px 12px; padding: 7px 11px; }
+  .m.upd .txt { border-left: 3px solid var(--teal); padding-left: 10px; }
+  .m.upd .meta b { color: var(--teal); }
+  .m.flash { animation: flash .9s ease-out 2; border-radius: 8px; }
+  @keyframes flash { from { box-shadow: 0 0 0 3px var(--teal); } to { box-shadow: 0 0 0 0 transparent; } }
+  .receipt { font-size: 11.5px; color: var(--teal); text-align: right; align-self: flex-end; max-width: 80%; }
+  .tools { font-size: 11.5px; color: var(--ink-3); border-left: 2px solid var(--line); padding-left: 9px; }
+  .linkbtn { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--teal); padding: 0; text-decoration: underline; }
+  .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+  .md p, .md ul, .md ol, .md .tbl { margin: 0 0 6px; }
+  .md h4 { margin: 2px 0 4px; font-size: 13px; line-height: 1.3; }
+  .md ul, .md ol { padding-left: 20px; }
+  .md table { border-collapse: collapse; font-size: 12.5px; }
+  .md th, .md td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
+  .md th { background: var(--tint); font-weight: 600; }
+  .md code { background: var(--tint-2); padding: 1px 4px; border-radius: 4px; }
+  .compose { border-top: 1px solid var(--line); padding: 10px 14px; display: grid; gap: 6px; }
+  .crow { display: flex; gap: 8px; align-items: flex-end; }
+  .crow textarea { flex: 1; min-width: 0; font: inherit; line-height: 20px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--field-line); background: var(--field); color: var(--ink); resize: none; height: 34px; }
+  .send { font: inherit; font-weight: 600; font-size: 12.5px; background: var(--teal); color: var(--on-teal); border: 0; border-radius: 7px; padding: 0 14px; height: 34px; }
+  /* Variant B: the Send button splits; its menu holds Ask for status. */
+  .split { display: inline-flex; position: relative; }
+  .split .send { border-radius: 7px 0 0 7px; }
+  .split .caret { font: inherit; background: var(--teal); color: var(--on-teal); border: 0; border-left: 1px solid color-mix(in srgb, var(--on-teal) 35%, transparent); border-radius: 0 7px 7px 0; width: 26px; height: 34px; display: grid; place-items: center; padding: 0; }
+  .chint { font-size: 11px; color: var(--ink-3); }
+  .notice { display: grid; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--late-soft); border: 1px solid var(--late-line); font-size: 12.5px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+  .chip { font: inherit; font-size: 12px; border: 1px solid var(--chip-line); background: var(--field); border-radius: 6px; padding: 3px 9px; color: var(--ink); display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+  .chip:hover { border-color: var(--teal); }
+  .chip.pri { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
+  .chip.ghost { background: transparent; color: var(--ink-2); }
+  .chip[aria-disabled="true"], .chip:disabled { opacity: .45; cursor: not-allowed; }
+  .lnk { font: inherit; font-size: 12px; border: 0; background: none; color: var(--ink-2); padding: 3px 7px; border-radius: 6px; white-space: nowrap; display: inline-flex; gap: 5px; align-items: center; }
+  .lnk:hover { background: var(--tint-2); color: var(--ink); }
+  .lnk.t { color: var(--teal); }
+  .sp { flex: 1; }
+
+  /* home (Overview) */
+  .hhead .name { font-size: 15px; }
+  .hhead .sum { color: var(--ink-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hhead .sum b { color: var(--ink); }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; padding: 14px 22px 4px; }
+  .tile { font: inherit; text-align: left; color: inherit; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 10px 12px; display: grid; grid-template-columns: minmax(0,1fr); gap: 5px; align-content: start; min-width: 0; height: 184px; overflow: hidden; }
+  button.tile:hover { border-color: var(--teal); }
+  .tile.on { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+  .tile .tl { font-size: 12px; font-weight: 600; color: var(--ink-2); display: flex; justify-content: space-between; align-items: center; gap: 6px; white-space: nowrap; }
+  .tile .tl { overflow: hidden; }
+  .tile .tl .go { color: var(--ink-3); font-weight: 500; font-size: 11px; border: 0; background: none; padding: 0; font-family: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .tile .tl button.go:hover { color: var(--teal); text-decoration: underline; }
+  .tile .big { font-size: 28px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; display: flex; gap: 8px; align-items: center; }
+  .tile .big small { font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; }
+  .tile .ls { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; font-size: 11.5px; color: var(--ink-2); min-width: 0; }
+  .tile .ls li { display: flex; gap: 6px; align-items: center; min-width: 0; height: 20px; }
+  .tile .ls .dot { flex: none; }
+  .tile .ls .t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  .tile .ls b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .tile .ls .mini { flex: none; width: 22px; height: 20px; border: 0; border-radius: 5px; background: none; color: var(--ink-3); display: grid; place-items: center; padding: 0; line-height: 0; }
+  .tile .ls .mini:hover { color: var(--teal); background: var(--teal-soft); }
+  .tile .ls .mini[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+  .tile .foot { margin-top: auto; }
+  .tile .foot .lnk { padding: 1px 4px; margin-left: -4px; font-size: 11.5px; }
+  .filt { padding: 8px 22px 0; font-size: 12px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; min-height: 8px; }
+  .filt:empty { padding: 0; }
+  .feed { overflow-y: auto; padding: 2px 22px 24px; min-height: 0; }
+  .fgrp { font: 600 11.5px var(--ui); color: var(--ink-3); display: flex; gap: 8px; align-items: center; margin: 14px 0 8px; }
+  .fgrp::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .fsub { font-size: 11px; color: var(--ink-3); margin: 10px 0 6px; display: flex; gap: 6px; align-items: center; }
+  .fc { border: 1px solid var(--line); border-left: 3px solid var(--fill-2); border-radius: 10px; background: var(--card); padding: 9px 12px 10px; margin-bottom: 8px; }
+  .fc.w { border-left-color: var(--wait); }
+  .fc.t { border-left-color: var(--teal); }
+  .fc.flash { animation: flash .9s ease-out 2; }
+  .who { display: flex; gap: 7px; align-items: center; min-width: 0; font-size: 12px; color: var(--ink-2); }
+  .who b { color: var(--ink); font-size: 13px; white-space: nowrap; }
+  .who .path { font: 11px var(--mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .who .end { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; padding-left: 8px; }
+  .who .tm { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+  .kind { font-size: 11.5px; font-weight: 700; margin: 6px 0 2px; display: flex; gap: 6px; align-items: center; color: var(--ink-2); }
+  .fc.w .kind { color: var(--wait); } .fc.t .kind { color: var(--teal); }
+  .kind .why { font-weight: 500; color: var(--ink-3); }
+  .q { font-weight: 600; font-size: 13.5px; }
+  .asked { font-size: 12px; color: var(--ink-3); margin: 0 0 4px; }
+  .fc.mini { padding: 7px 12px; }
+  .fc.mini .line { display: flex; gap: 6px; align-items: center; margin-top: 3px; min-width: 0; color: var(--ink-2); }
+  .fc.mini .line .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+  .fr { display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 8px; font-size: 12.5px; color: var(--ink-2); min-width: 0; }
+  .fr b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .fr .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+  .fr.pend { border: 1px dashed var(--teal); background: var(--teal-soft); color: var(--ink-2); margin-bottom: 6px; }
+  .fr.pend svg { color: var(--teal); flex: none; }
+
+  /* All settings */
+  .setw { overflow-y: auto; padding: 6px 22px 24px; min-height: 0; }
+  .setw h4 { margin: 16px 0 2px; font-size: 12px; color: var(--ink-3); }
+  .search { font: inherit; font-size: 12.5px; border: 1px solid var(--field-line); border-radius: 7px; padding: 5px 9px; background: var(--field); color: var(--ink); width: 260px; margin-left: auto; }
+  .arow { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.25fr); gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .arow code { font: 12px var(--mono); }
+  .arow .hint { display: block; font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+  .aed { display: grid; gap: 6px; justify-items: stretch; min-width: 0; }
+  .aed .r { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+  .aed select { font: inherit; font-size: 12.5px; border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 6px; background: var(--field); color: var(--ink); }
+  .aed textarea { font: inherit; font-size: 12.5px; line-height: 18px; border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--field); color: var(--ink); resize: vertical; min-height: 56px; width: 100%; }
+  .amod { font-size: 11px; font-weight: 600; color: var(--teal); }
+  .pv { border: 1px dashed var(--chip-line); border-radius: 9px; padding: 8px 10px; display: grid; gap: 6px; background: var(--bar-2); }
+  .pv .pvl { font-size: 11px; color: var(--ink-3); }
+  .pv .m { max-width: 100%; }
+  .pv .warn { font-size: 11.5px; color: var(--wait); }
+  .json { margin: 0; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 9px 12px; font: 11.5px/1.55 var(--mono); white-space: pre-wrap; }
+  .json .c { opacity: .6; } .json .k { color: #7CC4BD; } .json .s { color: #F2C879; }
+
+  /* overlays inside the window */
+  .menu { position: absolute; z-index: 30; min-width: 230px; background: var(--panel); border-radius: 8px; padding: 5px; box-shadow: 0 0 0 .5px var(--edge), 0 10px 28px -8px var(--shadow); font-size: 13px; }
+  .menu button { display: flex; width: 100%; gap: 10px; align-items: center; text-align: left; font: inherit; border: 0; background: none; color: var(--ink); border-radius: 5px; padding: 4px 9px; }
+  .menu button:hover:not([aria-disabled="true"]) { background: var(--teal); color: var(--on-teal); }
+  .menu button:hover:not([aria-disabled="true"]) .k, .menu button:hover:not([aria-disabled="true"]) .sub { color: inherit; }
+  .menu button[aria-disabled="true"] { color: var(--ink-3); cursor: default; }
+  .menu .k { margin-left: auto; color: var(--ink-3); font-size: 12px; }
+  .menu .lab { display: grid; line-height: 1.25; }
+  .menu .sub { font-size: 11px; color: var(--ink-3); }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+  .scrim { position: absolute; inset: 0; z-index: 40; background: var(--backdrop); display: grid; place-items: start center; padding-top: 90px; }
+  .dlg { width: 460px; max-width: calc(100% - 40px); background: var(--win); border-radius: 12px; padding: 16px 18px; box-shadow: 0 18px 40px -16px var(--shadow); font-size: 13px; }
+  .dlg h3 { margin: 0 0 6px; font-size: 14px; }
+  .dlg p { margin: 0 0 10px; color: var(--ink-2); }
+  .dlg .acts { justify-content: flex-end; margin-top: 12px; }
+  .dlg .list { display: grid; gap: 2px; margin: 4px 0 8px; }
+  .dlg .row { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; }
+  .dlg .row input { accent-color: var(--teal); margin: 0; }
+  .dlg .row .act { color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+  .dlg .row.skip { color: var(--ink-3); }
+  .dlg .row.skip b { font-weight: 600; color: var(--ink-2); }
+  .dlg .row .why { font-size: 12px; margin-left: auto; white-space: nowrap; }
+  .dlg h5 { margin: 8px 0 2px; font-size: 11.5px; color: var(--ink-3); }
+  .pal { position: absolute; z-index: 40; top: 54px; left: 50%; transform: translateX(-50%); width: 560px; max-width: calc(100% - 40px); background: var(--win); border-radius: 10px; box-shadow: 0 0 0 .5px var(--edge), 0 18px 40px -12px var(--shadow); overflow: hidden; }
+  .pal input { width: 100%; font: inherit; font-size: 14px; border: 0; border-bottom: 1px solid var(--line); padding: 11px 14px; background: var(--win); color: var(--ink); outline: none; }
+  .pal ul { list-style: none; margin: 0; padding: 5px; max-height: 300px; overflow-y: auto; }
+  .pal li button { display: flex; width: 100%; gap: 10px; align-items: center; text-align: left; font: inherit; border: 0; background: none; color: var(--ink); border-radius: 6px; padding: 6px 10px; }
+  .pal li button[aria-selected="true"] { background: var(--teal-soft); box-shadow: inset 3px 0 0 var(--teal); }
+  .pal .cat { color: var(--ink-3); }
+  .pal .id { font: 11px var(--mono); color: var(--ink-3); }
+  .pal kbd { margin-left: auto; font: 11.5px var(--ui); color: var(--ink-2); border: 1px solid var(--chip-line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--field); }
+  .pal .none { padding: 10px 14px; color: var(--ink-3); }
+  .pal .foot { border-top: 1px solid var(--line); padding: 6px 14px; font-size: 11.5px; color: var(--ink-3); }
+  .stack { position: absolute; right: 14px; bottom: 14px; z-index: 35; width: 360px; display: grid; gap: 8px; }
+  .ntf { background: var(--panel); border-radius: 14px; padding: 10px 12px; box-shadow: 0 0 0 .5px var(--edge), 0 8px 22px -8px var(--shadow); display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 2px 10px; font: 13px/1.38 var(--ui); animation: nin .28s ease-out 1; }
+  @keyframes nin { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .ntf .ic { width: 32px; height: 32px; border-radius: 8px; background: var(--brand); display: grid; place-items: center; grid-row: span 3; }
+  .ntf .ic .mark { width: 22px; height: 22px; }
+  .ntf .ic .mark .jack { fill: #E9ECEF; stroke: #A3AAB3; } .ntf .ic .mark .cable { stroke: #FFFFFF; } .ntf .ic .mark .plug { fill: #FFFFFF; }
+  .ntf .top { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--ink-3); }
+  .ntf .top .x { margin-left: auto; border: 0; background: none; color: var(--ink-3); padding: 0 3px; font-size: 15px; line-height: 1; }
+  .ntf .tt { font-weight: 700; }
+  .ntf .bd { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .ntf .acts { grid-column: 2; margin-top: 6px; gap: 5px; }
+  .ntf .acts .chip { font-size: 11.5px; padding: 2px 8px; }
+  .ntf .countdown { grid-column: 1 / -1; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--teal); transform-origin: left; animation: drain 9s linear forwards; }
+  .ntf:hover .countdown { animation-play-state: paused; }
+  @keyframes drain { to { transform: scaleX(0); } }
+  .toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--ink); color: var(--on-ink); border-radius: 8px; padding: 7px 12px; font-size: 12.5px; max-width: 70%; box-shadow: 0 8px 20px -8px var(--shadow); z-index: 45; }
+  .hl { animation: hl 1.3s ease-out 2; border-radius: 8px; }
+  @keyframes hl { 0% { box-shadow: 0 0 0 0 var(--mark-wait); } 30% { box-shadow: 0 0 0 4px var(--mark-wait); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  @media (prefers-reduced-motion: reduce) { .hl, .ntf, .fc.flash, .m.flash { animation: none; } .ntf .countdown { animation-duration: 9s; } }
+
+  /* ---- The page around the mockup ---- */
+  .page { max-width: 1340px; margin: 0 auto; padding: 16px 28px 80px; }
+  .errline { display: none; margin: 0 0 10px; padding: 6px 10px; border-radius: 6px; background: var(--late-soft); color: var(--late); font: 12px/1.5 var(--mono); border: 1px solid var(--late-line); }
+  .errline.on { display: block; }
+  h1 { font-size: 22px; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 3px; }
+  .lede { color: var(--ink-2); margin: 0 0 10px; font-size: 14px; max-width: 110ch; }
+  .lavish-hint { margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; background: var(--wait-soft); border: 1px solid var(--wait-line); color: var(--ink); font-size: 13px; }
+  kbd { font: 12px var(--ui); border: 1px solid var(--chip-line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--field); color: var(--ink); }
+  .ctrl { display: flex; gap: 14px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+  .seg { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .seg button { font: inherit; font-size: 12.5px; border: 1px solid var(--chip-line); background: var(--field); color: var(--ink); border-radius: 7px; padding: 4px 10px; }
+  .seg button:hover { border-color: var(--teal); }
+  .seg button[aria-pressed="true"] { background: var(--teal-soft); border-color: var(--teal); color: var(--teal); font-weight: 600; }
+  .scenes { display: flex; gap: 6px; margin: 0 0 12px; flex-wrap: wrap; }
+  .scenes button { font: inherit; font-size: 13px; border: 1px solid var(--chip-line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 5px 13px 5px 6px; display: inline-flex; gap: 7px; align-items: center; }
+  .scenes button .n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--fill-2); font-size: 11.5px; font-weight: 700; }
+  .scenes button[aria-pressed="true"] { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); font-weight: 600; }
+  .scenes button[aria-pressed="true"] .n { background: var(--teal); color: var(--on-teal); }
+  .extra:empty { display: none; }
+  .extra { margin-top: 18px; }
+  .annos { margin-top: 18px; display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; font-size: 14px; min-width: 0; }
+  .card h2 { font-size: 15px; margin: 0 0 6px; }
+  .card h3 { font-size: 13.5px; margin: 12px 0 4px; }
+  .card ol, .card ul { margin: 0; padding-left: 20px; color: var(--ink-2); }
+  .card li { margin: 4px 0; }
+  .card li b, .card p b { color: var(--ink); }
+  .card p { margin: 0 0 8px; color: var(--ink-2); }
+  .pick { display: inline-block; font-size: 11.5px; font-weight: 700; color: var(--on-teal); background: var(--teal); border-radius: 4px; padding: 0 6px; margin-left: 6px; vertical-align: 1px; }
+  .cmp { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .cmp th, .cmp td { border-bottom: 1px solid var(--line); padding: 7px 8px; text-align: left; vertical-align: top; }
+  .cmp th { color: var(--ink-3); font-size: 12px; font-weight: 600; }
+  .cmp td:first-child { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .cmp td { color: var(--ink-2); }
+  .two { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; }
+  .vmock { border: 1px solid var(--line); border-radius: 10px; background: var(--win); padding: 10px 12px; font-size: 12.5px; display: grid; gap: 8px; }
+  .vmock .hrow { display: flex; gap: 8px; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+  .vmock .menu { position: static; box-shadow: 0 0 0 .5px var(--edge), 0 6px 16px -8px var(--shadow); width: 220px; justify-self: end; }
+  .states { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .states th, .states td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: middle; }
+  .states th { color: var(--ink-3); font-size: 12px; font-weight: 600; }
+  .states td { color: var(--ink-2); }
+  .states td:first-child { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .states .hcell { display: flex; gap: 2px; align-items: center; background: var(--win); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; width: max-content; }
+  .term { background: #11151A; color: #D9DEE4; border-radius: 10px; padding: 0; overflow: hidden; box-shadow: 0 12px 30px -18px var(--shadow); }
+  .term .tb { display: flex; gap: 6px; align-items: center; padding: 7px 10px; background: #1C2128; font: 12px var(--ui); color: #8B949E; }
+  .term .tb i { width: 10px; height: 10px; border-radius: 50%; display: block; background: #3A4048; }
+  .term .tb .tabs { margin-left: 12px; display: flex; gap: 4px; }
+  .term .tb button { font: inherit; border: 1px solid #3A4048; background: none; color: #C9D1D9; border-radius: 6px; padding: 2px 9px; }
+  .term .tb button[aria-pressed="true"] { background: #0E7C74; border-color: #0E7C74; color: #fff; }
+  .term pre { margin: 0; padding: 12px 14px; font: 12.5px/1.6 var(--mono); white-space: pre-wrap; }
+  .term .p { color: #7CC4BD; } .term .d { color: #8B949E; } .term .e { color: #FF8F66; } .term .h { color: #F2C879; font-weight: 700; }
+  @media (max-width: 1100px) { .annos, .two { grid-template-columns: minmax(0,1fr); } }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="errline" id="errline" role="alert"></div>
+  <h1>Switchboard: Ask for status</h1>
+  <p class="lede">One click asks an agent for a status update. Switchboard types your status prompt into the agent, marks its reply as an <b>update you asked for</b>, shows that reply in Home, and raises a panel if you've moved on. Pick a part below: the window jumps there and its notes show underneath. Everything is clickable: ask an agent (its reply arrives a few seconds later), right-click a sidebar row, ask all running agents from Overview, edit the prompt in All settings, open the palette with <kbd>⇧⌘P</kbd>, or press <kbd>⇧⌘U</kbd> on an open agent. The data is made up.</p>
+  <p class="lavish-hint" id="lavish-hint" hidden>In Lavish, turn <b>Annotate</b> off (top right, or <kbd>⌘I</kbd>) to click without opening a note. Keyboard shortcuts use <kbd>Ctrl</kbd> in place of <kbd>⌘</kbd> in some browsers.</p>
+  <div class="ctrl">
+    <span>Placement:</span>
+    <span class="seg" role="group" aria-label="Placement variant">
+      <button type="button" data-variant="a" aria-pressed="true">A · Header button (recommended)</button>
+      <button type="button" data-variant="b" aria-pressed="false">B · Split Send button</button>
+    </span>
+    <span>Theme:</span>
+    <span class="seg" role="group" aria-label="Theme">
+      <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+      <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+      <button type="button" data-theme-set="system" aria-pressed="true">System</button>
+    </span>
+    <span class="seg"><button type="button" id="skip" title="Moves the mock clock on, so &quot;Asked 1 min ago&quot; expires">Clock +1 min</button><button type="button" id="reset">Reset</button></span>
+  </div>
+  <nav class="scenes" id="scenes" aria-label="Parts of the design"></nav>
+  <div class="win" id="win">
+    <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><svg class="mark" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><g class="jack" fill="#E9ECEF" stroke="#A3AAB3" stroke-width="1.5"><circle cx="6" cy="6" r="4"/><circle cx="18" cy="6" r="4"/><circle cx="6" cy="18" r="4"/><circle cx="18" cy="18" r="4"/></g><path class="cable" d="M6 6C6 13 18 11 18 18" fill="none" stroke="#0E7C74" stroke-width="3" stroke-linecap="round"/><g class="plug" fill="#0E7C74"><circle cx="6" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/></g><circle class="wait" cx="18" cy="6" r="2.3" fill="#C48509"/></svg><button class="title" data-act="home" title="Back to Overview">Switchboard</button><span class="ver" title="Switchboard version 0.11.0">0.11.0</span></span>
+      <div class="views" role="group" aria-label="View">
+        <button type="button" data-act="home" aria-label="Home" title="Home (⌘1)" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 7.3L8 2.8l5.5 4.5V13a.7.7 0 0 1-.7.7H9.6V10H6.4v3.7H3.2a.7.7 0 0 1-.7-.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
+        <button type="button" data-act="home" aria-label="Overview" title="Overview (⌘2)" aria-pressed="false" id="ovbtn"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.3" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2.3" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+        <button type="button" data-act="toast" data-msg="Focus answers waiting asks one at a time (home feed design). It isn't part of this design." aria-label="Focus" title="Focus (⌘3)" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 5.5v-2a1 1 0 0 1 1-1h2M10.5 2.5h2a1 1 0 0 1 1 1v2M13.5 10.5v2a1 1 0 0 1-1 1h-2M5.5 13.5h-2a1 1 0 0 1-1-1v-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="2.1" fill="currentColor"/></svg></button>
+      </div></div>
+    <div class="body">
+      <nav class="side" id="side" aria-label="Agents"></nav>
+      <section class="main" id="main" aria-live="polite"></section>
+    </div>
+    <div id="overlay"></div>
+  </div>
+  <section class="extra" id="extra"></section>
+  <section class="annos" id="annos" aria-label="Notes on this part"></section>
+</main>
+
+<script>
+// ---------- errors: show them as a red line instead of a blank page ----------
+function showError(msg) {
+  const el = document.getElementById('errline');
+  if (!el) return;
+  el.textContent = 'The mockup hit an error: ' + String(msg);
+  el.classList.add('on');
+}
+window.addEventListener('error', e => showError(e.message));
+window.addEventListener('unhandledrejection', e => showError(e.reason));
+
+// ---------- sandbox-safe storage, history and clipboard ----------
+// Lavish shows this page in a sandboxed iframe where localStorage, history.replaceState and the clipboard throw.
+const store = (() => {
+  const mem = {};
+  let ls = null;
+  try { ls = window.localStorage; ls.getItem('probe'); } catch { ls = null; }
+  return {
+    get(k) { if (k in mem) return mem[k]; try { return ls ? ls.getItem(k) : null; } catch { return null; } },
+    set(k, v) { mem[k] = v; try { ls && ls.setItem(k, v); } catch {} },
+  };
+})();
+const setHash = h => { try { history.replaceState(null, '', '#' + h); } catch {} };
+const getHash = () => { try { return location.hash.slice(1); } catch { return ''; } };
+const copy = text => { try { const p = navigator.clipboard && navigator.clipboard.writeText(text); if (p && p.catch) p.catch(() => {}); } catch {} };
+
+// ---------- time: the mock clock reads 14:05 at load ----------
+const BASE = (() => { const d = new Date(); d.setHours(14, 5, 0, 0); return d.getTime(); })();
+const LOAD = Date.now(), MIN = 60000;
+let SKEW = 0;
+const nowMin = () => (Date.now() - LOAD) / MIN + SKEW;
+const hhmm = t => new Date(BASE + t * MIN).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const ago = m => m < 1 ? 'just now' : m < 60 ? Math.floor(m) + ' min ago' : Math.floor(m / 60) + 'h ' + Math.floor(m % 60) + 'm ago';
+const agoShort = m => m < 1 ? 'now' : m < 60 ? Math.floor(m) + 'm' : Math.floor(m / 60) + 'h';
+const pct = m => Math.min(100, Math.round(25 / Math.sqrt(30) * Math.sqrt(Math.max(0, m))));
+const clock = t => { const m = nowMin() - t; return `<span class="clock" style="--p:${pct(m)}">${agoShort(m)}</span>`; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const strip = s => String(s).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const RECENT_MIN = 2; // within 2 minutes the button reads "Asked N min ago" and asks before sending again
+
+// ---------- icons ----------
+const LAPTOP = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="3.5" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 12.5h13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+const GLOBE = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.4 8h11.2M8 2.2c-2 2.2-2 9.4 0 11.6M8 2.2c2 2.2 2 9.4 0 11.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>';
+const BELL = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2.2a3.6 3.6 0 0 0-3.6 3.6v2.3l-1.2 2.3h9.6l-1.2-2.3V5.8A3.6 3.6 0 0 0 8 2.2zM6.6 12.2a1.4 1.4 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+const TRASH = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.8 4.3h10.4M6.3 4.3V2.9h3.4v1.4M4.2 4.3l.6 8.6c0 .5.4.9.9.9h4.6c.5 0 .9-.4.9-.9l.6-8.6M6.7 6.6v5M9.3 6.6v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// Ask for status: the thread's speech bubble with the feed's "update" arrow inside it.
+const ASKI = (s = 16) => `<svg viewBox="0 0 16 16" width="${s}" height="${s}" aria-hidden="true"><path d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5V11h-.5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M8 9.2V4.6M6.1 6.4L8 4.5l1.9 1.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const UPD = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 13V4M4.5 7.2L8 3.7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ASKB = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5V11h-.5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+const KEY = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="7" width="10" height="6.5" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.3 7V5a2.7 2.7 0 0 1 5.4 0v2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+const CARET = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const MARK = document.querySelector('.brand .mark').outerHTML;
+
+// ---------- sample data ----------
+const DEFAULT_PROMPT = 'Quick status update: what have you done, what are you doing now, and is anything blocking you?';
+const MACHINES = { local: { label: 'This Mac', on: true }, cutlass: { label: 'cutlass', on: true }, 'stretch-dev': { label: 'stretch-dev', on: false } };
+const REPLIES = {
+  'claymore-b8': `<h4>Upload limits: where it stands</h4><ul><li><b>Done:</b> storage is wired to MinIO, and the mail tests pass on port 1025.</li><li><b>Now:</b> the upload size rejection tests, 3 of 5 written. The 25 MB limit rejects with a 413 as planned.</li><li><b>Blocked:</b> nothing.</li></ul><p>About 20 minutes left, then I'll run the full suite.</p>`,
+  'docs-91': `<p><b>Done:</b> sections 1 and 2 of the onboarding guide, checked against the current installer.</p><p><b>Now:</b> section 3, SSO setup. <b>Blocked:</b> no, but the SSO screenshots are from the old admin page. I'm marking them <code>TODO: retake</code>.</p>`,
+  cutlass: `<h4>Filters panel</h4><div class="tbl"><table><thead><tr><th>Part</th><th>State</th></tr></thead><tbody><tr><td>Layout B from the review</td><td>Built</td></tr><tr><td>Saved filters</td><td>In progress</td></tr><tr><td>Keyboard shortcuts</td><td>Not started</td></tr></tbody></table></div><p>Nothing is blocking me. I'm between steps, so I'll carry on with saved filters.</p>`,
+  'stretch-3f': `<h4>Permit export</h4><ul><li><b>Done:</b> all 3 passes, and the totals match last month's export.</li><li><b>Now:</b> nothing. I finished the turn.</li><li><b>Blocked:</b> no.</li></ul>`,
+  'eval-runner-12': `<p><b>Done:</b> batches 1 to 7: 94.0% pass. <b>Now:</b> batch 8 of 12. <b>Blocked:</b> no. About 35 minutes to go.</p>`,
+};
+const AGENTS0 = [
+  { id: 'claymore-b8', m: 'local', path: '~/Projects/security/Claymore', busy: true, via: 'tmux pane claymore:1', act: 'Writing the upload size rejection tests', last: -1,
+    msgs: [{ who: 'claude', t: -44, html: '<p>Storage is wired to MinIO through the generic container. Moving on to the mail tests.</p>' }, { who: 'tools', t: -43, text: 'Ran 6 tools: Edit ×3, Bash ×2, Read' }, { who: 'claude', t: -4, html: '<p>Mail tests pass on 1025. Next is the upload size limit.</p>' }, { who: 'tools', t: -2, text: 'Ran 4 tools: Edit ×2, Bash ×2' }] },
+  { id: 'stretch-3f', m: 'local', path: '~/Projects/work/stretch', busy: false, via: 'tmux pane sw-dispatch:0', act: 'Finished: the totals match last month', last: -11,
+    msgs: [{ who: 'claude', t: -40, html: '<p>Pass 3 (contacts) is done. Checking the totals against last month.</p>' }, { who: 'tools', t: -30, text: 'Ran 12 tools: Bash ×9, Read ×3' },
+      { who: 'me', t: -13, status: true, text: DEFAULT_PROMPT }, { who: 'receipt', t: -13, text: 'Asked for status at ' + hhmm(-13) + '. Typed into tmux pane sw-dispatch:0.' },
+      { who: 'claude', t: -11, upd: true, askedT: -13, html: REPLIES['stretch-3f'] }] },
+  { id: 'product-cutlass-dashboard', m: 'local', path: '~/Projects/product/Product-Cutlass-Dashboard', busy: true, via: 'tmux pane pcd:0', act: 'Linking the epics (asked you something)', last: -2, openAsk: true,
+    msgs: [{ who: 'claude', t: -6, html: "<p>I need the Jira project key for the epic links. <code>CUT</code> or <code>PCD</code>? I'm going with <code>CUT</code> for now and carrying on.</p>" }] },
+  { id: 'eval-runner-12', m: 'local', path: '~/Projects/data/evals', busy: true, via: 'tmux pane evals:0', act: 'Running eval batch 8 of 12', last: 0, asked: { t: -1, replied: null },
+    msgs: [{ who: 'claude', t: -20, html: '<p>Batch 7 is done. Starting batch 8.</p>' }, { who: 'me', t: -1, status: true, text: DEFAULT_PROMPT }, { who: 'receipt', t: -1, text: 'Asked for status at ' + hhmm(-1) + ". Typed into tmux pane evals:0. It's busy, so the message waits in Claude's queue until it finishes the current step." }] },
+  { id: 'ae-d2', m: 'local', path: '~/Projects/ae', busy: false, via: 'herdr pane 4', act: 'Waiting at a permission prompt', last: -3, menu: 'a permission prompt',
+    msgs: [{ who: 'claude', t: -4, html: '<p>CI is green on #412 and it has one approval. Merging it now.</p>' }, { who: 'tools', t: -3, text: 'Permission prompt on screen: run gh pr merge 412 --squash?' }] },
+  { id: 'legacy-81', m: 'local', path: '~/Projects/work/legacy-api', busy: true, via: null, act: 'Refactoring the batch importer', last: -1,
+    msgs: [{ who: 'claude', t: -9, html: '<p>Splitting the importer into read, map and write steps.</p>' }] },
+  { id: 'ingest-4c', m: 'local', path: '~/Projects/data/ingest', busy: false, ended: true, via: 'tmux pane ingest:0', act: 'Session ended', last: -95,
+    msgs: [{ who: 'claude', t: -96, html: '<p>Migration 0042 is done. All 52,000 rows are backfilled.</p>' }] },
+  { id: 'cutlass', m: 'cutlass', path: '~/Projects/product/cutlass', busy: false, via: 'herdr pane 2', act: 'Idle: between steps', last: -6,
+    msgs: [{ who: 'claude', t: -15, html: '<p>Layout B from the review is built. Starting on saved filters next.</p>' }, { who: 'tools', t: -7, text: 'Ran 8 tools: Edit ×5, Bash ×3' }] },
+  { id: 'docs-91', m: 'cutlass', path: '~/Projects/product/docs', busy: true, via: 'tmux pane docs:0', act: 'Rewriting the onboarding guide, section 3 of 5', last: -1,
+    msgs: [{ who: 'claude', t: -25, html: '<p>Section 2 is rewritten. On to SSO setup.</p>' }, { who: 'tools', t: -3, text: 'Ran 5 tools: Read ×3, Edit ×2' }] },
+  { id: 'sw-api-2a', m: 'stretch-dev', path: '~/Projects/work/stretch-api', busy: false, via: 'tmux pane api:0', act: 'Not known: its machine is signed out', last: -80,
+    msgs: [{ who: 'claude', t: -82, html: '<p>The API tests pass. Waiting for the next task.</p>' }] },
+];
+const FEED0 = [ // home feed entries that aren't open asks
+  { kind: 'update', agent: 'stretch-3f', t: -11, askedT: -13, asked: DEFAULT_PROMPT, html: REPLIES['stretch-3f'], isNew: true },
+  { kind: 'finished', agent: 'cutlass', t: -6, text: 'Layout B from the review is built. Starting on saved filters next.', isNew: true },
+  { kind: 'update', agent: 'docs-91', t: -70, askedT: -71, asked: 'Where are you with the guide?', html: '<p>Section 1 is rewritten and checked. Section 2 is next.</p>', isNew: false },
+];
+
+// ---------- state ----------
+let S, view, scene = 'header', variant = 'a', menu = null, dialog = null, palette = null, panels = [], toastMsg = null, toastTimer, homeFilter = null, splitOpen = false, termMode = 'now';
+let timers = [];
+let promptText = DEFAULT_PROMPT, tipFor = null;
+function seed() {
+  timers.forEach(clearTimeout); timers = [];
+  S = { agents: structuredClone(AGENTS0), feed: structuredClone(FEED0) };
+  menu = dialog = palette = null; panels = []; homeFilter = null; splitOpen = false;
+}
+const ag = id => S.agents.find(a => a.id === id);
+const online = a => MACHINES[a.m].on;
+const remote = a => a.m !== 'local';
+const dotc = a => !online(a) || a.ended ? 'off' : a.busy ? 'busy' : 'idle';
+const running = () => S.agents.filter(a => a.busy && online(a) && !a.ended);
+const recent = a => a.asked && nowMin() - a.asked.t < RECENT_MIN;
+const pending = a => a.asked && a.asked.replied == null;
+const viewing = id => view.kind === 'thread' && view.id === id;
+
+/** Why Ask for status can't be used on this agent, or null. Same checks as any send (spec 6.5), made before clicking. */
+function blockedWhy(a) {
+  if (a.ended) return 'The session has ended. Resume it to ask for status.';
+  if (!online(a)) return `${MACHINES[a.m].label} is signed out. Sign in to AWS to reach this agent.`;
+  if (!a.via) return "It isn't in tmux or herdr, so Switchboard can read it but can't type into it.";
+  if (a.menu) return `It's showing ${a.menu}. Answer that first: free text is never typed into a menu.`;
+  return null;
+}
+function tip(a) {
+  const why = blockedWhy(a);
+  if (why) return "Can't ask for status. " + why;
+  if (recent(a)) return `You asked at ${hhmm(a.asked.t)}${a.asked.replied != null ? ` and it replied at ${hhmm(a.asked.replied)}` : "; it hasn't replied yet"}. Click to ask again (it checks first).`;
+  return `Ask for status (⇧⌘U). Types your status prompt into ${a.via}${remote(a) ? ', over SSH' : ''}.` + (a.busy ? " It's busy, so the message waits in Claude's queue." : '') + (pending(a) ? ` Still waiting for the reply to your ask at ${hhmm(a.asked.t)}.` : '');
+}
+
+// ---------- the action ----------
+function askStatus(id, from) {
+  const a = ag(id); menu = null; splitOpen = false;
+  const why = blockedWhy(a);
+  if (why) return toast("Can't ask " + a.id + ' for status. ' + why);
+  if (recent(a)) { dialog = { kind: 'again', id, from }; return render(); }
+  doAsk(a, from); render();
+}
+function doAsk(a, from, quiet) {
+  const t = nowMin(), text = promptText.trim() || DEFAULT_PROMPT;
+  a.msgs.push({ who: 'me', t, status: true, text });
+  a.msgs.push({ who: 'receipt', t, text: `Asked for status at ${hhmm(t)}. Typed into ${a.via}${remote(a) ? ', over SSH' : ''}.` + (a.busy ? " It's busy, so the message waits in Claude's queue until it finishes the current step." : '') });
+  a.asked = { t, replied: null };
+  const tk = timers.push(setTimeout(() => reply(a.id, t), a.busy ? 7000 : 3000));
+  if (!quiet && !viewing(a.id)) toast(`Asked ${a.id} for status.${a.busy ? " It's busy, so it waits in Claude's queue." : ''} The reply shows in Home${from === 'cli' ? '' : ', and as a panel if you are elsewhere'}.`);
+  return tk;
+}
+function reply(id, askedT) {
+  const a = ag(id); if (!a || !a.asked || a.asked.t !== askedT) return;
+  const t = nowMin(), html = REPLIES[id] || '<p>Done with the last step. Nothing is blocking me.</p>';
+  a.msgs.push({ who: 'claude', t, upd: true, askedT, html, fresh: true });
+  a.asked.replied = t; a.last = t;
+  S.feed.unshift({ kind: 'update', agent: id, t, askedT, asked: promptText.trim() || DEFAULT_PROMPT, html, isNew: true, fresh: true });
+  if (!viewing(id)) panels.unshift({ key: String(Math.random()).slice(2), agent: id, t, html, born: Date.now() });
+  render();
+}
+
+// ---------- shared bits ----------
+const where = a => remote(a)
+  ? `<span class="where remote" role="img" aria-label="Remote agent on ${esc(MACHINES[a.m].label)}" title="Remote agent on ${esc(MACHINES[a.m].label)}">${GLOBE}</span>`
+  : `<span class="where" role="img" aria-label="Local agent on this Mac" title="Local agent on this Mac">${LAPTOP}</span>`;
+function headAskBtn(a) {
+  const why = blockedWhy(a), t = esc(tip(a));
+  if (why) return `<button class="hask" data-act="ask" data-id="${a.id}" aria-disabled="true" aria-label="${t}" title="${t}">${ASKI()}</button>`;
+  if (recent(a)) return `<button class="hask pill" data-act="ask" data-id="${a.id}" aria-label="${t}" title="${t}">${ASKI(14)}Asked ${ago(nowMin() - a.asked.t)}</button>`;
+  return `<button class="hask ${pending(a) ? 'pending' : ''}" data-act="ask" data-id="${a.id}" aria-label="${t}" title="${t}">${ASKI()}</button>`;
+}
+const miniAsk = (a, cls = 'mini') => { const why = blockedWhy(a), t = esc(tip(a)); return `<button class="${cls}" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''} aria-label="${t}" title="${t}">${ASKI(cls === 'mini' ? 14 : 15)}</button>`; };
+const askChip = a => { const why = blockedWhy(a), t = esc(tip(a)); return `<button class="chip" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''} title="${t}">${ASKI(13)}${recent(a) ? 'Asked ' + ago(nowMin() - a.asked.t) : 'Ask for status'}</button>`; };
+
+// ---------- sidebar ----------
+function sideRow(a) {
+  const sel = viewing(a.id);
+  const end = a.openAsk || a.menu ? clock(a.id === 'ae-d2' ? -3 : -6)
+    : pending(a) ? `<span class="askedmark" title="Asked for status at ${hhmm(a.asked.t)}; waiting for the reply">${ASKI(13)}</span>`
+    : a.ended ? '<span class="tag off">ended</span>' : !a.via ? '<span class="tag off">read-only</span>' : `<span class="when">${agoShort(nowMin() - a.last)}</span>`;
+  const demo = scene === 'sidebar' && a.id === 'claymore-b8' ? 'demo-hover' : '';
+  return `<div class="srow ${demo}" data-row="${a.id}"><button class="item ${sel ? 'sel' : ''}" data-act="open" data-id="${a.id}" data-ctx="${a.id}"><span class="top"><span class="dot ${dotc(a)}"></span>${where(a)}<span class="name ${a.openAsk || a.menu ? 'b' : ''}">${esc(a.id)}</span><span class="end">${end}</span></span></button>${miniAsk(a, 'rowask')}</div>`;
+}
+function renderSide() {
+  const waiting = S.agents.filter(a => a.openAsk || a.menu);
+  let h = `<div class="grp">Waiting on you (${waiting.length})</div>` + waiting.map(a => `<button class="item wt" data-act="open" data-id="${a.id}" data-ctx="${a.id}"><span class="top"><span class="dot ${dotc(a)}"></span>${where(a)}<span class="name b">${esc(a.id)}</span><span class="end">${clock(a.id === 'ae-d2' ? -3 : -6)}</span></span><span class="snip">${a.menu ? 'Permission prompt: gh pr merge 412 --squash' : 'Which Jira project key should the epic links use, CUT or PCD?'}</span></button>`).join('');
+  for (const [mid, M] of Object.entries(MACHINES)) {
+    const list = S.agents.filter(a => a.m === mid);
+    h += `<div class="grp">${esc(M.label)}${mid !== 'local' ? `<span class="mst ${M.on ? 'ok' : 'bad'}">${M.on ? 'Connected' : 'Signed out'}</span>` : ''}</div>` + list.map(sideRow).join('');
+  }
+  h += `<div class="grp">Settings</div><button class="item" data-act="settings"><span class="top"><span class="name">All settings</span></span></button>`;
+  document.getElementById('side').innerHTML = h;
+}
+
+// ---------- the thread ----------
+function msgHtml(m, a) {
+  if (m.who === 'tools') return `<div class="tools">${esc(m.text)}</div>`;
+  if (m.who === 'receipt') return `<div class="receipt">${esc(m.text)}</div>`;
+  if (m.who === 'me') return `<div class="m me" data-ts="${m.t}"><div class="meta">${m.status ? '<span class="tag st">Status request</span>' : ''}<span>You, ${hhmm(m.t)}</span></div><div class="txt">${esc(m.text)}</div></div>`;
+  if (m.upd) {
+    const fl = m.fresh ? 'flash' : '';
+    return `<div class="m upd ${fl}"><div class="meta"><b>${UPD} Update you asked for</b><span>Claude, ${hhmm(m.t)}</span><span>· you asked at ${hhmm(m.askedT)}</span><button class="linkbtn" data-act="jump" data-id="${a.id}" data-ts="${m.askedT}">Show my question</button></div><div class="txt md">${m.html}</div></div>`;
+  }
+  return `<div class="m"><div class="meta">Claude, ${hhmm(m.t)}</div><div class="txt md">${m.html}</div></div>`;
+}
+function renderThread(a) {
+  const M = MACHINES[a.m];
+  const via = !online(a) ? `<span class="via off">${esc(M.label)} is signed out</span>` : !a.via ? '<span class="via off">Not in tmux or herdr</span>' : a.ended ? '<span class="via off">Session ended</span>' : `<span class="via">Replies go to ${esc(a.via)}${remote(a) ? ', over SSH' : ''}</span>`;
+  const icons = `<span class="hicons">${variant === 'a' ? headAskBtn(a) : ''}<button class="bell" data-act="toast" data-msg="The bell mutes this agent's notifications (exists today)." aria-label="Mute notifications for this agent" title="Mute notifications for this agent">${BELL}</button><button class="htrash" data-act="toast" data-msg="Trash removes the agent from Switchboard (exists today)." aria-label="Remove this agent from Switchboard" title="Remove from Switchboard">${TRASH}</button></span>`;
+  const tipBox = tipFor === a.id && variant === 'a' ? `<div class="tipdemo" role="tooltip">${esc(tip(a))}</div>` : '';
+  const head = `<div class="head"><span class="dot ${dotc(a)}"></span><div class="ttl"><span class="name">${where(a)} ${esc(a.id)}</span><span class="path mono">${esc(a.path)} · ${esc(M.label)}</span></div>${via}${icons}${tipBox}</div>`;
+  const msgs = `<div class="msgs" id="scroll">${a.msgs.map(m => msgHtml(m, a)).join('')}</div>`;
+  const hard = a.ended || !online(a) || !a.via;
+  let comp;
+  if (hard) {
+    const why = a.ended ? 'This session has ended, so nothing can be typed into it.' : !online(a) ? `${esc(M.label)} is signed out, so Switchboard can't reach this agent.` : "This session isn't in tmux or herdr. Switchboard can read it but can't type into it.";
+    const acts = a.ended ? '<button class="chip" data-act="toast" data-msg="Copied: cd ~/Projects/data/ingest &amp;&amp; claude --resume 7c1e…">Copy resume command</button>' : !online(a) ? '<button class="chip pri" data-act="toast" data-msg="Opens the sign-in confirmation (spec 6.8).">Sign in to AWS</button>' : '<button class="chip" data-act="toast" data-msg="Focuses its terminal.">Show in terminal</button>';
+    comp = `<div class="compose"><div class="notice"><span>${why}</span><div class="acts" style="margin:0">${acts}</div></div></div>`;
+  } else {
+    const sendBtn = variant === 'b'
+      ? `<span class="split"><button class="send" data-act="toast" data-msg="Sends what's in the box (the mock doesn't type).">Send</button><button class="caret" data-act="split" aria-haspopup="menu" aria-expanded="${splitOpen}" aria-label="More ways to send" title="More ways to send">${CARET}</button>${splitOpen ? splitMenu(a) : ''}</span>`
+      : `<button class="send" data-act="toast" data-msg="Sends what's in the box (the mock doesn't type).">Send</button>`;
+    comp = `<div class="compose"><div class="crow"><textarea rows="1" aria-label="Reply to ${esc(a.id)}" placeholder="Reply to ${esc(a.id)}"></textarea>${sendBtn}</div><span class="chint">Enter to send, Shift+Enter for a new line.${variant === 'b' ? ' The arrow next to Send holds Ask for status.' : ''}</span></div>`;
+  }
+  return head + msgs + comp;
+}
+function splitMenu(a) {
+  const why = blockedWhy(a);
+  return `<div class="menu" role="menu" style="right:0;bottom:40px"><button role="menuitem" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''}><span class="lab">Ask for status${why ? `<span class="sub">${esc(why)}</span>` : recent(a) ? `<span class="sub">Asked ${ago(nowMin() - a.asked.t)}</span>` : ''}</span><span class="k">⇧⌘U</span></button><button role="menuitem" data-act="toast" data-msg="Focuses its terminal."><span class="lab">Show in terminal</span></button></div>`;
+}
+
+// ---------- the home pane (Overview) ----------
+function feedUpdate(i) {
+  const a = ag(i.agent);
+  return `<article class="fc t ${i.fresh ? 'flash' : ''}"><div class="who"><span class="dot ${dotc(a)}"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(MACHINES[a.m].label)}</span><span class="path">${esc(a.path)}</span><span class="end"><span class="tm">${hhmm(i.t)}</span></span></div>
+    <div class="kind">${UPD}Update you asked for${i.isNew ? '<span class="tag new">New</span>' : ''}</div>
+    <div class="asked">You asked “${esc(i.asked)}” at ${hhmm(i.askedT)}</div>
+    <div class="md">${i.html}</div>
+    <div class="acts"><span class="sp"></span><button class="lnk" data-act="open" data-id="${a.id}">Open thread</button>${i.isNew ? `<button class="lnk" data-act="read" data-t="${i.t}" data-id="${a.id}">Mark read</button>` : ''}${askChip(a)}</div></article>`;
+}
+function feedFinished(i) {
+  const a = ag(i.agent);
+  return `<article class="fc mini"><div class="who"><span class="dot ${dotc(a)}"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(MACHINES[a.m].label)}</span><span class="end"><span class="tm">${hhmm(i.t)}</span></span></div><div class="line"><span class="txt"><b style="color:var(--ink)">Finished its turn:</b> ${esc(i.text)}</span><button class="lnk" data-act="open" data-id="${a.id}">Open</button>${askChip(a)}</div></article>`;
+}
+function needCard(a) {
+  const perm = !!a.menu;
+  return `<article class="fc w"><div class="who"><span class="dot ${dotc(a)}"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">This Mac</span><span class="path">${esc(a.path)}</span><span class="end">${clock(perm ? -3 : -6)}</span></div>
+    <div class="kind">${perm ? KEY : ASKB}${perm ? 'Permission prompt' : 'Asked and carried on'}<span class="why">· ${perm ? 'blocked until you choose' : 'it went ahead with a guess'}</span></div>
+    <div class="q">${perm ? 'Allow Bash: <code>gh pr merge 412 --squash --delete-branch</code>?' : 'Which Jira project key should the epic links use, CUT or PCD?'}</div>
+    <div class="acts"><button class="chip pri" data-act="toast" data-msg="Answers it (home feed design); not part of this one.">${perm ? 'Yes' : 'CUT'}</button><button class="chip" data-act="toast" data-msg="Answers it (home feed design); not part of this one.">${perm ? 'No' : 'PCD'}</button><span class="sp"></span><button class="lnk" data-act="open" data-id="${a.id}">Open thread</button></div></article>`;
+}
+function renderHome() {
+  const run = running(), waiting = S.agents.filter(a => a.openAsk || a.menu), fresh = S.feed.filter(i => i.isNew);
+  const head = `<div class="head hhead"><div class="ttl"><span class="name">Overview</span><span class="sum"><b>${waiting.length} waiting on you</b> · ${fresh.length} new since 13:40 · ${run.length} running · ${S.agents.length} agents on 3 machines</span></div></div>`;
+  const runRows = run.slice(0, 4).map(a => `<li><span class="dot busy"></span><b>${esc(a.id)}</b><span class="t" title="${esc(a.act)}">${esc(a.act)}</span>${miniAsk(a)}</li>`).join('');
+  const tiles = `<div class="tiles">
+    <button class="tile" data-act="toast" data-msg="Opens Focus (home feed design).">
+      <span class="tl">Waiting on you<span class="go">Open in Focus →</span></span>
+      <span class="big"><span>${waiting.length}</span><small>oldest</small>${clock(-6)}</span>
+      <ul class="ls">${waiting.map(a => `<li><b>${esc(a.id)}</b><span class="t">${a.menu ? 'Permission prompt' : 'CUT or PCD?'}</span></li>`).join('')}</ul></button>
+    <div class="tile ${homeFilter === 'running' ? 'on' : ''}" id="runtile">
+      <span class="tl">Running now<button class="go" data-act="filter" data-k="running">${homeFilter === 'running' ? 'Showing' : 'Show all'}</button></span>
+      <span class="big"><span>${run.length}</span><small>agents busy</small></span>
+      <ul class="ls">${runRows}</ul>
+      <span class="foot" style="display:flex;align-items:center"><button class="lnk t" data-act="askall">${ASKI(13)}Ask all running for status…</button>${run.length > 4 ? `<span class="sp"></span><button class="go lnk" data-act="filter" data-k="running" style="font-size:11px">+${run.length - 4} more</button>` : ''}</span></div>
+    <button class="tile ${homeFilter === 'finished' ? 'on' : ''}" data-act="filter" data-k="finished">
+      <span class="tl">Finished since 13:40<span class="go">${homeFilter === 'finished' ? 'Showing' : 'Show'}</span></span>
+      <span class="big"><span>${fresh.length}</span><small>${((n) => n + (n === 1 ? ' update' : ' updates'))(fresh.filter(i => i.kind === 'update').length)} you asked for</small></span>
+      <ul class="ls">${fresh.slice(0, 3).map(i => `<li>${i.kind === 'update' ? UPD : ''}<b>${esc(i.agent)}</b><span class="t">${esc(i.kind === 'update' ? strip(i.html) : i.text)}</span></li>`).join('')}</ul></button>
+    <button class="tile" data-act="toast" data-msg="Machines filter (home feed design).">
+      <span class="tl">Machines<span class="go">Show</span></span>
+      <span class="big"><span>2/3</span><small>connected</small></span>
+      <ul class="ls"><li><span class="dot busy"></span><b>This Mac</b><span class="t">7 agents</span></li><li><span class="dot busy"></span><b>cutlass</b><span class="t">2 agents</span></li><li><span class="dot off"></span><b>stretch-dev</b><span class="t" style="color:var(--late)">Signed out</span></li></ul></button></div>`;
+  const filt = homeFilter ? `<div class="filt">Showing <b>${homeFilter === 'running' ? 'Running now' : 'Finished since 13:40'}</b><button class="lnk t" data-act="filter" data-k="${homeFilter}">Show everything</button></div>` : '<div class="filt"></div>';
+  let feed = '';
+  const pend = S.agents.filter(pending);
+  const pendRows = pend.map(a => `<div class="fr pend">${ASKI(14)}<b>${esc(a.id)}</b><span class="txt">Asked for status ${ago(nowMin() - a.asked.t)}${a.busy ? ". It's busy, so it's in Claude's queue." : '. Waiting for its reply.'}</span><button class="lnk" data-act="open" data-id="${a.id}">Open</button></div>`).join('');
+  if (homeFilter === 'running') {
+    feed = `<div class="fgrp">Running now · ${run.length}<span class="sp"></span></div><div class="acts" style="margin:-2px 0 8px"><button class="chip pri" data-act="askall">${ASKI(13)}Ask all running agents for status…</button><span class="chint">Skips agents waiting on you, read-only ones, and ones you asked in the last 2 minutes.</span></div>` +
+      run.map(a => `<article class="fc mini"><div class="who"><span class="dot busy"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(MACHINES[a.m].label)}</span><span class="path">${esc(a.path)}</span><span class="end"><span class="tm">${agoShort(nowMin() - a.last)}</span></span></div><div class="line"><span class="txt">${esc(a.act)}</span>${askChip(a)}<button class="lnk" data-act="open" data-id="${a.id}">Open</button></div></article>`).join('');
+  } else if (homeFilter === 'finished') {
+    feed = `<div class="fgrp">Since you last looked at 13:40</div>` + pendRows + fresh.map(i => i.kind === 'update' ? feedUpdate(i) : feedFinished(i)).join('');
+  } else {
+    feed = `<div class="fgrp">Now</div><div class="fsub">Needs you · ${waiting.length}</div>` + waiting.map(needCard).join('') +
+      (pend.length ? `<div class="fsub">Asked for status · ${pend.length} · waiting for the reply</div>` + pendRows : '') +
+      `<div class="fsub">New since you last looked at 13:40 · ${fresh.length}</div>` + fresh.map(i => i.kind === 'update' ? feedUpdate(i) : feedFinished(i)).join('') +
+      `<div class="fgrp">Earlier today</div>` + S.feed.filter(i => !i.isNew).map(feedUpdate).join('');
+  }
+  return head + tiles + filt + `<div class="feed" id="scroll">${feed}</div>`;
+}
+
+// ---------- All settings ----------
+function renderSettings() {
+  const v = promptText, mod = v !== DEFAULT_PROMPT;
+  return `<div class="head"><div class="ttl"><span class="name">All settings</span><span class="path">Every setting in settings.json, with an editor for each</span></div><input class="search" type="search" value="status" aria-label="Search settings" placeholder="Search settings"></div>
+  <div class="setw" id="scroll">
+    <h4>Status</h4>
+    <div class="arow" id="promptrow"><div><code>status.prompt</code><span class="hint">What Ask for status types into an agent. Its next reply is marked as an update you asked for, whatever the words say. Empty means the default.</span></div>
+      <div class="aed"><div class="r"><span id="pmod">${mod ? '<span class="amod">Modified</span><button class="chip ghost" data-act="resetprompt">Reset</button>' : ''}</span></div>
+        <textarea id="ptext" aria-label="status.prompt" rows="2">${esc(v)}</textarea>
+        <div class="pv" aria-live="polite"><span class="pvl">Preview: typed into the agent as one message, then Enter</span><div class="m me"><div class="txt" id="pvtxt">${esc(v.trim() || DEFAULT_PROMPT)}</div></div><span class="warn" id="pvwarn">${previewWarn(v)}</span></div></div></div>
+    <h4>Notifications</h4>
+    <div class="arow"><div><code>notify.delivery.update</code><span class="hint">How you're told when an agent you asked about posts an update (exists today).</span></div><div class="aed"><div class="r"><select aria-label="notify.delivery.update"><option>panel+sound</option><option selected>panel</option><option>badge</option><option>off</option></select></div></div></div>
+    <h4>In settings.json</h4>
+    <pre class="json" id="pjson">${jsonFor(v)}</pre>
+  </div>`;
+}
+function previewWarn(v) {
+  if (!v.trim()) return 'Empty: the default is sent.';
+  if (v.length > 400) return 'Long prompts work, but a short one gets a short answer.';
+  return '';
+}
+function jsonFor(v) {
+  return `<span class="c">// ~/Library/Application Support/Switchboard/User/settings.json</span>\n{\n  <span class="k">"home.view"</span>: <span class="s">"overview"</span>,\n  <span class="k">"status.prompt"</span>: <span class="s">${esc(JSON.stringify(v))}</span>\n}`;
+}
+
+// ---------- overlays ----------
+function ctxMenu() {
+  const a = ag(menu.id), why = blockedWhy(a);
+  return `<div class="menu" role="menu" aria-label="${esc(a.id)}" style="left:${menu.x}px;top:${menu.y}px">
+    <button role="menuitem" data-act="open" data-id="${a.id}"><span class="lab">Open</span></button>
+    <button role="menuitem" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''}><span class="lab">Ask for status${why ? `<span class="sub">${esc(why)}</span>` : recent(a) ? `<span class="sub">Asked ${ago(nowMin() - a.asked.t)}; it checks first</span>` : a.busy ? `<span class="sub">Busy: it waits in Claude's queue</span>` : ''}</span><span class="k">⇧⌘U</span></button>
+    <button role="menuitem" data-act="toast" data-msg="Focuses its terminal." ${a.via && online(a) ? '' : 'aria-disabled="true"'}><span class="lab">Show in terminal</span></button>
+    <hr><button role="menuitem" data-act="toast" data-msg="Mutes it (exists today)."><span class="lab">Mute notifications</span><span class="k">⇧⌘M</span></button>
+    <button role="menuitem" data-act="toast" data-msg="Removes it (exists today)."><span class="lab">Remove from Switchboard</span><span class="k">⌫</span></button></div>`;
+}
+function dialogHtml() {
+  if (dialog.kind === 'again') {
+    const a = ag(dialog.id);
+    return `<div class="scrim" data-act="dlgcancel"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dh" data-stop="1"><h3 id="dh">Ask ${esc(a.id)} again?</h3>
+      <p>You asked ${ago(nowMin() - a.asked.t)}, at ${hhmm(a.asked.t)}. ${a.asked.replied != null ? `It replied at ${hhmm(a.asked.replied)}.` : `It hasn't replied yet${a.busy ? ": it's busy, and your message is still in Claude's queue" : ''}. Asking again queues a second copy.`}</p>
+      <div class="acts"><button class="chip" data-act="dlgcancel">Cancel</button>${a.asked.replied != null ? `<button class="chip" data-act="open" data-id="${a.id}">Read the reply</button>` : ''}<button class="chip pri" data-act="again" data-id="${a.id}">Ask again</button></div></div></div>`;
+  }
+  // Ask all running agents
+  const run = running();
+  const skip = a => a.openAsk ? 'Waiting on you: answer it instead' : !a.via ? 'Read-only: not in tmux or herdr' : a.menu ? 'At a prompt' : null;
+  const yes = run.filter(a => !skip(a) && !recent(a)), soon = run.filter(a => !skip(a) && recent(a)), no = run.filter(skip);
+  if (!dialog.sel) dialog.sel = new Set(yes.map(a => a.id));
+  const n = dialog.sel.size;
+  const row = (a, checked, extra) => `<label class="row"><input type="checkbox" data-act="pick" data-id="${a.id}" ${checked ? 'checked' : ''}><span class="dot busy"></span>${where(a)}<b>${esc(a.id)}</b><span class="act">${esc(a.act)}</span>${extra || ''}</label>`;
+  return `<div class="scrim" data-act="dlgcancel"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dh" data-stop="1"><h3 id="dh">Ask all running agents for status?</h3>
+    <p>Switchboard types your status prompt into each one. Busy agents read it when they finish their current step. Replies show in Home as they arrive.</p>
+    <h5>Will be asked</h5><div class="list">${yes.map(a => row(a, dialog.sel.has(a.id))).join('')}${soon.map(a => row(a, dialog.sel.has(a.id), `<span class="why" style="color:var(--teal)">asked ${ago(nowMin() - a.asked.t)}</span>`)).join('')}</div>
+    ${no.length ? `<h5>Skipped</h5><div class="list">${no.map(a => `<div class="row skip"><span class="dot busy"></span>${where(a)}<b>${esc(a.id)}</b><span class="why">${skip(a)}</span></div>`).join('')}</div>` : ''}
+    <div class="acts"><button class="chip" data-act="dlgcancel">Cancel</button><button class="chip pri" data-act="askallgo" ${n ? '' : 'disabled'}>Ask ${n} agent${n === 1 ? '' : 's'}</button></div></div></div>`;
+}
+const CMDS = [
+  { id: 'agent.askStatus', cat: 'Agent', title: 'Ask for Status', key: '⇧⌘U', when: 'agentOpen' },
+  { id: 'agents.askStatusAll', cat: 'Agents', title: 'Ask All Running for Status', key: '' },
+  { id: 'agent.toggleMute', cat: 'Agent', title: 'Toggle Mute', key: '⇧⌘M', when: 'agentOpen' },
+  { id: 'agent.showInTerminal', cat: 'Agent', title: 'Show in Terminal', key: '', when: 'agentOpen' },
+  { id: 'agent.send', cat: 'Agent', title: 'Send Text', key: '', when: 'agentOpen' },
+  { id: 'asks.listWaiting', cat: 'Asks', title: 'List Waiting', key: '' },
+  { id: 'view.overview', cat: 'View', title: 'Show Overview', key: '⌘2' },
+];
+function palList() {
+  const q = palette.q.replace(/^>\s*/, '').toLowerCase();
+  const list = CMDS.filter(c => (!c.when || view.kind === 'thread') && `${c.cat} ${c.title} ${c.id}`.toLowerCase().includes(q));
+  palette.list = list; palette.sel = Math.min(palette.sel, Math.max(0, list.length - 1));
+  return list.length ? list.map((c, i) => `<li><button role="option" aria-selected="${i === palette.sel}" data-act="runcmd" data-cmd="${c.id}"><span><span class="cat">${c.cat}:</span> ${c.title}</span><span class="id">${c.id}</span>${c.key ? `<kbd>${c.key}</kbd>` : ''}</button></li>`).join('') : '<li class="none">No commands match.</li>';
+}
+function paletteHtml() {
+  return `<div class="pal" role="dialog" aria-label="Command palette"><input id="palq" value="${esc(palette.q)}" aria-label="Type a command" autocomplete="off"><ul role="listbox" id="pall">${palList()}</ul><div class="foot">${view.kind === 'thread' ? `Agent commands act on the open agent, ${esc(view.id)}.` : 'Agent: Ask for Status shows when an agent is open.'} Enter runs; Esc closes.</div></div>`;
+}
+function panelHtml(p) {
+  const a = ag(p.agent);
+  return `<div class="ntf" data-panel="${p.key}" role="status"><span class="ic">${MARK}</span>
+    <div class="top">${where(a)}<span>${esc(a.id)} · ${hhmm(p.t)}</span><button class="x" data-act="closepanel" data-key="${p.key}" aria-label="Close">×</button></div>
+    <div class="tt">Update you asked for</div><div class="bd">${esc(strip(p.html))}</div>
+    <div class="acts"><button class="chip pri" data-act="open" data-id="${a.id}" data-key="${p.key}">Open</button><button class="chip" data-act="toast" data-msg="Focuses its terminal.">Show in terminal</button><button class="chip" data-act="open" data-id="${a.id}" data-key="${p.key}">Reply</button></div>
+    <div class="countdown" data-key="${p.key}" style="animation-delay:-${((Date.now() - p.born) / 1000).toFixed(2)}s"></div></div>`;
+}
+
+// ---------- scenes and their notes ----------
+const SCENES = [
+  { k: 'header', n: 1, label: 'Agent header', go: () => { view = { kind: 'thread', id: 'claymore-b8' }; tipFor = 'claymore-b8'; splitOpen = variant === 'b'; }, hl: () => variant === 'a' ? '.head .hask' : '.split' },
+  { k: 'sidebar', n: 2, label: 'Sidebar', go: () => { view = { kind: 'thread', id: 'stretch-3f' }; }, after: () => openCtx('cutlass'), hl: () => '.menu' },
+  { k: 'home', n: 3, label: 'Home feed', go: () => { view = { kind: 'home' }; homeFilter = null; }, hl: () => '#runtile' },
+  { k: 'message', n: 4, label: 'The message sent', go: () => { view = { kind: 'settings' }; }, hl: () => '#promptrow' },
+  { k: 'after', n: 5, label: 'After clicking', go: () => { view = { kind: 'thread', id: 'stretch-3f' }; panels = [{ key: 'demo', agent: 'docs-91', t: nowMin(), html: REPLIES['docs-91'], born: Date.now() }]; }, hl: () => '.m.upd' },
+  { k: 'cli', n: 6, label: 'Palette and terminal', go: () => { view = { kind: 'thread', id: 'claymore-b8' }; palette = { q: '>status', sel: 0 }; }, hl: () => '.pal' },
+];
+const clampMenu = (id, x, y, w) => ({ id, x: Math.round(Math.max(4, Math.min(x, w.width - 250))), y: Math.round(Math.max(40, Math.min(y, w.height - 215))) });
+function openCtx(id) {
+  const row = document.querySelector(`.srow[data-row="${id}"]`), win = document.getElementById('win');
+  if (!row) return;
+  const r = row.getBoundingClientRect(), w = win.getBoundingClientRect();
+  menu = clampMenu(id, r.left - w.left + 120, r.top - w.top + 18, w);
+  render();
+}
+
+const NOTES = {
+  header: { title: 'The agent header', parts: [
+    '<b>The button</b> sits in the header\'s icon group, before the bell and the trash: Ask for status, mute, remove. The destructive one stays last. The icon is the thread\'s speech bubble with the feed\'s "update" arrow inside it, at the size and style of the bell (<code>.bell</code>, <code>.htrash</code>).',
+    '<b>The tooltip</b> says what it does, its shortcut and where the text goes: "Ask for status (⇧⌘U). Types your status prompt into tmux pane claymore:1." For a busy agent it adds "It\'s busy, so the message waits in Claude\'s queue." The <code>aria-label</code> is the same text.',
+    '<b>One click</b> sends <code>status.prompt</code> through the same <code>send()</code> the composer uses, with the same checks (the pane still runs this Claude and isn\'t showing a menu) and a receipt in the thread.',
+    '<b>It marks the reply itself.</b> Today a reply is marked only when your text matches <code>isStatusRequest</code> (<code>src/main/asks/rules.ts</code>). The suggested default, "Quick status update: …", <b>doesn\'t match</b>: it starts with "quick". So <code>agent.askStatus</code> passes a status flag to <code>send()</code>, which adds the session to <code>wantUpdate</code> whatever the words.',
+    '<b>Disabled</b> uses <code>aria-disabled</code>, not <code>disabled</code>, so the tooltip still shows the reason, keyboard focus still reaches it, and a click shows the reason as a toast.',
+    '<b>After asking</b>, for 2 minutes the icon becomes a pill: "Asked just now", then "Asked 1 min ago". After that, if no reply has come, the icon keeps a small teal dot.',
+  ], side: () => `<h2>Two placements</h2><table class="cmp"><thead><tr><th></th><th>A · Icon button in the header <span class="pick">Pick</span></th><th>B · Split Send button</th></tr></thead><tbody>
+      <tr><td>Clicks</td><td>One. Also <kbd>⇧⌘U</kbd>.</td><td>Two: open the arrow, then choose.</td></tr>
+      <tr><td>Found by</td><td>Always visible, with a tooltip</td><td>Only people who open the arrow next to Send</td></tr>
+      <tr><td>Can't type</td><td>Stays, disabled, with the reason</td><td>Gone: a read-only or offline agent has no composer, only a notice</td></tr>
+      <tr><td>Fits with</td><td>The bell and the trash, the agent's other one-click actions</td><td>Sending, but a menu on Send is unusual next to "Enter to send"</td></tr>
+      <tr><td>Elsewhere</td><td>The same icon goes on sidebar rows and Running now</td><td>The sidebar and home feed still need their own button</td></tr>
+      <tr><td>Costs</td><td>A third icon in the header; the icon has to be learnt from its tooltip</td><td>The composer row gets busier; a mis-click on the arrow</td></tr></tbody></table>
+      <p style="margin-top:10px"><b>Recommendation: A.</b> The point is one click from wherever you are. B hides it behind a menu, and the same icon is needed in the sidebar and home feed anyway, so B doesn't save a concept. Switch between them with <b>Placement</b> above the window.</p>` },
+  sidebar: { title: 'The sidebar', parts: [
+    '<b>On hover</b> (or keyboard focus), a small Ask for status button replaces the row\'s time at its right end. The row is a <code>&lt;button&gt;</code>, so the icon is a sibling laid over it, inside the wrapper G5\'s swipe-to-remove already adds. No nested buttons. The mock pins it on claymore-b8; hover any other row.',
+    '<b>Right-click</b> opens the row\'s context menu: Open, <b>Ask for status ⇧⌘U</b>, Show in terminal, Mute, Remove. In the app it\'s a native <code>Menu.popup</code>. Disabled items show the reason as a <code>sublabel</code> (macOS 14.4 and later) and in the label\'s tooltip before that. The mock opens it on cutlass. Right-click ae-d2, legacy-81, ingest-4c or sw-api-2a to see the disabled reasons.',
+    '<b>While waiting</b> for the reply, the row shows a teal Ask for status icon in place of its time. eval-runner-12 shows it now. It goes when the reply arrives.',
+    '<b>Swipe to remove</b> doesn\'t change. The hover button hides while a row is slid open.',
+  ], trade: [
+    '<b>Hover-only buttons can\'t be found by touch</b>, but this is a Mac app used with a pointer. The context menu and <kbd>⇧⌘U</kbd> cover the keyboard.',
+    '<b>Not on "Waiting on you" rows.</b> Those agents asked you something. Asking them for status on top of that muddles the answer, so the button is there only through the context menu.',
+  ] },
+  home: { title: 'The home feed', parts: [
+    '<b>Running now</b>: each agent gets the Ask for status icon at the end of its row. The tile can\'t stay a <code>&lt;button&gt;</code> (in the home feed mockup it is one) because it now holds buttons. It becomes a <code>&lt;div&gt;</code> with a "Show all" link for the filter.',
+    '<b>"Ask all running for status…"</b> is at the foot of the tile, and as a primary button above the Running now filter (click "Show all").',
+    '<b>The confirmation</b> lists who will be asked, each with a checkbox, ticked. "Skipped" lists the others with the reason: <b>waiting on you</b> (answer it instead), <b>read-only</b>, or at a prompt. Agents asked in the last 2 minutes are listed but not ticked. The button counts: "Ask 2 agents".',
+    '<b>After asking</b>, each thread gets its receipt. Now gets an "Asked for status · waiting for the reply" line per agent (dashed, teal) until its reply arrives. The reply arrives as an update card in "New since you last looked".',
+    '<b>Update cards</b> and finished turns get an "Ask for status" chip too. A finished turn is often where you want to ask "and now?".',
+  ], trade: [
+    '<b>Ask all is a broadcast.</b> It types into several panes at once, so it always confirms. It is never one click.',
+    '<b>Only running agents</b> are asked. An idle agent has finished its turn, and its last message already says where it is. An idle agent can still be asked one at a time.',
+    '<b>At 30 agents</b>, Running now shows 4 rows with "+N more". The confirmation lists all of them and scrolls.',
+  ] },
+  message: { title: 'The message sent', parts: [
+    `<b>The default</b>: "${DEFAULT_PROMPT}" It asks the three things you want from an update: done, doing, blocked. It's one line, so it arrives as one bracketed paste and one Enter. Claude answers in Markdown, which the feed and the thread show in full.`,
+    '<b>The setting</b> is <code>status.prompt</code>, a string in settings.json, under a new <b>Status</b> category in All settings. Empty means the default. Reset puts the default back.',
+    '<b>The preview</b> shows exactly what will be typed, as your own bubble, and updates as you type. Edit it in the box.',
+    '<b>Any words work.</b> The button marks the reply itself, so the prompt doesn\'t need "status" or "update" in it. Messages you type yourself are still checked by <code>isStatusRequest</code>, as today.',
+  ], trade: [
+    '<b>Not added:</b> a prompt per agent, or templates such as <code>{task}</code>. One prompt covers it. Add them when someone asks for them.',
+    '<b>A short prompt gets a short answer.</b> Over 400 characters, the preview gives a gentle warning.',
+  ] },
+  after: { title: 'What happens after clicking', parts: [
+    '<b>The receipt</b> in the thread: "Asked for status at 13:52. Typed into tmux pane sw-dispatch:0." For a busy agent it adds "It\'s busy, so the message waits in Claude\'s queue until it finishes the current step." Your message shows as your bubble, tagged <b>Status request</b>.',
+    '<b>The reply</b> gets a teal edge and the label "Update you asked for · you asked at 13:52", with <b>Show my question</b> to scroll back to it. A busy agent can post other messages first.',
+    '<b>Which message counts.</b> Today <code>maybeUpdate</code> marks the next agent message after the send. For a busy agent that\'s often text it was already writing. So the mark waits until your message appears in the transcript, and takes the first agent text after it. <code>appSent</code> already matches the echo.',
+    '<b>In Home</b> it is an update card in "New since you last looked": your question above, the Markdown in full.',
+    '<b>The panel</b> shows only if that thread isn\'t on screen when the reply arrives. It carries the reply\'s first lines, Open, Show in terminal and Reply. It closes after 9 seconds, and hovering pauses it. <code>notify.delivery.update</code> sets how it\'s delivered (default: panel). One is showing now for docs-91.',
+    '<b>Try it:</b> open cutlass (remote, idle) and click the header button. The reply comes in 3 seconds. Then ask claymore-b8 (busy) from Overview and stay there: the reply comes in about 7 seconds, as a panel.',
+  ], side: () => `<h2>States</h2><table class="states"><thead><tr><th>State</th><th>Button</th><th>What it says and does</th></tr></thead><tbody>
+      ${stateRow('Idle', 'cutlass', 'Types the prompt. The reply is usually quick. The receipt is plain.')}
+      ${stateRow('Busy', 'claymore-b8', "Types the prompt. Claude Code queues typed input while it works. The tooltip and receipt both say it waits in Claude's queue.")}
+      ${stateRow('Remote', 'docs-91', 'Exactly the same, over the machine\'s SSH connection. The receipt says "over SSH". A dropped connection holds the send like any other.')}
+      ${stateRow('Asked recently', 'eval-runner-12', 'For 2 minutes the button reads "Asked 1 min ago". Clicking it asks "Ask eval-runner-12 again?" first. Try it.')}
+      ${stateRow('At a prompt', 'ae-d2', 'Disabled: "It\'s showing a permission prompt. Answer that first." Free text is never typed into a menu (spec 6.5).')}
+      ${stateRow('Read-only', 'legacy-81', 'Disabled: "It isn\'t in tmux or herdr, so Switchboard can read it but can\'t type into it."')}
+      ${stateRow('Ended', 'ingest-4c', 'Disabled: "The session has ended. Resume it to ask for status."')}
+      ${stateRow('Machine signed out', 'sw-api-2a', 'Disabled: "stretch-dev is signed out. Sign in to AWS to reach this agent."')}
+      </tbody></table><p style="margin-top:8px">The buttons in this table work too. <b>Clock +1 min</b> (top) makes "Asked recently" expire.</p>` },
+  cli: { title: 'The command palette and the terminal', parts: [
+    '<b><code>agent.askStatus</code></b>, "Agent: Ask for Status", category Agent, <code>when: agentOpen</code>, arg <code>id</code> (the open agent by default). Default key <b><kbd>⇧⌘U</kbd></b> ("update"). <kbd>⇧⌘M</kbd> is already mute. Every button on this page runs this command.',
+    '<b><code>agents.askStatusAll</code></b>, "Agents: Ask All Running for Status". No default key, because it is a broadcast. From the palette it opens the same confirmation.',
+    '<b>Typing into an agent needs the <code>agents.send</code> capability</b>, as <code>agent.send</code> does, so a plugin can\'t ask without it. The terminal short name is fine to ship: it types only your configured prompt, not any text, which is why <code>switchboard send</code> waits and this doesn\'t.',
+    '<b><code>switchboard status &lt;agent&gt;</code></b>: the agent by name or id. If none matches, or several do, it exits 2 and lists the names. <code>--json</code> prints <code>{ asked, receipt, reply? }</code>.',
+  ], side: () => `<h2>Terminal: return at once, or wait?</h2><table class="cmp"><thead><tr><th></th><th>Return at once <span class="pick">Default</span></th><th>Wait with <code>--wait</code></th></tr></thead><tbody>
+      <tr><td>Prints</td><td>The receipt: asked, where, and whether it's queued</td><td>The reply's Markdown, on stdout. Progress goes to stderr.</td></tr>
+      <tr><td>Takes</td><td>Under a second</td><td>Until the reply, up to <code>--timeout</code> seconds (default 300)</td></tr>
+      <tr><td>Exit</td><td>0 asked · 1 not sent, with the reason · 2 usage</td><td>0 replied · 3 no reply in time (still asked) · 1 · 2</td></tr>
+      <tr><td>Good for</td><td>Asking from a script or another pane, then carrying on</td><td><code>switchboard status cutlass --wait | less</code>, or a script that needs the answer</td></tr></tbody></table>
+      <p style="margin-top:10px"><b>Recommendation: return at once by default, and make <code>--wait</code> opt-in.</b> A busy agent may not reach your message for many minutes, so a command that hangs by default surprises people. The reply's real home is the app, where it's marked and notified. <code>--wait</code> is a boolean and <code>--timeout</code> takes a number, because the CLI parser has no optional values.</p>` },
+};
+function stateRow(label, id, text) {
+  const a = ag(id);
+  return `<tr><td>${label}<div class="mono" style="font-weight:400;color:var(--ink-3);font-size:11.5px">${id}</div></td><td><span class="hcell">${headAskBtn(a)}<span class="bell" aria-hidden="true">${BELL}</span><span class="htrash" aria-hidden="true">${TRASH}</span></span></td><td>${text}</td></tr>`;
+}
+function renderExtra() {
+  const x = document.getElementById('extra');
+  if (scene === 'cli') {
+    const now = `<span class="p">$</span> switchboard status claymore-b8
+Asked claymore-b8 for status at ${hhmm(0)}. Typed into tmux pane claymore:1.
+It's busy, so the message waits in Claude's queue. The reply will show in Switchboard.
+<span class="p">$</span> echo $?
+0
+
+<span class="p">$</span> switchboard status legacy-81
+<span class="e">Can't ask legacy-81 for status: it isn't in tmux or herdr, so Switchboard can't type into it.</span>
+<span class="p">$</span> echo $?
+1
+
+<span class="p">$</span> switchboard status cut
+<span class="e">"cut" matches 2 agents: cutlass, product-cutlass-dashboard. Name one.</span>   <span class="d"># exit 2</span>`;
+    const wait = `<span class="p">$</span> switchboard status cutlass --wait
+<span class="d">Asked cutlass for status at ${hhmm(0)}, over SSH. Waiting for the reply (up to 300 s)…</span>   <span class="d"># stderr</span>
+<span class="h">#### Filters panel</span>
+| Part                      | State       |
+|---------------------------|-------------|
+| Layout B from the review  | Built       |
+| Saved filters             | In progress |
+| Keyboard shortcuts        | Not started |
+
+Nothing is blocking me. I'm between steps, so I'll carry on with saved filters.
+<span class="p">$</span> echo $?
+0
+
+<span class="p">$</span> switchboard status claymore-b8 --wait --timeout 60
+<span class="d">Asked claymore-b8 for status at ${hhmm(0)}. It's busy, so it waits in Claude's queue. Waiting up to 60 s…</span>
+<span class="e">No reply in 60 s. It's still asked; the reply will show in Switchboard.</span>
+<span class="p">$</span> echo $?
+3
+
+<span class="p">$</span> switchboard status cutlass --json
+{"asked":true,"agent":"cutlass","at":"${hhmm(0)}","queued":false,"receipt":"Typed into herdr pane 2, over SSH"}`;
+    x.innerHTML = `<div class="term" aria-label="Terminal"><div class="tb"><i></i><i></i><i></i><span>zsh: switchboard status</span><span class="tabs" role="group" aria-label="Behaviour"><button type="button" data-act="term" data-v="now" aria-pressed="${termMode === 'now'}">Default: return at once</button><button type="button" data-act="term" data-v="wait" aria-pressed="${termMode === 'wait'}">--wait: print the reply</button></span></div><pre>${termMode === 'now' ? now : wait}</pre></div>`;
+  } else x.innerHTML = '';
+}
+function renderAnnos() {
+  const n = NOTES[scene];
+  const right = n.side ? n.side() : `<h2>Trade-offs and decisions</h2><ul>${n.trade.map(p => `<li>${p}</li>`).join('')}</ul>`;
+  document.getElementById('annos').innerHTML = `<div class="card"><h2>${SCENES.find(s => s.k === scene).n}. ${n.title}: what each part does</h2><ol>${n.parts.map(p => `<li>${p}</li>`).join('')}</ol></div><div class="card">${right}</div>`;
+}
+function renderScenes() {
+  document.getElementById('scenes').innerHTML = SCENES.map(s => `<button type="button" data-scene="${s.k}" aria-pressed="${s.k === scene}"><span class="n">${s.n}</span>${s.label}</button>`).join('');
+}
+
+// ---------- render ----------
+function render() {
+  const main = document.getElementById('main');
+  const sc = document.getElementById('scroll'), top = sc ? sc.scrollTop : null, prevKind = main.dataset.v;
+  const key = view.kind + ':' + (view.id || '');
+  main.className = 'main ' + (view.kind === 'home' ? 'home' : view.kind === 'settings' ? 'set' : '');
+  main.innerHTML = view.kind === 'thread' ? renderThread(ag(view.id)) : view.kind === 'home' ? renderHome() : renderSettings();
+  main.dataset.v = key;
+  const ns = document.getElementById('scroll');
+  if (ns) { if (view.kind === 'thread' && prevKind !== key) ns.scrollTop = ns.scrollHeight; else if (top != null && prevKind === key) ns.scrollTop = view.kind === 'thread' ? ns.scrollHeight : top; }
+  renderSide();
+  const ov = document.getElementById('overlay');
+  ov.innerHTML = (menu ? ctxMenu() : '') + (dialog ? dialogHtml() : '') + (palette ? paletteHtml() : '') +
+    (panels.length ? `<div class="stack">${panels.slice(0, 3).map(panelHtml).join('')}</div>` : '') + (toastMsg ? `<div class="toast" role="status">${esc(toastMsg)}</div>` : '');
+  document.getElementById('ovbtn').setAttribute('aria-pressed', view.kind === 'home');
+  document.querySelectorAll('[data-variant]').forEach(b => b.setAttribute('aria-pressed', b.dataset.variant === variant));
+  renderScenes(); renderExtra(); renderAnnos();
+  // A new reply flashes once, the first time it is drawn on screen.
+  if (view.kind === 'thread') ag(view.id).msgs.forEach(m => { m.fresh = false; });
+  if (view.kind === 'home') S.feed.forEach(i => { i.fresh = false; });
+  if (palette) { const q = document.getElementById('palq'); if (q && document.activeElement !== q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+  // panels close themselves when their countdown ends; hovering pauses it (CSS)
+  ov.querySelectorAll('.countdown').forEach(c => c.addEventListener('animationend', () => { panels = panels.filter(p => String(p.key) !== c.dataset.key); render(); }, { once: true }));
+}
+function goScene(k, highlight = true) {
+  scene = k; menu = dialog = palette = null; panels = []; splitOpen = false;
+  const s = SCENES.find(x => x.k === k);
+  s.go(); setHash(k + (variant === 'b' ? '-b' : '')); render();
+  if (s.after) s.after();
+  if (highlight) { const el = document.querySelector(s.hl()); if (el) { el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2700); } }
+}
+function toast(m) { toastMsg = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastMsg = null; const t = document.querySelector('.toast'); if (t) t.remove(); }, 3600); render(); }
+function openThread(id) {
+  view = { kind: 'thread', id }; menu = null; dialog = null; palette = null;
+  render();
+}
+function runCmd(id) {
+  palette = null;
+  if (id === 'agent.askStatus') return askStatus(view.id, 'palette');
+  if (id === 'agents.askStatusAll') { dialog = { kind: 'all' }; return render(); }
+  if (id === 'view.overview') { view = { kind: 'home' }; return render(); }
+  toast(id + ' runs here (exists today).');
+}
+
+// ---------- theme ----------
+let themePref = store.get('sb.askstatus.theme') || 'system';
+function applyTheme() {
+  let dark = themePref === 'dark';
+  if (themePref === 'system') { try { dark = window.matchMedia('(prefers-color-scheme: dark)').matches; } catch {} }
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeSet === themePref));
+}
+try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme); } catch {}
+
+// ---------- events ----------
+document.addEventListener('click', e => { try { onClick(e); } catch (err) { showError(err.message); } });
+function onClick(e) {
+  const t = e.target.closest('[data-act], [data-scene], [data-variant], [data-theme-set], #reset, #skip');
+  if (menu && !(t && t.closest('.menu'))) { menu = null; if (!t) return render(); }
+  if (palette && !(t && t.closest('.pal'))) { palette = null; if (!t) return render(); }
+  if (splitOpen && !(t && (t.closest('.split')))) { splitOpen = false; if (!t) return render(); }
+  if (tipFor) { tipFor = null; if (!t) return render(); }
+  if (!t) return;
+  if (menu && t.closest('.menu') && t.getAttribute('aria-disabled') !== 'true') menu = null;
+  if (splitOpen && t.closest('.split .menu') && t.getAttribute('aria-disabled') !== 'true') splitOpen = false;
+  if (t.dataset.scene) return goScene(t.dataset.scene);
+  if (t.dataset.variant) { variant = t.dataset.variant; if (scene === 'header') { tipFor = 'claymore-b8'; splitOpen = variant === 'b'; } store.set('sb.askstatus.variant', variant); setHash(scene + (variant === 'b' ? '-b' : '')); render(); const s = SCENES.find(x => x.k === scene); if (scene === 'header') { const el = document.querySelector(s.hl()); if (el) { el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2700); } } return; }
+  if (t.dataset.themeSet) { themePref = t.dataset.themeSet; store.set('sb.askstatus.theme', themePref); return applyTheme(); }
+  if (t.id === 'reset') { seed(); promptText = DEFAULT_PROMPT; SKEW = 0; return goScene(scene, false); }
+  if (t.id === 'skip') { SKEW += 1; return toast('The mock clock moved on 1 minute: it is now ' + hhmm(nowMin()) + '.'); }
+  if (t.getAttribute('aria-disabled') === 'true' && t.dataset.act !== 'ask') return;
+  const a = t.dataset.id && ag(t.dataset.id);
+  switch (t.dataset.act) {
+    case 'home': view = { kind: 'home' }; menu = null; return render();
+    case 'settings': view = { kind: 'settings' }; return render();
+    case 'open': if (t.dataset.key) panels = panels.filter(p => String(p.key) !== t.dataset.key); dialog = null; return openThread(t.dataset.id);
+    case 'ask': return askStatus(t.dataset.id, 'button');
+    case 'again': dialog = null; doAsk(a, 'button'); return render();
+    case 'dlgcancel': if (e.target !== t && !t.matches('button')) return; dialog = null; return render();
+    case 'askall': dialog = { kind: 'all' }; return render();
+    case 'pick': { if (e.target.tagName !== 'INPUT') return; e.target.checked ? dialog.sel.add(t.dataset.id) : dialog.sel.delete(t.dataset.id); const n = dialog.sel.size, b = document.querySelector('[data-act="askallgo"]'); b.textContent = `Ask ${n} agent${n === 1 ? '' : 's'}`; b.disabled = !n; return; }
+    case 'askallgo': { const ids = [...dialog.sel]; dialog = null; ids.forEach(id => doAsk(ag(id), 'all', true)); return toast(`Asked ${ids.length} agent${ids.length === 1 ? '' : 's'} for status at ${hhmm(nowMin())}. Their replies show in New since you last looked.`); }
+    case 'filter': homeFilter = homeFilter === t.dataset.k ? null : t.dataset.k; return render();
+    case 'read': { const i = S.feed.find(x => x.agent === t.dataset.id && String(x.t) === t.dataset.t); if (i) i.isNew = false; return render(); }
+    case 'jump': { const el = document.querySelector(`.m.me[data-ts="${t.dataset.ts}"]`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1900); } return; }
+    case 'split': splitOpen = !splitOpen; return render();
+    case 'closepanel': panels = panels.filter(p => String(p.key) !== t.dataset.key); return render();
+    case 'runcmd': return runCmd(t.dataset.cmd);
+    case 'resetprompt': promptText = DEFAULT_PROMPT; return render();
+    case 'term': termMode = t.dataset.v; return renderExtra();
+    case 'toast': if (t.dataset.msg.startsWith('Copied: ')) copy(t.dataset.msg.slice(8)); return toast(t.dataset.msg);
+  }
+}
+document.addEventListener('contextmenu', e => {
+  try {
+    const row = e.target.closest('[data-ctx]');
+    if (!row) return;
+    e.preventDefault();
+    const w = document.getElementById('win').getBoundingClientRect();
+    menu = clampMenu(row.dataset.ctx, e.clientX - w.left, e.clientY - w.top, w);
+    render();
+  } catch (err) { showError(err.message); }
+});
+document.addEventListener('input', e => {
+  try {
+    if (e.target.id === 'ptext') {
+      promptText = e.target.value;
+      document.getElementById('pvtxt').textContent = promptText.trim() || DEFAULT_PROMPT;
+      document.getElementById('pvwarn').textContent = previewWarn(promptText);
+      document.getElementById('pjson').innerHTML = jsonFor(promptText);
+      document.getElementById('pmod').innerHTML = promptText !== DEFAULT_PROMPT ? '<span class="amod">Modified</span><button class="chip ghost" data-act="resetprompt">Reset</button>' : '';
+    }
+    if (e.target.id === 'palq') { palette.q = e.target.value; palette.sel = 0; document.getElementById('pall').innerHTML = palList(); }
+  } catch (err) { showError(err.message); }
+});
+document.addEventListener('keydown', e => { try { onKey(e); } catch (err) { showError(err.message); } });
+function onKey(e) {
+  const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if (e.key === 'Escape') { if (palette || menu || dialog || splitOpen) { palette = menu = dialog = null; splitOpen = false; return render(); } }
+  if (mod && e.shiftKey && k === 'p') { e.preventDefault(); palette = { q: '>', sel: 0 }; menu = null; return render(); }
+  if (mod && e.shiftKey && k === 'u') { e.preventDefault(); if (view.kind === 'thread') return askStatus(view.id, 'key'); return toast('⇧⌘U asks the open agent. Open one first, or use Ask all from Running now.'); }
+  if (palette && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); palette.sel = Math.max(0, Math.min(palette.list.length - 1, palette.sel + (e.key === 'ArrowDown' ? 1 : -1))); document.getElementById('pall').innerHTML = palList(); return; }
+  if (palette && e.key === 'Enter') { e.preventDefault(); const c = palette.list[palette.sel]; if (c) runCmd(c.id); return; }
+}
+
+// ---------- start ----------
+try {
+  const sv = store.get('sb.askstatus.variant'); if (sv === 'a' || sv === 'b') variant = sv;
+  const [hs, hv] = getHash().split('-');
+  if (hv === 'b') variant = 'b';
+  if (SCENES.some(s => s.k === hs)) scene = hs;
+  let framed = false; try { framed = window.self !== window.top; } catch { framed = true; }
+  if (framed || window.lavish) document.getElementById('lavish-hint').hidden = false;
+  applyTheme(); seed(); goScene(scene, false);
+} catch (err) { showError(err.message); }
+// "Asked N min ago" and clocks refresh without disturbing a half-typed field.
+setInterval(() => { try { if (!palette && !(document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName))) render(); } catch (err) { showError(err.message); } }, 30000);
+</script>
+</body>
+</html>
