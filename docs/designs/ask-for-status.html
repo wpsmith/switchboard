@@ -146,6 +146,9 @@
   .rbody { border-top: 1px solid var(--line); padding-top: 6px; }
   .rbody.inset { margin: 2px 6px 6px 30px; border: 0; padding: 6px 10px; background: var(--bar-2); border-radius: 8px; font-size: 12.5px; }
   .dlg.wide { width: 560px; }
+  .dlg .list > * { min-width: 0; }
+  .dlg .rrow .row .act { white-space: normal; overflow: visible; }
+  .rrow .row .chip, .rrow .row .lnk { flex: none; }
   .dlgh { display: flex; gap: 7px; align-items: center; margin-bottom: 8px; font-size: 13px; }
   .hask.pending::after { content: ""; position: absolute; right: 1px; top: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 2px var(--win); }
   .msgs { padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; min-height: 0; }
@@ -358,7 +361,8 @@
   .states th, .states td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: middle; }
   .states th { color: var(--ink-3); font-size: 12px; font-weight: 600; }
   .states td { color: var(--ink-2); }
-  .states td:first-child { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .states td:first-child { color: var(--ink); font-weight: 600; width: 150px; }
+  .states td:last-child { min-width: 230px; }
   .states .hcell { display: flex; gap: 2px; align-items: center; background: var(--win); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; width: max-content; }
   .term { background: #11151A; color: #D9DEE4; border-radius: 10px; padding: 0; overflow: hidden; box-shadow: 0 12px 30px -18px var(--shadow); }
   .term .tb { display: flex; gap: 6px; align-items: center; padding: 7px 10px; background: #1C2128; font: 12px var(--ui); color: #8B949E; }
