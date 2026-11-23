@@ -10,7 +10,7 @@ const IDS = [
   'agent.newSession', 'agent.open', 'agent.remove', 'agent.restore', 'agent.undoRemove', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send',
   'asks.listWaiting', 'asks.answerOption', 'asks.markHandled', 'asks.reopen', 'asks.next', 'asks.previous',
   'agents.openFolder',
-  'app.focus', 'app.showCommands', 'app.quickOpen', 'app.checkForUpdates', 'app.installUpdate', 'app.installCommand', 'app.uninstallCommand', 'app.toggleSounds',
+  'app.focus', 'app.showCommands', 'app.quickOpen', 'app.checkForUpdates', 'app.installUpdate', 'app.toggleSounds',
   'settings.open', 'settings.openAll', 'keybindings.open'
 ];
 

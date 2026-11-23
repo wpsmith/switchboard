@@ -1,12 +1,14 @@
 // The All settings screen (spec 5.4): every setting in the schema, grouped by category, with search, an editor
 // per type, and Reset for one that differs from its default. Maps (hosts, cli.aliases) are shown, not edited:
 // their own screens or settings.json edit them.
-import type { DeepPartial, Settings } from '../../shared/types';
+import type { DeepPartial, Settings, Snapshot } from '../../shared/types';
 import { BUILTIN_SETTINGS, valueAt, type SettingSpec } from '../../main/config/schema';
 import { esc } from '../format';
-import { registerView, snapshot } from '../router';
+import { refresh, registerView, snapshot } from '../router';
+import { execute } from '../commands';
 
 let query = '';
+let cliError = ''; // why the last Install or Uninstall click failed
 let drawn = ''; // what the list was last drawn from: a redraw would close an open dropdown
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -36,15 +38,33 @@ function rowHtml(s: SettingSpec, settings: Settings): string {
     <div class="aed">${reset}${editor(s, v)}</div></div>`;
 }
 
+/** The terminal command's note (spec 5.5), with `code` for backticks and Undo when it offers one. */
+export const cliNoteHtml = (n: Snapshot['cliNote'], cls = ''): string =>
+  n
+    ? `<div class="clinote ${cls}" role="status"><span>${esc(n.text).replace(/`([^`]+)`/g, '<code>$1</code>')}</span>${
+        n.undo ? ` <button class="chip ghost" data-cli="app.uninstallCommand">Undo</button>` : ''
+      }</div>`
+    : '';
+
+/** Leads the Terminal command section: Install or Uninstall, and what the last install check said. */
+function installRow(s: Snapshot): string {
+  const on = s.settings.cli.installed === true;
+  return `<div class="arow cliinst"><div><span>The <code>switchboard</code> command</span><span class="hint">Run and script Switchboard from the terminal.</span>${cliNoteHtml(s.cliNote)}${
+    cliError ? `<span class="still">${esc(cliError)}</span>` : ''
+  }</div><div class="aed"><button class="chip" data-cli="${on ? 'app.uninstallCommand' : 'app.installCommand'}">${on ? 'Uninstall' : 'Install'}</button></div></div>`;
+}
+
 function drawList(list: HTMLElement): void {
-  const settings = snapshot().settings, q = query.trim().toLowerCase();
-  const key = JSON.stringify([settings, q]);
+  const snap = snapshot(), settings = snap.settings, q = query.trim().toLowerCase();
+  const key = JSON.stringify([settings, q, snap.cliNote, cliError]);
   if (key === drawn && list.childElementCount) return;
   drawn = key;
   const groups = new Map<string, SettingSpec[]>();
   for (const s of BUILTIN_SETTINGS) if (matches(s, q)) groups.set(s.category, [...(groups.get(s.category) ?? []), s]);
   list.innerHTML = groups.size
-    ? [...groups].map(([cat, specs]) => `<section><h4>${esc(cat)}</h4>${specs.map((s) => rowHtml(s, settings)).join('')}</section>`).join('')
+    ? [...groups]
+        .map(([cat, specs]) => `<section><h4>${esc(cat)}</h4>${cat === 'Terminal command' ? installRow(snap) : ''}${specs.map((s) => rowHtml(s, settings)).join('')}</section>`)
+        .join('')
     : `<div class="line" style="color:var(--ink-3)">No settings match.</div>`;
 }
 
@@ -82,4 +102,14 @@ document.addEventListener('change', (e) => {
 document.addEventListener('click', (e) => {
   const b = (e.target as Element).closest('.aset [data-reset]'), s = b && specOf(b);
   if (s) save(s.id, s.default ?? null);
+});
+
+// Install, Uninstall and Undo, here and in the sidebar's note.
+document.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLElement>('[data-cli]');
+  if (!b?.dataset.cli) return;
+  void execute(b.dataset.cli).then((r) => {
+    cliError = r.ok ? '' : r.error;
+    refresh();
+  });
 });

@@ -386,6 +386,9 @@ dialog.confirm .acts { display: flex; gap: 8px; justify-content: flex-end; }
 .aed input[type=number] { width: 80px; }
 .aed .amap { font: 11.5px var(--mono); color: var(--ink-2); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .amod { font-size: 11px; font-weight: 600; color: var(--teal); }
+.clinote code { font: 11.5px var(--mono); }
+.cliinst .clinote { margin-top: 6px; font-size: 12px; }
+.cliinst .still { display: block; margin-top: 6px; }
 
 /* saved answers view */
 .saved-head { padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: center; }

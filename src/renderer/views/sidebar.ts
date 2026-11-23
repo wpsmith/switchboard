@@ -10,6 +10,7 @@ import { todoGroup } from './todos';
 import { drawSetupCard } from './ask-detection';
 import { agentOrder, removed, swipeRow, trashRows, undoNote } from './trash';
 import { execute } from '../commands';
+import { cliNoteHtml } from './all-settings';
 
 /** Open asks, oldest first. */
 export const openAsks = (s: Snapshot): Ask[] => s.asks.filter((a) => a.state === 'open').sort((x, y) => x.since - y.since);
@@ -158,7 +159,7 @@ export function renderSidebar(root: HTMLElement): void {
     : machineAsks.length
       ? ''
       : `<div class="none">Nothing is waiting on you.</div>`;
-  let h = configNotices(snap.configProblems) + updateBanner(snap.update) + `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w, null);
+  let h = configNotices(snap.configProblems) + updateBanner(snap.update) + cliNoteHtml(snap.cliNote, 'upd') + `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w, null);
   const todo = todoGroup(snap);
   if (todo) h += section('todo', todo[0], todo[1], null);
 
