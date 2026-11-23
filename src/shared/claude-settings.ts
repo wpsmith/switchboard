@@ -59,6 +59,7 @@ export interface Insights {
   grouping: { by: 'model'; model: string; refining: boolean } | { by: 'prefix' };
   summary?: string;
   suggestions: Suggestion[];
+}
 
 /** Why writeSettingsFile wrote nothing, or (for 'write' after the rename) why the read-back failed (spec 5.5). */
 export type WriteRefusal = 'not-listed' | 'read-only' | 'syntax' | 'shape' | 'rule' | 'conflict' | 'backup' | 'write';
