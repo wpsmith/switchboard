@@ -125,6 +125,43 @@ function configNotices(problems: ConfigProblem[]): string {
     .join('');
 }
 
+// The whole sidebar shown or hidden (⌘B, view.toggleSidebar), remembered as sidebar.visible. `want` is a toggle not yet
+// back in a Snapshot, so a redraw meanwhile doesn't undo it.
+let want: boolean | null = null;
+const sideShown = (snap: Snapshot): boolean => snap.settings.sidebar?.visible !== false; // old fixtures have no sidebar
+
+/** Hidden, the sidebar is inert, and the toggle's badge counts what's waiting on you: amber, or red past an hour. */
+function paintSideToggle(snap: Snapshot, asks: Ask[]): void {
+  if (want === sideShown(snap)) want = null;
+  const shown = want ?? sideShown(snap), n = shown ? 0 : asks.length, what = shown ? 'Hide sidebar' : 'Show sidebar';
+  document.querySelector('.body')!.classList.toggle('noside', !shown);
+  document.getElementById('side')!.inert = !shown;
+  const b = document.querySelector<HTMLButtonElement>('.bar .sidetog')!, badge = b.querySelector<HTMLElement>('.sbadge')!;
+  b.setAttribute('aria-label', what);
+  b.setAttribute('aria-expanded', String(shown));
+  b.title = `${what} (⌘B)${n ? `, ${n} waiting on you` : ''}`;
+  badge.hidden = !n;
+  badge.textContent = String(n);
+  badge.classList.toggle('late', asks.some((a) => minsSince(a.since) >= 60));
+}
+
+export function toggleSidebar(): void {
+  const snap = snapshot();
+  want = !(want ?? sideShown(snap));
+  void window.inbox.updateSettings({ sidebar: { visible: want } }).catch(console.error);
+  refresh();
+}
+
+document.querySelector('.bar .sidetog')?.addEventListener('click', () => void execute('view.toggleSidebar'));
+// ⌘B, but not while typing in a field or Monaco.
+// until Task 5 keybindings: HOME_KEYBINDINGS has cmd+b with !textInputFocus
+document.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'b' || !e.metaKey || e.altKey || e.shiftKey || e.ctrlKey) return;
+  if (document.activeElement?.closest('input, textarea, select, [contenteditable], [role=textbox]')) return; // Monaco types into a role=textbox div
+  e.preventDefault();
+  toggleSidebar();
+});
+
 export function renderSidebar(root: HTMLElement): void {
   const snap = snapshot(), v = currentView();
   const byId = new Map(snap.sessions.filter((s) => !removed(s)).map((s) => [s.id, s]));
@@ -204,6 +241,7 @@ export function renderSidebar(root: HTMLElement): void {
   // Ruling 33: the window opens while the first-launch import runs.
   if (snap.importing) h += `<div class="none importing">Importing history… ${Number(snap.importing.done)} of ${Number(snap.importing.total)} files</div>`;
   root.innerHTML = h + undoNote();
+  paintSideToggle(snap, asks);
   drawSetupCard(snap); // spec 6.4.1: the local model setup card, over the main pane
 }
 

@@ -34,6 +34,17 @@ describe('settings schema', () => {
     expect(warnings).toHaveLength(3);
   });
 
+  test('sidebar.visible: a boolean, true by default; false is kept and a wrong type is ignored', () => {
+    const spec = BUILTIN_SETTINGS.find((s) => s.id === 'sidebar.visible');
+    expect(spec).toMatchObject({ type: 'boolean', default: true, category: 'View' });
+    expect(fromFlat({}, BUILTIN_SETTINGS).settings.sidebar.visible).toBe(true);
+    expect(fromFlat({ 'sidebar.visible': false }, BUILTIN_SETTINGS).settings.sidebar.visible).toBe(false);
+    expect(toFlat(fromFlat({ 'sidebar.visible': false }, BUILTIN_SETTINGS).settings)['sidebar.visible']).toBe(false);
+    const bad = fromFlat({ 'sidebar.visible': 'no' }, BUILTIN_SETTINGS);
+    expect(bad.settings.sidebar.visible).toBe(true);
+    expect(bad.warnings).toHaveLength(1);
+  });
+
   test('ids mirror the Settings tree, and app state is not a setting', () => {
     const ids = BUILTIN_SETTINGS.map((s) => s.id);
     for (const id of ['notify.delivery.blocked', 'notify.quiet.from', 'classifier.provider', 'classifier.model', 'classifier.baseUrl',
