@@ -85,13 +85,9 @@
   .item.wt { border-bottom: 1px solid var(--line); padding: 9px 14px; }
   /* A sidebar row: the row is a button, so Ask for status is a sibling laid over its right end (no nested buttons). */
   .srow { position: relative; }
-  .rowask { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 26px; height: 22px; border: 1px solid var(--chip-line); border-radius: 6px;
-    background: var(--field); color: var(--ink-2); display: none; place-items: center; padding: 0; line-height: 0; }
-  .srow:hover .rowask, .srow:focus-within .rowask, .srow.demo-hover .rowask { display: grid; }
+  .srow .rowask { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: none; }
+  .srow:hover .rowask, .srow:focus-within .rowask, .srow.demo-hover .rowask { display: inline-grid; }
   .srow:hover .item .end, .srow:focus-within .item .end, .srow.demo-hover .item .end { visibility: hidden; }
-  .rowask:hover { color: var(--teal); border-color: var(--teal); }
-  .rowask[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
-  .rowask[aria-disabled="true"]:hover { color: var(--ink-2); border-color: var(--chip-line); }
   .askedmark { color: var(--teal); display: inline-flex; line-height: 0; }
 
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
@@ -112,9 +108,6 @@
   .main.home { grid-template-rows: auto auto auto minmax(0,1fr); }
   .main.set { grid-template-rows: auto minmax(0,1fr); }
   .head { position: relative; padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; min-width: 0; }
-  /* The mock draws the button's tooltip once, when you arrive at part 1. */
-  .tipdemo { position: absolute; z-index: 5; top: 44px; right: 40px; max-width: 330px; background: var(--ink); color: var(--on-ink); font-size: 12px; line-height: 1.4; border-radius: 7px; padding: 6px 9px; box-shadow: 0 8px 20px -8px var(--shadow); }
-  .tipdemo::before { content: ""; position: absolute; top: -5px; right: 26px; width: 10px; height: 10px; background: var(--ink); transform: rotate(45deg); }
   .head .ttl { display: grid; min-width: 0; line-height: 1.3; }
   .head .dot { align-self: flex-start; margin-top: 5px; }
   .head .name { font-weight: 700; font-size: 14px; white-space: nowrap; display: flex; gap: 6px; align-items: center; }
@@ -122,18 +115,30 @@
   .via { margin-left: auto; font-size: 11.5px; color: var(--ink-2); background: var(--tint); border-radius: 5px; padding: 2px 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .via.off { color: var(--late); background: var(--late-soft); }
   .hicons { display: flex; align-items: center; gap: 2px; flex: none; }
-  .bell, .htrash, .hask { border: 0; background: none; color: var(--ink-3); padding: 3px; border-radius: 6px; display: grid; place-items: center; line-height: 0; height: 24px; min-width: 24px; }
-  .bell:hover, .htrash:hover, .hask:hover { background: var(--tint-2); color: var(--ink); }
-  .hask { color: var(--ink-2); }
-  .hask:hover { color: var(--teal); background: var(--teal-soft); }
-  .hask[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
-  .hask[aria-disabled="true"]:hover { background: none; color: var(--ink-2); }
-  .hask.pill { display: inline-flex; gap: 5px; padding: 0 8px 0 5px; line-height: 1; font: 600 11.5px var(--ui); color: var(--teal); background: var(--teal-soft); border-radius: 999px; }
-  .hask.pill.soft { background: transparent; box-shadow: inset 0 0 0 1px var(--teal); }
-  .hask.pending { position: relative; }
+  .bell, .htrash { border: 0; background: none; color: var(--ink-3); padding: 3px; border-radius: 6px; display: grid; place-items: center; line-height: 0; height: 24px; min-width: 24px; }
+  .bell:hover, .htrash:hover { background: var(--tint-2); color: var(--ink); }
+  /* Ask for status: the same icon button everywhere (header, sidebar rows, Running now, feed cards). Its state is a badge; the tooltip says the rest. */
+  .aski { position: relative; flex: none; border: 0; background: none; color: var(--ink-2); width: 26px; height: 24px; border-radius: 6px; display: inline-grid; place-items: center; padding: 0; line-height: 0; }
+  .aski:hover { background: var(--teal-soft); color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+  .aski:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; background: var(--teal-soft); color: var(--teal); }
+  .aski[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+  .aski[aria-disabled="true"]:hover { background: var(--tint-2); color: var(--ink-2); box-shadow: none; }
+  .aski.st-reuse { color: var(--teal); }
+  .aski.st-pending::after, .aski.st-reuse::after { content: ""; position: absolute; right: 2px; top: 2px; width: 7px; height: 7px; border-radius: 50%; }
+  .aski.st-pending::after { background: var(--teal); box-shadow: 0 0 0 2px var(--win); }
+  .aski.st-reuse::after { background: var(--win); box-shadow: inset 0 0 0 2px var(--teal), 0 0 0 1.5px var(--win); }
+  .tile .ls .aski { width: 22px; height: 20px; }
+  /* The app's own tooltip: shows at once on hover or focus, and on disabled controls, unlike the native title. */
+  .ftip { position: fixed; z-index: 100; max-width: 300px; background: var(--ink); color: var(--on-ink); border-radius: 7px; padding: 6px 9px; font: 12px/1.4 var(--ui); box-shadow: 0 8px 20px -8px var(--shadow); pointer-events: none; display: grid; gap: 2px; }
+  .ftip[hidden] { display: none; }
+  .ftip span { opacity: .82; }
+  .reuse.pend { border-left-color: var(--fill-2); }
+  details.rej summary { cursor: pointer; color: var(--ink-2); font-size: 13.5px; margin-top: 12px; }
+  .icons { display: grid; gap: 4px; margin: 6px 0 4px; }
+  .icons .r { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--ink-2); }
+  .icons .r b { color: var(--ink); min-width: 150px; font-weight: 600; }
   /* The previous update, shown instead of asking again: pinned under the header, or in a dialog elsewhere. */
   .main.thr { grid-template-rows: auto auto minmax(0,1fr) auto; }
-  .pins:empty { display: none; }
   .reuse { margin: 10px 18px 2px; border: 1px solid var(--line); border-left: 3px solid var(--teal); border-radius: 10px; background: var(--card); padding: 9px 12px 10px; display: grid; gap: 3px; max-height: 300px; overflow-y: auto; box-shadow: 0 6px 18px -14px var(--shadow); }
   .dlg .reuse { margin: 0; max-height: 380px; box-shadow: none; }
   .reuse .rh { display: flex; gap: 7px; align-items: center; color: var(--teal); font-size: 12px; }
@@ -150,7 +155,6 @@
   .dlg .rrow .row .act { white-space: normal; overflow: visible; }
   .rrow .row .chip, .rrow .row .lnk { flex: none; }
   .dlgh { display: flex; gap: 7px; align-items: center; margin-bottom: 8px; font-size: 13px; }
-  .hask.pending::after { content: ""; position: absolute; right: 1px; top: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 2px var(--win); }
   .msgs { padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; min-height: 0; }
   .m { max-width: 88%; }
   .m .meta { font-size: 11.5px; color: var(--ink-3); margin-bottom: 2px; display: flex; gap: 8px; align-items: center; }
@@ -176,10 +180,6 @@
   .crow { display: flex; gap: 8px; align-items: flex-end; }
   .crow textarea { flex: 1; min-width: 0; font: inherit; line-height: 20px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--field-line); background: var(--field); color: var(--ink); resize: none; height: 34px; }
   .send { font: inherit; font-weight: 600; font-size: 12.5px; background: var(--teal); color: var(--on-teal); border: 0; border-radius: 7px; padding: 0 14px; height: 34px; }
-  /* Variant B: the Send button splits; its menu holds Ask for status. */
-  .split { display: inline-flex; position: relative; }
-  .split .send { border-radius: 7px 0 0 7px; }
-  .split .caret { font: inherit; background: var(--teal); color: var(--on-teal); border: 0; border-left: 1px solid color-mix(in srgb, var(--on-teal) 35%, transparent); border-radius: 0 7px 7px 0; width: 26px; height: 34px; display: grid; place-items: center; padding: 0; }
   .chint { font-size: 11px; color: var(--ink-3); }
   .notice { display: grid; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--late-soft); border: 1px solid var(--late-line); font-size: 12.5px; }
   .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
@@ -212,9 +212,6 @@
   .tile .ls .dot { flex: none; }
   .tile .ls .t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; flex: 1; }
   .tile .ls b { color: var(--ink); font-weight: 600; white-space: nowrap; }
-  .tile .ls .mini { flex: none; width: 22px; height: 20px; border: 0; border-radius: 5px; background: none; color: var(--ink-3); display: grid; place-items: center; padding: 0; line-height: 0; }
-  .tile .ls .mini:hover { color: var(--teal); background: var(--teal-soft); }
-  .tile .ls .mini[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
   .tile .foot { margin-top: auto; }
   .tile .foot .lnk { padding: 1px 4px; margin-left: -4px; font-size: 11.5px; }
   .filt { padding: 8px 22px 0; font-size: 12px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; min-height: 8px; }
@@ -377,16 +374,13 @@
 </head>
 <body>
 <main class="page">
+  <div class="ftip" id="ftip" role="tooltip" hidden></div>
   <div class="errline" id="errline" role="alert"></div>
   <h1>Switchboard: Ask for status</h1>
   <p class="lede">One click asks an agent for a status update. Switchboard types your status prompt into the agent, marks its reply as an <b>update you asked for</b>, shows that reply in Home, and raises a panel if you've moved on. Pick a part below: the window jumps there and its notes show underneath. Everything is clickable: ask an agent (its reply arrives a few seconds later), right-click a sidebar row, ask all running agents from Overview, edit the prompt in All settings, open the palette with <kbd>⇧⌘P</kbd>, or press <kbd>⇧⌘U</kbd> on an open agent. The data is made up.</p>
   <p class="lavish-hint" id="lavish-hint" hidden>In Lavish, turn <b>Annotate</b> off (top right, or <kbd>⌘I</kbd>) to click without opening a note. Keyboard shortcuts use <kbd>Ctrl</kbd> in place of <kbd>⌘</kbd> in some browsers.</p>
   <div class="ctrl">
-    <span>Placement:</span>
-    <span class="seg" role="group" aria-label="Placement variant">
-      <button type="button" data-variant="a" aria-pressed="true">A · Header button (recommended)</button>
-      <button type="button" data-variant="b" aria-pressed="false">B · Split Send button</button>
-    </span>
+    <span>Placement: <b style="color:var(--ink)">icon button in the agent header</b> <span class="pick">Chosen</span></span>
     <span>Theme:</span>
     <span class="seg" role="group" aria-label="Theme">
       <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
@@ -451,7 +445,6 @@ const pct = m => Math.min(100, Math.round(25 / Math.sqrt(30) * Math.sqrt(Math.ma
 const clock = t => { const m = nowMin() - t; return `<span class="clock" style="--p:${pct(m)}">${agoShort(m)}</span>`; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const strip = s => String(s).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-const RECENT_MIN = 2; // within 2 minutes the button reads "Asked N min ago" and asks before sending again
 
 // ---------- icons ----------
 const LAPTOP = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="3.5" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 12.5h13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
@@ -463,7 +456,6 @@ const ASKI = (s = 16) => `<svg viewBox="0 0 16 16" width="${s}" height="${s}" ar
 const UPD = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 13V4M4.5 7.2L8 3.7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ASKB = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5V11h-.5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
 const KEY = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="7" width="10" height="6.5" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.3 7V5a2.7 2.7 0 0 1 5.4 0v2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
-const CARET = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const MARK = document.querySelector('.brand .mark').outerHTML;
 
 // ---------- sample data ----------
@@ -527,22 +519,24 @@ const FEED0 = [ // home feed entries that aren't open asks
 ];
 
 // ---------- state ----------
-let S, view, scene = 'header', variant = 'a', menu = null, dialog = null, palette = null, panels = [], toastMsg = null, toastTimer, homeFilter = null, splitOpen = false, termMode = 'now';
+let S, view, scene = 'header', menu = null, dialog = null, palette = null, panels = [], toastMsg = null, toastTimer, homeFilter = null, termMode = 'now';
 let timers = [];
 let promptText = DEFAULT_PROMPT, tipFor = null, reuseMin = 5, shown = null; // shown: { id, kind } is the previous update pinned in the thread
 function seed() {
   timers.forEach(clearTimeout); timers = [];
   S = { agents: structuredClone(AGENTS0), feed: structuredClone(FEED0) };
-  menu = dialog = palette = shown = null; panels = []; homeFilter = null; splitOpen = false;
+  menu = dialog = palette = shown = null; panels = []; homeFilter = null;
 }
 const ag = id => S.agents.find(a => a.id === id);
 const online = a => MACHINES[a.m].on;
 const remote = a => a.m !== 'local';
 const dotc = a => !online(a) || a.ended ? 'off' : a.busy ? 'busy' : 'idle';
 const running = () => S.agents.filter(a => a.busy && online(a) && !a.ended);
-/** Asked in the last 2 minutes, and no reply yet: the button reads "Asked 1 min ago" and checks before sending a second copy. */
-const recent = a => a.asked && a.asked.replied == null && nowMin() - a.asked.t < RECENT_MIN;
 const pending = a => a.asked && a.asked.replied == null;
+/** Asked, and no reply yet: clicking shows that, with Ask anyway, rather than typing a second copy. */
+const pendingOf = a => pending(a) ? { kind: 'pending', t: a.asked.t, age: nowMin() - a.asked.t } : null;
+/** What clicking shows instead of asking, or null: a request still waiting, or the previous update (part 6). */
+const shownOf = a => pendingOf(a) || reuseOf(a);
 const viewing = id => view.kind === 'thread' && view.id === id;
 const mins = m => m < 1 ? 'less than a minute' : m < 2 ? '1 minute' : m < 60 ? Math.floor(m) + ' minutes' : Math.floor(m / 60) + 'h ' + Math.floor(m % 60) + 'm';
 const oldShort = m => m < 1 ? 'just now' : Math.floor(m) + ' min old';
@@ -565,6 +559,7 @@ function reuseOf(a) {
   return { kind: 'unchanged', u, age };
 }
 function reuseWhy(a, r) {
+  if (r.kind === 'pending') return `Asked at ${hhmm(r.t)}, ${mins(r.age)} ago; ${a.id} hasn't replied yet.`;
   if (r.kind === 'recent') return `Showing the status from ${hhmm(r.u.t)}, which you got ${mins(r.age)} ago.`;
   return `Showing the status from ${hhmm(r.u.t)}: ${a.id} hasn't done anything since then (no new messages or tool calls).`;
 }
@@ -586,22 +581,23 @@ function blockedWhy(a) {
   if (a.menu) return `It's showing ${a.menu}. Answer that first: free text is never typed into a menu.`;
   return null;
 }
-function tip(a) {
+/** The tooltip, as [what clicking does, the detail]. The same text everywhere the icon is. */
+function askTip(a) {
   const why = blockedWhy(a);
-  if (why) return "Can't ask for status. " + why;
-  if (recent(a)) return `You asked at ${hhmm(a.asked.t)}; it hasn't replied yet. Click to ask again (it checks first).`;
+  if (why) return [`Can't ask ${a.id} for status`, why];
+  if (pending(a)) return [`Asked ${a.id} at ${hhmm(a.asked.t)} (${ago(nowMin() - a.asked.t)}); no reply yet`, (a.busy ? "It's busy, so your message is still in Claude's queue. " : '') + 'Click to see it, or ask anyway.'];
   const r = reuseOf(a);
-  if (r) return `Ask for status (⇧⌘U). Shows the status from ${hhmm(r.u.t)} instead of asking: ` + (r.kind === 'recent' ? `it's ${mins(r.age)} old.` : `${a.id} hasn't done anything since.`) + ' Ask anyway from there.';
-  return `Ask for status (⇧⌘U). Types your status prompt into ${a.via}${remote(a) ? ', over SSH' : ''}.` + (a.busy ? " It's busy, so the message waits in Claude's queue." : '') + (pending(a) ? ` Still waiting for the reply to your ask at ${hhmm(a.asked.t)}.` : '');
+  if (r) return [r.kind === 'recent' ? `Showing the update from ${hhmm(r.u.t)} (${ago(r.age)})` : `Showing the update from ${hhmm(r.u.t)}: nothing has changed since`, 'Click to read it. Ask anyway from there.'];
+  return [`Ask ${a.id} for status (⇧⌘U)`, `Types your status prompt into ${a.via}${remote(a) ? ', over SSH' : ''}.` + (a.busy ? " It's busy, so it waits in Claude's queue." : '')];
 }
+const tip = a => askTip(a).join('. ');
 
 // ---------- the action ----------
 function askStatus(id, from, fresh) {
-  const a = ag(id); menu = null; splitOpen = false;
+  const a = ag(id); menu = null;
   const why = blockedWhy(a);
   if (why) return toast("Can't ask " + a.id + ' for status. ' + why);
-  if (recent(a) && !fresh) { dialog = { kind: 'again', id, from }; return render(); }
-  const r = !fresh && reuseOf(a);
+  const r = !fresh && shownOf(a);
   if (r) {
     if (viewing(id)) shown = { id, kind: r.kind }; else dialog = { kind: 'reuse', id };
     return render();
@@ -629,6 +625,12 @@ function reply(id, askedT) {
 }
 /** The previous update, in full, with the line that says why it's shown instead of a new one. */
 function reuseCard(a, r, inDialog) {
+  const x = inDialog ? '' : `<button class="x" data-act="hideshown" aria-label="Close">×</button>`;
+  if (r.kind === 'pending') return `<section class="reuse pend" aria-label="Status request waiting for a reply">
+    <div class="rh">${ASKI(13)}<b>Waiting for its reply</b><span class="agechip">Asked ${hhmm(r.t)} · ${ago(r.age)}</span><span class="sp"></span>${x}</div>
+    <div class="rwhy">${esc(reuseWhy(a, r))}</div>
+    <div class="rmore">${a.busy ? "It's busy, so your message is still in Claude's queue. " : ''}Ask anyway types a second copy.</div>
+    <div class="acts"><button class="chip pri" data-act="anyway" data-id="${a.id}">${ASKI(13)}Ask anyway</button>${inDialog ? `<button class="chip" data-act="open" data-id="${a.id}">Open thread</button>` : `<button class="lnk" data-act="jump" data-ts="${r.t}">Show my question</button>`}<span class="chint">Nothing was typed into ${esc(a.via)}.</span></div></section>`;
   return `<section class="reuse" aria-label="Previous status update">
     <div class="rh">${UPD}<b>${r.kind === 'recent' ? 'Recent status' : 'Nothing has changed'}</b><span class="agechip" title="When the update arrived">From ${hhmm(r.u.t)} · ${oldShort(r.age)}</span><span class="sp"></span>${inDialog ? '' : `<button class="x" data-act="hideshown" aria-label="Close">×</button>`}</div>
     <div class="rwhy">${esc(reuseWhy(a, r))}</div>
@@ -642,24 +644,21 @@ function reuseCard(a, r, inDialog) {
 const where = a => remote(a)
   ? `<span class="where remote" role="img" aria-label="Remote agent on ${esc(MACHINES[a.m].label)}" title="Remote agent on ${esc(MACHINES[a.m].label)}">${GLOBE}</span>`
   : `<span class="where" role="img" aria-label="Local agent on this Mac" title="Local agent on this Mac">${LAPTOP}</span>`;
-function headAskBtn(a) {
-  const why = blockedWhy(a), t = esc(tip(a));
-  if (why) return `<button class="hask" data-act="ask" data-id="${a.id}" aria-disabled="true" aria-label="${t}" title="${t}">${ASKI()}</button>`;
-  if (recent(a)) return `<button class="hask pill" data-act="ask" data-id="${a.id}" aria-label="${t}" title="${t}">${ASKI(14)}Asked ${ago(nowMin() - a.asked.t)}</button>`;
-  const r = reuseOf(a);
-  if (r && r.kind === 'recent') return `<button class="hask pill soft" data-act="ask" data-id="${a.id}" aria-label="${t}" title="${t}">${ASKI(14)}Status ${oldShort(r.age)}</button>`;
-  return `<button class="hask ${pending(a) ? 'pending' : ''}" data-act="ask" data-id="${a.id}" aria-label="${t}" title="${t}">${ASKI()}</button>`;
+/** The Ask for status icon button. A filled dot: asked, no reply yet. A ring: clicking shows the previous update. */
+function askIcon(a, cls) {
+  const why = blockedWhy(a), [t1, t2] = askTip(a), st = why ? '' : pending(a) ? 'st-pending' : reuseOf(a) ? 'st-reuse' : '';
+  return `<button class="aski ${cls} ${st}" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''} aria-label="${esc(t1 + '. ' + t2)}" data-tip="${esc(t1)}" data-tip2="${esc(t2)}">${ASKI(cls === 'hask' ? 16 : 14)}</button>`;
 }
+const headAskBtn = a => askIcon(a, 'hask');
 /** The menu line under "Ask for status": why it can't, or what clicking will do. */
 function askSub(a) {
   const why = blockedWhy(a); if (why) return why;
-  if (recent(a)) return `Asked ${ago(nowMin() - a.asked.t)}; it checks first`;
+  if (pending(a)) return `Asked ${ago(nowMin() - a.asked.t)}; no reply yet. Shows that`;
   const r = reuseOf(a);
   if (r) return r.kind === 'recent' ? `Shows the status from ${hhmm(r.u.t)} (${oldShort(r.age)})` : `Shows the status from ${hhmm(r.u.t)}: nothing since`;
   return a.busy ? "Busy: it waits in Claude's queue" : '';
 }
-const miniAsk = (a, cls = 'mini') => { const why = blockedWhy(a), t = esc(tip(a)); return `<button class="${cls}" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''} aria-label="${t}" title="${t}">${ASKI(cls === 'mini' ? 14 : 15)}</button>`; };
-const askChip = a => { const why = blockedWhy(a), t = esc(tip(a)); return `<button class="chip" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''} title="${t}">${ASKI(13)}${recent(a) ? 'Asked ' + ago(nowMin() - a.asked.t) : 'Ask for status'}</button>`; };
+const miniAsk = (a, cls = 'mini') => askIcon(a, cls);
 
 // ---------- sidebar ----------
 function sideRow(a) {
@@ -695,9 +694,8 @@ function msgHtml(m, a) {
 function renderThread(a) {
   const M = MACHINES[a.m];
   const via = !online(a) ? `<span class="via off">${esc(M.label)} is signed out</span>` : !a.via ? '<span class="via off">Not in tmux or herdr</span>' : a.ended ? '<span class="via off">Session ended</span>' : `<span class="via">Replies go to ${esc(a.via)}${remote(a) ? ', over SSH' : ''}</span>`;
-  const icons = `<span class="hicons">${variant === 'a' ? headAskBtn(a) : ''}<button class="bell" data-act="toast" data-msg="The bell mutes this agent's notifications (exists today)." aria-label="Mute notifications for this agent" title="Mute notifications for this agent">${BELL}</button><button class="htrash" data-act="toast" data-msg="Trash removes the agent from Switchboard (exists today)." aria-label="Remove this agent from Switchboard" title="Remove from Switchboard">${TRASH}</button></span>`;
-  const tipBox = tipFor === a.id && variant === 'a' ? `<div class="tipdemo" role="tooltip">${esc(tip(a))}</div>` : '';
-  const head = `<div class="head"><span class="dot ${dotc(a)}"></span><div class="ttl"><span class="name">${where(a)} ${esc(a.id)}</span><span class="path mono">${esc(a.path)} · ${esc(M.label)}</span></div>${via}${icons}${tipBox}</div>`;
+  const icons = `<span class="hicons">${headAskBtn(a)}<button class="bell" data-act="toast" data-msg="The bell mutes this agent's notifications (exists today)." aria-label="Mute notifications for this agent" title="Mute notifications for this agent">${BELL}</button><button class="htrash" data-act="toast" data-msg="Trash removes the agent from Switchboard (exists today)." aria-label="Remove this agent from Switchboard" title="Remove from Switchboard">${TRASH}</button></span>`;
+  const head = `<div class="head"><span class="dot ${dotc(a)}"></span><div class="ttl"><span class="name">${where(a)} ${esc(a.id)}</span><span class="path mono">${esc(a.path)} · ${esc(M.label)}</span></div>${via}${icons}</div>`;
   const msgs = `<div class="msgs" id="scroll">${a.msgs.map(m => msgHtml(m, a)).join('')}</div>`;
   const hard = a.ended || !online(a) || !a.via;
   let comp;
@@ -706,24 +704,18 @@ function renderThread(a) {
     const acts = a.ended ? '<button class="chip" data-act="toast" data-msg="Copied: cd ~/Projects/data/ingest &amp;&amp; claude --resume 7c1e…">Copy resume command</button>' : !online(a) ? '<button class="chip pri" data-act="toast" data-msg="Opens the sign-in confirmation (spec 6.8).">Sign in to AWS</button>' : '<button class="chip" data-act="toast" data-msg="Focuses its terminal.">Show in terminal</button>';
     comp = `<div class="compose"><div class="notice"><span>${why}</span><div class="acts" style="margin:0">${acts}</div></div></div>`;
   } else {
-    const sendBtn = variant === 'b'
-      ? `<span class="split"><button class="send" data-act="toast" data-msg="Sends what's in the box (the mock doesn't type).">Send</button><button class="caret" data-act="split" aria-haspopup="menu" aria-expanded="${splitOpen}" aria-label="More ways to send" title="More ways to send">${CARET}</button>${splitOpen ? splitMenu(a) : ''}</span>`
-      : `<button class="send" data-act="toast" data-msg="Sends what's in the box (the mock doesn't type).">Send</button>`;
-    comp = `<div class="compose"><div class="crow"><textarea rows="1" aria-label="Reply to ${esc(a.id)}" placeholder="Reply to ${esc(a.id)}"></textarea>${sendBtn}</div><span class="chint">Enter to send, Shift+Enter for a new line.${variant === 'b' ? ' The arrow next to Send holds Ask for status.' : ''}</span></div>`;
+    const sendBtn = `<button class="send" data-act="toast" data-msg="Sends what's in the box (the mock doesn't type).">Send</button>`;
+    comp = `<div class="compose"><div class="crow"><textarea rows="1" aria-label="Reply to ${esc(a.id)}" placeholder="Reply to ${esc(a.id)}"></textarea>${sendBtn}</div><span class="chint">Enter to send, Shift+Enter for a new line.</span></div>`;
   }
-  const r = shown && shown.id === a.id ? reuseOf(a) : null;
+  const r = shown && shown.id === a.id ? shownOf(a) : null;
   const pins = `<div class="pins">${r ? reuseCard(a, r) : ''}</div>`;
   return head + pins + msgs + comp;
-}
-function splitMenu(a) {
-  const why = blockedWhy(a);
-  return `<div class="menu" role="menu" style="right:0;bottom:40px"><button role="menuitem" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''}><span class="lab">Ask for status${askSub(a) ? `<span class="sub">${esc(askSub(a))}</span>` : ''}</span><span class="k">⇧⌘U</span></button><button role="menuitem" data-act="toast" data-msg="Focuses its terminal."><span class="lab">Show in terminal</span></button></div>`;
 }
 
 // ---------- the home pane (Overview) ----------
 function feedUpdate(i) {
-  const a = ag(i.agent), r = reuseOf(a), same = r && r.u.t === i.t;
-  const ask = same ? `<button class="chip" data-act="anyway" data-id="${a.id}" title="${esc(reuseWhy(a, r))} Ask anyway sends a new request.">${ASKI(13)}Ask anyway</button>` : askChip(a);
+  const a = ag(i.agent), r = reuseOf(a), same = !pending(a) && r && r.u.t === i.t;
+  const ask = same ? `<button class="chip" data-act="anyway" data-id="${a.id}" title="${esc(reuseWhy(a, r))} Ask anyway sends a new request.">${ASKI(13)}Ask anyway</button>` : miniAsk(a);
   return `<article class="fc t ${i.fresh ? 'flash' : ''}"><div class="who"><span class="dot ${dotc(a)}"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(MACHINES[a.m].label)}</span><span class="path">${esc(a.path)}</span><span class="end"><span class="tm">${hhmm(i.t)} · ${oldShort(nowMin() - i.t)}</span></span></div>
     <div class="kind">${UPD}Update you asked for${i.isNew ? '<span class="tag new">New</span>' : ''}</div>
     <div class="asked">You asked “${esc(i.asked)}” at ${hhmm(i.askedT)}</div>
@@ -733,7 +725,7 @@ function feedUpdate(i) {
 }
 function feedFinished(i) {
   const a = ag(i.agent);
-  return `<article class="fc mini"><div class="who"><span class="dot ${dotc(a)}"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(MACHINES[a.m].label)}</span><span class="end"><span class="tm">${hhmm(i.t)}</span></span></div><div class="line"><span class="txt"><b style="color:var(--ink)">Finished its turn:</b> ${esc(i.text)}</span><button class="lnk" data-act="open" data-id="${a.id}">Open</button>${askChip(a)}</div></article>`;
+  return `<article class="fc mini"><div class="who"><span class="dot ${dotc(a)}"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(MACHINES[a.m].label)}</span><span class="end"><span class="tm">${hhmm(i.t)}</span></span></div><div class="line"><span class="txt"><b style="color:var(--ink)">Finished its turn:</b> ${esc(i.text)}</span><button class="lnk" data-act="open" data-id="${a.id}">Open</button>${miniAsk(a)}</div></article>`;
 }
 function needCard(a) {
   const perm = !!a.menu;
@@ -769,8 +761,8 @@ function renderHome() {
   const pend = S.agents.filter(pending);
   const pendRows = pend.map(a => `<div class="fr pend">${ASKI(14)}<b>${esc(a.id)}</b><span class="txt">Asked for status ${ago(nowMin() - a.asked.t)}${a.busy ? ". It's busy, so it's in Claude's queue." : '. Waiting for its reply.'}</span><button class="lnk" data-act="open" data-id="${a.id}">Open</button></div>`).join('');
   if (homeFilter === 'running') {
-    feed = `<div class="fgrp">Running now · ${run.length}<span class="sp"></span></div><div class="acts" style="margin:-2px 0 8px"><button class="chip pri" data-act="askall">${ASKI(13)}Ask all running agents for status…</button><span class="chint">Skips agents waiting on you, read-only ones, and ones you asked in the last 2 minutes.</span></div>` +
-      run.map(a => `<article class="fc mini"><div class="who"><span class="dot busy"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(MACHINES[a.m].label)}</span><span class="path">${esc(a.path)}</span><span class="end"><span class="tm">${agoShort(nowMin() - a.last)}</span></span></div><div class="line"><span class="txt">${esc(a.act)}</span>${askChip(a)}<button class="lnk" data-act="open" data-id="${a.id}">Open</button></div></article>`).join('');
+    feed = `<div class="fgrp">Running now · ${run.length}<span class="sp"></span></div><div class="acts" style="margin:-2px 0 8px"><button class="chip pri" data-act="askall">${ASKI(13)}Ask all running agents for status…</button><span class="chint">Skips agents waiting on you and read-only ones. Agents still waiting for a reply, or with a recent update, aren't asked again.</span></div>` +
+      run.map(a => `<article class="fc mini"><div class="who"><span class="dot busy"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(MACHINES[a.m].label)}</span><span class="path">${esc(a.path)}</span><span class="end"><span class="tm">${agoShort(nowMin() - a.last)}</span></span></div><div class="line"><span class="txt">${esc(a.act)}</span>${miniAsk(a)}<button class="lnk" data-act="open" data-id="${a.id}">Open</button></div></article>`).join('');
   } else if (homeFilter === 'finished') {
     feed = `<div class="fgrp">Since you last looked at 13:40</div>` + pendRows + fresh.map(i => i.kind === 'update' ? feedUpdate(i) : feedFinished(i)).join('');
   } else {
@@ -821,24 +813,18 @@ function ctxMenu() {
     <button role="menuitem" data-act="toast" data-msg="Removes it (exists today)."><span class="lab">Remove from Switchboard</span><span class="k">⌫</span></button></div>`;
 }
 function dialogHtml() {
-  if (dialog.kind === 'again') {
-    const a = ag(dialog.id);
-    return `<div class="scrim" data-act="dlgcancel"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dh" data-stop="1"><h3 id="dh">Ask ${esc(a.id)} again?</h3>
-      <p>You asked ${ago(nowMin() - a.asked.t)}, at ${hhmm(a.asked.t)}. ${a.asked.replied != null ? `It replied at ${hhmm(a.asked.replied)}.` : `It hasn't replied yet${a.busy ? ": it's busy, and your message is still in Claude's queue" : ''}. Asking again queues a second copy.`}</p>
-      <div class="acts"><button class="chip" data-act="dlgcancel">Cancel</button>${a.asked.replied != null ? `<button class="chip" data-act="open" data-id="${a.id}">Read the reply</button>` : ''}<button class="chip pri" data-act="again" data-id="${a.id}">Ask again</button></div></div></div>`;
-  }
   if (dialog.kind === 'reuse') {
-    const a = ag(dialog.id), r = reuseOf(a);
+    const a = ag(dialog.id), r = shownOf(a);
     if (!r) { dialog = null; return ''; }
     return `<div class="scrim" data-act="dlgcancel"><div class="dlg wide" role="dialog" aria-modal="true" aria-label="Previous status update from ${esc(a.id)}"><div class="dlgh">${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(MACHINES[a.m].label)}</span><span class="sp"></span><button class="x" data-act="dlgcancel" aria-label="Close">×</button></div>${reuseCard(a, r, true)}</div></div>`;
   }
   if (dialog.kind === 'allres') {
     const R = dialog.res, line = (a, txt, extra = '') => `<div class="row"><span class="dot ${dotc(a)}"></span>${where(a)}<b>${esc(a.id)}</b><span class="act">${esc(txt)}</span>${extra}</div>`;
     return `<div class="scrim" data-act="dlgcancel"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="dh"><h3 id="dh">Status from ${R.asked.length + R.shown.length} running agent${R.asked.length + R.shown.length === 1 ? '' : 's'}</h3>
-      <p>Asked ${R.asked.length}; their replies show in Home as they arrive. Showed a recent update for ${R.shown.length}, so nothing was typed into ${R.shown.length === 1 ? 'it' : 'them'}.</p>
+      <p>Asked ${R.asked.length}; their replies show in Home as they arrive. Didn't ask ${R.shown.length} again, so nothing was typed into ${R.shown.length === 1 ? 'it' : 'them'}.</p>
       <h5>Asked at ${hhmm(R.t)}</h5><div class="list">${R.asked.map(id => { const a = ag(id); return line(a, a.busy ? "Busy: it waits in Claude's queue" : 'Typed into ' + a.via); }).join('') || '<div class="row skip">None</div>'}</div>
-      ${R.shown.length ? `<h5>Showed a recent update instead</h5><div class="list">${R.shown.map(id => { const a = ag(id), r = reuseOf(a); if (!r) return line(a, 'Asked since'); const open = dialog.open === id;
-        return `<div class="rrow">${line(a, reuseWhy(a, r), `<button class="lnk t" data-act="resopen" data-id="${id}">${open ? 'Hide' : 'Show'}</button><button class="chip" data-act="anyway" data-id="${id}" data-keep="1">Ask anyway</button>`)}${open ? `<div class="md rbody inset">${r.u.html}</div>` : ''}</div>`; }).join('')}</div>` : ''}
+      ${R.shown.length ? `<h5>Not asked again</h5><div class="list">${R.shown.map(id => { const a = ag(id), r = shownOf(a); if (!r) return line(a, 'Asked since'); const open = dialog.open === id && r.u;
+        return `<div class="rrow">${line(a, reuseWhy(a, r), `${r.u ? `<button class="lnk t" data-act="resopen" data-id="${id}">${open ? 'Hide' : 'Show'}</button>` : ''}<button class="chip" data-act="anyway" data-id="${id}" data-keep="1">Ask anyway</button>`)}${open ? `<div class="md rbody inset">${r.u.html}</div>` : ''}</div>`; }).join('')}</div>` : ''}
       ${R.skipped.length ? `<h5>Skipped</h5><div class="list">${R.skipped.map(([id, why]) => { const a = ag(id); return `<div class="row skip"><span class="dot busy"></span>${where(a)}<b>${esc(a.id)}</b><span class="why">${esc(why)}</span></div>`; }).join('')}</div>` : ''}
       <div class="acts"><button class="chip pri" data-act="dlgcancel">Done</button></div></div></div>`;
   }
@@ -846,24 +832,24 @@ function dialogHtml() {
   const run = running();
   const skip = a => a.openAsk ? 'Waiting on you: answer it instead' : !a.via ? 'Read-only: not in tmux or herdr' : a.menu ? 'At a prompt' : null;
   const ok = run.filter(a => !skip(a));
-  const yes = ok.filter(a => !recent(a) && !reuseOf(a)), soon = ok.filter(recent), reuse = ok.filter(a => !recent(a) && reuseOf(a)), no = run.filter(skip);
+  const yes = ok.filter(a => !shownOf(a)), soon = ok.filter(pending), reuse = ok.filter(a => !pending(a) && reuseOf(a)), no = run.filter(skip);
   if (!dialog.sel) dialog.sel = new Set(yes.map(a => a.id));
   const n = dialog.sel.size;
   const row = (a, checked, extra) => `<label class="row"><input type="checkbox" data-act="pick" data-id="${a.id}" ${checked ? 'checked' : ''}><span class="dot busy"></span>${where(a)}<b>${esc(a.id)}</b><span class="act">${esc(a.act)}</span>${extra || ''}</label>`;
   return `<div class="scrim" data-act="dlgcancel"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="dh"><h3 id="dh">Ask all running agents for status?</h3>
-    <p>Switchboard types your status prompt into each ticked agent. Busy agents read it when they finish their current step. Agents with an update under ${reuseMin} minutes old show that update instead; tick one to ask it anyway.</p>
-    <h5>Will be asked</h5><div class="list">${yes.map(a => row(a, dialog.sel.has(a.id))).join('') || '<div class="row skip">None</div>'}${soon.map(a => row(a, dialog.sel.has(a.id), `<span class="why" style="color:var(--teal)">asked ${ago(nowMin() - a.asked.t)}, no reply yet</span>`)).join('')}</div>
+    <p>Switchboard types your status prompt into each ticked agent. Busy agents read it when they finish their current step. Agents with an update under ${reuseMin} minutes old show that update instead; agents still waiting for a reply aren't asked twice. Tick one to ask it anyway.</p>
+    <h5>Will be asked</h5><div class="list">${yes.map(a => row(a, dialog.sel.has(a.id))).join('') || '<div class="row skip">None</div>'}${soon.map(a => row(a, dialog.sel.has(a.id), `<span class="why" style="color:var(--teal)">asked at ${hhmm(a.asked.t)}, no reply yet</span>`)).join('')}</div>
     ${reuse.length ? `<h5>Will show their recent update</h5><div class="list">${reuse.map(a => { const r = reuseOf(a); return row(a, dialog.sel.has(a.id), `<span class="why" style="color:var(--teal)">status from ${hhmm(r.u.t)}, ${oldShort(r.age)}</span>`); }).join('')}</div>` : ''}
     ${no.length ? `<h5>Skipped</h5><div class="list">${no.map(a => `<div class="row skip"><span class="dot busy"></span>${where(a)}<b>${esc(a.id)}</b><span class="why">${skip(a)}</span></div>`).join('')}</div>` : ''}
-    <div class="acts"><button class="chip" data-act="dlgcancel">Cancel</button><button class="chip pri" data-act="askallgo">${allLabel(n, reuse.filter(a => !dialog.sel.has(a.id)).length)}</button></div></div></div>`;
+    <div class="acts"><button class="chip" data-act="dlgcancel">Cancel</button><button class="chip pri" data-act="askallgo">${allLabel(n, [...soon, ...reuse].filter(a => !dialog.sel.has(a.id)).length)}</button></div></div></div>`;
 }
 function allLabel(n, m) { return n && m ? `Ask ${n}, show ${m}` : n ? `Ask ${n} agent${n === 1 ? '' : 's'}` : m ? `Show ${m} update${m === 1 ? '' : 's'}` : 'Done'; }
 function askAllGo() {
   const run = running(), skip = a => a.openAsk ? 'Waiting on you' : !a.via ? 'Read-only' : a.menu ? 'At a prompt' : null;
   const R = { t: nowMin(), asked: [], shown: [], skipped: run.filter(skip).map(a => [a.id, skip(a)]) };
   for (const a of run.filter(a => !skip(a))) {
-    if (dialog.sel.has(a.id)) { doAsk(a, 'all', true, !!reuseOf(a) || recent(a)); R.asked.push(a.id); }
-    else if (reuseOf(a)) R.shown.push(a.id);
+    if (dialog.sel.has(a.id)) { doAsk(a, 'all', true, !!shownOf(a)); R.asked.push(a.id); }
+    else if (shownOf(a)) R.shown.push(a.id);
   }
   dialog = { kind: 'allres', res: R };
   render();
@@ -897,7 +883,7 @@ function panelHtml(p) {
 
 // ---------- scenes and their notes ----------
 const SCENES = [
-  { k: 'header', n: 1, label: 'Agent header', go: () => { view = { kind: 'thread', id: 'claymore-b8' }; tipFor = 'claymore-b8'; splitOpen = variant === 'b'; }, hl: () => variant === 'a' ? '.head .hask' : '.split' },
+  { k: 'header', n: 1, label: 'Agent header', go: () => { view = { kind: 'thread', id: 'claymore-b8' }; tipFor = 'claymore-b8'; }, hl: () => '.head .hask' },
   { k: 'sidebar', n: 2, label: 'Sidebar', go: () => { view = { kind: 'thread', id: 'stretch-3f' }; }, after: () => openCtx('cutlass'), hl: () => '.menu' },
   { k: 'home', n: 3, label: 'Home feed', go: () => { view = { kind: 'home' }; homeFilter = null; }, hl: () => '#runtile' },
   { k: 'message', n: 4, label: 'The message sent', go: () => { view = { kind: 'settings' }; }, hl: () => '#promptrow' },
@@ -917,22 +903,34 @@ function openCtx(id) {
 const NOTES = {
   header: { title: 'The agent header', parts: [
     '<b>The button</b> sits in the header\'s icon group, before the bell and the trash: Ask for status, mute, remove. The destructive one stays last. The icon is the thread\'s speech bubble with the feed\'s "update" arrow inside it, at the size and style of the bell (<code>.bell</code>, <code>.htrash</code>).',
-    '<b>The tooltip</b> says what it does, its shortcut and where the text goes: "Ask for status (⇧⌘U). Types your status prompt into tmux pane claymore:1." For a busy agent it adds "It\'s busy, so the message waits in Claude\'s queue." The <code>aria-label</code> is the same text.',
+    '<b>The tooltip</b> shows on hover and on keyboard focus, in two lines: what clicking does, then the detail. "Ask claymore-b8 for status (⇧⌘U)" / "Types your status prompt into tmux pane claymore:1. It\'s busy, so it waits in Claude\'s queue." When it can\'t be used, it gives the reason. When the reuse rule applies (part 6), it reads "Showing the update from 14:02 (3 min ago)". It is the app\'s own tooltip, not the native <code>title</code>: that one is slow and doesn\'t show on disabled controls. The <code>aria-label</code> carries the same text.',
+    '<b>Hover and focus states:</b> hover gives a teal tint and a thin teal ring; keyboard focus gives a 2 px teal outline. Both use the palette variables, so they work in light and dark. A disabled icon is dimmed, shows a grey tint on hover, and its tooltip still gives the reason.',
+    '<b>The same icon everywhere.</b> Sidebar rows, the Running now tile and the home feed\'s cards use this exact button: the same icon, tooltip, states and badge. Only "Ask all running for status…" and "Ask anyway" are text buttons, because they are different actions.',
     '<b>One click</b> sends <code>status.prompt</code> through the same <code>send()</code> the composer uses, with the same checks (the pane still runs this Claude and isn\'t showing a menu) and a receipt in the thread.',
     '<b>It marks the reply itself.</b> Today a reply is marked only when your text matches <code>isStatusRequest</code> (<code>src/main/asks/rules.ts</code>). The suggested default, "Quick status update: …", <b>doesn\'t match</b>: it starts with "quick". So <code>agent.askStatus</code> passes a status flag to <code>send()</code>, which adds the session to <code>wantUpdate</code> whatever the words.',
     '<b>Disabled</b> uses <code>aria-disabled</code>, not <code>disabled</code>, so the tooltip still shows the reason, keyboard focus still reaches it, and a click shows the reason as a toast.',
-    '<b>After asking</b>, while no reply has come, for 2 minutes the icon becomes a pill: "Asked just now", then "Asked 1 min ago". After that the icon keeps a small teal dot until the reply arrives.',
-    '<b>After the reply</b>, for <code>status.reuseWithinMin</code> minutes (5) the icon becomes an outlined pill, "Status 3 min old": clicking shows that update rather than asking again (part 6). docs-91 shows it now.',
-  ], side: () => `<h2>Two placements</h2><table class="cmp"><thead><tr><th></th><th>A · Icon button in the header <span class="pick">Pick</span></th><th>B · Split Send button</th></tr></thead><tbody>
+    '<b>After asking</b>, until the reply arrives, the icon carries a <b>filled teal dot</b>, and its tooltip says "Asked eval-runner-12 at 14:04 (1 min ago); no reply yet". Clicking shows that, with Ask anyway, instead of typing a second copy. This replaces the earlier 2-minute "Ask again?" confirm.',
+    '<b>When the reuse rule applies</b> (part 6), the icon turns teal with a <b>hollow ring</b> badge, and the tooltip says "Showing the update from 14:02 (3 min ago)" or "… nothing has changed since". docs-91 and stretch-3f show it now.',
+  ], side: () => `<h2>Placement: the header button <span class="pick">Chosen</span></h2>
+      <p>The icon button in the agent header, before the bell and the trash: one click, always visible, and still there (disabled, with the reason) when the agent can't take text. Hover each icon below for its tooltip; they're live.</p>
+      <div class="icons">
+        <div class="r"><b>Ready</b>${headAskBtn(ag('infra-tf-5e'))}<span>infra-tf-5e, idle</span></div>
+        <div class="r"><b>Ready, busy</b>${headAskBtn(ag('claymore-b8'))}<span>claymore-b8: it waits in Claude's queue</span></div>
+        <div class="r"><b>Asked, no reply yet</b>${headAskBtn(ag('eval-runner-12'))}<span>filled dot</span></div>
+        <div class="r"><b>Shows the last update</b>${headAskBtn(ag('docs-91'))}<span>hollow ring: docs-91, 3 min old</span></div>
+        <div class="r"><b>Shows the last update</b>${headAskBtn(ag('stretch-3f'))}<span>hollow ring: stretch-3f, nothing changed</span></div>
+        <div class="r"><b>Disabled</b>${headAskBtn(ag('legacy-81'))}<span>legacy-81, read-only: the tooltip gives the reason</span></div>
+      </div>
+      <details class="rej"><summary>Considered and rejected: B, a split Send button with Ask for status in its menu</summary>
+      <table class="cmp" style="margin-top:8px"><thead><tr><th></th><th>A · Icon button in the header</th><th>B · Split Send button</th></tr></thead><tbody>
       <tr><td>Clicks</td><td>One. Also <kbd>⇧⌘U</kbd>.</td><td>Two: open the arrow, then choose.</td></tr>
       <tr><td>Found by</td><td>Always visible, with a tooltip</td><td>Only people who open the arrow next to Send</td></tr>
       <tr><td>Can't type</td><td>Stays, disabled, with the reason</td><td>Gone: a read-only or offline agent has no composer, only a notice</td></tr>
-      <tr><td>Fits with</td><td>The bell and the trash, the agent's other one-click actions</td><td>Sending, but a menu on Send is unusual next to "Enter to send"</td></tr>
       <tr><td>Elsewhere</td><td>The same icon goes on sidebar rows and Running now</td><td>The sidebar and home feed still need their own button</td></tr>
-      <tr><td>Costs</td><td>A third icon in the header; the icon has to be learnt from its tooltip</td><td>The composer row gets busier; a mis-click on the arrow</td></tr></tbody></table>
-      <p style="margin-top:10px"><b>Recommendation: A.</b> The point is one click from wherever you are. B hides it behind a menu, and the same icon is needed in the sidebar and home feed anyway, so B doesn't save a concept. Switch between them with <b>Placement</b> above the window.</p>` },
+      <tr><td>Costs</td><td>A third icon in the header</td><td>A busier composer row; a menu on Send is unusual next to "Enter to send"</td></tr></tbody></table>
+      <p style="margin-top:8px">Rejected: it hides a one-click action behind a menu, and it doesn't save a concept, since the sidebar and home feed need the icon anyway.</p></details>` },
   sidebar: { title: 'The sidebar', parts: [
-    '<b>On hover</b> (or keyboard focus), a small Ask for status button replaces the row\'s time at its right end. The row is a <code>&lt;button&gt;</code>, so the icon is a sibling laid over it, inside the wrapper G5\'s swipe-to-remove already adds. No nested buttons. The mock pins it on claymore-b8; hover any other row.',
+    '<b>On hover</b> (or keyboard focus), the header\'s Ask for status icon replaces the row\'s time at its right end, with the same tooltip, badge and hover state. The row is a <code>&lt;button&gt;</code>, so the icon is a sibling laid over it, inside the wrapper G5\'s swipe-to-remove already adds. No nested buttons. The mock pins it on claymore-b8; hover any other row.',
     '<b>Right-click</b> opens the row\'s context menu: Open, <b>Ask for status ⇧⌘U</b>, Show in terminal, Mute, Remove. In the app it\'s a native <code>Menu.popup</code>. Disabled items show the reason as a <code>sublabel</code> (macOS 14.4 and later) and in the label\'s tooltip before that. The mock opens it on cutlass. Right-click ae-d2, legacy-81, ingest-4c or sw-api-2a to see the disabled reasons. Where clicking would show the previous update instead (part 6), the line under it says so: "Shows the status from 13:54: nothing since".',
     '<b>While waiting</b> for the reply, the row shows a teal Ask for status icon in place of its time. eval-runner-12 shows it now. It goes when the reply arrives.',
     '<b>Swipe to remove</b> doesn\'t change. The hover button hides while a row is slid open.',
@@ -941,13 +939,13 @@ const NOTES = {
     '<b>Not on "Waiting on you" rows.</b> Those agents asked you something. Asking them for status on top of that muddles the answer, so the button is there only through the context menu.',
   ] },
   home: { title: 'The home feed', parts: [
-    '<b>Running now</b>: each agent gets the Ask for status icon at the end of its row. The tile can\'t stay a <code>&lt;button&gt;</code> (in the home feed mockup it is one) because it now holds buttons. It becomes a <code>&lt;div&gt;</code> with a "Show all" link for the filter.',
+    '<b>Running now</b>: each agent gets the header\'s Ask for status icon at the end of its row, with the same tooltip and hover state. Hover one: "Ask claymore-b8 for status (⇧⌘U)", the reason when it\'s disabled (legacy-81), or "Asked eval-runner-12 at 14:04 …; no reply yet". The tile can\'t stay a <code>&lt;button&gt;</code> (in the home feed mockup it is one) because it now holds buttons. It becomes a <code>&lt;div&gt;</code> with a "Show all" link for the filter.',
     '<b>"Ask all running for status…"</b> is at the foot of the tile, and as a primary button above the Running now filter (click "Show all").',
-    '<b>The confirmation</b> applies part 6\'s rule per agent. "Will be asked" is ticked. "Will show their recent update" lists agents with an update under 5 minutes old (docs-91, from 14:02), not ticked: tick one to ask it anyway. Agents asked in the last 2 minutes with no reply yet are listed, not ticked. "Skipped" gives the reason: <b>waiting on you</b> (answer it instead), <b>read-only</b>, or at a prompt. The button counts both: "Ask 2, show 1".',
+    '<b>The confirmation</b> applies part 6\'s rule per agent. "Will be asked" is ticked. "Will show their recent update" lists agents with an update under 5 minutes old (docs-91, from 14:02), not ticked: tick one to ask it anyway. Agents asked with no reply yet are listed, not ticked, so they aren\'t asked twice. "Skipped" gives the reason: <b>waiting on you</b> (answer it instead), <b>read-only</b>, or at a prompt. The button counts both: "Ask 2, show 1".',
     '<b>The result</b> lists what happened: who was asked (and whether it\'s queued), who showed a recent update and why ("Showing the status from 14:02, which you got 3 minutes ago."), each with <b>Show</b> (the update, in full, in place) and <b>Ask anyway</b>, and who was skipped.',
     '<b>Running agents are busy</b>, so only the 5-minute reason can apply to them. "Nothing has changed" needs an idle agent.',
     '<b>After asking</b>, each thread gets its receipt. Now gets an "Asked for status · waiting for the reply" line per agent (dashed, teal) until its reply arrives. The reply arrives as an update card in "New since you last looked".',
-    '<b>Update cards</b> and finished turns get an "Ask for status" chip too. A finished turn is often where you want to ask "and now?". Each update card shows its age ("14:02 · 3 min old"). When Ask for status would show that very card, the card says so ("Ask for status shows the status from 13:54: …") and its chip is <b>Ask anyway</b>.',
+    '<b>Update cards</b> and finished turns get the Ask for status icon too. A finished turn is often where you want to ask "and now?". Each update card shows its age ("14:02 · 3 min old"). When Ask for status would show that very card, the card says so ("Ask for status shows the status from 13:54: …") and the icon gives way to an <b>Ask anyway</b> button.',
   ], trade: [
     '<b>Ask all is a broadcast.</b> It types into several panes at once, so it always confirms. It is never one click.',
     '<b>Only running agents</b> are asked. An idle agent has finished its turn, and its last message already says where it is. An idle agent can still be asked one at a time.',
@@ -975,15 +973,15 @@ const NOTES = {
       ${stateRow('Idle', 'infra-tf-5e', 'Types the prompt. The reply is usually quick. The receipt is plain.')}
       ${stateRow('Busy', 'claymore-b8', "Types the prompt. Claude Code queues typed input while it works. The tooltip and receipt both say it waits in Claude's queue.")}
       ${stateRow('Remote', 'cutlass', 'Exactly the same, over the machine\'s SSH connection. The receipt says "over SSH". A dropped connection holds the send like any other. cutlass was unreachable for 3 minutes since its last update, so it asks fresh and says why (part 6).')}
-      ${stateRow('Asked, no reply yet', 'eval-runner-12', 'For 2 minutes the button reads "Asked 1 min ago". Clicking it asks "Ask eval-runner-12 again?" first. Try it.')}
-      ${stateRow('Recent update', 'docs-91', 'For 5 minutes after a reply, clicking shows that update instead of asking (part 6).')}
+      ${stateRow('Asked, no reply yet', 'eval-runner-12', 'A filled dot. Clicking shows "Waiting for its reply: asked at 14:04, 1 minute ago" with Ask anyway, instead of typing a second copy. Try it.')}
+      ${stateRow('Recent update', 'docs-91', 'A hollow ring. For 5 minutes after a reply, clicking shows that update instead of asking (part 6).')}
       ${stateRow('At a prompt', 'ae-d2', 'Disabled: "It\'s showing a permission prompt. Answer that first." Free text is never typed into a menu (spec 6.5).')}
       ${stateRow('Read-only', 'legacy-81', 'Disabled: "It isn\'t in tmux or herdr, so Switchboard can read it but can\'t type into it."')}
       ${stateRow('Ended', 'ingest-4c', 'Disabled: "The session has ended. Resume it to ask for status."')}
       ${stateRow('Machine signed out', 'sw-api-2a', 'Disabled: "stretch-dev is signed out. Sign in to AWS to reach this agent."')}
-      </tbody></table><p style="margin-top:8px">The buttons in this table work too. <b>Clock +1 min</b> (top) makes "Asked, no reply yet" expire; <b>+5 min</b> takes docs-91 past its 5 minutes.</p>` },
+      </tbody></table><p style="margin-top:8px">The buttons in this table work too. <b>+5 min</b> (top) takes docs-91 past its 5 minutes. Hover any icon for its tooltip.</p>` },
   again: { title: 'Asking again', parts: [
-    '<b>When it doesn\'t send.</b> Clicking Ask for status shows the previous update instead of typing anything if either: (a) the last status update from that agent arrived under <code>status.reuseWithinMin</code> minutes ago (5); or (b) it is <b>certain</b> the agent has done nothing since that update. Checked in that order, after the "asked, no reply yet" check (part 5).',
+    '<b>When it doesn\'t send.</b> Clicking Ask for status shows the previous update instead of typing anything if either: (a) the last status update from that agent arrived under <code>status.reuseWithinMin</code> minutes ago (5); or (b) it is <b>certain</b> the agent has done nothing since that update. Checked in that order, after one more check: if you asked and no reply has come yet, it shows that ("Waiting for its reply", with Ask anyway). That replaces the earlier 2-minute "Ask again?" confirm.',
     '<b>Certain means all of these</b>, from the update until now: Switchboard has read the transcript right to its end; there are no lines after the update (no messages, no tool calls, and file edits are tool calls); the session was idle the whole time, seen without a gap; and nothing in the "not certain" list below happened. If any one fails, it sends a new request as normal.',
     '<b>What it shows.</b> The previous update, in full, with your question above it, pinned under the header when you\'re in the thread, or in a dialog from the sidebar, Home or the palette. Its chip says how old it is: "From 13:54 · 11 min old". <b>Show in thread</b> scrolls to the original.',
     '<b>Two reasons, two sentences.</b> Recent: "Showing the status from 14:02, which you got 3 minutes ago.", and, if it has done things since, "It has kept working since: 2 new transcript lines." Unchanged: "Showing the status from 13:54: stretch-3f hasn\'t done anything since then (no new messages or tool calls).", then the evidence: "Read its transcript up to 14:05 · no new lines since 13:54 · idle the whole time."',
@@ -991,7 +989,7 @@ const NOTES = {
     '<b>When it can\'t be sure, it says so.</b> A fresh request because of a gap gets a line in its receipt: "Asked fresh: cutlass was unreachable from 13:48 to 13:51, so Switchboard can\'t be sure cutlass did nothing since 13:40." Click cutlass\'s or billing-sync-7a\'s button to see it.',
     '<b>Nothing is logged</b> when an update is shown instead: nothing happened in the pane, so the thread gets no receipt.',
   ], side: () => `<h2>States</h2><table class="states"><thead><tr><th>Case</th><th>Button</th><th>What clicking does</th></tr></thead><tbody>
-      ${stateRow('Recent update', 'docs-91', 'Shows the 14:02 update: "Showing the status from 14:02, which you got 3 minutes ago. It has kept working since." The pill reads "Status 3 min old".')}
+      ${stateRow('Recent update', 'docs-91', 'Shows the 14:02 update: "Showing the status from 14:02, which you got 3 minutes ago. It has kept working since." The icon has a hollow ring.')}
       ${stateRow('Nothing changed, certain', 'stretch-3f', 'Shows the 13:54 update: "stretch-3f hasn\'t done anything since then (no new messages or tool calls)." It\'s showing above.')}
       ${stateRow('Not certain: machine unreachable', 'cutlass', 'Asks fresh. Its 13:40 update had no lines after it, but cutlass was unreachable for 3 minutes, so it can\'t be sure the session stayed idle.')}
       ${stateRow('Not certain: session restarted', 'billing-sync-7a', 'Asks fresh. The session restarted at 13:58 (claude --resume), after its 13:27 update.')}
@@ -1056,6 +1054,11 @@ It's busy, so the message waits in Claude's queue. The reply will show in Switch
 <span class="d">Showing the status from ${hhmm(-3)}, which you got 3 minutes ago. It has kept working since: 1 new transcript line. Not asked again; --fresh asks.</span>
 **Done:** sections 1 and 2. **Now:** section 3, SSO setup. **Blocked:** no.
 
+<span class="p">$</span> switchboard status eval-runner-12
+<span class="d">Asked at ${hhmm(-1)}, 1 minute ago; eval-runner-12 hasn't replied yet. Not asked again; --fresh asks.</span>
+<span class="p">$</span> echo $?
+0
+
 <span class="p">$</span> switchboard status docs-91 --fresh
 Asked docs-91 for status at ${hhmm(0)}. Typed into tmux pane docs:0, over SSH.
 It's busy, so the message waits in Claude's queue. The reply will show in Switchboard.
@@ -1104,8 +1107,27 @@ function renderScenes() {
   document.getElementById('scenes').innerHTML = SCENES.map(s => `<button type="button" data-scene="${s.k}" aria-pressed="${s.k === scene}"><span class="n">${s.n}</span>${s.label}</button>`).join('');
 }
 
+// ---------- tooltip ----------
+function showTip(el) {
+  const f = document.getElementById('ftip'), r = el.getBoundingClientRect();
+  f.innerHTML = `<b>${esc(el.dataset.tip)}</b>${el.dataset.tip2 ? `<span>${esc(el.dataset.tip2)}</span>` : ''}`;
+  f.hidden = false;
+  const fw = f.offsetWidth, fh = f.offsetHeight;
+  const x = Math.max(6, Math.min(r.left + r.width / 2 - fw / 2, window.innerWidth - fw - 6));
+  const y = r.bottom + 8 + fh > window.innerHeight - 6 ? r.top - fh - 8 : r.bottom + 8;
+  f.style.left = Math.round(x) + 'px'; f.style.top = Math.round(y) + 'px';
+}
+const hideTip = () => { const f = document.getElementById('ftip'); if (f) f.hidden = true; };
+const tipEl = e => e.target && e.target.closest ? e.target.closest('[data-tip]') : null;
+document.addEventListener('mouseover', e => { try { const el = tipEl(e); if (el) showTip(el); } catch (err) { showError(err.message); } });
+document.addEventListener('mouseout', e => { const el = tipEl(e); if (el && !(e.relatedTarget && el.contains(e.relatedTarget))) hideTip(); });
+document.addEventListener('focusin', e => { try { const el = tipEl(e); if (el) showTip(el); } catch (err) { showError(err.message); } });
+document.addEventListener('focusout', e => { if (tipEl(e)) hideTip(); });
+window.addEventListener('scroll', () => { if (!tipFor) hideTip(); }, true);
+
 // ---------- render ----------
 function render() {
+  hideTip();
   const main = document.getElementById('main');
   const sc = document.getElementById('scroll'), top = sc ? sc.scrollTop : null, prevKind = main.dataset.v;
   const key = view.kind + ':' + (view.id || '');
@@ -1119,8 +1141,8 @@ function render() {
   ov.innerHTML = (menu ? ctxMenu() : '') + (dialog ? dialogHtml() : '') + (palette ? paletteHtml() : '') +
     (panels.length ? `<div class="stack">${panels.slice(0, 3).map(panelHtml).join('')}</div>` : '') + (toastMsg ? `<div class="toast" role="status">${esc(toastMsg)}</div>` : '');
   document.getElementById('ovbtn').setAttribute('aria-pressed', view.kind === 'home');
-  document.querySelectorAll('[data-variant]').forEach(b => b.setAttribute('aria-pressed', b.dataset.variant === variant));
   renderScenes(); renderExtra(); renderAnnos();
+  if (tipFor) { const el = document.querySelector('.head .aski'); if (el) showTip(el); } // part 1 opens with the tooltip showing
   // A new reply flashes once, the first time it is drawn on screen.
   if (view.kind === 'thread') ag(view.id).msgs.forEach(m => { m.fresh = false; });
   if (view.kind === 'home') S.feed.forEach(i => { i.fresh = false; });
@@ -1129,9 +1151,9 @@ function render() {
   ov.querySelectorAll('.countdown').forEach(c => c.addEventListener('animationend', () => { panels = panels.filter(p => String(p.key) !== c.dataset.key); render(); }, { once: true }));
 }
 function goScene(k, highlight = true) {
-  scene = k; menu = dialog = palette = shown = null; panels = []; splitOpen = false;
+  scene = k; menu = dialog = palette = shown = null; panels = [];
   const s = SCENES.find(x => x.k === k);
-  s.go(); setHash(k + (variant === 'b' ? '-b' : '')); render();
+  s.go(); setHash(k); render();
   if (s.after) s.after();
   if (highlight) { const el = document.querySelector(s.hl()); if (el) { el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2700); } }
 }
@@ -1162,16 +1184,13 @@ try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change
 // ---------- events ----------
 document.addEventListener('click', e => { try { onClick(e); } catch (err) { showError(err.message); } });
 function onClick(e) {
-  const t = e.target.closest('[data-act], [data-scene], [data-variant], [data-theme-set], #reset, #skip, #skip5');
+  const t = e.target.closest('[data-act], [data-scene], [data-theme-set], #reset, #skip, #skip5');
   if (menu && !(t && t.closest('.menu'))) { menu = null; if (!t) return render(); }
   if (palette && !(t && t.closest('.pal'))) { palette = null; if (!t) return render(); }
-  if (splitOpen && !(t && (t.closest('.split')))) { splitOpen = false; if (!t) return render(); }
   if (tipFor) { tipFor = null; if (!t) return render(); }
   if (!t) return;
   if (menu && t.closest('.menu') && t.getAttribute('aria-disabled') !== 'true') menu = null;
-  if (splitOpen && t.closest('.split .menu') && t.getAttribute('aria-disabled') !== 'true') splitOpen = false;
   if (t.dataset.scene) return goScene(t.dataset.scene);
-  if (t.dataset.variant) { variant = t.dataset.variant; if (scene === 'header') { tipFor = 'claymore-b8'; splitOpen = variant === 'b'; } store.set('sb.askstatus.variant', variant); setHash(scene + (variant === 'b' ? '-b' : '')); render(); const s = SCENES.find(x => x.k === scene); if (scene === 'header') { const el = document.querySelector(s.hl()); if (el) { el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2700); } } return; }
   if (t.dataset.themeSet) { themePref = t.dataset.themeSet; store.set('sb.askstatus.theme', themePref); return applyTheme(); }
   if (t.id === 'reset') { seed(); promptText = DEFAULT_PROMPT; reuseMin = 5; SKEW = 0; return goScene(scene, false); }
   if (t.id === 'skip' || t.id === 'skip5') { const n = t.id === 'skip' ? 1 : 5; SKEW += n; return toast(`The mock clock moved on ${n} minute${n === 1 ? '' : 's'}: it is now ${hhmm(nowMin())}.`); }
@@ -1182,7 +1201,6 @@ function onClick(e) {
     case 'settings': view = { kind: 'settings' }; return render();
     case 'open': if (t.dataset.key) panels = panels.filter(p => String(p.key) !== t.dataset.key); dialog = null; return openThread(t.dataset.id);
     case 'ask': return askStatus(t.dataset.id, 'button');
-    case 'again': dialog = null; doAsk(a, 'button', false, true); return render();
     case 'anyway': if (!t.dataset.keep) dialog = null; shown = null; doAsk(a, 'button', !!t.dataset.keep, true); return render();
     case 'hideshown': shown = null; return render();
     case 'jumpupd': { const u = lastUpd(a), el = u && document.querySelector(`.m.upd[data-upd="${u.t}"]`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1900); } return; }
@@ -1195,7 +1213,6 @@ function onClick(e) {
     case 'filter': homeFilter = homeFilter === t.dataset.k ? null : t.dataset.k; return render();
     case 'read': { const i = S.feed.find(x => x.agent === t.dataset.id && String(x.t) === t.dataset.t); if (i) i.isNew = false; return render(); }
     case 'jump': { const el = document.querySelector(`.m.me[data-ts="${t.dataset.ts}"]`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1900); } return; }
-    case 'split': splitOpen = !splitOpen; return render();
     case 'closepanel': panels = panels.filter(p => String(p.key) !== t.dataset.key); return render();
     case 'runcmd': return runCmd(t.dataset.cmd);
     case 'resetprompt': promptText = DEFAULT_PROMPT; return render();
@@ -1233,7 +1250,7 @@ document.addEventListener('input', e => {
 document.addEventListener('keydown', e => { try { onKey(e); } catch (err) { showError(err.message); } });
 function onKey(e) {
   const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
-  if (e.key === 'Escape') { if (palette || menu || dialog || splitOpen) { palette = menu = dialog = null; splitOpen = false; return render(); } }
+  if (e.key === 'Escape') { if (palette || menu || dialog) { palette = menu = dialog = null; return render(); } }
   if (mod && e.shiftKey && k === 'p') { e.preventDefault(); palette = { q: '>', sel: 0 }; menu = null; return render(); }
   if (mod && e.shiftKey && k === 'u') { e.preventDefault(); if (view.kind === 'thread') return askStatus(view.id, 'key'); return toast('⇧⌘U asks the open agent. Open one first, or use Ask all from Running now.'); }
   if (palette && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); palette.sel = Math.max(0, Math.min(palette.list.length - 1, palette.sel + (e.key === 'ArrowDown' ? 1 : -1))); document.getElementById('pall').innerHTML = palList(); return; }
@@ -1242,9 +1259,7 @@ function onKey(e) {
 
 // ---------- start ----------
 try {
-  const sv = store.get('sb.askstatus.variant'); if (sv === 'a' || sv === 'b') variant = sv;
-  const [hs, hv] = getHash().split('-');
-  if (hv === 'b') variant = 'b';
+  const hs = getHash().split('-')[0];
   if (SCENES.some(s => s.k === hs)) scene = hs;
   let framed = false; try { framed = window.self !== window.top; } catch { framed = true; }
   if (framed || window.lavish) document.getElementById('lavish-hint').hidden = false;
