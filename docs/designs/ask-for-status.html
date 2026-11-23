@@ -129,7 +129,24 @@
   .hask[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
   .hask[aria-disabled="true"]:hover { background: none; color: var(--ink-2); }
   .hask.pill { display: inline-flex; gap: 5px; padding: 0 8px 0 5px; line-height: 1; font: 600 11.5px var(--ui); color: var(--teal); background: var(--teal-soft); border-radius: 999px; }
+  .hask.pill.soft { background: transparent; box-shadow: inset 0 0 0 1px var(--teal); }
   .hask.pending { position: relative; }
+  /* The previous update, shown instead of asking again: pinned under the header, or in a dialog elsewhere. */
+  .main.thr { grid-template-rows: auto auto minmax(0,1fr) auto; }
+  .pins:empty { display: none; }
+  .reuse { margin: 10px 18px 2px; border: 1px solid var(--line); border-left: 3px solid var(--teal); border-radius: 10px; background: var(--card); padding: 9px 12px 10px; display: grid; gap: 3px; max-height: 300px; overflow-y: auto; box-shadow: 0 6px 18px -14px var(--shadow); }
+  .dlg .reuse { margin: 0; max-height: 380px; box-shadow: none; }
+  .reuse .rh { display: flex; gap: 7px; align-items: center; color: var(--teal); font-size: 12px; }
+  .reuse .rh .x, .dlgh .x { border: 0; background: none; color: var(--ink-3); font-size: 16px; line-height: 1; padding: 0 4px; border-radius: 5px; }
+  .agechip { font-size: 11px; font-weight: 600; color: var(--ink-2); background: var(--tint-2); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+  .rwhy { font-weight: 600; font-size: 13px; color: var(--ink); }
+  .rwhy.small { font-size: 12px; font-weight: 500; color: var(--teal); margin-top: 4px; }
+  .rmore { font-size: 12px; color: var(--ink-2); }
+  .reuse .asked { margin: 4px 0 2px; }
+  .rbody { border-top: 1px solid var(--line); padding-top: 6px; }
+  .rbody.inset { margin: 2px 6px 6px 30px; border: 0; padding: 6px 10px; background: var(--bar-2); border-radius: 8px; font-size: 12.5px; }
+  .dlg.wide { width: 560px; }
+  .dlgh { display: flex; gap: 7px; align-items: center; margin-bottom: 8px; font-size: 13px; }
   .hask.pending::after { content: ""; position: absolute; right: 1px; top: 1px; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 2px var(--win); }
   .msgs { padding: 14px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 11px; min-height: 0; }
   .m { max-width: 88%; }
@@ -235,6 +252,7 @@
   .arow .hint { display: block; font-size: 12px; color: var(--ink-2); margin-top: 2px; }
   .aed { display: grid; gap: 6px; justify-items: stretch; min-width: 0; }
   .aed .r { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+  .aed input[type=number] { font: inherit; font-size: 12.5px; width: 70px; border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 6px; background: var(--field); color: var(--ink); }
   .aed select { font: inherit; font-size: 12.5px; border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 6px; background: var(--field); color: var(--ink); }
   .aed textarea { font: inherit; font-size: 12.5px; line-height: 18px; border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--field); color: var(--ink); resize: vertical; min-height: 56px; width: 100%; }
   .amod { font-size: 11px; font-weight: 600; color: var(--teal); }
@@ -371,7 +389,7 @@
       <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
       <button type="button" data-theme-set="system" aria-pressed="true">System</button>
     </span>
-    <span class="seg"><button type="button" id="skip" title="Moves the mock clock on, so &quot;Asked 1 min ago&quot; expires">Clock +1 min</button><button type="button" id="reset">Reset</button></span>
+    <span class="seg"><button type="button" id="skip" data-n="1" title="Moves the mock clock on 1 minute">Clock +1 min</button><button type="button" id="skip5" title="Moves the mock clock on 5 minutes, past status.reuseWithinMin">+5 min</button><button type="button" id="reset">Reset</button></span>
   </div>
   <nav class="scenes" id="scenes" aria-label="Parts of the design"></nav>
   <div class="win" id="win">
@@ -453,54 +471,108 @@ const REPLIES = {
   cutlass: `<h4>Filters panel</h4><div class="tbl"><table><thead><tr><th>Part</th><th>State</th></tr></thead><tbody><tr><td>Layout B from the review</td><td>Built</td></tr><tr><td>Saved filters</td><td>In progress</td></tr><tr><td>Keyboard shortcuts</td><td>Not started</td></tr></tbody></table></div><p>Nothing is blocking me. I'm between steps, so I'll carry on with saved filters.</p>`,
   'stretch-3f': `<h4>Permit export</h4><ul><li><b>Done:</b> all 3 passes, and the totals match last month's export.</li><li><b>Now:</b> nothing. I finished the turn.</li><li><b>Blocked:</b> no.</li></ul>`,
   'eval-runner-12': `<p><b>Done:</b> batches 1 to 7: 94.0% pass. <b>Now:</b> batch 8 of 12. <b>Blocked:</b> no. About 35 minutes to go.</p>`,
+  'billing-sync-7a': `<p><b>Done:</b> the invoice sync job and its retry. <b>Now:</b> nothing; I picked up where I was after the restart and the queue is empty. <b>Blocked:</b> no.</p>`,
+  'infra-tf-5e': `<p><b>Done:</b> the plan: 3 to add, 0 to change, 0 to destroy. <b>Now:</b> waiting for you to say apply. <b>Blocked:</b> only on that.</p>`,
+  'ui-tests-3b': `<p><b>Done:</b> 48 of 120 Playwright tests, all passing. <b>Now:</b> the settings pages. <b>Blocked:</b> no. About 15 minutes left.</p>`,
 };
+const OLD_CUTLASS = '<p><b>Done:</b> layout B from the review. <b>Now:</b> starting on saved filters. <b>Blocked:</b> no.</p>';
+const OLD_BILLING = '<p><b>Done:</b> the invoice sync job. <b>Now:</b> one retry of the failed batch. <b>Blocked:</b> no.</p>';
+const DOCS_UPD = '<p><b>Done:</b> sections 1 and 2. <b>Now:</b> section 3, SSO setup. <b>Blocked:</b> no.</p>';
 const AGENTS0 = [
   { id: 'claymore-b8', m: 'local', path: '~/Projects/security/Claymore', busy: true, via: 'tmux pane claymore:1', act: 'Writing the upload size rejection tests', last: -1,
     msgs: [{ who: 'claude', t: -44, html: '<p>Storage is wired to MinIO through the generic container. Moving on to the mail tests.</p>' }, { who: 'tools', t: -43, text: 'Ran 6 tools: Edit ×3, Bash ×2, Read' }, { who: 'claude', t: -4, html: '<p>Mail tests pass on 1025. Next is the upload size limit.</p>' }, { who: 'tools', t: -2, text: 'Ran 4 tools: Edit ×2, Bash ×2' }] },
-  { id: 'stretch-3f', m: 'local', path: '~/Projects/work/stretch', busy: false, via: 'tmux pane sw-dispatch:0', act: 'Finished: the totals match last month', last: -11,
+  // Nothing since its 13:54 update, idle the whole time, transcript read to now: certain, so its update is shown.
+  { id: 'stretch-3f', m: 'local', path: '~/Projects/work/stretch', busy: false, busyAt: -11, via: 'tmux pane sw-dispatch:0', act: 'Finished: the totals match last month', last: -11,
     msgs: [{ who: 'claude', t: -40, html: '<p>Pass 3 (contacts) is done. Checking the totals against last month.</p>' }, { who: 'tools', t: -30, text: 'Ran 12 tools: Bash ×9, Read ×3' },
       { who: 'me', t: -13, status: true, text: DEFAULT_PROMPT }, { who: 'receipt', t: -13, text: 'Asked for status at ' + hhmm(-13) + '. Typed into tmux pane sw-dispatch:0.' },
-      { who: 'claude', t: -11, upd: true, askedT: -13, html: REPLIES['stretch-3f'] }] },
+      { who: 'claude', t: -11, upd: true, askedT: -13, asked: DEFAULT_PROMPT, html: REPLIES['stretch-3f'] }] },
   { id: 'product-cutlass-dashboard', m: 'local', path: '~/Projects/product/Product-Cutlass-Dashboard', busy: true, via: 'tmux pane pcd:0', act: 'Linking the epics (asked you something)', last: -2, openAsk: true,
     msgs: [{ who: 'claude', t: -6, html: "<p>I need the Jira project key for the epic links. <code>CUT</code> or <code>PCD</code>? I'm going with <code>CUT</code> for now and carrying on.</p>" }] },
   { id: 'eval-runner-12', m: 'local', path: '~/Projects/data/evals', busy: true, via: 'tmux pane evals:0', act: 'Running eval batch 8 of 12', last: 0, asked: { t: -1, replied: null },
     msgs: [{ who: 'claude', t: -20, html: '<p>Batch 7 is done. Starting batch 8.</p>' }, { who: 'me', t: -1, status: true, text: DEFAULT_PROMPT }, { who: 'receipt', t: -1, text: 'Asked for status at ' + hhmm(-1) + ". Typed into tmux pane evals:0. It's busy, so the message waits in Claude's queue until it finishes the current step." }] },
+  { id: 'ui-tests-3b', m: 'local', path: '~/Projects/product/web-ui', busy: true, via: 'tmux pane ui:0', act: 'Running the Playwright suite, 48 of 120', last: 0,
+    msgs: [{ who: 'claude', t: -12, html: '<p>Starting the full Playwright run.</p>' }, { who: 'tools', t: -1, text: 'Ran 2 tools: Bash ×2' }] },
+  { id: 'infra-tf-5e', m: 'local', path: '~/Projects/platform/infra', busy: false, busyAt: -20, via: 'tmux pane infra:0', act: 'Plan is ready; nothing applied', last: -20,
+    msgs: [{ who: 'claude', t: -20, html: "<p>Plan shows 3 to add, 0 to change, 0 to destroy. I haven't applied anything.</p>" }] },
+  // An update at 13:27, then the session restarted: not certain, so a fresh request goes out.
+  { id: 'billing-sync-7a', m: 'local', path: '~/Projects/finance/billing-sync', busy: false, busyAt: -38, via: 'tmux pane billing:0', act: 'Idle since the restart', last: -7, unsure: 'the session restarted at ' + hhmm(-7),
+    msgs: [{ who: 'me', t: -40, status: true, text: DEFAULT_PROMPT }, { who: 'receipt', t: -40, text: 'Asked for status at ' + hhmm(-40) + '. Typed into tmux pane billing:0.' },
+      { who: 'claude', t: -38, upd: true, askedT: -40, asked: DEFAULT_PROMPT, html: OLD_BILLING }, { who: 'receipt', t: -7, text: 'The session restarted at ' + hhmm(-7) + ' (claude --resume in tmux pane billing:0).' }] },
   { id: 'ae-d2', m: 'local', path: '~/Projects/ae', busy: false, via: 'herdr pane 4', act: 'Waiting at a permission prompt', last: -3, menu: 'a permission prompt',
     msgs: [{ who: 'claude', t: -4, html: '<p>CI is green on #412 and it has one approval. Merging it now.</p>' }, { who: 'tools', t: -3, text: 'Permission prompt on screen: run gh pr merge 412 --squash?' }] },
   { id: 'legacy-81', m: 'local', path: '~/Projects/work/legacy-api', busy: true, via: null, act: 'Refactoring the batch importer', last: -1,
     msgs: [{ who: 'claude', t: -9, html: '<p>Splitting the importer into read, map and write steps.</p>' }] },
   { id: 'ingest-4c', m: 'local', path: '~/Projects/data/ingest', busy: false, ended: true, via: 'tmux pane ingest:0', act: 'Session ended', last: -95,
     msgs: [{ who: 'claude', t: -96, html: '<p>Migration 0042 is done. All 52,000 rows are backfilled.</p>' }] },
-  { id: 'cutlass', m: 'cutlass', path: '~/Projects/product/cutlass', busy: false, via: 'herdr pane 2', act: 'Idle: between steps', last: -6,
-    msgs: [{ who: 'claude', t: -15, html: '<p>Layout B from the review is built. Starting on saved filters next.</p>' }, { who: 'tools', t: -7, text: 'Ran 8 tools: Edit ×5, Bash ×3' }] },
+  // An update at 13:40, then its machine was unreachable for 3 minutes: not certain it stayed idle, so a fresh request goes out.
+  { id: 'cutlass', m: 'cutlass', path: '~/Projects/product/cutlass', busy: false, busyAt: -25, via: 'herdr pane 2', act: 'Idle: between steps', last: -25, unsure: 'cutlass was unreachable from ' + hhmm(-17) + ' to ' + hhmm(-14),
+    msgs: [{ who: 'claude', t: -30, html: '<p>Layout B from the review is built.</p>' }, { who: 'me', t: -26, status: true, text: DEFAULT_PROMPT }, { who: 'receipt', t: -26, text: 'Asked for status at ' + hhmm(-26) + '. Typed into herdr pane 2, over SSH.' },
+      { who: 'claude', t: -25, upd: true, askedT: -26, asked: DEFAULT_PROMPT, html: OLD_CUTLASS }, { who: 'receipt', t: -14, text: 'Connected again to cutlass after 3 minutes (unreachable from ' + hhmm(-17) + '). Caught up on 0 messages.' }] },
+  // An update 3 minutes ago: under status.reuseWithinMin, so it is shown. It has kept working since.
   { id: 'docs-91', m: 'cutlass', path: '~/Projects/product/docs', busy: true, via: 'tmux pane docs:0', act: 'Rewriting the onboarding guide, section 3 of 5', last: -1,
-    msgs: [{ who: 'claude', t: -25, html: '<p>Section 2 is rewritten. On to SSO setup.</p>' }, { who: 'tools', t: -3, text: 'Ran 5 tools: Read ×3, Edit ×2' }] },
+    msgs: [{ who: 'claude', t: -25, html: '<p>Section 2 is rewritten. On to SSO setup.</p>' }, { who: 'me', t: -4, status: true, text: 'Where are you with the guide?' }, { who: 'receipt', t: -4, text: 'Typed into tmux pane docs:0, over SSH at ' + hhmm(-4) + '.' },
+      { who: 'claude', t: -3, upd: true, askedT: -4, asked: 'Where are you with the guide?', html: DOCS_UPD }, { who: 'tools', t: -1, text: 'Ran 1 tool: Edit' }] },
   { id: 'sw-api-2a', m: 'stretch-dev', path: '~/Projects/work/stretch-api', busy: false, via: 'tmux pane api:0', act: 'Not known: its machine is signed out', last: -80,
     msgs: [{ who: 'claude', t: -82, html: '<p>The API tests pass. Waiting for the next task.</p>' }] },
 ];
 const FEED0 = [ // home feed entries that aren't open asks
+  { kind: 'update', agent: 'docs-91', t: -3, askedT: -4, asked: 'Where are you with the guide?', html: DOCS_UPD, isNew: true },
   { kind: 'update', agent: 'stretch-3f', t: -11, askedT: -13, asked: DEFAULT_PROMPT, html: REPLIES['stretch-3f'], isNew: true },
-  { kind: 'finished', agent: 'cutlass', t: -6, text: 'Layout B from the review is built. Starting on saved filters next.', isNew: true },
-  { kind: 'update', agent: 'docs-91', t: -70, askedT: -71, asked: 'Where are you with the guide?', html: '<p>Section 1 is rewritten and checked. Section 2 is next.</p>', isNew: false },
+  { kind: 'update', agent: 'cutlass', t: -25, askedT: -26, asked: DEFAULT_PROMPT, html: OLD_CUTLASS, isNew: false },
+  { kind: 'update', agent: 'billing-sync-7a', t: -38, askedT: -40, asked: DEFAULT_PROMPT, html: OLD_BILLING, isNew: false },
 ];
 
 // ---------- state ----------
 let S, view, scene = 'header', variant = 'a', menu = null, dialog = null, palette = null, panels = [], toastMsg = null, toastTimer, homeFilter = null, splitOpen = false, termMode = 'now';
 let timers = [];
-let promptText = DEFAULT_PROMPT, tipFor = null;
+let promptText = DEFAULT_PROMPT, tipFor = null, reuseMin = 5, shown = null; // shown: { id, kind } is the previous update pinned in the thread
 function seed() {
   timers.forEach(clearTimeout); timers = [];
   S = { agents: structuredClone(AGENTS0), feed: structuredClone(FEED0) };
-  menu = dialog = palette = null; panels = []; homeFilter = null; splitOpen = false;
+  menu = dialog = palette = shown = null; panels = []; homeFilter = null; splitOpen = false;
 }
 const ag = id => S.agents.find(a => a.id === id);
 const online = a => MACHINES[a.m].on;
 const remote = a => a.m !== 'local';
 const dotc = a => !online(a) || a.ended ? 'off' : a.busy ? 'busy' : 'idle';
 const running = () => S.agents.filter(a => a.busy && online(a) && !a.ended);
-const recent = a => a.asked && nowMin() - a.asked.t < RECENT_MIN;
+/** Asked in the last 2 minutes, and no reply yet: the button reads "Asked 1 min ago" and checks before sending a second copy. */
+const recent = a => a.asked && a.asked.replied == null && nowMin() - a.asked.t < RECENT_MIN;
 const pending = a => a.asked && a.asked.replied == null;
 const viewing = id => view.kind === 'thread' && view.id === id;
+const mins = m => m < 1 ? 'less than a minute' : m < 2 ? '1 minute' : m < 60 ? Math.floor(m) + ' minutes' : Math.floor(m / 60) + 'h ' + Math.floor(m % 60) + 'm';
+const oldShort = m => m < 1 ? 'just now' : Math.floor(m) + ' min old';
+
+// ---------- reusing the previous update ----------
+const lastUpd = a => { for (let i = a.msgs.length - 1; i >= 0; i--) if (a.msgs[i].upd) return { ...a.msgs[i], i }; return null; };
+/** Transcript lines after the update: messages, tool calls (file edits are tool calls). Receipts are the app's own, not transcript lines. */
+const linesAfter = (a, u) => a.msgs.slice(u.i + 1).filter(m => m.who === 'me' || m.who === 'claude' || m.who === 'tools');
+/**
+ * Whether clicking shows the previous update instead of asking. In order:
+ * (a) it arrived under status.reuseWithinMin minutes ago: 'recent';
+ * (b) it is certain the agent did nothing since: transcript read up to now, no lines after it, idle the whole time, nothing unsure: 'unchanged'.
+ * Otherwise null, and a fresh request goes out.
+ */
+function reuseOf(a) {
+  const u = lastUpd(a); if (!u || pending(a)) return null;
+  const age = nowMin() - u.t;
+  if (reuseMin > 0 && age < reuseMin) return { kind: 'recent', u, age, since: linesAfter(a, u) };
+  if (a.unsure || a.busy || (a.busyAt ?? Infinity) > u.t || linesAfter(a, u).length) return null;
+  return { kind: 'unchanged', u, age };
+}
+function reuseWhy(a, r) {
+  if (r.kind === 'recent') return `Showing the status from ${hhmm(r.u.t)}, which you got ${mins(r.age)} ago.`;
+  return `Showing the status from ${hhmm(r.u.t)}: ${a.id} hasn't done anything since then (no new messages or tool calls).`;
+}
+function reuseMore(a, r) {
+  if (r.kind === 'recent') {
+    const n = r.since.length;
+    return `Updates under ${reuseMin} minutes old are shown instead of asking again.` + (n ? ` It has kept working since: ${n} new transcript line${n === 1 ? '' : 's'}.` : '');
+  }
+  return `Read its transcript up to ${hhmm(nowMin())} · no new lines since ${hhmm(r.u.t)} · idle the whole time.`;
+}
+/** Why a fresh request went out although there was an update to show: the not-certain cases. */
+const unsureNote = a => a.unsure && lastUpd(a) ? ` Asked fresh: ${a.unsure}, so Switchboard can't be sure ${a.id} did nothing since ${hhmm(lastUpd(a).t)}.` : '';
 
 /** Why Ask for status can't be used on this agent, or null. Same checks as any send (spec 6.5), made before clicking. */
 function blockedWhy(a) {
@@ -513,22 +585,30 @@ function blockedWhy(a) {
 function tip(a) {
   const why = blockedWhy(a);
   if (why) return "Can't ask for status. " + why;
-  if (recent(a)) return `You asked at ${hhmm(a.asked.t)}${a.asked.replied != null ? ` and it replied at ${hhmm(a.asked.replied)}` : "; it hasn't replied yet"}. Click to ask again (it checks first).`;
+  if (recent(a)) return `You asked at ${hhmm(a.asked.t)}; it hasn't replied yet. Click to ask again (it checks first).`;
+  const r = reuseOf(a);
+  if (r) return `Ask for status (⇧⌘U). Shows the status from ${hhmm(r.u.t)} instead of asking: ` + (r.kind === 'recent' ? `it's ${mins(r.age)} old.` : `${a.id} hasn't done anything since.`) + ' Ask anyway from there.';
   return `Ask for status (⇧⌘U). Types your status prompt into ${a.via}${remote(a) ? ', over SSH' : ''}.` + (a.busy ? " It's busy, so the message waits in Claude's queue." : '') + (pending(a) ? ` Still waiting for the reply to your ask at ${hhmm(a.asked.t)}.` : '');
 }
 
 // ---------- the action ----------
-function askStatus(id, from) {
+function askStatus(id, from, fresh) {
   const a = ag(id); menu = null; splitOpen = false;
   const why = blockedWhy(a);
   if (why) return toast("Can't ask " + a.id + ' for status. ' + why);
-  if (recent(a)) { dialog = { kind: 'again', id, from }; return render(); }
-  doAsk(a, from); render();
+  if (recent(a) && !fresh) { dialog = { kind: 'again', id, from }; return render(); }
+  const r = !fresh && reuseOf(a);
+  if (r) {
+    if (viewing(id)) shown = { id, kind: r.kind }; else dialog = { kind: 'reuse', id };
+    return render();
+  }
+  doAsk(a, from, false, fresh); render();
 }
-function doAsk(a, from, quiet) {
+function doAsk(a, from, quiet, fresh) {
   const t = nowMin(), text = promptText.trim() || DEFAULT_PROMPT;
+  if (shown && shown.id === a.id) shown = null;
   a.msgs.push({ who: 'me', t, status: true, text });
-  a.msgs.push({ who: 'receipt', t, text: `Asked for status at ${hhmm(t)}. Typed into ${a.via}${remote(a) ? ', over SSH' : ''}.` + (a.busy ? " It's busy, so the message waits in Claude's queue until it finishes the current step." : '') });
+  a.msgs.push({ who: 'receipt', t, text: `Asked for status at ${hhmm(t)}${fresh ? ' (Ask anyway)' : ''}. Typed into ${a.via}${remote(a) ? ', over SSH' : ''}.` + (a.busy ? " It's busy, so the message waits in Claude's queue until it finishes the current step." : '') + unsureNote(a) });
   a.asked = { t, replied: null };
   const tk = timers.push(setTimeout(() => reply(a.id, t), a.busy ? 7000 : 3000));
   if (!quiet && !viewing(a.id)) toast(`Asked ${a.id} for status.${a.busy ? " It's busy, so it waits in Claude's queue." : ''} The reply shows in Home${from === 'cli' ? '' : ', and as a panel if you are elsewhere'}.`);
@@ -536,12 +616,22 @@ function doAsk(a, from, quiet) {
 }
 function reply(id, askedT) {
   const a = ag(id); if (!a || !a.asked || a.asked.t !== askedT) return;
-  const t = nowMin(), html = REPLIES[id] || '<p>Done with the last step. Nothing is blocking me.</p>';
-  a.msgs.push({ who: 'claude', t, upd: true, askedT, html, fresh: true });
-  a.asked.replied = t; a.last = t;
-  S.feed.unshift({ kind: 'update', agent: id, t, askedT, asked: promptText.trim() || DEFAULT_PROMPT, html, isNew: true, fresh: true });
+  const t = nowMin(), html = REPLIES[id] || '<p>Done with the last step. Nothing is blocking me.</p>', asked = promptText.trim() || DEFAULT_PROMPT;
+  a.msgs.push({ who: 'claude', t, upd: true, askedT, asked, html, fresh: true });
+  a.asked.replied = t; a.last = t; a.unsure = null; if (!a.busy) a.busyAt = t; // certainty starts again from this reply
+  S.feed.unshift({ kind: 'update', agent: id, t, askedT, asked, html, isNew: true, fresh: true });
   if (!viewing(id)) panels.unshift({ key: String(Math.random()).slice(2), agent: id, t, html, born: Date.now() });
   render();
+}
+/** The previous update, in full, with the line that says why it's shown instead of a new one. */
+function reuseCard(a, r, inDialog) {
+  return `<section class="reuse" aria-label="Previous status update">
+    <div class="rh">${UPD}<b>${r.kind === 'recent' ? 'Recent status' : 'Nothing has changed'}</b><span class="agechip" title="When the update arrived">From ${hhmm(r.u.t)} · ${oldShort(r.age)}</span><span class="sp"></span>${inDialog ? '' : `<button class="x" data-act="hideshown" aria-label="Close">×</button>`}</div>
+    <div class="rwhy">${esc(reuseWhy(a, r))}</div>
+    <div class="rmore">${esc(reuseMore(a, r))}</div>
+    <div class="asked">You asked “${esc(r.u.asked || DEFAULT_PROMPT)}” at ${hhmm(r.u.askedT)}</div>
+    <div class="md rbody">${r.u.html}</div>
+    <div class="acts"><button class="chip pri" data-act="anyway" data-id="${a.id}">${ASKI(13)}Ask anyway</button>${inDialog ? `<button class="chip" data-act="open" data-id="${a.id}">Open thread</button>` : `<button class="lnk" data-act="jumpupd" data-id="${a.id}">Show in thread</button>`}<span class="chint">Nothing was typed into ${esc(a.via)}.</span></div></section>`;
 }
 
 // ---------- shared bits ----------
@@ -552,7 +642,17 @@ function headAskBtn(a) {
   const why = blockedWhy(a), t = esc(tip(a));
   if (why) return `<button class="hask" data-act="ask" data-id="${a.id}" aria-disabled="true" aria-label="${t}" title="${t}">${ASKI()}</button>`;
   if (recent(a)) return `<button class="hask pill" data-act="ask" data-id="${a.id}" aria-label="${t}" title="${t}">${ASKI(14)}Asked ${ago(nowMin() - a.asked.t)}</button>`;
+  const r = reuseOf(a);
+  if (r && r.kind === 'recent') return `<button class="hask pill soft" data-act="ask" data-id="${a.id}" aria-label="${t}" title="${t}">${ASKI(14)}Status ${oldShort(r.age)}</button>`;
   return `<button class="hask ${pending(a) ? 'pending' : ''}" data-act="ask" data-id="${a.id}" aria-label="${t}" title="${t}">${ASKI()}</button>`;
+}
+/** The menu line under "Ask for status": why it can't, or what clicking will do. */
+function askSub(a) {
+  const why = blockedWhy(a); if (why) return why;
+  if (recent(a)) return `Asked ${ago(nowMin() - a.asked.t)}; it checks first`;
+  const r = reuseOf(a);
+  if (r) return r.kind === 'recent' ? `Shows the status from ${hhmm(r.u.t)} (${oldShort(r.age)})` : `Shows the status from ${hhmm(r.u.t)}: nothing since`;
+  return a.busy ? "Busy: it waits in Claude's queue" : '';
 }
 const miniAsk = (a, cls = 'mini') => { const why = blockedWhy(a), t = esc(tip(a)); return `<button class="${cls}" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''} aria-label="${t}" title="${t}">${ASKI(cls === 'mini' ? 14 : 15)}</button>`; };
 const askChip = a => { const why = blockedWhy(a), t = esc(tip(a)); return `<button class="chip" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''} title="${t}">${ASKI(13)}${recent(a) ? 'Asked ' + ago(nowMin() - a.asked.t) : 'Ask for status'}</button>`; };
@@ -584,7 +684,7 @@ function msgHtml(m, a) {
   if (m.who === 'me') return `<div class="m me" data-ts="${m.t}"><div class="meta">${m.status ? '<span class="tag st">Status request</span>' : ''}<span>You, ${hhmm(m.t)}</span></div><div class="txt">${esc(m.text)}</div></div>`;
   if (m.upd) {
     const fl = m.fresh ? 'flash' : '';
-    return `<div class="m upd ${fl}"><div class="meta"><b>${UPD} Update you asked for</b><span>Claude, ${hhmm(m.t)}</span><span>· you asked at ${hhmm(m.askedT)}</span><button class="linkbtn" data-act="jump" data-id="${a.id}" data-ts="${m.askedT}">Show my question</button></div><div class="txt md">${m.html}</div></div>`;
+    return `<div class="m upd ${fl}" data-upd="${m.t}"><div class="meta"><b>${UPD} Update you asked for</b><span>Claude, ${hhmm(m.t)}</span><span>· you asked at ${hhmm(m.askedT)}</span><button class="linkbtn" data-act="jump" data-id="${a.id}" data-ts="${m.askedT}">Show my question</button></div><div class="txt md">${m.html}</div></div>`;
   }
   return `<div class="m"><div class="meta">Claude, ${hhmm(m.t)}</div><div class="txt md">${m.html}</div></div>`;
 }
@@ -607,21 +707,25 @@ function renderThread(a) {
       : `<button class="send" data-act="toast" data-msg="Sends what's in the box (the mock doesn't type).">Send</button>`;
     comp = `<div class="compose"><div class="crow"><textarea rows="1" aria-label="Reply to ${esc(a.id)}" placeholder="Reply to ${esc(a.id)}"></textarea>${sendBtn}</div><span class="chint">Enter to send, Shift+Enter for a new line.${variant === 'b' ? ' The arrow next to Send holds Ask for status.' : ''}</span></div>`;
   }
-  return head + msgs + comp;
+  const r = shown && shown.id === a.id ? reuseOf(a) : null;
+  const pins = `<div class="pins">${r ? reuseCard(a, r) : ''}</div>`;
+  return head + pins + msgs + comp;
 }
 function splitMenu(a) {
   const why = blockedWhy(a);
-  return `<div class="menu" role="menu" style="right:0;bottom:40px"><button role="menuitem" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''}><span class="lab">Ask for status${why ? `<span class="sub">${esc(why)}</span>` : recent(a) ? `<span class="sub">Asked ${ago(nowMin() - a.asked.t)}</span>` : ''}</span><span class="k">⇧⌘U</span></button><button role="menuitem" data-act="toast" data-msg="Focuses its terminal."><span class="lab">Show in terminal</span></button></div>`;
+  return `<div class="menu" role="menu" style="right:0;bottom:40px"><button role="menuitem" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''}><span class="lab">Ask for status${askSub(a) ? `<span class="sub">${esc(askSub(a))}</span>` : ''}</span><span class="k">⇧⌘U</span></button><button role="menuitem" data-act="toast" data-msg="Focuses its terminal."><span class="lab">Show in terminal</span></button></div>`;
 }
 
 // ---------- the home pane (Overview) ----------
 function feedUpdate(i) {
-  const a = ag(i.agent);
-  return `<article class="fc t ${i.fresh ? 'flash' : ''}"><div class="who"><span class="dot ${dotc(a)}"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(MACHINES[a.m].label)}</span><span class="path">${esc(a.path)}</span><span class="end"><span class="tm">${hhmm(i.t)}</span></span></div>
+  const a = ag(i.agent), r = reuseOf(a), same = r && r.u.t === i.t;
+  const ask = same ? `<button class="chip" data-act="anyway" data-id="${a.id}" title="${esc(reuseWhy(a, r))} Ask anyway sends a new request.">${ASKI(13)}Ask anyway</button>` : askChip(a);
+  return `<article class="fc t ${i.fresh ? 'flash' : ''}"><div class="who"><span class="dot ${dotc(a)}"></span>${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(MACHINES[a.m].label)}</span><span class="path">${esc(a.path)}</span><span class="end"><span class="tm">${hhmm(i.t)} · ${oldShort(nowMin() - i.t)}</span></span></div>
     <div class="kind">${UPD}Update you asked for${i.isNew ? '<span class="tag new">New</span>' : ''}</div>
     <div class="asked">You asked “${esc(i.asked)}” at ${hhmm(i.askedT)}</div>
     <div class="md">${i.html}</div>
-    <div class="acts"><span class="sp"></span><button class="lnk" data-act="open" data-id="${a.id}">Open thread</button>${i.isNew ? `<button class="lnk" data-act="read" data-t="${i.t}" data-id="${a.id}">Mark read</button>` : ''}${askChip(a)}</div></article>`;
+    ${same ? `<div class="rwhy small">${esc(reuseWhy(a, r).replace('Showing', 'Ask for status shows'))}</div>` : ''}
+    <div class="acts"><span class="sp"></span><button class="lnk" data-act="open" data-id="${a.id}">Open thread</button>${i.isNew ? `<button class="lnk" data-act="read" data-t="${i.t}" data-id="${a.id}">Mark read</button>` : ''}${ask}</div></article>`;
 }
 function feedFinished(i) {
   const a = ag(i.agent);
@@ -655,7 +759,7 @@ function renderHome() {
     <button class="tile" data-act="toast" data-msg="Machines filter (home feed design).">
       <span class="tl">Machines<span class="go">Show</span></span>
       <span class="big"><span>2/3</span><small>connected</small></span>
-      <ul class="ls"><li><span class="dot busy"></span><b>This Mac</b><span class="t">7 agents</span></li><li><span class="dot busy"></span><b>cutlass</b><span class="t">2 agents</span></li><li><span class="dot off"></span><b>stretch-dev</b><span class="t" style="color:var(--late)">Signed out</span></li></ul></button></div>`;
+      <ul class="ls"><li><span class="dot busy"></span><b>This Mac</b><span class="t">${S.agents.filter(a => a.m === 'local').length} agents</span></li><li><span class="dot busy"></span><b>cutlass</b><span class="t">${S.agents.filter(a => a.m === 'cutlass').length} agents</span></li><li><span class="dot off"></span><b>stretch-dev</b><span class="t" style="color:var(--late)">Signed out</span></li></ul></button></div>`;
   const filt = homeFilter ? `<div class="filt">Showing <b>${homeFilter === 'running' ? 'Running now' : 'Finished since 13:40'}</b><button class="lnk t" data-act="filter" data-k="${homeFilter}">Show everything</button></div>` : '<div class="filt"></div>';
   let feed = '';
   const pend = S.agents.filter(pending);
@@ -684,6 +788,9 @@ function renderSettings() {
       <div class="aed"><div class="r"><span id="pmod">${mod ? '<span class="amod">Modified</span><button class="chip ghost" data-act="resetprompt">Reset</button>' : ''}</span></div>
         <textarea id="ptext" aria-label="status.prompt" rows="2">${esc(v)}</textarea>
         <div class="pv" aria-live="polite"><span class="pvl">Preview: typed into the agent as one message, then Enter</span><div class="m me"><div class="txt" id="pvtxt">${esc(v.trim() || DEFAULT_PROMPT)}</div></div><span class="warn" id="pvwarn">${previewWarn(v)}</span></div></div></div>
+    <div class="arow" id="reuserow"><div><code>status.reuseWithinMin</code><span class="hint">Minutes after a status update during which Ask for status shows that update instead of asking again. 0 turns this off. Default 5.</span></div>
+      <div class="aed"><div class="r"><span id="rmod">${reuseMin !== 5 ? '<span class="amod">Modified</span><button class="chip ghost" data-act="resetreuse">Reset</button>' : ''}</span><input type="number" id="rmin" min="0" max="120" step="1" value="${reuseMin}" aria-label="status.reuseWithinMin"><span class="chint">minutes</span></div>
+        <div class="pv"><span class="pvl">Not a setting: when Switchboard is certain the agent has done nothing since its last update, it always shows that update. It only does so when it's sure, so there's nothing to turn off. "Ask anyway" is always there.</span></div></div></div>
     <h4>Notifications</h4>
     <div class="arow"><div><code>notify.delivery.update</code><span class="hint">How you're told when an agent you asked about posts an update (exists today).</span></div><div class="aed"><div class="r"><select aria-label="notify.delivery.update"><option>panel+sound</option><option selected>panel</option><option>badge</option><option>off</option></select></div></div></div>
     <h4>In settings.json</h4>
@@ -696,7 +803,7 @@ function previewWarn(v) {
   return '';
 }
 function jsonFor(v) {
-  return `<span class="c">// ~/Library/Application Support/Switchboard/User/settings.json</span>\n{\n  <span class="k">"home.view"</span>: <span class="s">"overview"</span>,\n  <span class="k">"status.prompt"</span>: <span class="s">${esc(JSON.stringify(v))}</span>\n}`;
+  return `<span class="c">// ~/Library/Application Support/Switchboard/User/settings.json</span>\n{\n  <span class="k">"home.view"</span>: <span class="s">"overview"</span>,\n  <span class="k">"status.prompt"</span>: <span class="s">${esc(JSON.stringify(v))}</span>,\n  <span class="k">"status.reuseWithinMin"</span>: <span class="s">${reuseMin}</span>\n}`;
 }
 
 // ---------- overlays ----------
@@ -704,7 +811,7 @@ function ctxMenu() {
   const a = ag(menu.id), why = blockedWhy(a);
   return `<div class="menu" role="menu" aria-label="${esc(a.id)}" style="left:${menu.x}px;top:${menu.y}px">
     <button role="menuitem" data-act="open" data-id="${a.id}"><span class="lab">Open</span></button>
-    <button role="menuitem" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''}><span class="lab">Ask for status${why ? `<span class="sub">${esc(why)}</span>` : recent(a) ? `<span class="sub">Asked ${ago(nowMin() - a.asked.t)}; it checks first</span>` : a.busy ? `<span class="sub">Busy: it waits in Claude's queue</span>` : ''}</span><span class="k">⇧⌘U</span></button>
+    <button role="menuitem" data-act="ask" data-id="${a.id}" ${why ? 'aria-disabled="true"' : ''}><span class="lab">Ask for status${askSub(a) ? `<span class="sub">${esc(askSub(a))}</span>` : ''}</span><span class="k">⇧⌘U</span></button>
     <button role="menuitem" data-act="toast" data-msg="Focuses its terminal." ${a.via && online(a) ? '' : 'aria-disabled="true"'}><span class="lab">Show in terminal</span></button>
     <hr><button role="menuitem" data-act="toast" data-msg="Mutes it (exists today)."><span class="lab">Mute notifications</span><span class="k">⇧⌘M</span></button>
     <button role="menuitem" data-act="toast" data-msg="Removes it (exists today)."><span class="lab">Remove from Switchboard</span><span class="k">⌫</span></button></div>`;
@@ -716,18 +823,46 @@ function dialogHtml() {
       <p>You asked ${ago(nowMin() - a.asked.t)}, at ${hhmm(a.asked.t)}. ${a.asked.replied != null ? `It replied at ${hhmm(a.asked.replied)}.` : `It hasn't replied yet${a.busy ? ": it's busy, and your message is still in Claude's queue" : ''}. Asking again queues a second copy.`}</p>
       <div class="acts"><button class="chip" data-act="dlgcancel">Cancel</button>${a.asked.replied != null ? `<button class="chip" data-act="open" data-id="${a.id}">Read the reply</button>` : ''}<button class="chip pri" data-act="again" data-id="${a.id}">Ask again</button></div></div></div>`;
   }
-  // Ask all running agents
+  if (dialog.kind === 'reuse') {
+    const a = ag(dialog.id), r = reuseOf(a);
+    if (!r) { dialog = null; return ''; }
+    return `<div class="scrim" data-act="dlgcancel"><div class="dlg wide" role="dialog" aria-modal="true" aria-label="Previous status update from ${esc(a.id)}"><div class="dlgh">${where(a)}<b>${esc(a.id)}</b><span class="mlabel">${esc(MACHINES[a.m].label)}</span><span class="sp"></span><button class="x" data-act="dlgcancel" aria-label="Close">×</button></div>${reuseCard(a, r, true)}</div></div>`;
+  }
+  if (dialog.kind === 'allres') {
+    const R = dialog.res, line = (a, txt, extra = '') => `<div class="row"><span class="dot ${dotc(a)}"></span>${where(a)}<b>${esc(a.id)}</b><span class="act">${esc(txt)}</span>${extra}</div>`;
+    return `<div class="scrim" data-act="dlgcancel"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="dh"><h3 id="dh">Status from ${R.asked.length + R.shown.length} running agent${R.asked.length + R.shown.length === 1 ? '' : 's'}</h3>
+      <p>Asked ${R.asked.length}; their replies show in Home as they arrive. Showed a recent update for ${R.shown.length}, so nothing was typed into ${R.shown.length === 1 ? 'it' : 'them'}.</p>
+      <h5>Asked at ${hhmm(R.t)}</h5><div class="list">${R.asked.map(id => { const a = ag(id); return line(a, a.busy ? "Busy: it waits in Claude's queue" : 'Typed into ' + a.via); }).join('') || '<div class="row skip">None</div>'}</div>
+      ${R.shown.length ? `<h5>Showed a recent update instead</h5><div class="list">${R.shown.map(id => { const a = ag(id), r = reuseOf(a); if (!r) return line(a, 'Asked since'); const open = dialog.open === id;
+        return `<div class="rrow">${line(a, reuseWhy(a, r), `<button class="lnk t" data-act="resopen" data-id="${id}">${open ? 'Hide' : 'Show'}</button><button class="chip" data-act="anyway" data-id="${id}" data-keep="1">Ask anyway</button>`)}${open ? `<div class="md rbody inset">${r.u.html}</div>` : ''}</div>`; }).join('')}</div>` : ''}
+      ${R.skipped.length ? `<h5>Skipped</h5><div class="list">${R.skipped.map(([id, why]) => { const a = ag(id); return `<div class="row skip"><span class="dot busy"></span>${where(a)}<b>${esc(a.id)}</b><span class="why">${esc(why)}</span></div>`; }).join('')}</div>` : ''}
+      <div class="acts"><button class="chip pri" data-act="dlgcancel">Done</button></div></div></div>`;
+  }
+  // Ask all running agents: the same rule per agent.
   const run = running();
   const skip = a => a.openAsk ? 'Waiting on you: answer it instead' : !a.via ? 'Read-only: not in tmux or herdr' : a.menu ? 'At a prompt' : null;
-  const yes = run.filter(a => !skip(a) && !recent(a)), soon = run.filter(a => !skip(a) && recent(a)), no = run.filter(skip);
+  const ok = run.filter(a => !skip(a));
+  const yes = ok.filter(a => !recent(a) && !reuseOf(a)), soon = ok.filter(recent), reuse = ok.filter(a => !recent(a) && reuseOf(a)), no = run.filter(skip);
   if (!dialog.sel) dialog.sel = new Set(yes.map(a => a.id));
   const n = dialog.sel.size;
   const row = (a, checked, extra) => `<label class="row"><input type="checkbox" data-act="pick" data-id="${a.id}" ${checked ? 'checked' : ''}><span class="dot busy"></span>${where(a)}<b>${esc(a.id)}</b><span class="act">${esc(a.act)}</span>${extra || ''}</label>`;
-  return `<div class="scrim" data-act="dlgcancel"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dh" data-stop="1"><h3 id="dh">Ask all running agents for status?</h3>
-    <p>Switchboard types your status prompt into each one. Busy agents read it when they finish their current step. Replies show in Home as they arrive.</p>
-    <h5>Will be asked</h5><div class="list">${yes.map(a => row(a, dialog.sel.has(a.id))).join('')}${soon.map(a => row(a, dialog.sel.has(a.id), `<span class="why" style="color:var(--teal)">asked ${ago(nowMin() - a.asked.t)}</span>`)).join('')}</div>
+  return `<div class="scrim" data-act="dlgcancel"><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="dh"><h3 id="dh">Ask all running agents for status?</h3>
+    <p>Switchboard types your status prompt into each ticked agent. Busy agents read it when they finish their current step. Agents with an update under ${reuseMin} minutes old show that update instead; tick one to ask it anyway.</p>
+    <h5>Will be asked</h5><div class="list">${yes.map(a => row(a, dialog.sel.has(a.id))).join('') || '<div class="row skip">None</div>'}${soon.map(a => row(a, dialog.sel.has(a.id), `<span class="why" style="color:var(--teal)">asked ${ago(nowMin() - a.asked.t)}, no reply yet</span>`)).join('')}</div>
+    ${reuse.length ? `<h5>Will show their recent update</h5><div class="list">${reuse.map(a => { const r = reuseOf(a); return row(a, dialog.sel.has(a.id), `<span class="why" style="color:var(--teal)">status from ${hhmm(r.u.t)}, ${oldShort(r.age)}</span>`); }).join('')}</div>` : ''}
     ${no.length ? `<h5>Skipped</h5><div class="list">${no.map(a => `<div class="row skip"><span class="dot busy"></span>${where(a)}<b>${esc(a.id)}</b><span class="why">${skip(a)}</span></div>`).join('')}</div>` : ''}
-    <div class="acts"><button class="chip" data-act="dlgcancel">Cancel</button><button class="chip pri" data-act="askallgo" ${n ? '' : 'disabled'}>Ask ${n} agent${n === 1 ? '' : 's'}</button></div></div></div>`;
+    <div class="acts"><button class="chip" data-act="dlgcancel">Cancel</button><button class="chip pri" data-act="askallgo">${allLabel(n, reuse.filter(a => !dialog.sel.has(a.id)).length)}</button></div></div></div>`;
+}
+function allLabel(n, m) { return n && m ? `Ask ${n}, show ${m}` : n ? `Ask ${n} agent${n === 1 ? '' : 's'}` : m ? `Show ${m} update${m === 1 ? '' : 's'}` : 'Done'; }
+function askAllGo() {
+  const run = running(), skip = a => a.openAsk ? 'Waiting on you' : !a.via ? 'Read-only' : a.menu ? 'At a prompt' : null;
+  const R = { t: nowMin(), asked: [], shown: [], skipped: run.filter(skip).map(a => [a.id, skip(a)]) };
+  for (const a of run.filter(a => !skip(a))) {
+    if (dialog.sel.has(a.id)) { doAsk(a, 'all', true, !!reuseOf(a) || recent(a)); R.asked.push(a.id); }
+    else if (reuseOf(a)) R.shown.push(a.id);
+  }
+  dialog = { kind: 'allres', res: R };
+  render();
 }
 const CMDS = [
   { id: 'agent.askStatus', cat: 'Agent', title: 'Ask for Status', key: '⇧⌘U', when: 'agentOpen' },
@@ -763,7 +898,8 @@ const SCENES = [
   { k: 'home', n: 3, label: 'Home feed', go: () => { view = { kind: 'home' }; homeFilter = null; }, hl: () => '#runtile' },
   { k: 'message', n: 4, label: 'The message sent', go: () => { view = { kind: 'settings' }; }, hl: () => '#promptrow' },
   { k: 'after', n: 5, label: 'After clicking', go: () => { view = { kind: 'thread', id: 'stretch-3f' }; panels = [{ key: 'demo', agent: 'docs-91', t: nowMin(), html: REPLIES['docs-91'], born: Date.now() }]; }, hl: () => '.m.upd' },
-  { k: 'cli', n: 6, label: 'Palette and terminal', go: () => { view = { kind: 'thread', id: 'claymore-b8' }; palette = { q: '>status', sel: 0 }; }, hl: () => '.pal' },
+  { k: 'again', n: 6, label: 'Asking again', go: () => { view = { kind: 'thread', id: 'stretch-3f' }; }, after: () => askStatus('stretch-3f', 'button'), hl: () => '.reuse' },
+  { k: 'cli', n: 7, label: 'Palette and terminal', go: () => { view = { kind: 'thread', id: 'claymore-b8' }; palette = { q: '>status', sel: 0 }; }, hl: () => '.pal' },
 ];
 const clampMenu = (id, x, y, w) => ({ id, x: Math.round(Math.max(4, Math.min(x, w.width - 250))), y: Math.round(Math.max(40, Math.min(y, w.height - 215))) });
 function openCtx(id) {
@@ -781,7 +917,8 @@ const NOTES = {
     '<b>One click</b> sends <code>status.prompt</code> through the same <code>send()</code> the composer uses, with the same checks (the pane still runs this Claude and isn\'t showing a menu) and a receipt in the thread.',
     '<b>It marks the reply itself.</b> Today a reply is marked only when your text matches <code>isStatusRequest</code> (<code>src/main/asks/rules.ts</code>). The suggested default, "Quick status update: …", <b>doesn\'t match</b>: it starts with "quick". So <code>agent.askStatus</code> passes a status flag to <code>send()</code>, which adds the session to <code>wantUpdate</code> whatever the words.',
     '<b>Disabled</b> uses <code>aria-disabled</code>, not <code>disabled</code>, so the tooltip still shows the reason, keyboard focus still reaches it, and a click shows the reason as a toast.',
-    '<b>After asking</b>, for 2 minutes the icon becomes a pill: "Asked just now", then "Asked 1 min ago". After that, if no reply has come, the icon keeps a small teal dot.',
+    '<b>After asking</b>, while no reply has come, for 2 minutes the icon becomes a pill: "Asked just now", then "Asked 1 min ago". After that the icon keeps a small teal dot until the reply arrives.',
+    '<b>After the reply</b>, for <code>status.reuseWithinMin</code> minutes (5) the icon becomes an outlined pill, "Status 3 min old": clicking shows that update rather than asking again (part 6). docs-91 shows it now.',
   ], side: () => `<h2>Two placements</h2><table class="cmp"><thead><tr><th></th><th>A · Icon button in the header <span class="pick">Pick</span></th><th>B · Split Send button</th></tr></thead><tbody>
       <tr><td>Clicks</td><td>One. Also <kbd>⇧⌘U</kbd>.</td><td>Two: open the arrow, then choose.</td></tr>
       <tr><td>Found by</td><td>Always visible, with a tooltip</td><td>Only people who open the arrow next to Send</td></tr>
@@ -792,7 +929,7 @@ const NOTES = {
       <p style="margin-top:10px"><b>Recommendation: A.</b> The point is one click from wherever you are. B hides it behind a menu, and the same icon is needed in the sidebar and home feed anyway, so B doesn't save a concept. Switch between them with <b>Placement</b> above the window.</p>` },
   sidebar: { title: 'The sidebar', parts: [
     '<b>On hover</b> (or keyboard focus), a small Ask for status button replaces the row\'s time at its right end. The row is a <code>&lt;button&gt;</code>, so the icon is a sibling laid over it, inside the wrapper G5\'s swipe-to-remove already adds. No nested buttons. The mock pins it on claymore-b8; hover any other row.',
-    '<b>Right-click</b> opens the row\'s context menu: Open, <b>Ask for status ⇧⌘U</b>, Show in terminal, Mute, Remove. In the app it\'s a native <code>Menu.popup</code>. Disabled items show the reason as a <code>sublabel</code> (macOS 14.4 and later) and in the label\'s tooltip before that. The mock opens it on cutlass. Right-click ae-d2, legacy-81, ingest-4c or sw-api-2a to see the disabled reasons.',
+    '<b>Right-click</b> opens the row\'s context menu: Open, <b>Ask for status ⇧⌘U</b>, Show in terminal, Mute, Remove. In the app it\'s a native <code>Menu.popup</code>. Disabled items show the reason as a <code>sublabel</code> (macOS 14.4 and later) and in the label\'s tooltip before that. The mock opens it on cutlass. Right-click ae-d2, legacy-81, ingest-4c or sw-api-2a to see the disabled reasons. Where clicking would show the previous update instead (part 6), the line under it says so: "Shows the status from 13:54: nothing since".',
     '<b>While waiting</b> for the reply, the row shows a teal Ask for status icon in place of its time. eval-runner-12 shows it now. It goes when the reply arrives.',
     '<b>Swipe to remove</b> doesn\'t change. The hover button hides while a row is slid open.',
   ], trade: [
@@ -802,9 +939,11 @@ const NOTES = {
   home: { title: 'The home feed', parts: [
     '<b>Running now</b>: each agent gets the Ask for status icon at the end of its row. The tile can\'t stay a <code>&lt;button&gt;</code> (in the home feed mockup it is one) because it now holds buttons. It becomes a <code>&lt;div&gt;</code> with a "Show all" link for the filter.',
     '<b>"Ask all running for status…"</b> is at the foot of the tile, and as a primary button above the Running now filter (click "Show all").',
-    '<b>The confirmation</b> lists who will be asked, each with a checkbox, ticked. "Skipped" lists the others with the reason: <b>waiting on you</b> (answer it instead), <b>read-only</b>, or at a prompt. Agents asked in the last 2 minutes are listed but not ticked. The button counts: "Ask 2 agents".',
+    '<b>The confirmation</b> applies part 6\'s rule per agent. "Will be asked" is ticked. "Will show their recent update" lists agents with an update under 5 minutes old (docs-91, from 14:02), not ticked: tick one to ask it anyway. Agents asked in the last 2 minutes with no reply yet are listed, not ticked. "Skipped" gives the reason: <b>waiting on you</b> (answer it instead), <b>read-only</b>, or at a prompt. The button counts both: "Ask 2, show 1".',
+    '<b>The result</b> lists what happened: who was asked (and whether it\'s queued), who showed a recent update and why ("Showing the status from 14:02, which you got 3 minutes ago."), each with <b>Show</b> (the update, in full, in place) and <b>Ask anyway</b>, and who was skipped.',
+    '<b>Running agents are busy</b>, so only the 5-minute reason can apply to them. "Nothing has changed" needs an idle agent.',
     '<b>After asking</b>, each thread gets its receipt. Now gets an "Asked for status · waiting for the reply" line per agent (dashed, teal) until its reply arrives. The reply arrives as an update card in "New since you last looked".',
-    '<b>Update cards</b> and finished turns get an "Ask for status" chip too. A finished turn is often where you want to ask "and now?".',
+    '<b>Update cards</b> and finished turns get an "Ask for status" chip too. A finished turn is often where you want to ask "and now?". Each update card shows its age ("14:02 · 3 min old"). When Ask for status would show that very card, the card says so ("Ask for status shows the status from 13:54: …") and its chip is <b>Ask anyway</b>.',
   ], trade: [
     '<b>Ask all is a broadcast.</b> It types into several panes at once, so it always confirms. It is never one click.',
     '<b>Only running agents</b> are asked. An idle agent has finished its turn, and its last message already says where it is. An idle agent can still be asked one at a time.',
@@ -815,6 +954,8 @@ const NOTES = {
     '<b>The setting</b> is <code>status.prompt</code>, a string in settings.json, under a new <b>Status</b> category in All settings. Empty means the default. Reset puts the default back.',
     '<b>The preview</b> shows exactly what will be typed, as your own bubble, and updates as you type. Edit it in the box.',
     '<b>Any words work.</b> The button marks the reply itself, so the prompt doesn\'t need "status" or "update" in it. Messages you type yourself are still checked by <code>isStatusRequest</code>, as today.',
+    '<b><code>status.reuseWithinMin</code></b>, a number, default 5: for that many minutes after an update, Ask for status shows it instead of asking (part 6). 0 turns this off. Change it here and the buttons follow.',
+    '<b>Showing the update when nothing changed has no setting.</b> It only happens when Switchboard is certain, so there is nothing to turn off, and Ask anyway is always one click away.',
   ], trade: [
     '<b>Not added:</b> a prompt per agent, or templates such as <code>{task}</code>. One prompt covers it. Add them when someone asks for them.',
     '<b>A short prompt gets a short answer.</b> Over 400 characters, the preview gives a gentle warning.',
@@ -827,24 +968,41 @@ const NOTES = {
     '<b>The panel</b> shows only if that thread isn\'t on screen when the reply arrives. It carries the reply\'s first lines, Open, Show in terminal and Reply. It closes after 9 seconds, and hovering pauses it. <code>notify.delivery.update</code> sets how it\'s delivered (default: panel). One is showing now for docs-91.',
     '<b>Try it:</b> open cutlass (remote, idle) and click the header button. The reply comes in 3 seconds. Then ask claymore-b8 (busy) from Overview and stay there: the reply comes in about 7 seconds, as a panel.',
   ], side: () => `<h2>States</h2><table class="states"><thead><tr><th>State</th><th>Button</th><th>What it says and does</th></tr></thead><tbody>
-      ${stateRow('Idle', 'cutlass', 'Types the prompt. The reply is usually quick. The receipt is plain.')}
+      ${stateRow('Idle', 'infra-tf-5e', 'Types the prompt. The reply is usually quick. The receipt is plain.')}
       ${stateRow('Busy', 'claymore-b8', "Types the prompt. Claude Code queues typed input while it works. The tooltip and receipt both say it waits in Claude's queue.")}
-      ${stateRow('Remote', 'docs-91', 'Exactly the same, over the machine\'s SSH connection. The receipt says "over SSH". A dropped connection holds the send like any other.')}
-      ${stateRow('Asked recently', 'eval-runner-12', 'For 2 minutes the button reads "Asked 1 min ago". Clicking it asks "Ask eval-runner-12 again?" first. Try it.')}
+      ${stateRow('Remote', 'cutlass', 'Exactly the same, over the machine\'s SSH connection. The receipt says "over SSH". A dropped connection holds the send like any other. cutlass was unreachable for 3 minutes since its last update, so it asks fresh and says why (part 6).')}
+      ${stateRow('Asked, no reply yet', 'eval-runner-12', 'For 2 minutes the button reads "Asked 1 min ago". Clicking it asks "Ask eval-runner-12 again?" first. Try it.')}
+      ${stateRow('Recent update', 'docs-91', 'For 5 minutes after a reply, clicking shows that update instead of asking (part 6).')}
       ${stateRow('At a prompt', 'ae-d2', 'Disabled: "It\'s showing a permission prompt. Answer that first." Free text is never typed into a menu (spec 6.5).')}
       ${stateRow('Read-only', 'legacy-81', 'Disabled: "It isn\'t in tmux or herdr, so Switchboard can read it but can\'t type into it."')}
       ${stateRow('Ended', 'ingest-4c', 'Disabled: "The session has ended. Resume it to ask for status."')}
       ${stateRow('Machine signed out', 'sw-api-2a', 'Disabled: "stretch-dev is signed out. Sign in to AWS to reach this agent."')}
-      </tbody></table><p style="margin-top:8px">The buttons in this table work too. <b>Clock +1 min</b> (top) makes "Asked recently" expire.</p>` },
+      </tbody></table><p style="margin-top:8px">The buttons in this table work too. <b>Clock +1 min</b> (top) makes "Asked, no reply yet" expire; <b>+5 min</b> takes docs-91 past its 5 minutes.</p>` },
+  again: { title: 'Asking again', parts: [
+    '<b>When it doesn\'t send.</b> Clicking Ask for status shows the previous update instead of typing anything if either: (a) the last status update from that agent arrived under <code>status.reuseWithinMin</code> minutes ago (5); or (b) it is <b>certain</b> the agent has done nothing since that update. Checked in that order, after the "asked, no reply yet" check (part 5).',
+    '<b>Certain means all of these</b>, from the update until now: Switchboard has read the transcript right to its end; there are no lines after the update (no messages, no tool calls, and file edits are tool calls); the session was idle the whole time, seen without a gap; and nothing in the "not certain" list below happened. If any one fails, it sends a new request as normal.',
+    '<b>What it shows.</b> The previous update, in full, with your question above it, pinned under the header when you\'re in the thread, or in a dialog from the sidebar, Home or the palette. Its chip says how old it is: "From 13:54 · 11 min old". <b>Show in thread</b> scrolls to the original.',
+    '<b>Two reasons, two sentences.</b> Recent: "Showing the status from 14:02, which you got 3 minutes ago.", and, if it has done things since, "It has kept working since: 2 new transcript lines." Unchanged: "Showing the status from 13:54: stretch-3f hasn\'t done anything since then (no new messages or tool calls).", then the evidence: "Read its transcript up to 14:05 · no new lines since 13:54 · idle the whole time."',
+    '<b>Ask anyway</b> sends a fresh request at once. Its receipt says "(Ask anyway)". It\'s the same as <code>agent.askStatus</code> with <code>fresh: true</code> and <code>switchboard status --fresh</code>.',
+    '<b>When it can\'t be sure, it says so.</b> A fresh request because of a gap gets a line in its receipt: "Asked fresh: cutlass was unreachable from 13:48 to 13:51, so Switchboard can\'t be sure cutlass did nothing since 13:40." Click cutlass\'s or billing-sync-7a\'s button to see it.',
+    '<b>Nothing is logged</b> when an update is shown instead: nothing happened in the pane, so the thread gets no receipt.',
+  ], side: () => `<h2>States</h2><table class="states"><thead><tr><th>Case</th><th>Button</th><th>What clicking does</th></tr></thead><tbody>
+      ${stateRow('Recent update', 'docs-91', 'Shows the 14:02 update: "Showing the status from 14:02, which you got 3 minutes ago. It has kept working since." The pill reads "Status 3 min old".')}
+      ${stateRow('Nothing changed, certain', 'stretch-3f', 'Shows the 13:54 update: "stretch-3f hasn\'t done anything since then (no new messages or tool calls)." It\'s showing above.')}
+      ${stateRow('Not certain: machine unreachable', 'cutlass', 'Asks fresh. Its 13:40 update had no lines after it, but cutlass was unreachable for 3 minutes, so it can\'t be sure the session stayed idle.')}
+      ${stateRow('Not certain: session restarted', 'billing-sync-7a', 'Asks fresh. The session restarted at 13:58 (claude --resume), after its 13:27 update.')}
+      ${stateRow('No update yet', 'infra-tf-5e', 'Asks, as in part 5.')}
+      </tbody></table><p style="margin-top:8px">Press <b>+5 min</b> above the window: docs-91\'s update passes 5 minutes, and since it has worked since, it asks fresh. stretch-3f keeps showing its update, however old, because nothing has changed. Set <code>status.reuseWithinMin</code> in part 4 and come back.</p>` },
   cli: { title: 'The command palette and the terminal', parts: [
-    '<b><code>agent.askStatus</code></b>, "Agent: Ask for Status", category Agent, <code>when: agentOpen</code>, arg <code>id</code> (the open agent by default). Default key <b><kbd>⇧⌘U</kbd></b> ("update"). <kbd>⇧⌘M</kbd> is already mute. Every button on this page runs this command.',
+    '<b><code>agent.askStatus</code></b>, "Agent: Ask for Status", category Agent, <code>when: agentOpen</code>, args <code>id</code> (the open agent by default) and <code>fresh</code> (boolean: skip part 6 and always ask). Default key <b><kbd>⇧⌘U</kbd></b> ("update"). <kbd>⇧⌘M</kbd> is already mute. Every button on this page runs this command.',
     '<b><code>agents.askStatusAll</code></b>, "Agents: Ask All Running for Status". No default key, because it is a broadcast. From the palette it opens the same confirmation.',
     '<b>Typing into an agent needs the <code>agents.send</code> capability</b>, as <code>agent.send</code> does, so a plugin can\'t ask without it. The terminal short name is fine to ship: it types only your configured prompt, not any text, which is why <code>switchboard send</code> waits and this doesn\'t.',
-    '<b><code>switchboard status &lt;agent&gt;</code></b>: the agent by name or id. If none matches, or several do, it exits 2 and lists the names. <code>--json</code> prints <code>{ asked, receipt, reply? }</code>.',
+    '<b><code>switchboard status &lt;agent&gt;</code></b>: the agent by name or id. If none matches, or several do, it exits 2 and lists the names.',
+    '<b>Asking again (part 6) works the same here.</b> If the app would show the previous update, the command prints it instead: the reason line on stderr ("Showing the status from 13:54: stretch-3f hasn\'t done anything since then …"), the update\'s Markdown on stdout, and exit 0. <code>--wait</code> returns at once in that case. <b><code>--fresh</code></b> always sends a new request. <code>--json</code> prints <code>{ asked, reused?, from?, reason?, update?, receipt?, reply? }</code>.',
   ], side: () => `<h2>Terminal: return at once, or wait?</h2><table class="cmp"><thead><tr><th></th><th>Return at once <span class="pick">Default</span></th><th>Wait with <code>--wait</code></th></tr></thead><tbody>
       <tr><td>Prints</td><td>The receipt: asked, where, and whether it's queued</td><td>The reply's Markdown, on stdout. Progress goes to stderr.</td></tr>
       <tr><td>Takes</td><td>Under a second</td><td>Until the reply, up to <code>--timeout</code> seconds (default 300)</td></tr>
-      <tr><td>Exit</td><td>0 asked · 1 not sent, with the reason · 2 usage</td><td>0 replied · 3 no reply in time (still asked) · 1 · 2</td></tr>
+      <tr><td>Exit</td><td>0 asked, or showed the previous update · 1 not sent, with the reason · 2 usage</td><td>0 replied, or showed the previous update · 3 no reply in time (still asked) · 1 · 2</td></tr>
       <tr><td>Good for</td><td>Asking from a script or another pane, then carrying on</td><td><code>switchboard status cutlass --wait | less</code>, or a script that needs the answer</td></tr></tbody></table>
       <p style="margin-top:10px"><b>Recommendation: return at once by default, and make <code>--wait</code> opt-in.</b> A busy agent may not reach your message for many minutes, so a command that hangs by default surprises people. The reply's real home is the app, where it's marked and notified. <code>--wait</code> is a boolean and <code>--timeout</code> takes a number, because the CLI parser has no optional values.</p>` },
 };
@@ -854,6 +1012,21 @@ function stateRow(label, id, text) {
 }
 function renderExtra() {
   const x = document.getElementById('extra');
+  if (scene === 'again') {
+    x.innerHTML = `<div class="card"><h2>Not certain, so it asks: the cases</h2><div class="two"><ul>
+      <li><b>The machine was unreachable, disconnected or signed out</b> at any point since the update. Even if it caught up on 0 messages after reconnecting, Switchboard couldn't see whether the session stayed idle.</li>
+      <li><b>The transcript reader is behind:</b> the file is bigger than the offset last read, the last read is older than one poll (a few seconds), or the last read failed.</li>
+      <li><b>The session restarted or resumed:</b> a different Claude process in the pane, <code>claude --resume</code>, or a new session id.</li>
+      <li><b>Switchboard itself restarted</b> since the update. Its idle history is in memory, as <code>wantUpdate</code> is today, so after a restart it can't vouch for the time before.</li>
+    </ul><ul>
+      <li><b>The pane can't be read:</b> <code>tmux capture-pane</code> or <code>herdr pane read</code> fails, so it can't confirm the session is idle at its input box.</li>
+      <li><b>Busy at any point, or status unknown:</b> no Stop hook event and <code>claude agents --json</code> didn't answer.</li>
+      <li><b>Background work:</b> a background Bash task or a subagent is still running (subagents write to their own transcript files). That counts as not idle.</li>
+      <li><b>Any new transcript line</b> since the update, including a message you typed in the terminal. That isn't uncertainty: something changed, so it asks.</li>
+    </ul></div>
+    <p style="margin-top:8px"><b>Not watched:</b> files someone else changes in the agent's folder. "The agent has done nothing" means the agent: its own edits are tool calls in its transcript. <b>For the builder:</b> one core function, <code>certainSince(sessionId, ts)</code>, returns <code>{ certain, why }</code> from the reader's offset against the file size, the idle history and its gaps, the pane's process id then and now, and the app's start time. <code>why</code> is the receipt's "Asked fresh: …" line.</p></div>`;
+    return;
+  }
   if (scene === 'cli') {
     const now = `<span class="p">$</span> switchboard status claymore-b8
 Asked claymore-b8 for status at ${hhmm(0)}. Typed into tmux pane claymore:1.
@@ -866,10 +1039,31 @@ It's busy, so the message waits in Claude's queue. The reply will show in Switch
 <span class="p">$</span> echo $?
 1
 
+<span class="p">$</span> switchboard status stretch-3f
+<span class="d">Showing the status from ${hhmm(-11)}: stretch-3f hasn't done anything since then (no new messages or tool calls). Not asked again; --fresh asks.</span>   <span class="d"># stderr</span>
+<span class="h">#### Permit export</span>
+- **Done:** all 3 passes, and the totals match last month's export.
+- **Now:** nothing. I finished the turn.
+- **Blocked:** no.
+<span class="p">$</span> echo $?
+0
+
+<span class="p">$</span> switchboard status docs-91
+<span class="d">Showing the status from ${hhmm(-3)}, which you got 3 minutes ago. It has kept working since: 1 new transcript line. Not asked again; --fresh asks.</span>
+**Done:** sections 1 and 2. **Now:** section 3, SSO setup. **Blocked:** no.
+
+<span class="p">$</span> switchboard status docs-91 --fresh
+Asked docs-91 for status at ${hhmm(0)}. Typed into tmux pane docs:0, over SSH.
+It's busy, so the message waits in Claude's queue. The reply will show in Switchboard.
+
+<span class="p">$</span> switchboard status cutlass
+Asked cutlass for status at ${hhmm(0)}. Typed into herdr pane 2, over SSH.
+Asked fresh: cutlass was unreachable from ${hhmm(-17)} to ${hhmm(-14)}, so Switchboard can't be sure cutlass did nothing since ${hhmm(-25)}.
+
 <span class="p">$</span> switchboard status cut
 <span class="e">"cut" matches 2 agents: cutlass, product-cutlass-dashboard. Name one.</span>   <span class="d"># exit 2</span>`;
     const wait = `<span class="p">$</span> switchboard status cutlass --wait
-<span class="d">Asked cutlass for status at ${hhmm(0)}, over SSH. Waiting for the reply (up to 300 s)…</span>   <span class="d"># stderr</span>
+<span class="d">Asked cutlass for status at ${hhmm(0)}, over SSH. Asked fresh: it was unreachable from ${hhmm(-17)} to ${hhmm(-14)}. Waiting for the reply (up to 300 s)…</span>   <span class="d"># stderr</span>
 <span class="h">#### Filters panel</span>
 | Part                      | State       |
 |---------------------------|-------------|
@@ -887,8 +1081,13 @@ Nothing is blocking me. I'm between steps, so I'll carry on with saved filters.
 <span class="p">$</span> echo $?
 3
 
-<span class="p">$</span> switchboard status cutlass --json
-{"asked":true,"agent":"cutlass","at":"${hhmm(0)}","queued":false,"receipt":"Typed into herdr pane 2, over SSH"}`;
+<span class="p">$</span> switchboard status stretch-3f --json
+{"asked":false,"agent":"stretch-3f","reused":"unchanged","from":"${hhmm(-11)}","reason":"stretch-3f hasn't done anything since then (no new messages or tool calls)","update":"#### Permit export\n- **Done:** …"}
+
+<span class="p">$</span> switchboard status stretch-3f --wait
+<span class="d">Showing the status from ${hhmm(-11)}: stretch-3f hasn't done anything since then (no new messages or tool calls). Not asked again; --fresh asks.</span>
+<span class="h">#### Permit export</span>
+…   <span class="d"># returns at once, exit 0</span>`;
     x.innerHTML = `<div class="term" aria-label="Terminal"><div class="tb"><i></i><i></i><i></i><span>zsh: switchboard status</span><span class="tabs" role="group" aria-label="Behaviour"><button type="button" data-act="term" data-v="now" aria-pressed="${termMode === 'now'}">Default: return at once</button><button type="button" data-act="term" data-v="wait" aria-pressed="${termMode === 'wait'}">--wait: print the reply</button></span></div><pre>${termMode === 'now' ? now : wait}</pre></div>`;
   } else x.innerHTML = '';
 }
@@ -906,7 +1105,7 @@ function render() {
   const main = document.getElementById('main');
   const sc = document.getElementById('scroll'), top = sc ? sc.scrollTop : null, prevKind = main.dataset.v;
   const key = view.kind + ':' + (view.id || '');
-  main.className = 'main ' + (view.kind === 'home' ? 'home' : view.kind === 'settings' ? 'set' : '');
+  main.className = 'main ' + (view.kind === 'home' ? 'home' : view.kind === 'settings' ? 'set' : 'thr');
   main.innerHTML = view.kind === 'thread' ? renderThread(ag(view.id)) : view.kind === 'home' ? renderHome() : renderSettings();
   main.dataset.v = key;
   const ns = document.getElementById('scroll');
@@ -926,7 +1125,7 @@ function render() {
   ov.querySelectorAll('.countdown').forEach(c => c.addEventListener('animationend', () => { panels = panels.filter(p => String(p.key) !== c.dataset.key); render(); }, { once: true }));
 }
 function goScene(k, highlight = true) {
-  scene = k; menu = dialog = palette = null; panels = []; splitOpen = false;
+  scene = k; menu = dialog = palette = shown = null; panels = []; splitOpen = false;
   const s = SCENES.find(x => x.k === k);
   s.go(); setHash(k + (variant === 'b' ? '-b' : '')); render();
   if (s.after) s.after();
@@ -934,6 +1133,7 @@ function goScene(k, highlight = true) {
 }
 function toast(m) { toastMsg = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastMsg = null; const t = document.querySelector('.toast'); if (t) t.remove(); }, 3600); render(); }
 function openThread(id) {
+  if (!shown || shown.id !== id) shown = null;
   view = { kind: 'thread', id }; menu = null; dialog = null; palette = null;
   render();
 }
@@ -958,7 +1158,7 @@ try { window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change
 // ---------- events ----------
 document.addEventListener('click', e => { try { onClick(e); } catch (err) { showError(err.message); } });
 function onClick(e) {
-  const t = e.target.closest('[data-act], [data-scene], [data-variant], [data-theme-set], #reset, #skip');
+  const t = e.target.closest('[data-act], [data-scene], [data-variant], [data-theme-set], #reset, #skip, #skip5');
   if (menu && !(t && t.closest('.menu'))) { menu = null; if (!t) return render(); }
   if (palette && !(t && t.closest('.pal'))) { palette = null; if (!t) return render(); }
   if (splitOpen && !(t && (t.closest('.split')))) { splitOpen = false; if (!t) return render(); }
@@ -969,8 +1169,8 @@ function onClick(e) {
   if (t.dataset.scene) return goScene(t.dataset.scene);
   if (t.dataset.variant) { variant = t.dataset.variant; if (scene === 'header') { tipFor = 'claymore-b8'; splitOpen = variant === 'b'; } store.set('sb.askstatus.variant', variant); setHash(scene + (variant === 'b' ? '-b' : '')); render(); const s = SCENES.find(x => x.k === scene); if (scene === 'header') { const el = document.querySelector(s.hl()); if (el) { el.classList.add('hl'); setTimeout(() => el.classList.remove('hl'), 2700); } } return; }
   if (t.dataset.themeSet) { themePref = t.dataset.themeSet; store.set('sb.askstatus.theme', themePref); return applyTheme(); }
-  if (t.id === 'reset') { seed(); promptText = DEFAULT_PROMPT; SKEW = 0; return goScene(scene, false); }
-  if (t.id === 'skip') { SKEW += 1; return toast('The mock clock moved on 1 minute: it is now ' + hhmm(nowMin()) + '.'); }
+  if (t.id === 'reset') { seed(); promptText = DEFAULT_PROMPT; reuseMin = 5; SKEW = 0; return goScene(scene, false); }
+  if (t.id === 'skip' || t.id === 'skip5') { const n = t.id === 'skip' ? 1 : 5; SKEW += n; return toast(`The mock clock moved on ${n} minute${n === 1 ? '' : 's'}: it is now ${hhmm(nowMin())}.`); }
   if (t.getAttribute('aria-disabled') === 'true' && t.dataset.act !== 'ask') return;
   const a = t.dataset.id && ag(t.dataset.id);
   switch (t.dataset.act) {
@@ -978,11 +1178,16 @@ function onClick(e) {
     case 'settings': view = { kind: 'settings' }; return render();
     case 'open': if (t.dataset.key) panels = panels.filter(p => String(p.key) !== t.dataset.key); dialog = null; return openThread(t.dataset.id);
     case 'ask': return askStatus(t.dataset.id, 'button');
-    case 'again': dialog = null; doAsk(a, 'button'); return render();
+    case 'again': dialog = null; doAsk(a, 'button', false, true); return render();
+    case 'anyway': if (!t.dataset.keep) dialog = null; shown = null; doAsk(a, 'button', !!t.dataset.keep, true); return render();
+    case 'hideshown': shown = null; return render();
+    case 'jumpupd': { const u = lastUpd(a), el = u && document.querySelector(`.m.upd[data-upd="${u.t}"]`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1900); } return; }
+    case 'resopen': dialog.open = dialog.open === t.dataset.id ? null : t.dataset.id; return render();
+    case 'resetreuse': reuseMin = 5; return render();
     case 'dlgcancel': if (e.target !== t && !t.matches('button')) return; dialog = null; return render();
     case 'askall': dialog = { kind: 'all' }; return render();
-    case 'pick': { if (e.target.tagName !== 'INPUT') return; e.target.checked ? dialog.sel.add(t.dataset.id) : dialog.sel.delete(t.dataset.id); const n = dialog.sel.size, b = document.querySelector('[data-act="askallgo"]'); b.textContent = `Ask ${n} agent${n === 1 ? '' : 's'}`; b.disabled = !n; return; }
-    case 'askallgo': { const ids = [...dialog.sel]; dialog = null; ids.forEach(id => doAsk(ag(id), 'all', true)); return toast(`Asked ${ids.length} agent${ids.length === 1 ? '' : 's'} for status at ${hhmm(nowMin())}. Their replies show in New since you last looked.`); }
+    case 'pick': { if (e.target.tagName !== 'INPUT') return; e.target.checked ? dialog.sel.add(t.dataset.id) : dialog.sel.delete(t.dataset.id); return render(); }
+    case 'askallgo': return askAllGo();
     case 'filter': homeFilter = homeFilter === t.dataset.k ? null : t.dataset.k; return render();
     case 'read': { const i = S.feed.find(x => x.agent === t.dataset.id && String(x.t) === t.dataset.t); if (i) i.isNew = false; return render(); }
     case 'jump': { const el = document.querySelector(`.m.me[data-ts="${t.dataset.ts}"]`); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1900); } return; }
@@ -1012,6 +1217,11 @@ document.addEventListener('input', e => {
       document.getElementById('pvwarn').textContent = previewWarn(promptText);
       document.getElementById('pjson').innerHTML = jsonFor(promptText);
       document.getElementById('pmod').innerHTML = promptText !== DEFAULT_PROMPT ? '<span class="amod">Modified</span><button class="chip ghost" data-act="resetprompt">Reset</button>' : '';
+    }
+    if (e.target.id === 'rmin') {
+      const n = Number(e.target.value); reuseMin = Number.isFinite(n) && n >= 0 ? Math.round(n) : 5;
+      document.getElementById('pjson').innerHTML = jsonFor(promptText);
+      document.getElementById('rmod').innerHTML = reuseMin !== 5 ? '<span class="amod">Modified</span><button class="chip ghost" data-act="resetreuse">Reset</button>' : '';
     }
     if (e.target.id === 'palq') { palette.q = e.target.value; palette.sel = 0; document.getElementById('pall').innerHTML = palList(); }
   } catch (err) { showError(err.message); }
