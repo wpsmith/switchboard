@@ -5,7 +5,7 @@
 import { test, expect, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launchFake, type FakeApp } from './app';
+import { launchFake, openSettings, type FakeApp } from './app';
 
 let f: FakeApp;
 type Call = { method: string; args: unknown[] };
@@ -23,7 +23,7 @@ const saveBtn = (): Locator => f.window.locator('[data-jsave]');
 test.afterEach(async () => f?.close());
 
 async function openAll(): Promise<void> {
-  await f.window.locator('.side [data-allset]').click();
+  await openSettings(f.window);
   await expect(f.window.locator('.aset')).toBeVisible();
 }
 
