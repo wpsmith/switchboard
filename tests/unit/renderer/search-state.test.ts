@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { SearchResults, SearchGroup, SearchHit } from '../../../src/shared/search.js';
-import { rows, move, rememberPure as remember, type Row } from '../../../src/renderer/search/state.js';
+import { rows, move, rememberPure as remember, setSearch, getState, onChange, cancel, type Row } from '../../../src/renderer/search/state.js';
+import { DEFAULT_FILTERS } from '../../../src/shared/search.js';
 
 describe('search state pure functions', () => {
   describe('rows', () => {
@@ -206,5 +207,31 @@ describe('search state pure functions', () => {
         expect(moreRow.remaining).toBe(2); // 5 total, showing 3
       }
     });
+  });
+});
+
+// `%` in quick open types the words and the filters together (search spec 5.1). Outside a window the IPC is the
+// state's own empty stub, so this checks the state, not a search.
+describe('setSearch', () => {
+  it('sets the filters and the query, and searches once, 150 ms later', async () => {
+    vi.useFakeTimers();
+    try {
+      cancel();
+      const ids: number[] = [];
+      const off = onChange((st) => { if (st.results) ids.push(st.results.id); });
+      const filters = { ...DEFAULT_FILTERS, machine: 'build-box' };
+      setSearch('rat', filters);
+      setSearch('rate', filters);
+      filters.machine = 'local'; // the state keeps its own copy
+      expect(getState()).toMatchObject({ query: 'rate', filters: { ...DEFAULT_FILTERS, machine: 'build-box' }, results: null });
+      await vi.advanceTimersByTimeAsync(149);
+      expect(ids).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(ids).toEqual([1]);
+      off();
+    } finally {
+      cancel();
+      vi.useRealTimers();
+    }
   });
 });
