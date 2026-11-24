@@ -29,7 +29,9 @@ export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>;
   const yesterday = new Date(d0);
   yesterday.setDate(yesterday.getDate() - 1);
   const y12 = yesterday.getTime() + 12 * 60 * MIN;
-  const seen = d0 + t / 2, fresh = d0 + (3 * t) / 4, early = d0 + t / 4;
+  // `fresh` is at most 100 minutes ago, so api-7a's update exchange always comes after its ask (112 minutes ago)
+  // and never among the 3 items Focus shows before it.
+  const seen = d0 + t / 2, fresh = now - Math.min(t / 4, 100 * MIN), early = d0 + t / 4;
   const ago = (m: number) => now - m * MIN;
 
   const machines: Machine[] = [
