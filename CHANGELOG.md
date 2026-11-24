@@ -2,6 +2,24 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.33.0] - 2026-11-24
+
+### Added
+
+- **search:** Shared matcher and search types
+- **search:** Renderer search state and results list
+- **search:** FTS5 index on items and MessageSearch
+- **search:** Search IPC, Core and FakeCore, commands and keys
+
+### Changed
+
+- **search:** Skip impossible typo checks in wordScore
+
+### Fixed
+
+- Search acceptance tests now assert real results
+- **search:** Add restore button and aria attrs to more rows
+
 ## [0.32.0] - 2026-11-24
 
 ### Fixed
