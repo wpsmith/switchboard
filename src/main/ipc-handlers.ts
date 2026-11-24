@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron';
-import { CHANNELS, NAVIGATE_CHANNEL, RUN_COMMAND_CHANNEL, type CoreApi, type NavigateTo } from '../shared/ipc';
+import { CHANNELS, CLAUDE_CHANNELS, CLAUDE_EVENT_CHANNEL, NAVIGATE_CHANNEL, RUN_COMMAND_CHANNEL, type ClaudeEvent, type CoreApi, type NavigateTo } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
+import type { ClaudeSettingsService } from './claude-settings/service';
 
 /** Answers every InboxApi channel from `api`, and pushes each new Snapshot to every window. */
 export function registerIpc(api: CoreApi): void {
@@ -12,6 +13,19 @@ export function registerIpc(api: CoreApi): void {
   api.onSnapshot((s) => {
     for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send(CHANNELS.onSnapshot, s);
   });
+}
+
+/** Answers the claude:* channels from the settings service (plan Task 7). */
+export function registerClaudeIpc(svc: ClaudeSettingsService): void {
+  for (const k of Object.keys(CLAUDE_CHANNELS) as (keyof typeof CLAUDE_CHANNELS)[]) {
+    const f = svc.api[k] as (...a: unknown[]) => unknown;
+    ipcMain.handle(CLAUDE_CHANNELS[k], (_e, ...args: unknown[]) => f(...args));
+  }
+}
+
+/** Sends a ClaudeEvent to every window. */
+export function sendClaudeEvent(e: ClaudeEvent): void {
+  for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send(CLAUDE_EVENT_CHANNEL, e);
 }
 
 /** Opens `v` in the window's renderer, once its page has loaded (a new window is still loading). */
