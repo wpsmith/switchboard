@@ -209,6 +209,7 @@ function paint(): void {
   const q = commands || search ? text.slice(1).trim() : text.trim();
   pal.input.setAttribute('aria-label', search ? 'Search messages' : commands ? 'Type a command' : 'Type an agent name');
   pal.list.setAttribute('aria-label', search ? 'Search results' : commands ? 'Commands' : 'Agents');
+  pal.list.classList.toggle('srch', search); // the search styles' root (styles.css, % in ⌘P)
   pal.items = search ? searchItems() : commands ? commandItems(q) : agentItems(q, snapshot());
   const hasSearch = pal.cmds.some((c) => c.id === 'search.open');
   const st = getState();

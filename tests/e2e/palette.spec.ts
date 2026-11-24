@@ -260,6 +260,12 @@ test('% migratoin lists one row per session, its best match with "+N" for the re
   await expect(top).toHaveAttribute('aria-selected', 'true');
   await expect(next.locator('.more')).toHaveCount(0);
   await expect(next.locator('.snip')).toContainText('The asset table migration is written');
+  // the list is the search styles' root (.srch) only in % mode, and keeps quick open's height cap
+  const list = palette().locator('.pal-list');
+  await expect(list).toHaveClass(/\bsrch\b/);
+  expect(await list.evaluate((e) => getComputedStyle(e).maxHeight)).toBe('360px');
+  await field().fill('ae');
+  await expect(list).not.toHaveClass(/\bsrch\b/);
 });
 
 test('% rate m:build-box shows only build-box', { tag: '@messages' }, async () => {
