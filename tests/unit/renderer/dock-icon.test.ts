@@ -46,6 +46,12 @@ describe('dockIconKey', () => {
     expect(result).toBe(null);
   });
 
+  it('returns null when palette is Dusk but markFollowsAccent is off and prev is null', () => {
+    const a: Settings['appearance'] = { palette: 'dusk', mode: 'system', markFollowsAccent: false, customPalettes: [] };
+    const result = dockIconKey(null, a, dusk);
+    expect(result).toBe(null);
+  });
+
   it('returns dusk teals when palette is Dusk and markFollowsAccent is on', () => {
     const a: Settings['appearance'] = { palette: 'dusk', mode: 'system', markFollowsAccent: true, customPalettes: [] };
     const result = dockIconKey(null, a, dusk);

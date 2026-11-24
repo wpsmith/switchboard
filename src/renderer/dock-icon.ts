@@ -54,5 +54,9 @@ export function syncDockIcon(s: Settings): void {
     const pngDataUrl = canvas.toDataURL('image/png');
     void window.inbox.setDockIcon(pngDataUrl);
   };
-  img.src = `data:image/svg+xml;base64,${btoa(recolouredSvg)}`;
+  img.onerror = () => {
+    console.warn('Dock icon: failed to load recoloured SVG');
+    lastKey = null; // reset so next Snapshot retries
+  };
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(recolouredSvg)}`;
 }
