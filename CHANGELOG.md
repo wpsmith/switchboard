@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.23.0] - 2026-11-23
+
+### Added
+
+- **home:** Icon buttons for Mark all as seen and the tile filters, by Oldest/by Newest, a tooltip for the cut-off summary
+
 ## [0.22.0] - 2026-11-23
 
 ### Added
