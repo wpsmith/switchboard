@@ -2,6 +2,10 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.36.0] - 2026-11-24
+
+Maintenance only: no changes to the app.
+
 ## [0.35.0] - 2026-11-24
 
 Maintenance only: no changes to the app.
