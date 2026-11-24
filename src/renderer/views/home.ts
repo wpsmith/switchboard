@@ -5,6 +5,7 @@ import { currentView, navigate, refresh, registerView, snapshot } from '../route
 import { home, homePrefs, resetVisit, type Mode } from '../home/state';
 import { feedGroups, feedHtml, grow, homeHead, sortToggle } from '../home/cards';
 import { dayStarts } from '../home/order';
+import { renderOverview } from '../home/overview';
 import { removed } from './trash';
 
 const NAME: Record<Mode, string> = { home: 'Home', overview: 'Overview', focus: 'Focus' };
@@ -54,7 +55,7 @@ const feedView = (mode: Mode) => (root: HTMLElement): void =>
 /** Each view's renderer; Overview (Task 7) and Focus (Task 8) replace theirs. Until then Overview shows the feed. */
 export const renderers: Record<Mode, (root: HTMLElement) => void> = {
   home: feedView('home'),
-  overview: feedView('overview'),
+  overview: renderOverview,
   focus: (root) => paint(root, `<div class="hpane">${head('focus')}</div>`)
 };
 
