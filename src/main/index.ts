@@ -37,6 +37,7 @@ import { MIN_MODEL_CHARS } from '../shared/defaults';
 import { LocalModels } from './models/setup';
 import { Secrets } from './config/secrets';
 import { appMenu } from './menu';
+import { startAppearance, windowBackground } from './appearance';
 
 const POLL_MS = 3_000;
 const STOP_MS = 3_000;
@@ -65,9 +66,7 @@ let stop: () => Promise<void> = async () => {};
 let coreApi: CoreApi | null = null;
 let updater: Updater | null = null;
 
-// The window's colour before the page paints, so dark mode has no white flash; matches --win in styles.css.
-// nativeTheme.themeSource stays 'system' (the default), so the app follows the macOS appearance (spec 6.11).
-const windowBackground = (): string => (nativeTheme.shouldUseDarkColors ? '#181B20' : '#FFFFFF');
+// The window's colour before the page paints, so it has no flash: the palette's --win (colour palettes spec 5.3).
 nativeTheme.on('updated', () => mainWindow?.setBackgroundColor(windowBackground()));
 
 /** `hash` picks the first view of a new window ('hook-setup'). */
@@ -523,6 +522,7 @@ if (!app.requestSingleInstanceLock()) {
       startClaudeSettings(api);
       registerPanelIpc(api);
       registerReviewIpc(api);
+      await startAppearance(api, () => mainWindow); // before the window, so it opens in the palette (spec 5.4)
       api.onSnapshot((s) => panels.sync(new Set(s.asks.filter((a) => a.state === 'open').map((a) => a.id))));
       startTray(api);
       showWindow((await offerHookSetup(api)) ? 'hook-setup' : undefined);
