@@ -30,14 +30,14 @@ const overlaps = (a: string, b: string) => ruleCovers(a, b) || ruleCovers(b, a);
  * A path rule's `/x` made absolute, so rules from different files compare: a user file's `/x` is `~/.claude/x`,
  * a project file's is the project's `x`. `at` ends with `/`.
  */
-const anchored = (rule: string, at: string) => rule.replace(/^((?:Read|Edit)\()\/(?!\/)/, `$1${at}`);
+export const anchored = (rule: string, at: string) => rule.replace(/^((?:Read|Edit)\()\/(?!\/)/, `$1${at}`);
 const anchorAll = (l: Lists, at: string): Lists => ({
   allow: l.allow.map((r) => anchored(r, at)),
   deny: l.deny.map((r) => anchored(r, at)),
   ask: l.ask.map((r) => anchored(r, at))
 });
 const USER_AT = '~/.claude/';
-const projectAt = (project: string) => `/${project}/`;
+export const projectAt = (project: string) => `/${project}/`;
 const PROJECT_ROOT = /^(?:Read|Edit)\(\/(?!\/)/;
 
 export function lineOfRule(text: string, list: string, rule: string): number {
@@ -53,8 +53,11 @@ export function projectInsights(o: {
   history: { since: number | null; lastMatched: Record<string, number> };
   ctx: MatchCtx;
   now: number;
+  /** The refiner's: the model that grouped `proposals` and its summary. Absent: prefix grouping. */
+  grouping?: Insights['grouping'];
+  summary?: string;
 }): Insights {
-  const base = { scope: 'project' as const, grouping: { by: 'prefix' as const } };
+  const base = { scope: 'project' as const, grouping: o.grouping ?? { by: 'prefix' as const } };
   if (o.layers.managedOnly) return { ...base, banner: MANAGED_ONLY, suggestions: [] };
   const { ctx, uses } = o;
   const own = listsOf(JSON.parse(o.text));
@@ -181,6 +184,7 @@ export function projectInsights(o: {
     sessions: new Set(uses.map((u) => u.sessionId)).size,
     since: uses.reduce<number | null>((m, u) => (m === null || u.ts < m ? u.ts : m), null),
     coverage,
+    ...(o.summary ? { summary: o.summary } : {}),
     suggestions: [...allow, ...denies, ...cleanup]
   };
 }

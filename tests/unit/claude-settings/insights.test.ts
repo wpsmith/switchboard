@@ -122,6 +122,18 @@ describe('projectInsights: allow', () => {
     expect(r).toMatchObject({ banner: "Your organisation's rules are the only ones Claude uses here.", suggestions: [] });
   });
 
+  it("carries the refiner's grouping and summary, else prefix grouping", () => {
+    expect(run({ uses: [bash('npm test')] })).not.toHaveProperty('summary');
+    expect(run({ uses: [bash('npm test')] }).grouping).toEqual({ by: 'prefix' });
+    const uses = [bash('npm test')];
+    const r = projectInsights({
+      kind: 'claude-project', text: file(), layers: { managed: null, managedOnly: false, user: L(), project: L(), local: L() }, uses,
+      proposals: prefixGroup(uses, ':*', ctx), history: { since: null, lastMatched: {} }, ctx, now: NOW,
+      grouping: { by: 'model', model: 'qwen3', refining: false }, summary: 'Mostly tests.'
+    });
+    expect(r).toMatchObject({ grouping: { by: 'model', model: 'qwen3', refining: false }, summary: 'Mostly tests.' });
+  });
+
   it('reads the file being edited, not the layer it replaces', () => {
     const uses = [bash('npm test')];
     const base = { uses, project: { allow: ['Bash(npm test:*)'] } };
