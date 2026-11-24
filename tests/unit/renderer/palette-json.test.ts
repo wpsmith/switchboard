@@ -227,6 +227,25 @@ describe('palette-json', () => {
       expect(result.overrides.dark).toEqual(['brand']);
     });
 
+    test('filters out prototype pollution attempts in overrides', () => {
+      const json = JSON.stringify({
+        name: 'Prototype pollution',
+        light: { teal: '#123456' },
+        dark: {},
+        overrides: { light: ['constructor', 'toString', '__proto__', 'teal-soft'], dark: ['hasOwnProperty'] }
+      });
+
+      const result = importJson(json, []);
+
+      if ('error' in result) {
+        throw new Error(`Unexpected error: ${result.error}`);
+      }
+
+      // Only teal-soft should pass through
+      expect(result.overrides.light).toEqual(['teal-soft']);
+      expect(result.overrides.dark).toEqual([]);
+    });
+
     test('defaults missing name to "Imported palette"', () => {
       const json = JSON.stringify({ light: {}, dark: {} });
 

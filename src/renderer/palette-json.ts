@@ -94,7 +94,7 @@ export function importJson(text: string, saved: readonly CustomPalette[]): Impor
   // Filter overrides to only derived tokens
   const filterOverrides = (arr: unknown): string[] => {
     if (!Array.isArray(arr)) return [];
-    return arr.filter((t) => typeof t === 'string' && t in DERIVE);
+    return arr.filter((t) => typeof t === 'string' && Object.hasOwn(DERIVE, t));
   };
 
   const overridesInput = input.overrides as Record<string, unknown> | undefined;

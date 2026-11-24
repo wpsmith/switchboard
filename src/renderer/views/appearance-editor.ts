@@ -81,7 +81,7 @@ function open(v: { edit: string; from?: string }): Draft | null {
   const p = PALETTES.find((q) => q.id === src) ?? customPalettes(a).find((q) => q.id === src) ?? (copy ? SB : null);
   if (!p) return null;
   const raw = a.customPalettes.find((c) => idOfEntry(c) === p.id) as Partial<CustomPalette> | undefined;
-  const pins = (m: Mode) => new Set((Array.isArray(raw?.overrides?.[m]) ? raw.overrides[m] : []).filter((t) => typeof t === 'string' && t in DERIVE));
+  const pins = (m: Mode) => new Set((Array.isArray(raw?.overrides?.[m]) ? raw.overrides[m] : []).filter((t) => typeof t === 'string' && Object.hasOwn(DERIVE, t)));
   const dark = a.mode === 'system' ? matchMedia('(prefers-color-scheme: dark)').matches : a.mode === 'dark';
   const d: Draft = {
     id: copy ? null : p.id,

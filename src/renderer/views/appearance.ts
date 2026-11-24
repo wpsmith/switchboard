@@ -55,7 +55,7 @@ export function renderAppearance(root: HTMLElement, v: View & { kind: 'appearanc
   if (key === drawn && !fresh && !focus) return;
   drawn = key;
   const inPane = root.contains(document.activeElement);
-  const want = focus ?? (inPane ? idOf(document.activeElement) : '');
+  const want = focus ?? (inPane ? idOf(document.activeElement) : (fresh && document.activeElement === document.body ? 'checked-radio' : ''));
 
   const p = resolvePalette(a), follow = a.markFollowsAccent;
   const mine = customPalettes(a);
@@ -82,8 +82,8 @@ export function renderAppearance(root: HTMLElement, v: View & { kind: 'appearanc
   </div>`;
   if (!want) return;
   const controls = [...root.querySelectorAll<HTMLElement>('input, button')];
-  // Gone (a deleted card): the palette in use, so focus stays in the modal.
-  (controls.find((el) => idOf(el) === want) ?? root.querySelector<HTMLElement>('input[name="palette"]:checked'))?.focus();
+  // Gone (a deleted card) or fresh draw with focus on body: the palette in use, so focus stays in the modal.
+  ((want === 'checked-radio' ? null : controls.find((el) => idOf(el) === want)) ?? root.querySelector<HTMLElement>('input[name="palette"]:checked'))?.focus();
 }
 
 registerView('appearance', (root, v) => renderAppearance(root, v as View & { kind: 'appearance' }));
@@ -94,7 +94,7 @@ const save = (appearance: DeepPartial<Settings['appearance']>) =>
   void window.inbox.updateSettings({ appearance }).catch((e: unknown) => {
     console.error(e);
     drawn = '';
-    redraw();
+    if (last?.root.querySelector('.aset')) redraw();
   });
 
 /** The write that deletes a custom palette; if it was in use, the one it was based on is chosen, or Switchboard (spec 5.9). */

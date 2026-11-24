@@ -28,6 +28,16 @@ describe('dockIconSvg', () => {
     expect(newLight).toBe(originalLight);
     expect(newDark).toBe(originalDark);
   });
+
+  it('handles light color equal to #3DBDB0 without double replacement', () => {
+    const svg = '<svg><stop stop-color="#0E7C74"/><stop stop-color="#3DBDB0"/></svg>';
+    const result = dockIconSvg(svg, '#3DBDB0', '#000000');
+
+    // Light #0E7C74 should become #3DBDB0
+    // Dark #3DBDB0 should become #000000
+    // The light replacement should not be replaced again by the dark replacement
+    expect(result).toBe('<svg><stop stop-color="#3DBDB0"/><stop stop-color="#000000"/></svg>');
+  });
 });
 
 describe('dockIconKey', () => {

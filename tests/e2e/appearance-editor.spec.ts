@@ -290,3 +290,59 @@ test('a custom palette based on no built-in is based on Switchboard', async () =
   await btn(w, 'Export JSON').click();
   expect((JSON.parse(await pane(w).getByRole('textbox', { name: 'Exported JSON' }).inputValue()) as CustomPalette).basedOn).toBe('switchboard');
 });
+
+test('Back from editor focuses the checked palette radio', async () => {
+  const w = await open({ palette: 'custom:night-shift', customPalettes: [NIGHT] });
+  await pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(pane(w).locator('.pedh .name')).toContainText('Edit palette');
+  await pane(w).getByRole('button', { name: '‹ Appearance' }).click();
+  await expect(heading(w)).toHaveText('Appearance');
+  await expect(pane(w).locator('input[name="palette"]:checked')).toBeFocused();
+});
+
+test('Delete in editor focuses the checked palette radio', async () => {
+  const w = await open({ palette: 'custom:night-shift', customPalettes: [NIGHT] });
+  await pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(pane(w).locator('.pedh .name')).toContainText('Edit palette');
+  await btn(w, 'Delete').click();
+  await btn(w, 'Delete').click();
+  await expect(heading(w)).toHaveText('Appearance');
+  await expect(pane(w).locator('input[name="palette"]:checked')).toBeFocused();
+});
+
+test('an import with an unmatched id saves as a new palette and leaves the edited one alone', async () => {
+  const w = await open({ palette: 'custom:night-shift', customPalettes: [NIGHT] });
+  await pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(pane(w).locator('.pedh .name')).toContainText('Edit palette');
+  await btn(w, 'Import JSON').click();
+  await pane(w).getByRole('textbox', { name: 'JSON to import' }).fill(JSON.stringify({ id: 'custom:other', name: 'Other', basedOn: 'ocean', light: { teal: '#123456' }, dark: {} }));
+  await btn(w, 'Import').click();
+  await expect(msg(w)).toContainText('Imported');
+  await btn(w, 'Save and use').click();
+  await expect.poll(async () => (await writes(w)).length).toBe(1);
+  const list = (await writes(w))[0].appearance.customPalettes as CustomPalette[];
+  expect(list.map((c) => c.id)).toEqual(['custom:night-shift', 'custom:other']);
+  expect(list[0]).toEqual(NIGHT);
+  expect(list[1].light.teal).toBe('#123456');
+});
+
+test('a stored invalid token value never reaches the preview, on open or after import and Revert', async () => {
+  const invalidPalette: CustomPalette = {
+    id: 'custom:invalid-tokens', name: 'Invalid palette', basedOn: 'slate',
+    light: { teal: 'red;}body{display:none' }, dark: {}, overrides: { light: [], dark: [] }
+  };
+  const w = await open({ palette: 'custom:invalid-tokens', customPalettes: [invalidPalette] });
+  await pane(w).locator('.pcw', { has: w.locator('input[value="custom:invalid-tokens"]') }).getByRole('button', { name: 'Edit', exact: true }).click();
+  const baseTeal = '#39718F'; // Slate's light teal
+  expect(await preview(w, 'teal')).toBe(baseTeal);
+  await expect(hex(w, 'teal')).toHaveValue(baseTeal);
+  await btn(w, 'Import JSON').click();
+  await pane(w).getByRole('textbox', { name: 'JSON to import' }).fill(JSON.stringify({ id: 'custom:other', name: 'Other', light: { teal: 'url(x)' }, dark: {} }));
+  await btn(w, 'Import').click();
+  await expect(msg(w)).toContainText('Imported');
+  await btn(w, 'Revert').click();
+  expect(await preview(w, 'teal')).toBe(baseTeal);
+  const style = await pane(w).locator('.pwin').getAttribute('style');
+  expect(style).not.toContain('display:none');
+  expect(style).not.toContain('url(');
+});
