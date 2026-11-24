@@ -25,7 +25,8 @@ export interface ClaudeFixture {
   paths: { user: string; managed: string; work: (agent: string) => string; desktopDir: string; desktopMcp: string };
 }
 
-export function claudeFixture(o: { managed?: boolean } = {}): ClaudeFixture {
+/** noUser: no ~/.claude/ at all, as on a Mac where Claude Code hasn't run yet. */
+export function claudeFixture(o: { managed?: boolean; noUser?: boolean } = {}): ClaudeFixture {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-claude-')));
   const work = (a: string) => path.join(root, 'work', a);
   const user = path.join(root, 'home/.claude/settings.json');
@@ -35,7 +36,8 @@ export function claudeFixture(o: { managed?: boolean } = {}): ClaudeFixture {
   const projects = path.join(root, 'projects');
 
   for (const a of LOCAL) fs.mkdirSync(work(a), { recursive: true });
-  write(user, json({ permissions: { allow: ['Bash(npm test:*)'] } }));
+  if (o.noUser) fs.mkdirSync(path.dirname(path.dirname(user)), { recursive: true });
+  else write(user, json({ permissions: { allow: ['Bash(npm test:*)'] } }));
   write(path.join(work('api-7a'), '.claude/settings.local.json'), json({ permissions: { allow: ['Bash(git status)'] } }));
   write(path.join(work('web-b8'), '.claude/settings.json'), json({ permissions: { deny: ['Read(./.env)'] } }));
   write(path.join(desktopDir, '_meta.json'), json({ appliedId: 'cfg-default', entries: [{ id: 'cfg-default', name: 'Default' }, { id: 'cfg-work', name: 'Work' }] }));

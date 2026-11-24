@@ -26,7 +26,7 @@ async function launch(o: { managed?: boolean } = {}): Promise<Page> {
 
 const run = (w: Page, id: string, args: Record<string, unknown> = {}) =>
   w.evaluate(([id, args]) => (window as unknown as { inbox: { executeCommand(id: string, a: unknown): Promise<{ ok: boolean }> } }).inbox.executeCommand(id, args), [id, args] as const);
-const modal = (w: Page) => w.getByRole('dialog', { name: 'Settings' });
+const modal = (w: Page) => w.getByRole('dialog', { name: 'Settings', exact: true });
 const cs = (w: Page) => modal(w).locator('.cs');
 const fileBtn = (w: Page, p: string) => cs(w).locator(`.fbtn[data-path="${p}"]`);
 const tpath = (w: Page) => cs(w).locator('.tb .tpath');
@@ -78,6 +78,23 @@ test("the Settings modal's Claude settings entry opens the list", async () => {
   await expect(cs(w).locator('.fgh').first()).toHaveText('User');
   await expect(fileBtn(w, fx.paths.user)).toBeVisible();
   await expect(cs(w).locator('.cs-empty h3')).toHaveText('Pick a file on the left');
+  // Picking a file doesn't move the view: the entry, clicked again, still goes back to the list.
+  await fileBtn(w, fx.paths.user).click();
+  await expect(lines(w)).toContainText('npm test');
+  await openSettings(w, 'Claude settings');
+  await expect(cs(w).locator('.cs-empty h3')).toHaveText('Pick a file on the left');
+});
+
+test('Create the user settings.json on a Mac with no ~/.claude/: the folder is made, mode 0700', async () => {
+  const w = await launch({ noUser: true });
+  expect(await run(w, 'claude.editUserSettings')).toEqual({ ok: true });
+  await expect(tpath(w)).toHaveAttribute('title', fx.paths.user);
+  await expect(cs(w).locator('.bnr.info', { hasText: 'New file.' })).toBeVisible();
+  await saveBtn(w).click();
+  await expect(cs(w).locator('.bnr.ok')).toContainText('Created it with mode 0600, and the .claude folder. There was nothing there to back up.');
+  expect(modeOf(path.dirname(fx.paths.user))).toBe('700');
+  expect(modeOf(fx.paths.user)).toBe('600');
+  expect(fs.readFileSync(fx.paths.user, 'utf8')).toBe('{}\n');
 });
 
 test("the agent's gear opens its project's file, or its Create buttons; a remote agent has no gear", async () => {
@@ -297,6 +314,16 @@ test("unsaved changes ask before another file, ⌘1, Esc or ×: Cancel stays, Do
   await w.keyboard.press('Escape'); // closes the question, not the modal
   await expect(asked(w)).toHaveCount(0);
   await expect(modal(w)).toBeVisible();
+  // More Esc with no click between: Chromium soon won't let the page cancel one, so the modal closes, comes back and asks.
+  for (let i = 0; i < 6; i++) {
+    await w.keyboard.press('Escape');
+    await w.waitForTimeout(150);
+    await expect(modal(w)).toBeVisible();
+  }
+  if (await q.isVisible()) await q.getByRole('button', { name: 'Cancel' }).click();
+  await expect(modal(w)).toBeVisible();
+  await expect(cs(w).locator('.tb .tgrp')).toHaveText('User · Unsaved changes');
+  await expect(asked(w)).toHaveCount(0);
 
   await modal(w).getByRole('button', { name: 'Close settings' }).click();
   await expect(q).toBeVisible();

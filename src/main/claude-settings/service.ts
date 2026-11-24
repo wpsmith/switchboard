@@ -47,6 +47,7 @@ function watchTarget(p: string): { dir: string; name: string } | null {
 export class ClaudeSettingsService {
   readonly api: Omit<ClaudeFilesApi, 'onClaudeEvent'>;
   /** `saving`: the hash a save in flight writes, which the watcher's check takes as known. */
+  private gen = 0;
   private watched: { path: string; hash: string | null; saving: string | null; armed: boolean; stop: () => void } | null = null;
 
   constructor(private readonly o: { paths: AppPaths; sessions: () => Promise<Session[]>; schemas: SchemaCache; emit: (e: ClaudeEvent) => void; now?: () => Date }) {
@@ -64,23 +65,27 @@ export class ClaudeSettingsService {
     this.api = {
       listSettingsFiles: list,
       openSettingsFile: async (p) => {
+        const gen = ++this.gen; // a later open or close supersedes this one's watch
         const ref = await mustList(p);
-        this.unwatch();
         const text = await readText(ref.path);
         const hash = text === null ? null : hashText(text);
-        this.watch(ref.path, hash);
+        if (gen === this.gen) this.watch(ref.path, hash);
         void schemas.refreshIfStale(); // never throws; the next open picks up a newer copy
-        const opened: OpenedFile = { ref, text, hash, schema: null, schemaDate: null, rulePattern: schemas.rulePattern()?.source ?? null };
+        const opened: OpenedFile = { ref, text, hash, schema: null, schemaDate: null, rulePattern: null };
         if (CLAUDE_SCHEMA.has(ref.kind)) {
           const c = schemas.current();
           opened.schema = c.schema;
           opened.schemaDate = c.fetchedAt;
+          opened.rulePattern = schemas.rulePattern()?.source ?? null; // tool names only where Claude Code reads rules
         } else if (ref.kind in OTHER_SCHEMA) {
           opened.schema = schemas.other(OTHER_SCHEMA[ref.kind as keyof typeof OTHER_SCHEMA]);
         }
         return opened;
       },
-      closeSettingsFile: async () => this.unwatch(),
+      closeSettingsFile: async () => {
+        this.gen++;
+        this.unwatch();
+      },
       saveSettingsFile: async (p, text, baseHash, saveAnyway) => {
         const ref = await listed(p);
         if (!ref) return { ok: false, reason: 'not-listed', message: `${path.basename(p)} isn't one of the listed settings files.` };

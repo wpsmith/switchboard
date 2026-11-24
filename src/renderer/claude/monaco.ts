@@ -42,7 +42,8 @@ export interface JsonEditor {
   load(text: string): void;
   markers(): Marker[];
   onChange(cb: () => void): void;
-  onMarkers(cb: (m: Marker[]) => void): void;
+  /** Returns the listener's remover. */
+  onMarkers(cb: (m: Marker[]) => void): () => void;
   reveal(line: number, column: number): void;
   showDiff(left: { text: string; label: string }, right: { text: string; label: string }): void;
   closeDiff(): void;
@@ -150,7 +151,13 @@ export async function createJsonEditor(host: HTMLElement, o: { onSave(): void })
     },
     markers,
     onChange: (cb) => void changes.push(cb),
-    onMarkers: (cb) => void markerCbs.push(cb),
+    onMarkers(cb) {
+      markerCbs.push(cb);
+      return () => {
+        const i = markerCbs.indexOf(cb);
+        if (i >= 0) markerCbs.splice(i, 1);
+      };
+    },
     reveal(line, column) {
       ed.revealPositionInCenter({ lineNumber: line, column });
       ed.setPosition({ lineNumber: line, column });

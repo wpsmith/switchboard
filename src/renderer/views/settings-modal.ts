@@ -2,7 +2,7 @@
 // It opens on All settings (the gear, File > Settings…, ⌘, and settings.open) or on the screen a link names. The
 // screens are ordinary views (router.ts draws them in the modal's pane); this file only owns the dialog. A native
 // modal <dialog>: the rest of the window is inert, Tab stays inside, Esc closes it, and focus goes back where it was.
-import { closeSettings, leaveSettings, navigate, registerModal, type View } from '../router';
+import { closeSettings, currentView, leaveSettings, mainView, navigate, registerModal, type View } from '../router';
 import { execute } from '../commands';
 
 /** The list, in order: All settings first. */
@@ -38,12 +38,20 @@ function build(): HTMLDialogElement {
     if (b) leaveSettings();
   });
   // Esc and × ask the screen first (unsaved changes in the Claude settings editor); the router then closes it.
+  // Chromium lets a page cancel Esc only after a user activation since the last time; an uncancelable one closes it,
+  // and the close handler asks instead.
   d.addEventListener('cancel', (e) => {
+    if (!e.cancelable) return;
     e.preventDefault();
     leaveSettings();
   });
-  // Closed: by the router (Esc, ×, another view), or by Chromium on an Esc it won't let the page cancel.
+  // Closed: by the router (Esc, ×, another view), or by Chromium on an Esc it wouldn't let the page cancel.
   d.addEventListener('close', () => {
+    if (currentView() !== mainView()) {
+      // Chromium closed it; the router still has a screen open. Back up, then leave the asking way.
+      d.showModal();
+      return leaveSettings();
+    }
     d.querySelector('.spane')!.replaceChildren(); // the screen goes: a view tells whether it's open by its own markup
     closeSettings();
     gear()?.setAttribute('aria-expanded', 'false');

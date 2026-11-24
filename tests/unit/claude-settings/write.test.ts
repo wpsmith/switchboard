@@ -389,6 +389,16 @@ describe('writeSettingsFile', () => {
       expect(tree(backups)).toEqual([]);
     });
 
+    it('the user settings.json with no ~/.claude/ creates the folder, mode 0700', async () => {
+      const home = path.join(root, 'home');
+      fs.mkdirSync(home);
+      const ref: Ref = { path: path.join(home, '.claude/settings.json'), kind: 'claude-user', readOnly: false, format: 'json' };
+      const r = await writeSettingsFile(ref, '{}', null, opts());
+      expect(r).toMatchObject({ ok: true, created: true, createdDir: true, mode: 0o600, backup: null });
+      expect(mode(path.dirname(ref.path))).toBe(0o700);
+      expect(fs.readFileSync(ref.path, 'utf8')).toBe('{}');
+    });
+
     it('never creates the project folder itself', async () => {
       const ref: Ref = { path: path.join(root, 'no-such-project/.claude/settings.local.json'), kind: 'claude-local', readOnly: false, format: 'json' };
       expect(await writeSettingsFile(ref, '{}', null, opts())).toMatchObject({ ok: false, reason: 'write' });

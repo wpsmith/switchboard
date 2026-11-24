@@ -62,11 +62,16 @@ let refs: SettingsFileRef[] = [];
 let listed = new Set<string>(); // the session ids the list was last built from
 let project: string | null = null; // a project folder shown with its Create buttons
 let problemsOpen = false;
-let versionsOpen = false; // the toolbar's Previous versions (Task 9 draws the panel)
+/** The toolbar's Previous versions is pressed (Task 9 draws the panel while it is). */
+export let versionsOpen = false;
 let message: string | null = null; // why the last save wrote nothing
 let saving = false;
+let stale = false; // edited since the worker last reported markers
 let bypass = false; // Don't save: the next navigation goes through
 let seq = 0; // each open: its model URI, and which open is the latest
+
+/** The screen's editor while it's drawn (Task 9: View, Restore, Reload). */
+export const jsonEditor = (): JsonEditor | null => editor;
 
 const dirty = (): boolean => !!current && !current.ref.readOnly && !!editor && (current.diskText === null || editor.text() !== current.diskText);
 const state = (): ProblemState =>
@@ -151,7 +156,7 @@ function problemsHtml(f: OpenFile, a: ProblemState): string {
   else if (a.warnings.length) [cnt, cls, icon] = [`${plural(a.warnings.length, 'warning')}. Warnings never block saving.`, 'w', I.warn];
   else [cnt, cls, icon] = ['No problems', 'ok', I.check];
   const o = f.opened;
-  const schemaLn = o.schemaDate ? `Schema from ${day(o.schemaDate)}` : o.schema ? 'Schema from the schemastore catalog' : 'No schema for this file: JSON syntax checks only';
+  const schemaLn = o.schemaDate ? `Schema from ${day(o.schemaDate)}` : o.schema ? '' : 'No schema for this file: JSON syntax checks only';
   const open = problemsOpen && probs.length > 0;
   const list = open
     ? `<div class="plist">${probs.map((p) => `<button class="prow" data-act="jump" data-line="${p.line}" data-col="${p.column}"><span class="${p.kind === 'warn' ? 'iw' : 'ie'}">${p.kind === 'warn' ? I.warn : I.err}</span><span class="pl">Line ${p.line}, col ${p.column}</span><span class="pm" title="${esc(p.message)}">${p.kind === 'syn' ? 'Syntax: ' : p.kind === 'err' ? 'Schema: ' : ''}${esc(p.message)}</span></button>`).join('')}</div>`
@@ -178,7 +183,7 @@ function bannersHtml(f: OpenFile): string {
   return b;
 }
 
-/** Redraws everything but the editor itself. */
+/** Redraws everything but the editor itself (exported as `redraw` for Tasks 9 and 12). */
 function draw(): void {
   if (!root?.isConnected) return;
   drawList();
@@ -266,6 +271,8 @@ export function openClaude(t: { path?: string; project?: string }): void {
 /** Save (the button, ⌘S, jsonEditor.save). Resolves true when the file was written. */
 async function save(): Promise<boolean> {
   if (!shown() || !current || current.ref.readOnly || saving || !editor) return false;
+  if (stale) await nextMarkers(editor); // the worker hasn't checked the last edit yet: its markers are the old text's
+  if (!current || !editor) return false;
   const a = state();
   if (a.save === 'off') return false;
   if (a.save === 'anyway') return anywayDialog(a.errors.map((m) => ({ line: m.line, message: m.message })));
@@ -294,7 +301,7 @@ async function write(anyway: boolean, problems: number): Promise<boolean> {
     if (r.created) await loadList().catch(console.error); // it's in the list now, not "Missing"
   } else if (r.reason === 'rule' && !anyway) {
     draw();
-    return anywayDialog((r.rules ?? []).map((rule) => ({ line: ruleLine(text, rule), message: `"${rule}" doesn't match Claude Code's rule pattern` })));
+    return anywayDialog((r.rules ?? []).map((rule) => ({ line: ruleLine(text, rule), message: `"${rule}" doesn't match the permission rule pattern.` })), true);
   } else message = r.message; // `conflict` too, until Task 9's changed-on-disk bar
   draw();
   return r.ok;
@@ -302,6 +309,19 @@ async function write(anyway: boolean, problems: number): Promise<boolean> {
 
 const ruleLine = (text: string, rule: string): number =>
   Math.max(...(['allow', 'deny', 'ask'] as const).map((l) => lineOfString(text, ['permissions', l], rule)), 0);
+
+/** Resolves when the JSON worker next reports markers (it does after each check), or after `ms`. */
+function nextMarkers(ed: JsonEditor, ms = 2000): Promise<void> {
+  return new Promise((res) => {
+    const done = () => {
+      clearTimeout(t);
+      off();
+      res();
+    };
+    const t = setTimeout(done, ms);
+    const off = ed.onMarkers(done);
+  });
+}
 
 // ---------- dialogs ----------
 
@@ -325,7 +345,7 @@ function dialog(html: string, act: (name: string, d: HTMLDialogElement) => void,
 }
 
 /** "Save with schema problems?": Save anyway writes with saveAnyway; Refresh schema fetches it again and re-checks. */
-function anywayDialog(errs: { line: number; message: string }[]): Promise<boolean> {
+function anywayDialog(errs: { line: number; message: string }[], fromRules = false): Promise<boolean> {
   return new Promise((resolve) => {
     let done = false, refreshed: string | null = null, refreshing = false;
     const html = () => `<h3 id="cs-dlg-ttl"><span class="iw">${I.warn}</span>Save with schema problems?</h3>
@@ -346,8 +366,11 @@ function anywayDialog(errs: { line: number; message: string }[]): Promise<boolea
         void refreshSchema().then((r) => {
           refreshing = false;
           if (!d.open) return;
-          if (r.errs) errs = r.errs;
-          if (r.errs && !r.errs.length) return d.close(); // nothing left: Save is a plain save again
+          // Monaco's markers re-check the schema's problems; main's rule refusal is only re-checked by saving.
+          if (r.errs && !fromRules) {
+            errs = r.errs;
+            if (!errs.length) return d.close(); // nothing left: Save is a plain save again
+          }
           refreshed = `${r.ok ? 'Fetched the schema again just now.' : "Couldn't fetch the schema just now; this is the copy from " + day(r.date) + '.'} It still reports ${plural(errs.length, 'problem')}.`;
           d.innerHTML = html();
         });
@@ -367,11 +390,9 @@ async function refreshSchema(): Promise<{ ok: boolean; date: number; errs: { lin
   const o = await window.inbox.openSettingsFile(f.ref.path); // re-arms the same watch; only the schema is taken
   f.opened = { ...f.opened, schema: o.schema, schemaDate: o.schemaDate, rulePattern: o.rulePattern };
   const ed = editor;
-  await new Promise<void>((res) => {
-    const t = setTimeout(res, 2000);
-    ed.onMarkers(() => { clearTimeout(t); res(); });
-    ed.setSchema(o.schema);
-  });
+  const next = nextMarkers(ed);
+  ed.setSchema(o.schema);
+  await next;
   draw();
   return { ok: r.ok, date: r.schemaDate, errs: current === f ? state().errors.map((m) => ({ line: m.line, message: m.message })) : null };
 }
@@ -395,7 +416,12 @@ function unsavedDialog(then: () => void): void {
 function guard(next: View): boolean {
   if (!root?.isConnected) return teardown(), true;
   const cur = currentView();
-  if (cur && JSON.stringify(cur) === JSON.stringify(next)) return true;
+  if (cur && JSON.stringify(cur) === JSON.stringify(next)) {
+    // The modal's "Claude settings" again: picking files in the screen didn't move the view, so go to what it names.
+    if (next.kind === 'claude') choose({ path: next.path, project: next.project });
+    return true;
+  }
+  if (root.querySelector('dialog.dlg[open]')) return false; // already asking
   if (bypass || !dirty()) {
     bypass = false;
     if (next.kind !== 'claude') teardown();
@@ -447,6 +473,8 @@ export function runClaudeCommand(id: string, args: Record<string, unknown>): boo
   return true;
 }
 
+export { draw as redraw };
+
 export const jsonEditorFocus = (): boolean => (shown() && editor?.focused()) ?? false;
 
 // ---------- the screen ----------
@@ -468,8 +496,14 @@ function build(r: HTMLElement, v: View): void {
       throw new Error('gone');
     }
     editor = ed;
-    ed.onChange(draw);
-    ed.onMarkers(draw);
+    ed.onChange(() => {
+      stale = true;
+      draw();
+    });
+    ed.onMarkers(() => {
+      stale = false;
+      draw();
+    });
     return ed;
   }));
   p.catch(() => {});
