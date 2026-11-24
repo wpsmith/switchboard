@@ -2,7 +2,7 @@
 // (`await import('../claude/monaco')`) so it lands in its own chunk. Its two workers are bundled by Vite
 // (`?worker`) and load from the app's own files; schemas come only from main (enableSchemaRequest: false).
 import * as monaco from 'monaco-editor/editor/editor.api';
-import { jsonDefaults } from 'monaco-editor/languages/features/json/register';
+import { getWorker as jsonWorker, jsonDefaults } from 'monaco-editor/languages/features/json/register';
 // editor.api is the bare editor: the JSON mode only loads these contributions lazily, after an editor exists,
 // so the ones this screen uses are imported here. No language but JSON.
 import 'monaco-editor/editor/browser/coreCommands';
@@ -41,6 +41,8 @@ export interface JsonEditor {
   /** Replaces the text and clears undo history (load, reload, revert). */
   load(text: string): void;
   markers(): Marker[];
+  /** The JSON worker's problems for the text as it is now. markers() can lag an edit, and gets no event when valid stays valid. */
+  check(): Promise<Marker[]>;
   onChange(cb: () => void): void;
   /** Returns the listener's remover. */
   onMarkers(cb: (m: Marker[]) => void): () => void;
@@ -84,6 +86,9 @@ monaco.languages.registerCompletionItemProvider('json', {
     };
   }
 });
+
+/** An LSP diagnostic, as the JSON worker's doValidation returns it (severity 1 is an error). */
+interface Diagnostic { range: { start: { line: number; character: number } }; message: string; severity?: number }
 
 const toMarker = (m: monaco.editor.IMarker): Marker => ({
   line: m.startLineNumber, column: m.startColumn, message: m.message,
@@ -150,6 +155,14 @@ export async function createJsonEditor(host: HTMLElement, o: { onSave(): void })
       model?.setValue(text); // setValue resets the undo stack
     },
     markers,
+    async check() {
+      if (!model) return [];
+      const uri = model.uri;
+      const worker = (await (await jsonWorker())(uri)) as unknown as { doValidation(uri: string): Promise<Diagnostic[]> };
+      return (await worker.doValidation(uri.toString())).map((d) => ({
+        line: d.range.start.line + 1, column: d.range.start.character + 1, message: d.message, severity: d.severity === 1 ? 'error' : 'warning'
+      }));
+    },
     onChange: (cb) => void changes.push(cb),
     onMarkers(cb) {
       markerCbs.push(cb);

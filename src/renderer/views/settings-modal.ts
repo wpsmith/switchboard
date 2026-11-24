@@ -47,6 +47,7 @@ function build(): HTMLDialogElement {
   });
   // Closed: by the router (Esc, ×, another view), or by Chromium on an Esc it wouldn't let the page cancel.
   d.addEventListener('close', () => {
+    if (d.open) return; // closed, then reopened before this queued event ran
     if (currentView() !== mainView()) {
       // Chromium closed it; the router still has a screen open. Back up, then leave the asking way.
       d.showModal();

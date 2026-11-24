@@ -209,6 +209,15 @@ test('a schema problem: Save anyway… lists it by line, then writes the file wi
   await expect(d).toBeVisible();
   await expect(d).toContainText("Claude Code's schema reports 1 problem. Claude Code may ignore or reject these settings.");
   await expect(d.locator('.dl li .pl')).toHaveText(['Line 1']);
+  // Refresh schema (no URL in tests, so the fetch fails): the dialog stays, still listing the problem.
+  await d.getByRole('button', { name: 'Refresh schema' }).click();
+  await expect(d.locator('.stat')).toContainText('It still reports 1 problem.');
+  await expect(d.locator('.dl li .pl')).toHaveText(['Line 1']);
+  await d.getByRole('button', { name: 'Cancel' }).click();
+  await expect(d).toBeHidden();
+  await expect(saveBtn(w)).toHaveText('Save anyway…');
+  await saveBtn(w).click();
+  await expect(d).toBeVisible();
   await d.getByRole('button', { name: 'Save anyway' }).click();
   await expect(cs(w).locator('.bnr.ok b')).toHaveText(/^Saved settings\.json at \d\d:\d\d, with 1 schema problem, as you chose\.$/);
   await expect(cs(w).locator('.bnr.ok')).toContainText('The version that was there was backed up first (mode 0600):');
@@ -221,6 +230,28 @@ test('a schema problem: Save anyway… lists it by line, then writes the file wi
   expect(fs.readFileSync(path.join(dir, id, baks[0]), 'utf8')).toContain('Bash(npm test:*)');
   expect(fs.readdirSync(path.dirname(fx.paths.user))).toEqual(['settings.json']);
   await expect(cs(w).locator('.tb .tgrp')).toHaveText('User'); // saved: no "Unsaved changes"
+});
+
+test('a valid edit to a valid file saves at once on ⌘S, and two saves at once write once', async () => {
+  const w = await launch();
+  await openUser(w);
+  // Valid to valid: Monaco reports no new markers, and Save mustn't wait for any.
+  await setText(w, '{"permissions": {"allow": ["Bash(ls)"]}}');
+  await expect(cs(w).locator('.tb .tgrp')).toHaveText('User · Unsaved changes');
+  await w.keyboard.press('Meta+S');
+  await expect(cs(w).locator('.bnr.ok b')).toHaveText(/^Saved settings\.json at /, { timeout: 1500 });
+  expect(fs.readFileSync(fx.paths.user, 'utf8')).toBe('{"permissions": {"allow": ["Bash(ls)"]}}');
+
+  await setText(w, '{"permissions": {"allow": ["Bash(pwd)"]}}');
+  await expect(cs(w).locator('.tb .tgrp')).toHaveText('User · Unsaved changes');
+  await Promise.all([run(w, 'jsonEditor.save'), run(w, 'jsonEditor.save')]);
+  await expect(cs(w).locator('.tb .tgrp')).toHaveText('User');
+  await w.waitForTimeout(500);
+  await expect(cs(w).locator('.pmsg')).toHaveCount(0);
+  const dir = path.join(f!.dataDir, 'backups/claude-user');
+  const [id] = fs.readdirSync(dir);
+  expect(fs.readdirSync(path.join(dir, id)).filter((n) => n.endsWith('.bak'))).toHaveLength(2); // one per save, not three
+  expect(fs.readFileSync(fx.paths.user, 'utf8')).toBe('{"permissions": {"allow": ["Bash(pwd)"]}}');
 });
 
 test('Create: settings.local.json for a project with none, with mode 0600 and its .claude folder', async () => {

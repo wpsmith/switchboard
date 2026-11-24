@@ -66,7 +66,6 @@ let problemsOpen = false;
 export let versionsOpen = false;
 let message: string | null = null; // why the last save wrote nothing
 let saving = false;
-let stale = false; // edited since the worker last reported markers
 let bypass = false; // Don't save: the next navigation goes through
 let seq = 0; // each open: its model URI, and which open is the latest
 
@@ -74,8 +73,8 @@ let seq = 0; // each open: its model URI, and which open is the latest
 export const jsonEditor = (): JsonEditor | null => editor;
 
 const dirty = (): boolean => !!current && !current.ref.readOnly && !!editor && (current.diskText === null || editor.text() !== current.diskText);
-const state = (): ProblemState =>
-  problemState({ strict: current!.ref.format === 'json', jsonc: current!.ref.format === 'jsonc', text: editor?.text() ?? '', markers: editor?.markers() ?? [] });
+const state = (markers = editor?.markers() ?? []): ProblemState =>
+  problemState({ strict: current!.ref.format === 'json', jsonc: current!.ref.format === 'jsonc', text: editor?.text() ?? '', markers });
 const shown = (): boolean => !!root?.isConnected && currentView()?.kind === 'claude';
 
 /** Sets HTML only when it changed, so a redraw on each keystroke doesn't take hover or focus. */
@@ -270,10 +269,21 @@ export function openClaude(t: { path?: string; project?: string }): void {
 
 /** Save (the button, ⌘S, jsonEditor.save). Resolves true when the file was written. */
 async function save(): Promise<boolean> {
-  if (!shown() || !current || current.ref.readOnly || saving || !editor) return false;
-  if (stale) await nextMarkers(editor); // the worker hasn't checked the last edit yet: its markers are the old text's
-  if (!current || !editor) return false;
-  const a = state();
+  if (!shown() || !current || current.ref.readOnly || saving || !editor || root?.querySelector('dialog.dlg[open]')) return false;
+  const f = current, ed = editor;
+  saving = true; // a second ⌘S or click while the worker checks does nothing
+  draw();
+  let markers: Marker[];
+  try {
+    markers = await ed.check(); // the shown markers can be the last edit's predecessor's
+  } catch {
+    markers = ed.markers();
+  } finally {
+    saving = false;
+  }
+  draw();
+  if (current !== f || editor !== ed) return false;
+  const a = state(markers);
   if (a.save === 'off') return false;
   if (a.save === 'anyway') return anywayDialog(a.errors.map((m) => ({ line: m.line, message: m.message })));
   if (!dirty()) return false;
@@ -309,19 +319,6 @@ async function write(anyway: boolean, problems: number): Promise<boolean> {
 
 const ruleLine = (text: string, rule: string): number =>
   Math.max(...(['allow', 'deny', 'ask'] as const).map((l) => lineOfString(text, ['permissions', l], rule)), 0);
-
-/** Resolves when the JSON worker next reports markers (it does after each check), or after `ms`. */
-function nextMarkers(ed: JsonEditor, ms = 2000): Promise<void> {
-  return new Promise((res) => {
-    const done = () => {
-      clearTimeout(t);
-      off();
-      res();
-    };
-    const t = setTimeout(done, ms);
-    const off = ed.onMarkers(done);
-  });
-}
 
 // ---------- dialogs ----------
 
@@ -390,11 +387,11 @@ async function refreshSchema(): Promise<{ ok: boolean; date: number; errs: { lin
   const o = await window.inbox.openSettingsFile(f.ref.path); // re-arms the same watch; only the schema is taken
   f.opened = { ...f.opened, schema: o.schema, schemaDate: o.schemaDate, rulePattern: o.rulePattern };
   const ed = editor;
-  const next = nextMarkers(ed);
   ed.setSchema(o.schema);
-  await next;
+  // Not markers(): the new options clear them at once and the restarted worker reports later.
+  const markers = await ed.check();
   draw();
-  return { ok: r.ok, date: r.schemaDate, errs: current === f ? state().errors.map((m) => ({ line: m.line, message: m.message })) : null };
+  return { ok: r.ok, date: r.schemaDate, errs: current === f ? state(markers).errors.map((m) => ({ line: m.line, message: m.message })) : null };
 }
 
 /** "Save changes to <name>?": Save (by the usual rules) or Don't save runs `then`; Cancel stays. */
@@ -496,14 +493,8 @@ function build(r: HTMLElement, v: View): void {
       throw new Error('gone');
     }
     editor = ed;
-    ed.onChange(() => {
-      stale = true;
-      draw();
-    });
-    ed.onMarkers(() => {
-      stale = false;
-      draw();
-    });
+    ed.onChange(draw);
+    ed.onMarkers(draw);
     return ed;
   }));
   p.catch(() => {});
