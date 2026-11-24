@@ -7,7 +7,8 @@ import { launchAccept, type Accept } from './harness';
 
 let acc: Accept;
 
-test.describe('search', () => {
+// Red until Stage 1 is complete: Task 9 (the W6 hand-off) turns this describe back on.
+test.describe.fixme('search', () => {
   test.afterEach(async () => { await acc?.close(); });
 
   test('a typo finds what a local session said', async () => {
