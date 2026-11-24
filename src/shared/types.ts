@@ -170,8 +170,8 @@ export interface Settings {
   home: { view: 'home' | 'overview'; sortOrder: 'oldest' | 'newest' };
   /** Whether the sidebar shows (⌘B, view.toggleSidebar). */
   sidebar: { visible: boolean };
-  /** Which app Show in terminal opens a new window in (spec 6.9); auto is iTerm when it's installed, else Terminal. */
-  terminal: { app: 'auto' | 'iterm' | 'terminal' };
+  /** Which app Show in terminal opens a new window in (spec 6.9); auto is iTerm when it's installed, then Ghostty, else Terminal. */
+  terminal: { app: 'auto' | 'iterm' | 'ghostty' | 'terminal' };
   /** App state: when the user last chose Mark all as seen; unset means everything since yesterday is new. */
   homeSeenAt?: number;
 }

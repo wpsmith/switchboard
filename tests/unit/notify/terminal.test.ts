@@ -95,6 +95,18 @@ describe('the AppleScript', () => {
 end run`);
   });
 
+  test('Ghostty: a new window whose initial input is argv item 1 and a newline, never in the script', () => {
+    const cmd = openWindowCommand('ghostty', tmuxAttachArgv(HOSTILE, '%1'));
+    expect(cmd).toEqual(['osascript', '-e', `on run argv
+  tell application "Ghostty"
+    set cfg to new surface configuration
+    set initial input of cfg to (item 1 of argv) & linefeed
+    new window with configuration cfg
+    activate
+  end tell
+end run`, shellLine(tmuxAttachArgv(HOSTILE, '%1'))]);
+  });
+
   test('Terminal: do script with argv item 1, then activate', () => {
     const cmd = openWindowCommand('terminal', herdrAttachArgv(HOSTILE));
     expect(cmd).toEqual(['osascript', '-e', `on run argv
@@ -107,13 +119,15 @@ end run`, shellLine(herdrAttachArgv(HOSTILE))]);
 });
 
 describe('pickApp', () => {
-  test('auto is iTerm when installed, else Terminal; an explicit choice wins without checking', () => {
+  test('auto is iTerm, then Ghostty, else Terminal; an explicit choice wins without checking', () => {
     expect(pickApp('auto', () => true)).toBe('iterm');
+    expect(pickApp('auto', (app) => app === 'ghostty')).toBe('ghostty');
     expect(pickApp('auto', () => false)).toBe('terminal');
     const never = () => {
       throw new Error('checked');
     };
     expect(pickApp('iterm', never)).toBe('iterm');
+    expect(pickApp('ghostty', never)).toBe('ghostty');
     expect(pickApp('terminal', never)).toBe('terminal');
   });
 });
