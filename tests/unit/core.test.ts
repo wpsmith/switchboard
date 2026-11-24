@@ -145,6 +145,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
     attachmentsDir: path.join(tmp, 'attachments'),
     claudeDir: path.join(tmp, 'claude'),
     keybindingsFile: path.join(tmp, 'User', 'keybindings.json'),
+    backupsDir: path.join(tmp, 'backups'),
     pageTitle: async () => null,
     appInstalled: (app) => (app === 'iterm' ? iterm.installed : !!iterm.ghostty),
     // MOCK: base64 stands in for safeStorage (the Keychain), which only runs inside Electron.
@@ -489,6 +490,26 @@ describe('Core', () => {
     expect(reminders()[0]).toMatchObject({ event: 'reminder', askId: 'old-ask-1' });
   });
 
+  test('start re-reads an open text ask stored with its code dropped and its context run together', async () => {
+    await w.core.stop();
+    const text = 'Mermaid needs its CLI.\n\n- **Package:** `@mermaid-js/mermaid-cli`\n- **Browser:** a headless Chromium.\n\nShould I go ahead with `brew install mermaid-cli`?';
+    const itemId = randomUUID();
+    w.repo.addItems([{ id: itemId, sessionId: SID, kind: 'agent', ts: w.clock.t - 1000, text }]);
+    const old = { sessionId: SID, machine: 'local', kind: 'text' as const, itemId, options: [], blocked: true, since: w.clock.t - 1000, state: 'open' as const, answerItemId: null, closedAt: null };
+    // What the earlier detector stored: the code span gone from the question, the context on one line
+    w.repo.upsertAsk({ ...old, id: 'old-text', question: 'Should I go ahead with ?', context: text.replace(/\s+/g, ' ') });
+    // A model ask (the whole message as its question) and a closed one are left as they are
+    w.repo.upsertAsk({ ...old, id: 'old-model', question: 'Anything at all', context: '' });
+    w.repo.upsertAsk({ ...old, id: 'old-closed', question: 'Should I go ahead with ?', context: 'x', state: 'handled', closedAt: w.clock.t });
+    await w.core.start();
+    expect(w.repo.ask('old-text')).toMatchObject({
+      question: 'Should I go ahead with `brew install mermaid-cli`?',
+      context: 'Mermaid needs its CLI.\n\n- **Package:** `@mermaid-js/mermaid-cli`\n- **Browser:** a headless Chromium.'
+    });
+    expect(w.repo.ask('old-model')).toMatchObject({ question: 'Anything at all', context: '' });
+    expect(w.repo.ask('old-closed')).toMatchObject({ question: 'Should I go ahead with ?', context: 'x' });
+  });
+
   test('start prunes sessions inactive longer than retentionDays (spec 6.6), and imports only into an empty store', async () => {
     await w.core.stop();
     w.repo.upsertSession({ ...session()!, lastActivity: w.clock.t - 400 * 86_400_000 });
@@ -496,6 +517,14 @@ describe('Core', () => {
     await w.core.start();
     expect(thread()).toEqual([]);
     expect(w.core.snapshot().sessions).toHaveLength(1);
+  });
+
+  test('a changed retentionDays is the one the next prune uses', async () => {
+    await w.core.api.updateSettings({ retentionDays: 30 });
+    await w.core.stop();
+    w.repo.upsertSession({ ...session()!, lastActivity: w.clock.t - 40 * 86_400_000 }); // kept by the default 365
+    await w.core.start();
+    expect(thread()).toEqual([]);
   });
 
   // Final review Important 10: quitting during the first-launch import leaves the rest to the next start.
@@ -557,6 +586,41 @@ describe('Core', () => {
     expect((await w.core.api.getKeybindings()).at(-1)).toEqual({ key: 'cmd+shift+l', command: 'app.focus' });
     expect(w.core.snapshot().configProblems.map((p) => p.message)).toEqual([expect.stringMatching(/^keybindings\.json has an error on line 1/)]);
     await expect(w.core.api.addKeybinding({ key: 'cmd+k', command: 'app.focus' })).rejects.toThrow(/line 1/);
+  });
+
+  // All settings' JSON view: the whole file in and out, with its schema, through writeSettingsFile (a backup first,
+  // and a conflict when the file changed since it was read). Bad JSONC is refused and nothing is written.
+  test('readConfigFile and writeConfigFile serve and save settings.json and keybindings.json whole', async () => {
+    const sFile = path.join(tmp, 'User', 'settings.json'), kFile = path.join(tmp, 'User', 'keybindings.json');
+    const s0 = await w.core.api.readConfigFile('settings');
+    expect(s0).toMatchObject({ text: '{\n}\n', hash: null, schema: { $id: 'https://json.schemastore.org/switchboard-settings.json' } });
+    const k = await w.core.api.readConfigFile('keybindings');
+    expect(k).toMatchObject({ text: '[\n]\n', hash: null });
+    expect((k.schema as { items: { properties: { command: { enum: string[] } } } }).items.properties.command.enum).toContain('settings.openJson');
+
+    const text = '{\n  // quiet, please\n  "notify.soundsOn": false,\n}\n';
+    const hash = await w.core.api.writeConfigFile('settings', text, null);
+    expect(fs.readFileSync(sFile, 'utf8')).toBe(text);
+    expect(w.core.snapshot().settings.notify.soundsOn).toBe(false);
+    expect(await w.core.api.readConfigFile('settings')).toMatchObject({ text, hash });
+
+    await expect(w.core.api.writeConfigFile('settings', '{ "notify.soundsOn": }', hash)).rejects.toThrow(/line 1.*Nothing was saved/);
+    await expect(w.core.api.writeConfigFile('settings', '[]', hash)).rejects.toThrow(/should hold an object/);
+    await expect(w.core.api.writeConfigFile('settings', 3 as never, hash)).rejects.toThrow();
+    // Saved from a stale read: refused, so a change made meanwhile isn't lost.
+    await expect(w.core.api.writeConfigFile('settings', '{}', null)).rejects.toThrow('settings.json changed on disk');
+    expect(fs.readFileSync(sFile, 'utf8')).toBe(text);
+
+    // The second save backs up the first, under <backups>/switchboard/.
+    await w.core.api.writeConfigFile('settings', '{ "notify.soundsOn": true }', hash);
+    const backups = fs.readdirSync(path.join(tmp, 'backups', 'switchboard'), { recursive: true }).map(String).filter((f) => f.endsWith('.bak'));
+    expect(backups).toEqual([expect.stringMatching(/settings\.json\..*\.bak$/)]);
+    expect(w.core.snapshot().settings.notify.soundsOn).toBe(true);
+
+    await w.core.api.writeConfigFile('keybindings', '[{ "key": "cmd+j", "command": "app.showCommands" }]', null);
+    expect((await w.core.api.getKeybindings()).at(-1)).toEqual({ key: 'cmd+j', command: 'app.showCommands' });
+    await expect(w.core.api.writeConfigFile('keybindings', '{}', null)).rejects.toThrow(/should hold a list/);
+    expect(fs.readFileSync(kFile, 'utf8')).toBe('[{ "key": "cmd+j", "command": "app.showCommands" }]');
   });
 
   test('snapshot classifierStatus follows classifier.status()', () => {

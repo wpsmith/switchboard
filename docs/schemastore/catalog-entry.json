@@ -1,0 +1,14 @@
+[
+  {
+    "name": "Switchboard settings",
+    "description": "Settings for Switchboard, a macOS inbox for Claude Code sessions",
+    "fileMatch": ["**/Switchboard/User/settings.json"],
+    "url": "https://www.schemastore.org/switchboard-settings.json"
+  },
+  {
+    "name": "Switchboard keybindings",
+    "description": "Keyboard shortcuts for Switchboard, a macOS inbox for Claude Code sessions",
+    "fileMatch": ["**/Switchboard/User/keybindings.json"],
+    "url": "https://www.schemastore.org/switchboard-keybindings.json"
+  }
+]

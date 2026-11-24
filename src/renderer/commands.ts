@@ -8,6 +8,7 @@ import { flashAsk } from './views/pins';
 import { confirmRemove, removed, removeAgent, restoreAgent, undoAvailable, undoRemove } from './views/trash';
 import { openNewSession } from './views/new-session';
 import { jsonEditorFocus, runClaudeCommand } from './views/claude-settings';
+import { allJsonFocus, saveAllJson } from './views/all-settings';
 import { runHomeCommand } from './views/home';
 import { openPalette } from './views/palette';
 import { openSearchView } from './search/view';
@@ -41,7 +42,7 @@ export function context(): Record<string, boolean> {
     dialogOpen: !!document.querySelector('dialog[open]'),
     undoRemoveAvailable: undoAvailable(),
     trashNotEmpty: snap.sessions.some(removed),
-    jsonEditorFocus: jsonEditorFocus(),
+    jsonEditorFocus: jsonEditorFocus() || allJsonFocus(),
     searchMarks: !!findState()
   };
 }
@@ -77,6 +78,7 @@ function stepAsk(by: 1 | -1): void {
 
 /** A `runsIn: 'renderer'` command, sent by main (RUN_COMMAND_CHANNEL). */
 export function runRendererCommand(id: string, args: Record<string, unknown>): void {
+  if (id === 'jsonEditor.save' && saveAllJson()) return; // All settings' JSON view, else the Claude settings editor
   if (runClaudeCommand(id, args)) return;
   if (runHomeCommand(id)) return;
   const agent = str(args.id) ?? openAgent();
@@ -108,6 +110,10 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
       return navigate({ kind: SCREEN_ARG[str(args.screen) ?? 'all'] ?? 'all' } as View);
     case 'settings.openAll':
       return navigate({ kind: 'all' });
+    case 'settings.openJson':
+      return navigate({ kind: 'all', json: 'settings' });
+    case 'keybindings.openJson':
+      return navigate({ kind: 'all', json: 'keybindings' });
     case 'settings.openModels':
       return navigate({ kind: 'asks' });
     case 'view.toggleSidebar':

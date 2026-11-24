@@ -47,9 +47,10 @@ describe('the switchboard command against a running app', () => {
   const data = dataDir();
   const sock = path.join(data, 'cli.sock');
   let close: () => void;
+  let f: FakeCore;
 
   beforeAll(() => {
-    const f = FakeCore.fromFile(FIXTURE);
+    f = FakeCore.fromFile(FIXTURE);
     registerBuiltins(f.commands, f.api, { focusWindow: () => {}, toWindow: () => {} });
     close = startCliServer(sock, cliHandler(f.commands, async () => (await f.api.getSnapshot()).settings, '9.9.9'));
   });
@@ -71,6 +72,19 @@ describe('the switchboard command against a running app', () => {
     const r = await cli(['--command', 'agent.send', '--id', 'x', 'hello'], data);
     expect(r.code).toBe(1);
     expect(r.stderr.trim()).toBe(SEND_OFF);
+  });
+
+  // Read on each call: a change in Settings applies to the next command, with no restart.
+  test('cli.aliases runs a user alias, and cli.allowSend on lets agent.send through, both at once', async () => {
+    expect((await cli(['w', '--json'], data)).code, 'no alias yet').toBe(2);
+    await f.api.updateSettings({ cli: { aliases: { w: 'waiting' }, allowSend: true } });
+    const w = await cli(['w', '--json'], data);
+    expect(w.code, w.stderr).toBe(0);
+    expect((JSON.parse(w.stdout) as { id: string }[]).map((a) => a.id).sort()).toEqual(['a1', 'a2', 'a3', 'a4']);
+    const sent = await cli(['--command', 'agent.send', '--id', (await f.api.getSnapshot()).sessions[0]!.id, 'hello'], data);
+    expect(sent.stderr.trim()).not.toBe(SEND_OFF);
+    await f.api.updateSettings({ cli: { allowSend: false } });
+    expect((await cli(['--command', 'agent.send', '--id', 'x', 'hello'], data)).stderr.trim()).toBe(SEND_OFF);
   });
 
   test('bad usage exits 2, and --version prints the app version', async () => {

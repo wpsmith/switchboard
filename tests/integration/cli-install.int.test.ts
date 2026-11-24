@@ -28,6 +28,10 @@ const PATH = `${bin}:/usr/bin:/bin`;
 fs.writeFileSync(path.join(zdot, '.zshrc'), `alias sbx=ls\nfunction sbf(){ :; }\nexport PATH='${PATH}'\n`);
 const env = { ...process.env, ZDOTDIR: zdot, PATH };
 
+async function until(f: () => boolean, ms = 30_000): Promise<void> {
+  for (const t0 = Date.now(); !f(); await new Promise((r) => setTimeout(r, 50))) if (Date.now() - t0 > ms) throw new Error('timed out');
+}
+
 describe('whatIs, in a real login zsh', () => {
   test('names each kind of conflict, and null for a free name', async () => {
     expect(await whatIs('sbx', '/bin/zsh', env)).toBe('an alias');
@@ -101,6 +105,47 @@ test("Core's commands: the first install offers Undo, Undo uninstalls and is rem
 
     expect(await core.commands.execute('app.installCommand', {}, ui, settings.get())).toEqual({ ok: true, value: 'Installed the `switchboard` command.' });
     expect(fs.readdirSync(cbin)).toEqual(['switchboard']);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+// The cli.installed switch in All settings, or the key in settings.json, does what Install and Uninstall do.
+test('cli.installed, set in All settings or by hand in settings.json, installs and uninstalls the command', async () => {
+  vi.stubEnv('ZDOTDIR', zdot);
+  const dir = fs.mkdtempSync(path.join(tmp, 'core-'));
+  const cbin = path.join(dir, 'bin');
+  fs.mkdirSync(cbin);
+  vi.stubEnv('PATH', `${cbin}:${PATH}`);
+  const runner: CommandRunner = { machine: 'local', run: async () => ({ code: 0, stdout: '', stderr: '' }), stream: () => { throw new Error('not used'); } };
+  const settings = tempSettings(dir);
+  const core = new Core({
+    repo: new Repo(openDb(':memory:')), settings, runners: new Map([['local', runner]]),
+    sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected' }),
+    detector: new AskDetector({ classify: null, minModelChars: 10, idGen: () => 'a' }), classifier: { status: () => 'rules-only' },
+    pollMs: 1000, now: Date.now, projectsDir: path.join(dir, 'projects'),
+    cli: { bundle: '/Applications/Switchboard test.app', binDirs: [cbin], shell: '/bin/zsh' }
+  });
+  const settled = async (): Promise<void> => void (await core.ensureCli().catch(() => {})); // waits for the queued check
+  try {
+    await core.ensureCli();
+    expect(fs.readdirSync(cbin)).toEqual(['switchboard']);
+
+    await core.api.updateSettings({ cli: { installed: false } }); // the All settings checkbox
+    await until(() => fs.readdirSync(cbin).length === 0);
+    expect(core.snapshot().cliNote).toBeUndefined();
+
+    await core.api.updateSettings({ cli: { installed: true } });
+    await until(() => fs.readdirSync(cbin).includes('switchboard'));
+    await core.api.updateSettings({ cli: { shortName: 'sbfree124' } }); // cli.shortName, live
+    await until(() => fs.readdirSync(cbin).includes('sbfree124'));
+
+    fs.writeFileSync(path.join(dir, 'User', 'settings.json'), '{ "cli.installed": false }'); // by hand
+    settings.load();
+    core.settingsChanged();
+    await until(() => fs.readdirSync(cbin).length === 0); // the short name's link too
+    await settled();
+    expect(fs.readdirSync(cbin)).toEqual([]);
   } finally {
     vi.unstubAllEnvs();
   }

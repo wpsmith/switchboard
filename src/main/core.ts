@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
+import { dirname, join } from 'node:path';
 import type {
   Ask,
   AskKind,
@@ -27,8 +28,10 @@ import { ensureInstalled, INSTALLED, uninstall } from './cli/install';
 import { deepMerge, type Repo } from './store/repo';
 import type { SettingsStore } from './config/settings-store';
 import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from './config/keybindings';
+import { configTextError, keybindingsJsonSchema, settingsJsonSchema } from './config/schema';
+import { hashText, writeSettingsFile } from './claude-settings/write';
 import type { Sender } from './send/sender';
-import type { AskDetector, DetectorEvent } from './asks/detector';
+import { splitQuestion, type AskDetector, type DetectorEvent } from './asks/detector';
 import { answerFromApp, closeFailures, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
 import { isStatusRequest } from './asks/rules';
 import { nextItems, parseLine, type TranscriptEntry } from './transcript/parse';
@@ -97,6 +100,8 @@ export interface CoreDeps {
   models?: LocalModels;
   /** keybindings.json (spec 5.4); left out, only the defaults apply and none can be added. */
   keybindingsFile?: string;
+  /** Where All settings' JSON saves back the files up (<backups>/switchboard/); left out, beside the files. */
+  backupsDir?: string;
   /** ~/.claude, whose settings*.json names the New session form offers (spec 6.10); left out, it offers none. */
   claudeDir?: string;
   /** Installing the `switchboard` command (spec 5.5): the running bundle (null outside one), bin folders and shell. */
@@ -194,14 +199,19 @@ export class Core {
   private importing: Snapshot['importing'];
   private modelCheck: Promise<void> = Promise.resolve();
   private launched = new Map<string, { machine: MachineId; name: string; until: number }>(); // recently launched sessions for auto-open
+  private told = new Map<MachineId, Set<MachineState>>(); // the problems notified in each machine's current outage
   private kicks = new Map<MachineId, () => Promise<void>>(); // runs a remote machine's loop now
   private gaps = new Map<string, { n: number; ts: number }>(); // session -> messages read so far in a catch-up after an outage
   private keys: ReturnType<typeof loadKeybindings> = { bindings: DEFAULT_KEYBINDINGS, problems: [] };
   private cliNote: Snapshot['cliNote'];
   private cliShort: string | undefined; // the short name the last install check saw
+  private cliInstalled: boolean | undefined; // cli.installed as the last install check (or removal) saw it
+  private applied: Settings; // the settings settingsChanged last applied
   private cliRun: Promise<unknown> = Promise.resolve(); // one install check at a time
 
   constructor(private readonly deps: CoreDeps) {
+    this.applied = this.settings();
+    this.cliInstalled = this.applied.cli.installed;
     registerClaudeCommands(this.commands);
     this.loadKeys();
     const { repo } = deps;
@@ -218,9 +228,7 @@ export class Core {
       id: 'app.uninstallCommand', title: 'App: Uninstall the switchboard Command', category: 'App', runsIn: 'main',
       run: async () => {
         deps.settings.update({ cli: { installed: false } }); // first: if settings.json can't take it, nothing is removed
-        const gone = uninstall(deps.cli?.binDirs ?? [], deps.cli?.bundle ?? null);
-        this.cliNote = undefined;
-        this.changed();
+        const gone = this.removeCli();
         return gone.length ? `Removed ${gone.join(', ')}.` : 'There was no switchboard link to remove.';
       }
     });
@@ -256,10 +264,7 @@ export class Core {
         } catch {
           // settings.json doesn't parse: it's left alone, and the snapshot's configProblems says why
         }
-        if (patch.hosts && this.running) this.applyHosts();
-        if (patch.classifier) void deps.models?.check().catch(report);
-        if (patch.cli && 'shortName' in patch.cli) void this.ensureCli();
-        this.changed();
+        this.settingsChanged();
       },
       setSecret: async (name, value) => {
         if (!deps.secrets) throw new Error("Keys can't be saved here.");
@@ -334,6 +339,29 @@ export class Core {
         addBinding(deps.keybindingsFile, { key, command }); // IPC args are untrusted: only these two are written
         this.keybindingsChanged();
       },
+      readConfigFile: async (which) => {
+        const keys = which === 'keybindings', file = keys ? deps.keybindingsFile : deps.settings.file;
+        const raw = file ? await readFile(file, 'utf8').catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? null : Promise.reject(e))) : null;
+        const schema = keys ? keybindingsJsonSchema(this.commands.list()) : settingsJsonSchema(deps.settings.specs);
+        return { text: raw ?? (keys ? '[\n]\n' : '{\n}\n'), hash: raw === null ? null : hashText(raw), schema };
+      },
+      writeConfigFile: async (which, text, baseHash) => {
+        // IPC args are untrusted: only the two files, and text.
+        const file = which === 'keybindings' ? deps.keybindingsFile : which === 'settings' ? deps.settings.file : undefined;
+        if (!file || typeof text !== 'string') throw new Error("That file can't be saved here.");
+        const err = configTextError(which, text);
+        if (err) throw new Error(err);
+        // Schema problems save (the window asked first); syntax and shape were checked just above.
+        const r = await writeSettingsFile({ path: file, kind: 'switchboard', readOnly: false, format: 'jsonc' }, text, typeof baseHash === 'string' ? baseHash : null,
+          { saveAnyway: true, backupsDir: deps.backupsDir ?? join(dirname(file), 'backups'), rulePattern: null });
+        if (!r.ok) throw new Error(r.reason === 'conflict' ? `${which}.json changed on disk since it was opened.` : r.message);
+        if (which === 'keybindings') this.keybindingsChanged();
+        else {
+          deps.settings.load();
+          this.settingsChanged();
+        }
+        return r.hash;
+      },
       ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply') })
     };
     deps.updates?.onChange(() => this.changed());
@@ -369,6 +397,7 @@ export class Core {
     }
     // Seed reminder clocks for existing open asks so they don't burst at first poll (Ruling 25)
     for (const a of repo.openAsks()) this.caughtUp.set(a.id, now());
+    this.rereadTextAsks();
     this.addMachines(this.deps.runners);
     for (const { host } of this.deps.hosts ?? []) if (!this.deps.runners.has(host)) this.hostOff(host);
     await this.tick();
@@ -431,12 +460,27 @@ export class Core {
     await Promise.all([...this.reviews.values()].map((r) => r.close()));
   }
 
-  /** settings.json changed on disk: apply it as an app write would. Main passes this to the SettingsStore. */
+  /**
+   * The settings changed, by an app write or on disk (main passes this to the SettingsStore): start or stop what they
+   * name. Hosts connect or disconnect, the model setup is checked again, and the command is installed or removed.
+   */
   settingsChanged(): void {
-    if (this.running) this.applyHosts();
-    void this.deps.models?.check().catch(report);
-    if ((this.settings().cli.shortName || undefined) !== this.cliShort) void this.ensureCli();
+    const s = this.settings(), was = this.applied;
+    this.applied = s;
+    if (this.running && !isDeepStrictEqual(s.hosts, was.hosts)) this.applyHosts();
+    if (!isDeepStrictEqual(s.classifier, was.classifier)) void this.deps.models?.check().catch(report);
+    if (s.cli.installed === false && this.cliInstalled !== false) this.removeCli();
+    else if (s.cli.installed !== this.cliInstalled || (s.cli.shortName || undefined) !== this.cliShort) void this.ensureCli();
     this.changed();
+  }
+
+  /** Removes the command's links, as Uninstall does; returns what it removed. */
+  private removeCli(): string[] {
+    this.cliInstalled = false;
+    const gone = uninstall(this.deps.cli?.binDirs ?? [], this.deps.cli?.bundle ?? null);
+    this.cliNote = undefined;
+    this.changed();
+    return gone;
   }
 
   /** keybindings.json changed (on disk, or by addKeybinding): reload it. A broken file keeps the last good list. */
@@ -461,6 +505,7 @@ export class Core {
       if (!cli?.bundle) return undefined;
       const s = this.settings().cli, drop = this.cliShort;
       this.cliShort = s.shortName || undefined;
+      this.cliInstalled = s.installed;
       try {
         // ponytail: `drop` is only the short name this run saw; one cleared while the app was closed keeps its link until Uninstall.
         const r = await ensureInstalled({ bundle: cli.bundle, binDirs: cli.binDirs, shell: cli.shell, settings: s, drop });
@@ -623,7 +668,8 @@ export class Core {
       this.setMachine({ ...m, problem: reg.problem ?? undefined }); // e.g. claude missing from its PATH
       this.changed();
     }
-    if (!reg || !live || !this.running) return false;
+    // Turned off mid-poll: following its sessions now would connect again.
+    if (!reg || !live || !this.running || this.registries.get(machine) !== reg) return false;
     this.applyLive(machine, live);
     await reg.follow(live);
     return true;
@@ -668,14 +714,17 @@ export class Core {
     this.changed();
   }
 
-  /** A host that's off: listed, with nothing running on it and nothing to sign in to. */
-  // ponytail: its ssh ControlMaster isn't told to exit; ControlPersist closes it.
+  /** A host that's off: listed, with nothing running on it, no connection to it and nothing to sign in to. */
   private hostOff(id: MachineId): void {
+    const runner = this.deps.runners.get(id);
+    void this.reviews.get(id)?.close(); // its review tunnels
+    if (runner instanceof SshRunner) void runner.close().catch(report); // else ControlPersist keeps the connection 10 minutes
     const mon = this.monitor(id);
     if (mon) this.monitors.splice(this.monitors.indexOf(mon), 1);
     clearTimeout(this.timers.get(`machine:${id}`));
     this.timers.delete(`machine:${id}`);
     this.kicks.delete(id);
+    this.told.delete(id); // turned on again, a problem is news
     this.registries.get(id)?.stop();
     this.registries.delete(id);
     this.reviews.delete(id);
@@ -755,8 +804,14 @@ export class Core {
     // Followers stop with the connection; when it's back they carry on from the stored offsets, as a gap.
     if (m.state !== 'connected') this.registries.get(m.id)?.stop(true);
     else void this.kicks.get(m.id)?.();
+    // One notification per problem per outage: flapping between unreachable and signed-out doesn't repeat them.
+    const told = this.told.get(m.id) ?? this.told.set(m.id, new Set()).get(m.id)!;
+    if (m.state === 'connected') told.clear();
     const problem = MACHINE_PROBLEM[m.state]?.(m);
-    if (problem) this.notify({ event: 'machine', sessionId: null, askId: null, title: m.label, body: problem, options: [] });
+    if (problem && !told.has(m.state)) {
+      told.add(m.state);
+      this.notify({ event: 'machine', sessionId: null, askId: null, title: m.label, body: problem, options: [] });
+    }
     this.changed();
   }
 
@@ -971,6 +1026,20 @@ export class Core {
     const done = this.deps.detector.handle(ev).then((asks) => this.mergeAsks(asks, catchUp)).catch(report);
     // Rules answer at once; the model can take seconds, and later events wait one loop turn for it, no more.
     await Promise.race([done, new Promise((r) => setImmediate(r))]);
+  }
+
+  /**
+   * Open text asks stored before the question kept its code and the context its line breaks: their question and
+   * context again, from their message. A model's ask (the whole message, no context) is left as it is.
+   */
+  private rereadTextAsks(): void {
+    const { repo } = this.deps;
+    for (const a of repo.openAsks()) {
+      const text = a.kind === 'text' && a.itemId && a.context ? repo.item(a.itemId)?.text : undefined;
+      if (!text) continue;
+      const { question, context } = splitQuestion(text);
+      if (context && (question !== a.question || context !== a.context)) repo.upsertAsk({ ...a, question, context });
+    }
   }
 
   private mergeAsks(asks: Ask[], catchUp: CatchUp | null): void {

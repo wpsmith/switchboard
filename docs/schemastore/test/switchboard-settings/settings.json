@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/switchboard-settings.json",
+  "notify.soundsOn": false,
+  "notify.quiet.on": true,
+  "notify.quiet.from": "22:00",
+  "notify.quiet.to": "07:00",
+  "notify.delivery.blocked": "panel+sound",
+  "notify.reminderEveryMin": 30,
+  "classifier.provider": "ollama",
+  "classifier.model": "qwen3",
+  "hosts": { "devbox": true },
+  "cli.shortName": "sb",
+  "cli.aliases": { "ls": "agents.list" },
+  "terminal.app": "ghostty",
+  "appearance.mode": "dark"
+}

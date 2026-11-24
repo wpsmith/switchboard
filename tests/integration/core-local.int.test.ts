@@ -5,11 +5,12 @@
 // MOCK: tests/stubs/herdr answers `herdr agent list` with no agents, so the user's real herdr is never read.
 // MOCK: osascript is caught before it runs, so Show in terminal never opens a window; the line it would type runs
 // through /bin/sh as a control-mode client instead (tmux -C: no pty, no window), and must really attach.
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { TMUX_DIR } from '../tmux-sweep';
 import { Core } from '../../src/main/core';
 import { LocalRunner } from '../../src/main/exec/runner';
 import { Sender } from '../../src/main/send/sender';
@@ -61,6 +62,7 @@ describe('Core with real local tmux', () => {
     tmuxPrefix: ['-L', SOCK]
   });
   const opened: string[][] = [];
+  beforeEach(() => { opened.length = 0; }); // the osascript calls of this attempt only, so a retry starts clean
   const local: CommandRunner = {
     machine: 'local',
     run: async (argv, opts) => (argv[0] === 'osascript' ? (opened.push(argv), { code: 0, stdout: '', stderr: '' }) : runner.run(argv, opts)),
@@ -98,22 +100,26 @@ describe('Core with real local tmux', () => {
   afterAll(async () => {
     await core?.stop();
     try { tmux('kill-server'); } catch { /* already gone */ }
+    fs.rmSync(path.join(TMUX_DIR, SOCK), { force: true });   // tmux leaves the socket behind
     fs.rmSync(root, { recursive: true, force: true });
   });
 
   test('ask, send, receipt and the ask closing round-trip in under 10 s', async () => {
     const t0 = Date.now();
+    // Retry-safe: this attempt's ask (the open one), its own echo, and only what the stub received from here on.
+    const received = path.join(state, 'received.log');
+    const from = fs.existsSync(received) ? fs.statSync(received).size : 0;
     await until(() => core.snapshot().sessions.find((s) => s.id === id && s.target.kind === 'tmux'));
     fs.appendFileSync(transcript, JSON.stringify({
       parentUuid: null, isSidechain: false, type: 'assistant', uuid: randomUUID(), timestamp: new Date().toISOString(),
       message: { role: 'assistant', content: [{ type: 'text', text: 'Which SMTP port should it use locally, 1025 or 2525?' }] },
       entrypoint: 'cli', cwd, sessionId: id
     }) + '\n');
-    const ask = await until(() => core.snapshot().asks.find((a) => a.sessionId === id));
+    const ask = await until(() => core.snapshot().asks.find((a) => a.sessionId === id && a.state === 'open'));
     const r = await core.api.answerOption(ask.id, 0);
     expect(r).toMatchObject({ ok: true, receipt: expect.stringMatching(/^Typed into tmux pane mailpit:0\.0 at \d\d:\d\d$/) });
-    await until(() => fs.existsSync(path.join(state, 'received.log')) && fs.readFileSync(path.join(state, 'received.log'), 'utf8') === '1025\n--\n');
-    const echo = await until(() => repo.thread(id).find((i) => i.kind === 'user' && i.text === '1025'));
+    await until(() => fs.existsSync(received) && fs.readFileSync(received).subarray(from).toString('utf8') === '1025\n--\n');
+    const echo = await until(() => repo.thread(id).find((i) => i.kind === 'user' && i.text === '1025' && i.askId === ask.id));
     expect(echo).toMatchObject({ source: 'app', askId: ask.id });
     await until(() => repo.ask(ask.id)?.answerItemId === echo.id);
     expect(repo.ask(ask.id)?.state).toBe('answered');

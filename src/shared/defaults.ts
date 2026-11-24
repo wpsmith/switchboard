@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   launchAtLogin: true,
   cli: { aliases: {}, allowSend: false },
   home: { view: 'overview', sortOrder: 'oldest' },
+  view: { default: 'last' },
   sidebar: { visible: true },
   terminal: { app: 'auto' },
   appearance: { palette: 'switchboard', mode: 'system', markFollowsAccent: true, customPalettes: [] }

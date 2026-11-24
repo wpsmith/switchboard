@@ -1,7 +1,7 @@
 // The home pane's shell (home feed plan Task 5): launch, the switcher, ⌘1 to ⌘3, the title, commands,
 // unread counts from seenAt, and the pane after the last agent is removed.
 import { test, expect, type Page } from '@playwright/test';
-import { fakeCalls, launchFake, openAgent, patchSnapshot, type FakeApp } from './app';
+import { fakeCalls, launchFake, openAgent, openSettings, patchSnapshot, type FakeApp } from './app';
 import { homeFixture } from './home-fixture';
 
 let f: FakeApp;
@@ -22,6 +22,19 @@ test('launch opens the remembered view', async () => {
   f = await launchFake(homeFixture({ settings: { home: { view: 'home' } } }));
   await expect(paneName(f.window)).toHaveText('Home');
   await expect(pressed(f.window)).toHaveAttribute('aria-label', 'Home');
+});
+
+// view.default (All settings): a set default beats the remembered view at launch, Focus included; 'last' is the remembered one.
+test('view.default picks the launch view; set to Overview in All settings, a relaunch opens Overview', async () => {
+  f = await launchFake(homeFixture({ settings: { home: { view: 'home' }, view: { default: 'focus' } } }));
+  await expect(pressed(f.window)).toHaveAttribute('aria-label', 'Focus');
+
+  await openSettings(f.window);
+  await f.window.locator('.aset [data-id="view.default"] select').selectOption('overview');
+  await expect.poll(() => settingsCalls(f.window)).toContainEqual({ view: { default: 'overview' } });
+  await f.window.reload(); // the window starts over; FakeCore keeps the setting, as settings.json would
+  await expect(paneName(f.window)).toHaveText('Overview');
+  await expect(pressed(f.window)).toHaveAttribute('aria-label', 'Overview');
 });
 
 test('the switcher: buttons and ⌘1 to ⌘3 press one view; only Home and Overview are remembered', async () => {

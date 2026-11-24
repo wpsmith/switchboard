@@ -138,7 +138,7 @@ The script:
    install. Uploads run one at a time, the newest waiting version first (so the updater gets the current
    build soonest; older ones fill in after). Each makes a
    draft, uploads the DMG and then the zip, retrying each step up to 5 times with growing pauses (1, 4, 9 and
-   16 minutes), then publishes the release. A draft left by a failed upload is carried on from where it
+   16 minutes, spent out of the queue so the next upload goes meanwhile), then publishes the release. A draft left by a failed upload is carried on from where it
    stopped, a published release is left alone, and the highest published version is marked latest.
 
 If the push or the upload fails, the installed app stays, and `npm run ship -- --release-only <version>`

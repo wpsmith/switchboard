@@ -101,3 +101,24 @@ describe('detectByRules: noise', () => {
     expect(detectByRules('Ran `ls -d */?`. Should I delete the old folder?').question).toBe('Should I delete the old folder?');
   });
 });
+
+describe('detectByRules: the question keeps its inline code', () => {
+  const MERMAID =
+    "Mermaid needs its CLI to render the diagrams.\n\n- **Package:** `@mermaid-js/mermaid-cli`\n- **Dependencies:** Puppeteer, about 170 MB.\n- **Browser:** a headless Chromium.\n\nShould I go ahead with `brew install mermaid-cli`?";
+
+  it('keeps a code span in the question', () => {
+    expect(detectByRules(MERMAID).question).toBe('Should I go ahead with `brew install mermaid-cli`?');
+  });
+
+  it('keeps a code span holding a full stop', () => {
+    expect(detectByRules('Done. Should I commit `package.json` too?').question).toBe('Should I commit `package.json` too?');
+  });
+
+  it('takes the question from its own line, not the list above it', () => {
+    expect(detectByRules('The plan:\n- add the rule\n- add the test\n\nShould I run `npm test` now?').question).toBe('Should I run `npm test` now?');
+  });
+
+  it('still ignores a "?" inside code', () => {
+    expect(detectByRules('I ran `ls *.ts?` and it found two. Should I delete them?').question).toBe('Should I delete them?');
+  });
+});

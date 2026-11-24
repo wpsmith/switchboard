@@ -67,13 +67,16 @@ export const renderers: Record<Mode, (root: HTMLElement) => void> = {
   focus: renderFocus
 };
 
-// Launch opens the remembered view (spec 5.2); read once, from the first Snapshot.
+// Launch opens view.default, or with 'last' the remembered view (spec 5.2); read once, from the first Snapshot.
+// Coming back to the pane later (an agent removed, the title) keeps the view it was in.
 let launched = false;
 function launch(): void {
   const snap = snapshot() as Snapshot | null;
   if (launched || !snap) return;
   launched = true;
-  home.mode = home.lastFeedMode = homePrefs(snap.settings).view;
+  const d = snap.settings.view?.default ?? 'last', remembered = homePrefs(snap.settings).view; // old fixtures have no `view`
+  home.lastFeedMode = d === 'home' || d === 'overview' ? d : remembered;
+  home.mode = d === 'last' ? remembered : d;
 }
 
 /** Shows the home pane in `mode`. Home and Overview are remembered; Focus isn't. */

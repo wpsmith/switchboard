@@ -29,7 +29,7 @@ import { Repo } from './store/repo';
 import { BUILTIN_SETTINGS } from './config/schema';
 import { movePreferences, SettingsStore, watchFile } from './config/settings-store';
 import { loginPath, mergePath } from './login-path';
-import { askTarget, trayMenu, trayTitle } from './tray';
+import { askTarget, loginItemChange, trayMenu, trayTitle } from './tray';
 import { repoSlug } from './update/check';
 import { bundlePath } from './update/install';
 import { Updater } from './update/updater';
@@ -100,6 +100,7 @@ function showWindow(hash?: string): BrowserWindow {
   if (process.env.VITE_DEV_SERVER_URL) void mainWindow.loadURL(`${process.env.VITE_DEV_SERVER_URL}${hash ? `#${hash}` : ''}`);
   else void mainWindow.loadFile(join(__dirname, '../renderer/index.html'), { hash });
   if (BACKGROUND) mainWindow.showInactive();
+  mainWindow.on('focus', () => setBadge(0));
   mainWindow.on('closed', () => {
     mainWindow = null;
     review = null; // its web view went with the window
@@ -257,10 +258,18 @@ function openPanel(id: string, n: NotifyRequest, closeMs: number | null): PanelW
   };
 }
 
+// "Badge only" (spec 6.9): the Dock icon counts what came that way while the window was away; coming back clears it.
+let badged = 0;
+const setBadge = (n: number): void => app.dock?.setBadge((badged = n) ? String(n) : '');
+
 function onNotify(api: CoreApi, n: NotifyRequest): void {
   void api
     .getSnapshot()
-    .then((s) => panels.show(n, deliveryFor(n, s, new Date())))
+    .then((s) => {
+      const d = deliveryFor(n, s, new Date());
+      if (d === 'badge' && !mainWindow?.isFocused()) setBadge(badged + 1);
+      panels.show(n, d);
+    })
     .catch(report);
 }
 
@@ -383,6 +392,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     projectsDir: paths.projectsDir,
     claudeDir: dirname(paths.claudeSettings),
     keybindingsFile: paths.keybindingsFile,
+    backupsDir: paths.backupsDir,
     attachmentsDir: join(paths.dataDir, 'attachments'),
     hookSetup: settingsHooks,
     version: app.getVersion() + (app.isPackaged ? '' : '-dev'),
@@ -471,10 +481,8 @@ function startTray(api: CoreApi): void {
       )
     );
     // Only the installed app registers itself: a dev or test run would add the bare Electron binary.
-    if (app.isPackaged && loginItem !== s.settings.launchAtLogin) {
-      loginItem = s.settings.launchAtLogin;
-      app.setLoginItemSettings({ openAtLogin: loginItem });
-    }
+    const login = loginItemChange(s, loginItem);
+    if (app.isPackaged && login !== null) app.setLoginItemSettings({ openAtLogin: (loginItem = login) });
   };
   api.onSnapshot(update);
   void api.getSnapshot().then(update);

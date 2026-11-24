@@ -112,17 +112,46 @@ export class ChannelLimit {
   }
 }
 
+const TURNED_OFF: RunResult = { code: 255, stdout: '', stderr: 'This machine is turned off in Settings.' };
+
 /** Runs argv on a remote host as one shell command line: the command word, then each argument shq-quoted. */
 export class SshRunner implements CommandRunner {
   readonly machine: MachineId;
   private readonly local = new LocalRunner();
   private readonly base: string[];
   private readonly limit: ChannelLimit;
+  private readonly key: string;
+  /** Per connection: the call that brought the master up, once it's up or while it's coming up. */
+  private static masters = new Map<string, Promise<RunResult>>();
 
-  constructor(private readonly opts: SshOpts) {
+  /** off.closed: the host was turned off; shared with the prober. */
+  constructor(private readonly opts: SshOpts, private readonly off = { closed: false }) {
     this.machine = opts.host;
     this.base = sshBaseArgs(opts);
     this.limit = ChannelLimit.for(opts.controlDir, opts.host);
+    this.key = `${opts.controlDir}\0${opts.host}`;
+  }
+
+  /**
+   * With no master yet, ssh calls made at once each try to become it, and all but one say "ControlSocket ... already
+   * exists, disabling multiplexing" and connect on their own (through SSM, a slow session each). So one call brings the
+   * master up and the rest wait for it. Its failure is theirs: none of them could have connected either.
+   */
+  private async connected(): Promise<RunResult | undefined> {
+    if (this.off.closed) return TURNED_OFF;
+    if (this.opts.master === false) return undefined; // the prober never starts one
+    let up = SshRunner.masters.get(this.key);
+    if (!up) SshRunner.masters.set(this.key, (up = this.local.run(this.argv(['true']), { timeoutMs: 30000 })));
+    const r = await up;
+    if (r.code === 0) return undefined;
+    if (SshRunner.masters.get(this.key) === up) SshRunner.masters.delete(this.key); // the next call tries again
+    return r;
+  }
+
+  /** The connection went (ssh's own exit 255), or a call didn't share it: the next calls bring a master up again first. */
+  private settled(r: RunResult): RunResult {
+    if (r.code === 255 || r.stderr.includes('disabling multiplexing')) SshRunner.masters.delete(this.key);
+    return r;
   }
 
   /**
@@ -131,14 +160,25 @@ export class SshRunner implements CommandRunner {
    * ExpiredToken (signed out) would never be seen by a probe that starts the master.
    */
   prober(): SshRunner {
-    return new SshRunner({ ...this.opts, master: false });
+    return new SshRunner({ ...this.opts, master: false }, this.off);
+  }
+
+  /** The host was turned off (spec 6.8): the shared connection exits, and nothing runs here again, so a call in flight can't reconnect. */
+  close(): Promise<RunResult> {
+    const r = this.control(['-O', 'exit']);
+    this.off.closed = true;
+    SshRunner.masters.delete(this.key); // turned on again, a new runner brings a master up first
+    return r;
   }
 
   // ponytail: the timeout starts once a channel is free; a command waits only on other commands, which are bounded.
   async run(argv: string[], opts?: { input?: string | Uint8Array; timeoutMs?: number }): Promise<RunResult> {
+    const failed = await this.connected();
+    if (failed) return failed;
     const release = await this.limit.acquire(false);
     try {
-      return await this.local.run(this.argv(argv), { ...opts, timeoutMs: opts?.timeoutMs ?? 30000 });
+      if (this.off.closed) return TURNED_OFF;
+      return this.settled(await this.local.run(this.argv(argv), { ...opts, timeoutMs: opts?.timeoutMs ?? 30000 }));
     } finally {
       release();
     }
@@ -146,6 +186,7 @@ export class SshRunner implements CommandRunner {
 
   /** A command to the shared connection's master: `ssh <options> -O <cmd> ... -- <host>`. */
   control(args: string[]): Promise<RunResult> {
+    if (this.off.closed) return Promise.resolve(TURNED_OFF);
     return this.local.run(['ssh', ...this.base.slice(0, -2), ...args, ...this.base.slice(-2)], { timeoutMs: 10_000 });
   }
 
@@ -153,12 +194,12 @@ export class SshRunner implements CommandRunner {
   stream(argv: string[], onData: (chunk: string) => void): { stop(): void; done: Promise<RunResult> } {
     let inner: { stop(): void } | undefined;
     let stopped = false;
-    const done = this.limit.acquire(true).then((release) => {
-      if (stopped) return (release(), { code: 124, stdout: '', stderr: '' });
+    const done = this.connected().then((failed) => failed ?? this.limit.acquire(true).then((release) => {
+      if (stopped || this.off.closed) return (release(), { code: 124, stdout: '', stderr: '' });
       const s = this.local.stream(this.argv(argv), onData);
       inner = s;
-      return s.done.finally(release);
-    });
+      return s.done.finally(release).then((r) => this.settled(r));
+    }));
     return {
       stop: () => {
         stopped = true;

@@ -184,6 +184,8 @@ export interface Settings {
   launch?: { settingsFile?: string };
   /** The home pane (home feed spec 5.7). */
   home: { view: 'home' | 'overview'; sortOrder: 'oldest' | 'newest' };
+  /** The view the app opens on (home feed spec 5.2); 'last' is the remembered one, home.view. */
+  view: { default: 'last' | 'home' | 'overview' | 'focus' };
   /** Whether the sidebar shows (⌘B, view.toggleSidebar). */
   sidebar: { visible: boolean };
   /** Which app Show in terminal opens a new window in (spec 6.9); auto is iTerm when it's installed, then Ghostty, else Terminal. */

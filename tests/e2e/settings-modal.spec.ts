@@ -44,7 +44,7 @@ test('the gear opens Settings on All settings, lists every screen, and Esc close
   await gear(w).click();
   await expect(modal(w)).toBeVisible();
   await expect(gear(w)).toHaveAttribute('aria-expanded', 'true');
-  await expect(screens(w)).toHaveText(['All settings', 'Model settings', 'Notifications', 'Keyboard shortcuts', 'Claude settings', 'Claude Code hook']);
+  await expect(screens(w)).toHaveText(['All settings', 'Model settings', 'Notifications', 'Appearance', 'Keyboard shortcuts', 'Claude settings', 'Claude Code hook']);
   await expect(screens(w).first()).toHaveAttribute('aria-current', 'page');
   await expect(screens(w).first()).toBeFocused();
   await expect(title(w)).toHaveText('All settings');
@@ -211,7 +211,7 @@ test('Esc while recording a shortcut cancels the recording, not the modal', asyn
   f = await launchFake();
   const w = f.window;
   await gear(w).click();
-  await screens(w).nth(3).click();
+  await screens(w).filter({ hasText: 'Keyboard shortcuts' }).click();
   await expect(title(w)).toHaveText('Keyboard Shortcuts');
   const row = modal(w).locator('.kb-row').first();
   await row.click();

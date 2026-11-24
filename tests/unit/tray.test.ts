@@ -2,7 +2,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { askTarget, trayMenu, trayTitle } from '../../src/main/tray';
+import { askTarget, loginItemChange, trayMenu, trayTitle } from '../../src/main/tray';
 import type { Ask, Machine, Snapshot } from '../../src/shared/types';
 
 const FIXTURE: Snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/snapshot-core.json'), 'utf8'));
@@ -113,5 +113,15 @@ describe('askTarget', () => {
 
   test('an ask that has gone opens nothing', () => {
     expect(askTarget(FIXTURE, 'gone')).toBeNull();
+  });
+});
+
+describe('loginItemChange (launchAtLogin)', () => {
+  const at = (on: boolean): Snapshot => ({ ...FIXTURE, settings: { ...FIXTURE.settings, launchAtLogin: on } });
+  test('the first Snapshot registers the setting, a change applies it, and an unchanged one does nothing', () => {
+    expect(loginItemChange(at(true), null)).toBe(true);
+    expect(loginItemChange(at(true), true)).toBeNull();
+    expect(loginItemChange(at(false), true)).toBe(false);
+    expect(loginItemChange(at(true), false)).toBe(true);
   });
 });

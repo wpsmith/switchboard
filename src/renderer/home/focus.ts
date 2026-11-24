@@ -68,7 +68,7 @@ function context(a: Ask, s: Session | undefined): string {
   const [err, step] = a.kind === 'failure' ? failParts(a.context) : ['', ''];
   const text = err ? `<span class="bad">${esc(err)}</span>`
     : item && typed && item.text ? renderMarkdown(item.text)
-    : renderInline(a.question) + (typed && a.context && a.context !== a.question ? `<div class="ctx">${renderInline(a.context)}</div>` : '');
+    : (a.question.includes('\n') ? renderMarkdown(a.question) : renderInline(a.question)) + (typed && a.context && a.context !== a.question ? `<div class="ctx">${renderMarkdown(a.context)}</div>` : '');
   if (a.kind === 'machine') { // the mockup's sign-in card: what happened, then the command signing in runs
     const p = machine(a.machine)?.awsProfile;
     return `<div class="cm"><div class="txt">${renderInline(a.question)}</div></div>` +

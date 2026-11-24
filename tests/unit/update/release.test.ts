@@ -223,6 +223,19 @@ describe('ship.sh --upload', () => {
     expect(s.calls().some((l) => /--draft=false/.test(l))).toBe(false);
   });
 
+  test('a retry pause is spent out of the queue, so another upload can go meanwhile; then it queues again', async () => {
+    const dir = repo();
+    const { env, home } = stubs(dir);
+    const lock = path.join(home, 'Library/Logs/Switchboard/upload.lock');
+    const run = shipRunning(dir, ['--upload', '0.1.0'], { ...env, GH_FAIL_UPLOADS: '1', SWITCHBOARD_UPLOAD_PAUSE: '3' });
+    await run.until(/try 1 of 5 failed; trying again in 3 s, out of the queue meanwhile/);
+    expect(fs.existsSync(lock)).toBe(false);
+    expect(await run.done).toBe(0);
+    expect(run.out().match(/uploading v0\.1\.0/g)?.length).toBe(2);
+    expect(run.out()).toMatch(/released v0\.1\.0/);
+    expect(fs.existsSync(lock)).toBe(false);
+  });
+
   test('a draft a failed upload left is carried on, not made again; a published release is left alone', () => {
     const dir = repo();
     const { env, calls } = stubs(dir, 'draft');
