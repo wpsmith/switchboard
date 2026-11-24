@@ -2,6 +2,13 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.39.0] - 2026-11-24
+
+### Fixed
+
+- **ssh:** Calls made at once with no master yet wait for one to bring it up
+- **machines:** One notification per problem per outage; an unnamed probe error keeps a sign-out
+
 ## [0.38.0] - 2026-11-24
 
 ### Added
