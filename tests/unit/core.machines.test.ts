@@ -122,6 +122,33 @@ describe('the machine ask (spec 6.4, 6.8)', () => {
     });
   });
 
+  // remote.int flaked with three notifications for one sign-out: under load a probe timed out (exit 124, nothing on
+  // stderr), which read as unreachable, and the next probe read signed-out again.
+  test('one outage is one notification per problem: a probe that times out, or a blip, while signed out adds none', async () => {
+    const w = world({ remote: ['cutlass'] });
+    const notes: string[] = [];
+    w.core.on('notify', (n) => { if (n.event === 'machine') notes.push(n.body); });
+    const cut = w.made.get('cutlass')!;
+    cut.probe = { code: 255, stdout: '', stderr: EXPIRED };
+    await w.core.start();
+    await until(() => w.machine('cutlass')?.state === 'signed-out');
+    cut.probe = { code: 124, stdout: '', stderr: '' }; // our own 15 s timeout
+    await w.core.api.checkMachine('cutlass');
+    expect(w.machine('cutlass')?.state, 'a probe that never answered says nothing about the sign-in').toBe('signed-out');
+    cut.probe = { code: 255, stdout: '', stderr: 'ssh: connect to host cutlass port 22: Operation timed out' };
+    await w.core.api.checkMachine('cutlass');
+    expect(w.machine('cutlass')?.state).toBe('unreachable');
+    cut.probe = { code: 255, stdout: '', stderr: EXPIRED };
+    await w.core.api.checkMachine('cutlass');
+    expect(notes).toEqual(['AWS sign-in expired.', 'No answer. The instance may be stopped.']);
+
+    cut.probe = { code: 0, stdout: '', stderr: '' }; // back: the next outage tells you again
+    await w.core.api.checkMachine('cutlass');
+    cut.probe = { code: 255, stdout: '', stderr: EXPIRED };
+    await w.core.api.checkMachine('cutlass');
+    expect(notes).toHaveLength(3);
+  });
+
   test("the signed-out notification names the machine's own profile, or none", async () => {
     const w = world({ remote: ['cutlass', 'bare'], hosts: [{ host: 'cutlass', defaultEnabled: true, awsProfile: 'dev-profile' }, { host: 'bare', defaultEnabled: true }] });
     const bodies = new Map<string, string>();
