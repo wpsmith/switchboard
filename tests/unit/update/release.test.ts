@@ -2,14 +2,14 @@
 // command instead of running it. Runs scripts/ship.sh for real in a throwaway git repo (a copy of the script and a
 // package.json), so the git checks see real git. HOME is a temp dir. No mocks; nothing is built, pushed or released.
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// Every test runs git and bash several times over (a throwaway repo, then the script); on a busy Mac that takes
-// well over vitest's 5 s default.
-vi.setConfig({ testTimeout: 60_000 });
+// Every test runs git and bash several times over (a throwaway repo, then the script); on a busy Mac (load in the
+// hundreds) that takes well over vitest's 5 s default, and over a minute.
+vi.setConfig({ testTimeout: 300_000 });
 
 const SCRIPT = path.resolve(__dirname, '../../../scripts/ship.sh');
 const dirs: string[] = [];
@@ -42,14 +42,52 @@ function repo(): string {
   return dir;
 }
 
-function ship(dir: string, args: string[], env: Record<string, string> = {}) {
-  const base = { ...process.env, ...GIT_ENV, HOME: tmp() };
+function shipEnv(env: Record<string, string>): NodeJS.ProcessEnv {
+  const base: NodeJS.ProcessEnv = { ...process.env, ...GIT_ENV, HOME: tmp() };
   delete base.SWITCHBOARD_SIGN_IDENTITY;
   delete base.SWITCHBOARD_NOTARY_PROFILE;
   delete base.npm_config_dry_run;
-  const r = spawnSync('bash', [path.join(dir, 'scripts/ship.sh'), ...args], { cwd: dir, env: { ...base, ...env }, encoding: 'utf8' });
+  return { ...base, ...env };
+}
+
+function ship(dir: string, args: string[], env: Record<string, string> = {}) {
+  const r = spawnSync('bash', [path.join(dir, 'scripts/ship.sh'), ...args], { cwd: dir, env: shipEnv(env), encoding: 'utf8' });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
+
+// The script running in the background, so a test can wait for a line, change the world, then wait for the next.
+function shipRunning(dir: string, args: string[], env: Record<string, string> = {}) {
+  const child = spawn('bash', [path.join(dir, 'scripts/ship.sh'), ...args], { cwd: dir, env: shipEnv(env) });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  const done = new Promise<number | null>((resolve) => child.on('close', resolve));
+  // Waits for a line matching re; fails with the output so far if the script exits first or 240 s pass.
+  const until = async (re: RegExp) => {
+    const deadline = Date.now() + 240_000;
+    while (!re.test(out)) {
+      if (child.exitCode !== null) throw new Error(`exited before ${re}: ${out}`);
+      if (Date.now() > deadline) throw new Error(`no ${re} after 240 s: ${out}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+  return { out: () => out, done, until };
+}
+
+// A process that lives until the test ends it, standing in for another upload. It isn't this process's child (sh
+// starts it and exits), so it's reaped by launchd, not left a zombie that looks alive.
+const holders: number[] = [];
+function holder(): string {
+  const pid = Number(spawnSync('sh', ['-c', 'sleep 600 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8' }).stdout.trim());
+  holders.push(pid);
+  return String(pid);
+}
+function end(pid: string) {
+  try { process.kill(Number(pid)); } catch { /* already gone */ }
+}
+afterEach(() => {
+  for (const pid of holders.splice(0)) end(String(pid));
+});
 
 describe('ship.sh release --dry-run', () => {
   test('the notes are the changelog entry, then how to install and the first open of an unsigned app', () => {
@@ -199,40 +237,44 @@ describe('ship.sh --upload', () => {
     expect(s.calls().some((l) => /^release (create|upload)|--draft=false/.test(l))).toBe(false);
   });
 
-  test('uploads run one at a time: one waits while another version is uploading', () => {
+  test('uploads run one at a time: one waits while another version is uploading', async () => {
     const dir = repo();
     const { env, home } = stubs(dir);
     const queue = path.join(home, 'Library/Logs/Switchboard/upload.lock');
     fs.mkdirSync(queue, { recursive: true });
-    // A holder that isn't this process's child: while spawnSync blocks, a child that ended would stay a zombie (and
-    // look alive), so sh starts it and exits, and launchd reaps it.
-    const holder = spawnSync('sh', ['-c', 'sleep 3 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8' }).stdout.trim();
-    fs.writeFileSync(path.join(queue, 'pid'), holder);
+    const ahead = holder();
+    fs.writeFileSync(path.join(queue, 'pid'), ahead);
     fs.writeFileSync(path.join(queue, 'version'), 'v0.0.5');
-    const start = Date.now();
-    const r = ship(dir, ['--upload', '0.1.0'], env);
-    expect(r.code).toBe(0);
-    expect(r.out).toMatch(/queued behind v0\.0\.5$/m);
-    expect(Date.now() - start).toBeGreaterThan(2500);
+    const run = shipRunning(dir, ['--upload', '0.1.0'], { ...env, SWITCHBOARD_QUEUE_POLL: '0.1' });
+    await run.until(/queued behind v0\.0\.5$/m);
+    expect(run.out()).not.toMatch(/uploading v0\.1\.0/);
+    end(ahead);
+    expect(await run.done).toBe(0);
+    expect(run.out()).toMatch(/queued behind v0\.0\.5\n.*uploading v0\.1\.0/s);
     expect(fs.existsSync(queue)).toBe(false);
   });
 
-  test('the newest waiting version goes first: an older one waits for a newer waiter as well as the running upload', () => {
+  test('the newest waiting version goes first: an older one waits for a newer waiter as well as the running upload', async () => {
     const dir = repo();
     const { env, home } = stubs(dir);
     const logs = path.join(home, 'Library/Logs/Switchboard');
-    const live = (s: number) => spawnSync('sh', ['-c', `sleep ${s} >/dev/null 2>&1 & echo $!`], { encoding: 'utf8' }).stdout.trim();
     fs.mkdirSync(path.join(logs, 'upload.lock'), { recursive: true });
-    fs.writeFileSync(path.join(logs, 'upload.lock/pid'), live(2));
+    const running = holder();
+    fs.writeFileSync(path.join(logs, 'upload.lock/pid'), running);
     fs.writeFileSync(path.join(logs, 'upload.lock/version'), 'v0.0.5');
-    // A newer version waiting (its pid lives 6 s, then it's a stale entry and is dropped).
     fs.mkdirSync(path.join(logs, 'upload-queue'));
-    fs.writeFileSync(path.join(logs, 'upload-queue/0.2.0'), live(6));
-    const start = Date.now();
-    const r = ship(dir, ['--upload', '0.1.0'], env);
-    expect(r.code).toBe(0);
-    expect(r.out).toMatch(/queued behind v0\.0\.5, then v0\.2\.0 \(newer\)/);
-    expect(Date.now() - start).toBeGreaterThan(5500);
+    const newer = holder();
+    fs.writeFileSync(path.join(logs, 'upload-queue/0.2.0'), newer);
+    const run = shipRunning(dir, ['--upload', '0.1.0'], { ...env, SWITCHBOARD_QUEUE_POLL: '0.1' });
+    await run.until(/queued behind v0\.0\.5, then v0\.2\.0 \(newer\)/);
+    // The running upload ends: 0.1.0 still waits, now for the newer version alone.
+    end(running);
+    await run.until(/queued behind v0\.2\.0 \(newer\)$/m);
+    expect(run.out()).not.toMatch(/uploading v0\.1\.0/);
+    // The newer one goes away (its entry is stale now): 0.1.0's turn.
+    end(newer);
+    expect(await run.done).toBe(0);
+    expect(run.out()).toMatch(/uploading v0\.1\.0/);
     expect(fs.readdirSync(path.join(logs, 'upload-queue'))).toEqual([]);
   });
 
