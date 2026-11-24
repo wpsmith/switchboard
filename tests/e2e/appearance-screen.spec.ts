@@ -153,5 +153,5 @@ test('custom palette card, buttons and confirm text use correct class selectors'
   await expect(card.locator('.pcard')).toBeVisible();
   await expect(card.locator('.pacts')).toBeVisible();
   await card.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(card.locator('.pask')).toContainText('Delete "Night shift"?');
+  await expect(card.locator('.pask')).toContainText('Delete “Night shift”?');
 });
