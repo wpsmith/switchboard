@@ -27,7 +27,8 @@ test('launch opens the remembered view', async () => {
 test('the switcher: buttons and ⌘1 to ⌘3 press one view; only Home and Overview are remembered', async () => {
   f = await launchFake(homeFixture());
   const w = f.window;
-  await expect(w.locator('.bar > :last-child')).toHaveClass('views');
+  await expect(w.locator('.bar > :last-child')).toHaveClass('gear'); // the Settings gear, then nothing
+  await expect(w.locator('.bar > :nth-last-child(2)')).toHaveClass('views');
   await expect(w.locator('.views')).toHaveAttribute('role', 'group');
   await expect(w.locator('.views')).toHaveAttribute('aria-label', 'View');
   for (const [name, key] of [['Home', '1'], ['Overview', '2'], ['Focus', '3']]) {

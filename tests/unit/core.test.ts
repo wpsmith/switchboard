@@ -17,6 +17,7 @@ import { decide } from '../../src/main/notify/policy';
 import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
 import type { ClassifyFn, CommandRunner, Delivery, RunResult, Session } from '../../src/shared/types';
 import { tempSettings } from '../helpers/settings';
+import { Secrets } from '../../src/main/config/secrets';
 
 const fx = (p: string) => fs.readFileSync(path.join(__dirname, '../fixtures', p), 'utf8');
 const screen = (name: string) => fx(`screens/${name}.txt`);
@@ -143,7 +144,9 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
     claudeDir: path.join(tmp, 'claude'),
     keybindingsFile: path.join(tmp, 'User', 'keybindings.json'),
     pageTitle: async () => null,
-    appInstalled: (app) => (app === 'iterm' ? iterm.installed : !!iterm.ghostty)
+    appInstalled: (app) => (app === 'iterm' ? iterm.installed : !!iterm.ghostty),
+    // MOCK: base64 stands in for safeStorage (the Keychain), which only runs inside Electron.
+    secrets: new Secrets(path.join(tmp, 'secrets.json'), { available: () => true, encrypt: (v) => Buffer.from(Buffer.from(v).toString('base64')), decrypt: (b) => Buffer.from(b.toString(), 'base64').toString() })
   });
   const notes: NotifyRequest[] = [];
   core.on('notify', (x) => notes.push(x));
@@ -525,6 +528,18 @@ describe('Core', () => {
     expect(w.repo.settings().imported).toBe(true);
     expect(w.core.snapshot().settings.notify.soundsOn).toBe(false);
     expect(w.core.snapshot().configProblems[0].message).toMatch(/^settings\.json has an error on line 1/);
+  });
+
+  // Spec 6.4.1: API keys go to Secrets, never settings.json; the Snapshot says only which are saved.
+  test('setSecret and clearSecret save and remove a key, and the Snapshot never carries it', async () => {
+    await w.core.api.setSecret('gateway', 'sk-live-abc');
+    const s = w.core.snapshot();
+    expect(s.secrets).toEqual({ bedrock: false, gateway: true });
+    expect(JSON.stringify(s)).not.toContain('sk-live-abc');
+    expect(fs.existsSync(path.join(tmp, 'User', 'settings.json')) ? fs.readFileSync(path.join(tmp, 'User', 'settings.json'), 'utf8') : '').not.toContain('sk-live-abc');
+    await expect(w.core.api.setSecret('gateway', '')).rejects.toThrow();
+    await w.core.api.clearSecret('gateway');
+    expect(w.core.snapshot().secrets).toEqual({ bedrock: false, gateway: false });
   });
 
   // Spec 5.4: keybindings.json is layered over the defaults; a broken file keeps the last good list, with a notice.

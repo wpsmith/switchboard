@@ -82,7 +82,15 @@
     },
     {
       "files": ["src/renderer/views/ask-detection.ts", "src/main/models/**"],
-      "e2e": ["tests/e2e/ask-detection.spec.ts", "tests/e2e/core-ui.spec.ts"]
+      "e2e": ["tests/e2e/ask-detection.spec.ts", "tests/e2e/core-ui.spec.ts", "tests/e2e/settings-modal.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/settings-modal.ts", "src/main/menu.ts", "src/renderer/router.ts", "src/renderer/index.html", "src/renderer/views/sidebar.ts", "src/renderer/views/palette.ts", "src/main/config/**"],
+      "e2e": ["tests/e2e/settings-modal.spec.ts", "tests/e2e/palette.spec.ts", "tests/e2e/hook-setup.spec.ts", "tests/e2e/home-shell.spec.ts", "tests/e2e/new-session.spec.ts"]
+    },
+    {
+      "files": ["src/main/asks/openai-compatible.ts", "src/main/asks/classifier.ts"],
+      "int": ["tests/integration/openai-gateway.int.test.ts"]
     },
     {
       "files": ["src/main/asks/**"],

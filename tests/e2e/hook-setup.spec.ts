@@ -93,7 +93,7 @@ test('at any start, a Switchboard hook from an older app path is offered as an u
   fs.writeFileSync(fixture, fs.readFileSync(FIXTURE, 'utf8')); // hooksOffered is already set
   f = await launch();
   await expect(setup(f).locator('pre')).toContainText('/Users/me/old/');
-  await expect(f.window.locator('.head .name')).toHaveText("Update Switchboard's hook");
+  await expect(f.window.locator('dialog.smodal .head .name')).toHaveText("Update Switchboard's hook"); // in the Settings modal
   await setup(f).getByRole('button', { name: 'Update the hook' }).click();
   await expect(setup(f).getByRole('status')).toContainText(path.join(f.dataDir, 'backups', 'claude-user'));
   expect(backupsOf(f)).toHaveLength(1);

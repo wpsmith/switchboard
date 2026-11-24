@@ -51,6 +51,7 @@ import { pageTitle, Reviews } from './lavish/reviews';
 import { openTunnel } from './machines/tunnel';
 import { composeMessage, copyToRemote, saveAttachments } from './send/attachments';
 import type { LocalModels } from './models/setup';
+import type { Secrets } from './config/secrets';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -68,7 +69,9 @@ export interface CoreDeps {
   runners: Map<MachineId, CommandRunner>;
   sender: Sender;
   detector: AskDetector;
-  classifier: { status(): Snapshot['classifierStatus']; model?(): string | null };
+  classifier: { status(): Snapshot['classifierStatus']; model?(): string | null; auth?(): Snapshot['bedrockAuth'] };
+  /** API keys (spec 6.4.1), kept with safeStorage; main passes them, tests may leave them out (none can be saved). */
+  secrets?: Pick<Secrets, 'set' | 'clear' | 'list'>;
   pollMs: number;
   now(): number;
   projectsDir: string;
@@ -251,6 +254,15 @@ export class Core {
         if (patch.hosts && this.running) this.applyHosts();
         if (patch.classifier) void deps.models?.check().catch(report);
         if (patch.cli && 'shortName' in patch.cli) void this.ensureCli();
+        this.changed();
+      },
+      setSecret: async (name, value) => {
+        if (!deps.secrets) throw new Error("Keys can't be saved here.");
+        deps.secrets.set(name, value);
+        this.changed();
+      },
+      clearSecret: async (name) => {
+        deps.secrets?.clear(name);
         this.changed();
       },
       previewLaunch: async (form) => launchPreview(form),
@@ -470,6 +482,7 @@ export class Core {
     );
     const modelSetup = this.deps.models?.view();
     const classifierModel = this.deps.classifier.model?.();
+    const bedrockAuth = this.deps.classifier.auth?.();
 
     return {
       ...(this.importing && { importing: this.importing }),
@@ -487,6 +500,8 @@ export class Core {
       ...(this.cliNote && { cliNote: this.cliNote }),
       classifierStatus: this.modelReady() ? 'model' : 'rules-only',
       ...(classifierModel && { classifierModel }),
+      ...(bedrockAuth && { bedrockAuth }),
+      ...(this.deps.secrets && { secrets: this.deps.secrets.list() }),
       ...(modelSetup && { modelSetup }),
       ...this.deps.updates?.state()
     };
