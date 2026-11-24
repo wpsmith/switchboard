@@ -28,7 +28,7 @@ import { deepMerge, type Repo } from './store/repo';
 import type { SettingsStore } from './config/settings-store';
 import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from './config/keybindings';
 import type { Sender } from './send/sender';
-import type { AskDetector, DetectorEvent } from './asks/detector';
+import { splitQuestion, type AskDetector, type DetectorEvent } from './asks/detector';
 import { answerFromApp, closeFailures, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
 import { isStatusRequest } from './asks/rules';
 import { nextItems, parseLine, type TranscriptEntry } from './transcript/parse';
@@ -369,6 +369,7 @@ export class Core {
     }
     // Seed reminder clocks for existing open asks so they don't burst at first poll (Ruling 25)
     for (const a of repo.openAsks()) this.caughtUp.set(a.id, now());
+    this.rereadTextAsks();
     this.addMachines(this.deps.runners);
     for (const { host } of this.deps.hosts ?? []) if (!this.deps.runners.has(host)) this.hostOff(host);
     await this.tick();
@@ -971,6 +972,20 @@ export class Core {
     const done = this.deps.detector.handle(ev).then((asks) => this.mergeAsks(asks, catchUp)).catch(report);
     // Rules answer at once; the model can take seconds, and later events wait one loop turn for it, no more.
     await Promise.race([done, new Promise((r) => setImmediate(r))]);
+  }
+
+  /**
+   * Open text asks stored before the question kept its code and the context its line breaks: their question and
+   * context again, from their message. A model's ask (the whole message, no context) is left as it is.
+   */
+  private rereadTextAsks(): void {
+    const { repo } = this.deps;
+    for (const a of repo.openAsks()) {
+      const text = a.kind === 'text' && a.itemId && a.context ? repo.item(a.itemId)?.text : undefined;
+      if (!text) continue;
+      const { question, context } = splitQuestion(text);
+      if (context && (question !== a.question || context !== a.context)) repo.upsertAsk({ ...a, question, context });
+    }
   }
 
   private mergeAsks(asks: Ask[], catchUp: CatchUp | null): void {

@@ -583,6 +583,7 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .fc .ctx .mono { color: var(--ink-3); }
 .fc .asked { font-size: 12px; color: var(--ink-3); margin: 0 0 4px; }
 .fc .md { margin-top: 4px; }
+.fc .showall { margin: 2px 0 0 -7px; }
 .fc .off { margin-top: 6px; font-size: 12px; color: var(--ink-3); }
 .fc .held { margin-top: 6px; }
 .tag.new { color: var(--teal); background: var(--teal-soft); }

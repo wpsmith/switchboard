@@ -195,8 +195,16 @@ export class AskDetector {
   }
 }
 
-/** The question sentence, and the rest of the message as context (as the prototype shows them). */
-function splitQuestion(text: string, question: string): { question: string; context: string } {
+/**
+ * A text ask's question sentence, and the rest of the message as its context (as the prototype shows them). The
+ * context keeps its line breaks: it's Markdown, and its lists and paragraphs are shown as such.
+ */
+export function splitQuestion(text: string, question = detectByRules(text).question): { question: string; context: string } {
+  const i = question ? text.indexOf(question) : -1;
   if (!question) return { question: text, context: '' };
-  return { question, context: text.replace(question, '').replace(/\s+/g, ' ').trim() };
+  if (i < 0) return { question, context: text.trim() };
+  const before = text.slice(0, i).trimEnd(), after = text.slice(i + question.length).trimStart();
+  const gap = text.slice(before.length, i) + text.slice(i + question.length, text.length - after.length);
+  const join = /\n\s*\n/.test(gap) ? '\n\n' : gap.includes('\n') ? '\n' : ' ';
+  return { question, context: (before && after ? before + join + after : before + after).trim() };
 }
