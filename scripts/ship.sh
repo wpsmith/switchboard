@@ -13,11 +13,12 @@
 # changes the 5.
 set -euo pipefail
 
-usage() { echo "usage: npm run ship [-- --dry-run] [-- --no-bump] [-- --release-only [<version>]] [-- --require-full-every N]" >&2; exit 2; }
+usage() { echo "usage: npm run ship [-- --dry-run] [-- --no-bump] [-- --release-only [<version>]] [-- --release-pending] [-- --require-full-every N]" >&2; exit 2; }
 dry=0
 bump=1
 release_only=0
 upload=0
+pending=0
 release_ver=''
 full_every=5
 next=''
@@ -28,6 +29,7 @@ for a in "$@"; do
     --no-bump) bump=0 ;;
     --release-only) bump=0; release_only=1 ;;
     --upload) upload=1 ;;
+    --release-pending) bump=0; pending=1 ;;
     [0-9]*.[0-9]*.[0-9]*) { [ "$release_only$upload" != 00 ] && [ -z "$release_ver" ]; } || usage; release_ver=$a ;;
     --require-full-every) next=every ;;
     --require-full-every=*) full_every=${a#*=} ;;
@@ -85,6 +87,35 @@ wait_for() {
   done
 }
 
+# The CHANGELOG.md entry for version $1, without its heading.
+changelog_of() { awk -v h="## [$1]" 'index($0, h) == 1 { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md 2>/dev/null || true; }
+# The release notes for version $1: its changelog entry (or the file $2, for a dry run that wrote none) and how to install.
+notes_for() {
+  if [ -n "${2:-}" ]; then tail -n +2 "$2"; else changelog_of "$1"; fi
+  cat <<EOF
+
+## Install
+
+Download Switchboard-$1-arm64.dmg below (Apple silicon Macs), open it and drag Switchboard to Applications.
+
+Switchboard isn't signed by Apple yet, so macOS blocks the first open. Open it once, then go to System Settings → Privacy & Security and click Open Anyway (or right-click the app in Applications and choose Open). You do this once.
+
+Once installed, Switchboard updates itself from these releases. It needs access to this repo and the GitHub CLI signed in (\`gh auth login\`).
+EOF
+}
+# Whether version $1's DMG and zip are in dist/.
+built() { [ -f "dist/Switchboard-$1-arm64.dmg" ] && [ -f "dist/Switchboard-$1-arm64.zip" ]; }
+# How to get version $1's DMG and zip back into dist/: the current version is rebuilt by ship; an older one is built
+# from its tag in a worktree and copied in.
+rebuild_hint() {
+  if [ "$1" = "$(node -p "require('./package.json').version")" ]; then
+    echo "build and release it with: npm run ship -- --no-bump"
+  else
+    echo "rebuild it from its tag, then run npm run ship -- --release-only $1:
+  git worktree add /tmp/switchboard-v$1 v$1 && (cd /tmp/switchboard-v$1 && ln -s '$PWD/node_modules' node_modules && npm run build && npx electron-builder --mac dmg zip --arm64 -c.mac.notarize=false && cp dist/Switchboard-$1-arm64.dmg dist/Switchboard-$1-arm64.zip '$PWD/dist/')"
+  fi
+}
+
 # The pid of a live upload of version $1, if there is one. Each upload holds $LOGS/release-<version>.lock.
 uploading() {
   local pid
@@ -113,19 +144,37 @@ if [ "$upload" = 1 ]; then
   fi
   echo $$ >"$LOGS/release-$v.lock/pid"
   queued=0
-  trap 'rm -f "$LOGS/release-$v.lock/pid"; rmdir "$LOGS/release-$v.lock" 2>/dev/null
-    [ "$queued" = 1 ] && { rm -f "$LOGS/upload.lock/pid"; rmdir "$LOGS/upload.lock" 2>/dev/null; }; true' EXIT
-  waiting=''
-  until mkdir "$LOGS/upload.lock" 2>/dev/null; do
+  trap 'rm -f "$LOGS/release-$v.lock/pid" "$LOGS/upload-queue/$v"; rmdir "$LOGS/release-$v.lock" 2>/dev/null
+    [ "$queued" = 1 ] && { rm -f "$LOGS/upload.lock/pid" "$LOGS/upload.lock/version"; rmdir "$LOGS/upload.lock" 2>/dev/null; }; true' EXIT
+  # The newest waiting version goes first, so the updater gets the current build soonest; older ones fill in after.
+  # Each waiter is a file in $LOGS/upload-queue named for its version, holding its pid.
+  mkdir -p "$LOGS/upload-queue"
+  echo $$ >"$LOGS/upload-queue/$v"
+  # The newest version waiting with a live pid; stale entries are removed.
+  first_in_line() {
+    local f
+    for f in "$LOGS"/upload-queue/*; do
+      [ -f "$f" ] || continue
+      ps -p "$(cat "$f" 2>/dev/null || echo 0)" >/dev/null 2>&1 || rm -f "$f"
+    done
+    ls "$LOGS/upload-queue" | sort -V | tail -n 1
+  }
+  said=''
+  until [ "$(first_in_line)" = "$v" ] && mkdir "$LOGS/upload.lock" 2>/dev/null; do
     pid=$(cat "$LOGS/upload.lock/pid" 2>/dev/null || true)
     if [ -n "$pid" ] && ! ps -p "$pid" >/dev/null; then # its upload died: a stale lock
-      rm -f "$LOGS/upload.lock/pid"; rmdir "$LOGS/upload.lock" 2>/dev/null || true
+      rm -f "$LOGS/upload.lock/pid" "$LOGS/upload.lock/version"; rmdir "$LOGS/upload.lock" 2>/dev/null || true
       continue
     fi
-    [ -n "$waiting" ] || { waiting=1; say "$(date '+%F %T') waiting for the upload ahead (pid ${pid:-?}) to finish"; }
+    ahead=$(cat "$LOGS/upload.lock/version" 2>/dev/null || true)
+    newer=$(first_in_line)
+    [ "$newer" = "$v" ] || ahead="${ahead:+$ahead, then }v$newer (newer)"
+    if [ "$ahead" != "$said" ]; then said=$ahead; say "$(date '+%F %T') queued behind ${ahead:-another upload}"; fi
     sleep 5
   done
+  rm -f "$LOGS/upload-queue/$v"
   echo $$ >"$LOGS/upload.lock/pid"
+  echo "v$v" >"$LOGS/upload.lock/version"
   queued=1
   say "$(date '+%F %T') uploading v$v"
 
@@ -149,12 +198,17 @@ if [ "$upload" = 1 ]; then
     "${GH[@]}" release create "v$v" -R "$SLUG" --draft --verify-tag --title "Switchboard $v" --notes-file "$notes" >/dev/null &&
       draft=true
   }
-  # Uploads file $1 to the draft unless it's there already, fully uploaded and the same size.
+  # Uploads file $1 to the draft unless it's there already, fully uploaded and the same size. A partial one (a failed
+  # upload leaves it, and GitHub answers 400 to a new upload of the same name) is deleted first.
   put() {
-    local name size
+    local name size assets
     name=$(basename "$1"); size=$(stat -f %z "$1")
-    "${GH[@]}" release view "v$v" -R "$SLUG" --json assets \
-      -q ".assets[] | select(.name == \"$name\" and .state == \"uploaded\" and .size == $size) | .name" 2>/dev/null | grep -q . && return 0
+    assets=$("${GH[@]}" release view "v$v" -R "$SLUG" --json assets -q '.assets[] | "\(.name) \(.state) \(.size)"') || return 1
+    grep -qx "$name uploaded $size" <<<"$assets" && return 0
+    if grep -q "^$name " <<<"$assets"; then
+      say "deleting the partial $name"
+      "${GH[@]}" release delete-asset "v$v" "$name" -R "$SLUG" --yes || return 1
+    fi
     "${GH[@]}" release upload "v$v" "$1" -R "$SLUG" --clobber
   }
   publish_draft() { "${GH[@]}" release edit "v$v" -R "$SLUG" --draft=false --latest=false --notes-file "$notes" >/dev/null; }
@@ -163,6 +217,7 @@ if [ "$upload" = 1 ]; then
       "${GH[@]}" release edit "${newest:-v$v}" -R "$SLUG" --latest >/dev/null
   }
 
+  built "$v" || die "v$v's DMG or zip isn't in dist/ any more; $(rebuild_hint "$v")"
   again find_or_draft || die "couldn't find or make the release v$v; $retry"
   if [ "$draft" = false ]; then
     say "the release v$v is already published; leaving it as it is"
@@ -174,6 +229,33 @@ if [ "$upload" = 1 ]; then
   fi
   again latest || die "couldn't mark the latest release; $retry"
   say "$(date '+%F %T') released v$v; latest is ${newest:-v$v}"
+  exit 0
+fi
+
+# --release-pending: every v* tag without a published release (none, or a draft a failed upload left). Those whose DMG
+# and zip are still in dist/ get their tags pushed and an upload each in the background; the queue runs them one at a
+# time, newest first. The others are skipped with how to rebuild them.
+if [ "$pending" = 1 ]; then
+  published=$("${GH[@]}" release list -R "$SLUG" -L 1000 --exclude-drafts --json tagName -q '.[].tagName') ||
+    die "couldn't list the releases; retry with: npm run ship -- --release-pending"
+  todo=()
+  for tag in $(git tag -l 'v[0-9]*' | sort -Vr); do
+    grep -qx "$tag" <<<"$published" && continue
+    v=${tag#v}
+    if ! built "$v"; then say "skipping $tag ($(git rev-parse --short "$tag^{commit}")): its DMG or zip isn't in dist/; $(rebuild_hint "$v")"; continue; fi
+    if pid=$(uploading "$v"); then say "skipping $tag: it's uploading now (pid $pid)"; continue; fi
+    say "pending: $tag ($(git rev-parse --short "$tag^{commit}"))"
+    todo+=("$v")
+  done
+  if [ "${#todo[@]}" = 0 ]; then say "nothing to release: every tag whose files are here has a published release"; exit 0; fi
+  run "${PUSH[@]}" "${todo[@]/#/v}" || die "pushing the tags failed; retry with: npm run ship -- --release-pending"
+  if [ "$dry" = 1 ]; then say "would upload ${todo[*]} in the background, one at a time, newest first"; exit 0; fi
+  mkdir -p "$LOGS"
+  for v in "${todo[@]}"; do notes_for "$v" >"$LOGS/release-$v.notes.md"; done
+  for v in "${todo[@]}"; do
+    perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' bash "$PWD/scripts/ship.sh" --upload "$v" </dev/null >>"$LOGS/release-$v.log" 2>&1 &
+  done
+  say "uploading ${todo[*]} in the background, one at a time, newest first; each logs to $LOGS/release-<version>.log"
   exit 0
 fi
 
@@ -276,8 +358,6 @@ add_to_changelog() {
     END { if (!done) { print ""; entry() } }' CHANGELOG.md >CHANGELOG.md.new
   mv CHANGELOG.md.new CHANGELOG.md
 }
-# The CHANGELOG.md entry for version $1, without its heading.
-changelog_of() { awk -v h="## [$1]" 'index($0, h) == 1 { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md 2>/dev/null || true; }
 
 IFS=. read -r cur_major cur_minor _ <<<"$(node -p "require('./package.json').version")"
 [ "$release_only" = 1 ] || full_gate_check "$cur_major.$((cur_minor + bump)).0" # a release of a shipped version builds nothing
@@ -338,17 +418,7 @@ publish() {
   run "${PUSH[@]}" main "v$version" || die "pushing main and v$version failed; $retry"
   if [ "$dry" = 1 ]; then notes=$(mktemp -t switchboard-notes); else mkdir -p "$LOGS"; notes_kept="$LOGS/release-$version.notes.md"; fi
   # A dry run wrote no CHANGELOG.md, so its notes take the entry it would have written.
-  { if [ -n "$entry" ] && [ "$dry" = 1 ]; then tail -n +2 "$entry"; else changelog_of "$version"; fi; cat <<EOF
-
-## Install
-
-Download Switchboard-$version-arm64.dmg below (Apple silicon Macs), open it and drag Switchboard to Applications.
-
-Switchboard isn't signed by Apple yet, so macOS blocks the first open. Open it once, then go to System Settings → Privacy & Security and click Open Anyway (or right-click the app in Applications and choose Open). You do this once.
-
-Once installed, Switchboard updates itself from these releases. It needs access to this repo and the GitHub CLI signed in (\`gh auth login\`).
-EOF
-  } >"${notes:-$notes_kept}"
+  if [ "$dry" = 1 ]; then notes_for "$version" "$entry"; else notes_for "$version"; fi >"${notes:-$notes_kept}"
   if [ "$dry" = 1 ]; then
     say "would upload in the background (log: $log):"
     show "${GH[@]}" release create "v$version" "$dmg" "$zip" -R "$SLUG" --title "Switchboard $version" --notes-file "$LOGS/release-$version.notes.md" --latest=false
@@ -362,7 +432,7 @@ EOF
 
 if [ "$release_only" = 1 ]; then
   for f in "$dmg" "$zip"; do
-    [ -f "$f" ] || die "$f isn't there to release. Build and release this version with: npm run ship -- --no-bump"
+    [ -f "$f" ] || die "$f isn't there to release; $(rebuild_hint "$version")"
   done
   pid=$(uploading "$version") && die "an upload of v$version (pid $pid) is already running; see $LOGS/release-$version.log"
   say "releasing $version ($sha) from $dmg and $zip"
