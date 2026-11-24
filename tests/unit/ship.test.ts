@@ -168,3 +168,52 @@ describe('ship.sh --dry-run', () => {
     expect(r.err).toMatch(/usage/);
   });
 });
+
+describe('ship.sh full test gate', () => {
+  // test:impact records a passing full run here; the real checkout git-ignores .superpowers/.
+  const record = (dir: string, version: string) => {
+    fs.appendFileSync(path.join(dir, '.git/info/exclude'), '.superpowers/\n');
+    fs.mkdirSync(path.join(dir, '.superpowers'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.superpowers/last-full-gate'), `${version} abc1234 2026-11-23T00:00:00Z\n`);
+  };
+
+  test('with no record it warns and still ships', () => {
+    const r = ship(repo(), ['--dry-run']);
+    expect(r.code).toBe(0);
+    expect(r.err).toMatch(/warning: no full test run is recorded/);
+  });
+
+  test('with --require-full-every and no record it refuses before the bump', () => {
+    const r = ship(repo(), ['--dry-run', '--require-full-every', '5']);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/no full test run is recorded.*npm run test:full/);
+    expect(r.out).not.toMatch(/npm version/);
+  });
+
+  test('a record within N versions passes quietly', () => {
+    const dir = repo(); // at 0.1.0, shipping 0.2.0
+    record(dir, '0.1.0');
+    const r = ship(dir, ['--dry-run', '--require-full-every=1']);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('the last full test run was at 0.1.0');
+    expect(r.err).not.toMatch(/warning/);
+  });
+
+  test('a record more than N versions back refuses with the flag, warns without', () => {
+    const dir = repo();
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', version: '0.6.0' }));
+    git(dir, 'commit', '-q', '-am', 'v');
+    record(dir, '0.1.0'); // shipping 0.7.0: six versions on
+    const strict = ship(dir, ['--dry-run', '--require-full-every', '5']);
+    expect(strict.code).not.toBe(0);
+    expect(strict.err).toMatch(/last full test run was at 0\.1\.0, more than 5 versions before 0\.7\.0/);
+    const lax = ship(dir, ['--dry-run']);
+    expect(lax.code).toBe(0);
+    expect(lax.err).toMatch(/warning: the last full test run was at 0\.1\.0/);
+  });
+
+  test('--require-full-every needs a number', () => {
+    expect(ship(repo(), ['--dry-run', '--require-full-every']).code).toBe(2);
+    expect(ship(repo(), ['--dry-run', '--require-full-every=x']).code).toBe(2);
+  });
+});

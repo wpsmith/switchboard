@@ -7,19 +7,27 @@
 # SWITCHBOARD_NOTARY_PROFILE are both set.
 # --dry-run prints each step instead of running it. --no-bump ships the current version (tagging it if it has no tag).
 # --release-only pushes and releases the current version from the DMG and zip already in dist/, building nothing.
+# --require-full-every N refuses to ship when the last full test run is more than N versions back (else it warns at 5).
 set -euo pipefail
 
 dry=0
 bump=1
 release_only=0
+full_every=5
+require_full=0
+next=''
 for a in "$@"; do
+  if [ "$next" = every ]; then full_every=$a; require_full=1; next=''; continue; fi
   case "$a" in
     --dry-run) dry=1 ;;
     --no-bump) bump=0 ;;
     --release-only) bump=0; release_only=1 ;;
-    *) echo "usage: npm run ship [-- --dry-run] [-- --no-bump] [-- --release-only]" >&2; exit 2 ;;
+    --require-full-every) next=every ;;
+    --require-full-every=*) full_every=${a#*=}; require_full=1 ;;
+    *) echo "usage: npm run ship [-- --dry-run] [-- --no-bump] [-- --release-only] [-- --require-full-every N]" >&2; exit 2 ;;
   esac
 done
+case "$next$full_every" in every* | '' | *[!0-9]*) echo "ship: --require-full-every needs a number" >&2; exit 2 ;; esac
 # `npm run ship --dry-run` (no `--`) gives the flag to npm, which passes it on only as npm_config_dry_run.
 [ "${npm_config_dry_run:-}" = true ] && dry=1
 
@@ -66,6 +74,29 @@ wait_for() {
     n=$((n - 1)); [ "$n" -le 0 ] && return 1
     sleep 1
   done
+}
+
+# The full test gate: npm run test:impact runs part of the suites per merge; a full run (npm run test:full, or an
+# escalated test:impact) records "<version> <sha> <time>" in .superpowers/last-full-gate of the main checkout.
+# Warns, or with --require-full-every refuses, when $1 is more than $full_every minor versions past that record.
+full_gate_check() {
+  local file last msg
+  file="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.superpowers/last-full-gate"
+  last=$(cut -d' ' -f1 "$file" 2>/dev/null || true)
+  if [ -z "$last" ]; then
+    msg="no full test run is recorded in $file"
+  else
+    local major minor lmajor lminor
+    IFS=. read -r major minor _ <<<"$1"
+    IFS=. read -r lmajor lminor _ <<<"$last"
+    if [ "$major" = "$lmajor" ] && [ $((minor - lminor)) -le "$full_every" ]; then
+      say "the last full test run was at $last"
+      return 0
+    fi
+    msg="the last full test run was at $last, more than $full_every versions before $1"
+  fi
+  [ "$require_full" = 1 ] && die "$msg. Run npm run test:full first."
+  echo "ship: warning: $msg. Run npm run test:full soon." >&2
 }
 
 # 1. Lock: one ship at a time. A lock whose pid is gone is stale.
@@ -145,6 +176,9 @@ add_to_changelog() {
 }
 # The CHANGELOG.md entry for version $1, without its heading.
 changelog_of() { awk -v h="## [$1]" 'index($0, h) == 1 { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md 2>/dev/null || true; }
+
+IFS=. read -r cur_major cur_minor _ <<<"$(node -p "require('./package.json').version")"
+full_gate_check "$cur_major.$((cur_minor + bump)).0"
 
 # 3. Refresh the bundled settings schema in a commit of its own (only when it changed), so the version commit carries
 #    only the version and the changelog. Homebrew Node's outbound TCP sometimes fails here (EBADF), so a failed fetch

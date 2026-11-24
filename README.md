@@ -73,6 +73,34 @@ npm run build && npm run test:e2e
 npm run pack         # an unsigned dist/mac-arm64/Switchboard.app for this Mac
 ```
 
+## Testing
+
+A full gate (unit, integration, build, e2e, acceptance) takes 20 to 40 minutes, and most changes need only part of it.
+
+```sh
+npm run test:impact                    # the tests this branch's changes can break (since its merge-base with main)
+npm run test:impact -- --dry-run       # print the plan only
+npm run test:impact -- --base <ref>    # changes since <ref> instead
+npm run test:impact -- --files a b     # these paths instead of git's
+npm run test:full                      # every suite
+```
+
+`test:impact` always runs the typecheck. Unit and integration tests come from `vitest related` (the tests that
+import a changed file); e2e and acceptance specs come from `tests/impact-map.json`, which maps source globs to
+spec globs, and a selected spec adds a build. Changed test files always run. Changes only under `docs/` or to
+`*.md` run the typecheck alone. It runs everything instead, and says why, when a risky shared file changes
+(`src/shared/types.ts`, `src/shared/ipc.ts`, `src/preload/`, `src/main/index.ts`, `core.ts`, `fake-core.ts`,
+`store/db.ts`, `send/`, `transcript/parse.ts`, `package.json`, the lockfile, the build and test configs, the
+e2e and acceptance harnesses or stubs), or when a changed file matches no rule in the map. The heavy steps run
+through the shared gate lock (`/tmp/sb-gate-lock.sh`) when it exists. A new spec, or a new file under `src/`,
+needs a rule in the map: `tests/unit/test-impact.test.ts` fails until it has one.
+
+The rule for merges to `main`: run `test:impact` for each merge, and a full run (`test:full`, or a
+`test:impact` that escalated) at least every 5th version and whenever `test:impact` escalates. A full run
+that passes is recorded in `.superpowers/last-full-gate` of the main checkout (git-ignored). `npm run ship`
+warns when that record is more than 5 versions behind the version it ships; `npm run ship --
+--require-full-every 5` refuses instead.
+
 ## Shipping and releasing
 
 Every merge into `main` is a new minor version, and every version is a tag and a GitHub release. Right after a
