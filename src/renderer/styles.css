@@ -66,8 +66,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .bar .title { font: inherit; font-weight: 600; color: var(--ink-2); border: 0; background: none; padding: 2px 6px; border-radius: 5px; }
 .bar .title:hover { background: var(--tint-2); color: var(--ink); }
 .bar .ver { margin-left: -4px; font-size: 11px; color: var(--ink-3); }
-.body { display: grid; grid-template-columns: 300px minmax(0,1fr); height: 640px; }
-.side { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; }
+.body { display: grid; grid-template-columns: 300px minmax(0,1fr); height: 640px; overflow: hidden; transition: grid-template-columns .18s ease; }
+.side { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; width: 300px; justify-self: unsafe end; }
+/* Hidden (⌘B): the column closes and the sidebar slides out left at its full width, then stops being drawn. */
+.body.noside { grid-template-columns: 0 minmax(0,1fr); }
+.body.noside .side { visibility: hidden; transition: visibility 0s .18s; }
+@media (prefers-reduced-motion: reduce) { .body, .body.noside .side { transition: none; } }
+.sidetog { position: relative; width: 30px; height: 24px; margin-right: 2px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); display: grid; place-items: center; padding: 0; line-height: 0; }
+.sidetog:hover { color: var(--ink); background: var(--tint-2); }
+.sidetog .sbadge { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--wait); color: var(--on-teal);
+  box-shadow: 0 0 0 2px var(--side); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+.sidetog .sbadge.late { background: var(--late); }
 .grp { font: 600 11px var(--ui); color: var(--ink-3); padding: 14px 14px 6px; display: flex; justify-content: space-between; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; }
 .grp:hover { color: var(--ink-2); }
 .grp .cnt { margin-left: 6px; margin-right: auto; background: var(--fill-2); color: var(--ink-2); border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
