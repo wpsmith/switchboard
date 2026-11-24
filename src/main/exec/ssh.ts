@@ -1,5 +1,5 @@
 import type { CommandRunner, MachineId, RunResult } from '../../shared/types';
-import { shq } from './quote';
+import { shellLine } from './quote';
 import { LocalRunner } from './runner';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,6 +11,8 @@ export interface SshOpts {
   connectTimeoutS?: number;
   /** false: use a running master, but never start one (see SshRunner.prober). */
   master?: boolean;
+  /** true: for a terminal window, where ssh may ask for a password or host key (no BatchMode). */
+  interactive?: boolean;
 }
 
 /**
@@ -39,7 +41,7 @@ export function sshBaseArgs(o: SshOpts): string[] {
   const controlPath = `${o.controlDir}/%C`;
   return [
     ...(o.configFile ? ['-F', o.configFile] : []),
-    '-o', 'BatchMode=yes',
+    ...(o.interactive ? [] : ['-o', 'BatchMode=yes']),
     '-o', `ConnectTimeout=${o.connectTimeoutS ?? 10}`,
     '-o', o.master === false ? 'ControlMaster=no' : 'ControlMaster=auto',
     // ssh splits -o values on whitespace, and the app's data folder is under "Application Support".
@@ -166,8 +168,12 @@ export class SshRunner implements CommandRunner {
     };
   }
 
-  private argv([cmd, ...args]: string[]): string[] {
-    const word = /^[\w./-]+$/.test(cmd) ? cmd : shq(cmd);
-    return ['ssh', ...this.base, [word, ...args.map(shq)].join(' ')];
+  /** The argv a terminal window runs to use argv interactively there: a tty, and prompts allowed (no BatchMode). */
+  terminalArgv(argv: string[]): string[] {
+    return ['ssh', '-t', ...sshBaseArgs({ ...this.opts, interactive: true }), shellLine(argv)];
+  }
+
+  private argv(argv: string[]): string[] {
+    return ['ssh', ...this.base, shellLine(argv)];
   }
 }

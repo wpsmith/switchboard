@@ -27,14 +27,18 @@ export class LocalRunner implements CommandRunner {
     });
   }
 
+  /** argv as it runs here, with the tmux prefix; also what a terminal window runs for it (Show in terminal). */
+  terminalArgv([cmd, ...rest]: string[]): string[] {
+    return cmd === 'tmux' ? [cmd, ...this.tmuxPrefix, ...rest] : [cmd, ...rest];
+  }
+
   stream(argv: string[], onData: (chunk: string) => void): { stop(): void; done: Promise<RunResult> } {
     return this.start(argv, onData);
   }
 
   // done.stdout is always '' here: output goes to onData, so endless streams don't pile up in memory.
   private start(argv: string[], onData: (chunk: string) => void, input?: string | Uint8Array): { stop(): void; done: Promise<RunResult> } {
-    const [cmd, ...rest] = argv;
-    const args = cmd === 'tmux' ? [...this.tmuxPrefix, ...rest] : rest;
+    const [cmd, ...args] = this.terminalArgv(argv);
     const child = spawn(cmd, args, { env: this.env ?? process.env, detached: true, stdio: 'pipe' });
     let stderr = '';
     let killed = false;

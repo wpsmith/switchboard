@@ -235,6 +235,7 @@ describe('movePreferences', () => {
       launch: { settingsFile: '/x/.claude/settings.og.json' },
       home: { view: 'home', sortOrder: 'newest' },
       sidebar: { visible: false },
+      terminal: { app: 'terminal' },
       hooksOffered: true,
       imported: true,
       homeSeenAt: 7_000
