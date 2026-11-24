@@ -72,6 +72,19 @@ test('the choice survives a relaunch: sidebar.visible false opens with the sideb
   await expect.poll(() => mainFillsWindow(w)).toBe(true);
 });
 
+// One listener (the keybindings'), so one press is one toggle and one settings write.
+test('⌘B toggles exactly once per press', async () => {
+  f = await launchFake(homeFixture());
+  const w = f.window;
+  await expect(side(w)).toBeVisible();
+  await w.locator('.main .head, .main .hpane').first().click();
+  await w.keyboard.press('Meta+b');
+  await expect(side(w)).toBeHidden();
+  await new Promise((r) => setTimeout(r, 300));
+  await expect(side(w)).toBeHidden();
+  expect(await settingsCalls(w)).toEqual([{ sidebar: { visible: false } }]);
+});
+
 test('⌘B in the composer does nothing', async () => {
   f = await launchFake(homeFixture());
   const w = f.window;
