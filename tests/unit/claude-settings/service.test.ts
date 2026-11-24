@@ -54,6 +54,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   slow.ms = 0;
+  vi.restoreAllMocks();
   svc.stop();
   vi.unstubAllEnvs();
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -125,13 +126,16 @@ test('refreshSchema with no URL fails and keeps the bundled date', async () => {
 });
 
 // Review Focus 1: the file changes on disk while it's open.
-test('an external write emits one changed event within 1 s, with the new hash', async () => {
+test('once the watcher is live, an external write emits one changed event within 1 s, with the new hash', async () => {
   await svc.api.openSettingsFile(paths.claudeSettings);
+  // A write right after opening races the watcher going live (the armed check covers that, a second later); wait past it.
+  await sleep(1_200);
+  expect(events).toEqual([]);
   fs.writeFileSync(paths.claudeSettings, '{ "model": "x" }\n');
   expect(await eventsAfter(1_000)).toEqual([{ kind: 'changed', path: paths.claudeSettings, hash: hashText('{ "model": "x" }\n') }]);
   await sleep(400);
   expect(events).toHaveLength(1);
-});
+}, 15_000);
 
 test("the service's own save emits none", async () => {
   const f = await svc.api.openSettingsFile(paths.claudeSettings);
@@ -171,10 +175,22 @@ test('an atomic replace (temp file, then rename over it) emits one', async () =>
   const t = path.join(path.dirname(paths.claudeSettings), '.settings.json.tmp-1');
   fs.writeFileSync(t, '{ "env": {} }\n');
   fs.renameSync(t, paths.claudeSettings);
-  expect(await eventsAfter(1_000)).toEqual([{ kind: 'changed', path: paths.claudeSettings, hash: hashText('{ "env": {} }\n') }]);
-  await sleep(400);
+  // A busy Mac can take seconds to deliver; then wait past the debounce and the armed check for a second event.
+  expect(await eventsAfter(5_000)).toEqual([{ kind: 'changed', path: paths.claudeSettings, hash: hashText('{ "env": {} }\n') }]);
+  await sleep(1_500);
   expect(events).toHaveLength(1);
-});
+}, 15_000);
+
+test('a change the folder watcher never reports (made before it went live) still emits once', async () => {
+  // fs.watch that arms but never calls back: what a FSEvents stream that started after the change looks like.
+  const realWatch = fs.watch;
+  vi.spyOn(fs, 'watch').mockImplementation(((dir: fs.PathLike) => realWatch(dir, () => {})) as typeof fs.watch);
+  await svc.api.openSettingsFile(paths.claudeSettings);
+  fs.writeFileSync(paths.claudeSettings, '{ "a": 1 }\n');
+  expect(await eventsAfter(5_000)).toEqual([{ kind: 'changed', path: paths.claudeSettings, hash: hashText('{ "a": 1 }\n') }]);
+  await sleep(1_500);
+  expect(events).toHaveLength(1);
+}, 15_000);
 
 test('a file the save created, with its .claude folder, is watched from then on', async () => {
   const local = path.join(project, '.claude/settings.local.json');

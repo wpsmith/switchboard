@@ -28,7 +28,9 @@ registerView('claude', (root) => {
   if (root.querySelector('.cs')) return; // a Snapshot redraw: keep the editor
   editor?.dispose();
   editor = null;
-  root.innerHTML = '<div class="cs"><div class="cs-ed"></div></div>';
+  // A header like every settings screen's; the editor fills the rest (in the modal's pane, as it did the main pane).
+  root.innerHTML = `<div class="head"><div class="ttl"><span class="name">Claude settings</span><span class="path">Claude Code's settings files. For now one JSON editor; the file list comes with the full editor.</span></div></div>
+    <div class="cs"><div class="cs-ed"></div></div>`;
   const host = root.querySelector<HTMLElement>('.cs-ed')!;
   void import('../claude/monaco').then(async ({ createJsonEditor }) => {
     if (!host.isConnected) return; // navigated away while Monaco loaded

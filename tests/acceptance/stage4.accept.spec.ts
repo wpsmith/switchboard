@@ -118,7 +118,7 @@ test.describe('stage 4', () => {
   test('a new session can be started on the remote', async () => {
     const dir = '/home/dev/.fake/work/remote-run';
     await acc.remote!.exec(['mkdir', '-p', dir]);
-    await acc.window.getByRole('button', { name: 'New session' }).click();
+    await acc.window.locator('.newbtn') /* the sidebar's; the home pane has one too */.click();
     const machine = acc.window.getByLabel('Machine', { exact: true });
     await expect(machine.locator('option', { hasText: 'testbox' }), 'testbox is a machine choice').toHaveCount(1, { timeout: 15_000 });
     await machine.selectOption({ label: 'testbox' });

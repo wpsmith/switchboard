@@ -31,7 +31,7 @@ function take(s: Snapshot): void {
   ver.title = s.version ? `Switchboard version ${s.version}` : '';
   if (started) return;
   started = true;
-  if (!mainView()) navigate({ kind: 'home' }, true); // unless main already asked for a session; a settings screen stays open
+  if (!mainView()) navigate({ kind: 'home' }); // unless main already asked for a session, or the hook offer is up
   for (const c of queued.splice(0)) runRendererCommand(c.id, c.args);
 }
 

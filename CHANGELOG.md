@@ -2,6 +2,62 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.33.0] - 2026-11-24
+
+### Added
+
+- **search:** Shared matcher and search types
+- **search:** Renderer search state and results list
+- **search:** FTS5 index on items and MessageSearch
+- **search:** Search IPC, Core and FakeCore, commands and keys
+
+### Changed
+
+- **search:** Skip impossible typo checks in wordScore
+
+### Fixed
+
+- Search acceptance tests now assert real results
+- **search:** Add restore button and aria attrs to more rows
+
+## [0.32.0] - 2026-11-24
+
+### Fixed
+
+- Catch a settings change made before the folder watcher goes live; steady two load-sensitive tests
+
+## [0.31.0] - 2026-11-24
+
+### Added
+
+- **appearance:** Colour mixing, derived tokens and the editor's checks
+- **appearance:** Appearance settings, palette resolving and its CSS, with checked custom values
+- **appearance:** Import and export custom palettes as JSON
+- **appearance:** Palette and mode applied before first paint, live in the window and panels
+
+### Fixed
+
+- **appearance:** CustomId suffix length, isColour hasOwn check, import order, test assertions
+- **styles:** The --late comment names the prototype's #C2410C again
+- **appearance:** Answer the palette channel from module load; fallback test tells resolved from unapplied
+
+## [0.30.0] - 2026-11-24
+
+### Added
+
+- **ship:** --release-pending releases every unreleased tag; the upload queue runs the newest version first
+
+### Fixed
+
+- **ship:** Queue release uploads one at a time, upload each file separately and retry with backoff
+
+## [0.29.0] - 2026-11-24
+
+### Added
+
+- **settings:** Settings modal with a gear, File > Settings… and ⌘,; Model settings with Bedrock key or profile, an OpenAI-compatible gateway and providers coming soon
+- **classifier:** The OpenAI-compatible gateway asks for no reasoning; tested on a real Ollama
+
 ## [0.28.0] - 2026-11-24
 
 ### Added

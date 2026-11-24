@@ -1,8 +1,16 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron';
 import { CHANNELS, CLAUDE_CHANNELS, CLAUDE_EVENT_CHANNEL, NAVIGATE_CHANNEL, REVIEW_CHANNELS, RUN_COMMAND_CHANNEL, type ClaudeEvent, type InboxApi, type NavigateTo } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
 import type { Snapshot } from '../shared/types';
 import type { SearchEvent } from '../shared/search';
+
+// The palette (colour palettes spec 5.4): inserted before the page parses, so it never paints in the wrong one.
+// 'appearance:css' is APPEARANCE_CHANNEL, spelled out: a preload can't share a chunk.
+let palette = webFrame.insertCSS(String(ipcRenderer.sendSync('appearance:css') ?? ''));
+ipcRenderer.on('appearance:css', (_e, css: string) => {
+  webFrame.removeInsertedCSS(palette);
+  palette = webFrame.insertCSS(css);
+});
 
 const api: Record<string, unknown> = {};
 for (const [k, ch] of Object.entries({ ...CHANNELS, ...REVIEW_CHANNELS, ...CLAUDE_CHANNELS })) api[k] = (...args: unknown[]) => ipcRenderer.invoke(ch, ...args);

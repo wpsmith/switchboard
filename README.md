@@ -110,6 +110,7 @@ merge, run this from a clean `main` (`npm run release` is the same command):
 npm run ship                     # 0.1.0 -> 0.2.0: tag, build, install in /Applications, release
 npm run ship -- --no-bump        # build, install and release the current version
 npm run ship -- --release-only [<version>]  # push and release a version (default: the current one) from dist/
+npm run ship -- --release-pending          # release every tag that has no published release, newest first
 npm run ship -- --dry-run        # print every step without running any
 ```
 
@@ -128,8 +129,11 @@ The script:
 6. pushes `main` and the tag, then starts the upload of the GitHub release with both files in the
    background and returns, so the next merge doesn't wait on it (the upload can take most of an hour). Its
    log is `~/Library/Logs/Switchboard/release-<version>.log`; its notes are the changelog entry and how to
-   install. One upload per version runs at a time, a release that already exists is left alone, and when
-   it finishes the highest published version is marked latest.
+   install. Uploads run one at a time, the newest waiting version first (so the updater gets the current
+   build soonest; older ones fill in after). Each makes a
+   draft, uploads the DMG and then the zip, retrying each step up to 5 times with growing pauses (1, 4, 9 and
+   16 minutes), then publishes the release. A draft left by a failed upload is carried on from where it
+   stopped, a published release is left alone, and the highest published version is marked latest.
 
 If the push or the upload fails, the installed app stays, and `npm run ship -- --release-only <version>`
 (printed with the failure) publishes that version later without making a new one. If the build fails with

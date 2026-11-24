@@ -196,18 +196,18 @@ test('in the confirm, Backspace and Enter remove too', async () => {
 });
 
 test('sections a user collapsed before this update stay collapsed; Trash still starts collapsed', async () => {
-  await f.window.evaluate(() => localStorage.setItem('sidebar.collapsed', JSON.stringify(['saved', 'settings'])));
+  await f.window.evaluate(() => localStorage.setItem('sidebar.collapsed', JSON.stringify(['saved', 'waiting'])));
   await f.window.reload();
   const grp = (sec: string) => f.window.locator(`.side .grp[data-sec="${sec}"]`);
   await expect(grp('saved')).toHaveAttribute('aria-expanded', 'false');
-  await expect(grp('settings')).toHaveAttribute('aria-expanded', 'false');
+  await expect(grp('waiting')).toHaveAttribute('aria-expanded', 'false');
   await expect(grp('machine:local')).toHaveAttribute('aria-expanded', 'true');
   await drag('song-7e', -70);
   await trashBtn('song-7e').click();
   await expect(trashHead()).toHaveAttribute('aria-expanded', 'false');
   await trashHead().click(); // opened, it stays open
   await expect(trashHead()).toHaveAttribute('aria-expanded', 'true');
-  expect(await f.window.evaluate(() => JSON.parse(localStorage.getItem('sidebar.collapsed')!))).toEqual(['saved', 'settings', 'trash']);
+  expect(await f.window.evaluate(() => JSON.parse(localStorage.getItem('sidebar.collapsed')!))).toEqual(['saved', 'waiting', 'trash']);
 });
 
 test('Restore in the Trash section brings the agent back at any time', async () => {

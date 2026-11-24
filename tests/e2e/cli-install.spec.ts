@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURE, launchFake, patchSnapshot, type FakeApp } from './app';
+import { FIXTURE, launchFake, patchSnapshot, type FakeApp, openSettings } from './app';
 
 const BASE = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
 const temps: string[] = [];
@@ -48,7 +48,7 @@ test('× dismisses the note without uninstalling, and a new note shows again', a
 
 test('All settings has the Install row, and a taken short name says what it is', async () => {
   f = await launchFake(fixtureWith({ cliConflicts: { sbf: 'a shell function' } }));
-  await f.window.locator('.side [data-allset]').click();
+  await openSettings(f.window);
   const section = f.window.locator('.aset section', { has: f.window.locator('h4', { hasText: 'Terminal command' }) });
   await section.getByRole('button', { name: 'Install' }).click();
   await expect.poll(calls).toContainEqual({ method: 'executeCommand', args: ['app.installCommand', {}] });

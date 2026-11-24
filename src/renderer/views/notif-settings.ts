@@ -3,7 +3,7 @@
 // notify.sh panels switch (the app replaces notify.sh outright, spec 6.9), and "Send a test notification".
 import type { Delivery, DeepPartial, NotifyEvent, Settings } from '../../shared/types';
 import { esc } from '../format';
-import { navigate, registerView, snapshot } from '../router';
+import { registerView, snapshot } from '../router';
 
 const TYPES: { id: NotifyEvent; label: string; hint: string }[] = [
   { id: 'blocked', label: 'An agent is blocked on you', hint: 'It has stopped until you answer: question prompts, permission prompts, reviews it is waiting on. Stays on screen until you act.' },
@@ -55,7 +55,6 @@ registerView('notif', (root) => {
           ? hosts.map((m) => `<label class="line"><input type="checkbox" data-host="${esc(m.id)}" ${m.enabled ? 'checked' : ''}> ${esc(m.label)}</label>`).join('')
           : `<div class="line" style="color:var(--ink-3)">No hosts in your ~/.ssh/config.</div>`
       }<span class="hint">Hosts from your ~/.ssh/config, leaving out git hosts. The app doesn't connect to one that's off.</span></div>
-      <div><h4>Claude Code hook</h4><div class="line">Switchboard's hook replaces notify.sh in Claude's settings.json. <button class="chip" data-hooksetup="1">Replace notify.sh…</button></div></div>
     </div>`;
 });
 
@@ -73,7 +72,6 @@ document.addEventListener('change', (e) => {
 });
 
 document.addEventListener('click', (e) => {
-  if ((e.target as Element).closest('.nset [data-hooksetup]')) return navigate({ kind: 'hook' });
   const b = (e.target as Element).closest<HTMLButtonElement>('.nset [data-unmute]');
   if (b?.dataset.unmute) void window.inbox.setMuted(b.dataset.unmute, false).catch(console.error);
 });

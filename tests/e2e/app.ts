@@ -5,7 +5,7 @@ import { _electron as electron, type ElectronApplication, type Page } from 'play
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Snapshot } from '../../src/shared/types';
+import type { Settings, Snapshot } from '../../src/shared/types';
 
 const REPO = path.resolve(import.meta.dirname, '../..');
 export const FIXTURE = path.join(REPO, 'tests/fixtures/snapshot-core.json');
@@ -51,6 +51,15 @@ export async function launchFake(fixture = FIXTURE, extraArgs: string[] = [], ex
   };
 }
 
+/** Launches on a temp copy of FIXTURE whose settings.appearance is `a` (colour palettes spec 6). */
+export async function launchWithAppearance(a: Partial<Settings['appearance']>): Promise<FakeApp> {
+  const snap = JSON.parse(fs.readFileSync(FIXTURE, 'utf8')) as Snapshot;
+  snap.settings.appearance = a as Settings['appearance'];
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-fixture-')), 'snapshot.json');
+  fs.writeFileSync(file, JSON.stringify(snap));
+  return launchFake(file);
+}
+
 /** Opens an agent's thread from its sidebar row (launch shows the home pane, not an agent). */
 export async function openAgent(w: Page, name: string): Promise<void> {
   await w.locator('.side .swipe .item', { hasText: name }).first().click();
@@ -67,3 +76,10 @@ export type FakeCall = { method: string; args: unknown[] };
 /** Every call the window made to FakeCore, in order. */
 export const fakeCalls = (w: Page): Promise<FakeCall[]> =>
   w.evaluate(() => (window as unknown as { inbox: { __calls(): Promise<FakeCall[]> } }).inbox.__calls());
+
+/** Opens Settings with the title bar's gear, on `screen` (a name in its list): the sidebar has no settings links. */
+export async function openSettings(w: Page, screen = 'All settings'): Promise<void> {
+  const modal = w.getByRole('dialog', { name: 'Settings' });
+  if (!(await modal.isVisible())) await w.locator('.bar .gear').click();
+  await modal.getByRole('navigation', { name: 'Settings screens' }).getByRole('button', { name: screen, exact: true }).click();
+}
