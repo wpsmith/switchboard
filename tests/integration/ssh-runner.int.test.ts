@@ -37,6 +37,23 @@ describe('SshRunner over the harness', () => {
     expect(sockets).toHaveLength(1);
   });
 
+  // remote-channels flaked on this: with no master yet, each ssh call tries to become it, and the losers say
+  // "ControlSocket ... already exists, disabling multiplexing" and connect on their own. It's a race, so four cold starts.
+  test('calls made at once with no master yet share one connection: none falls back to its own', async () => {
+    for (let round = 0; round < 4; round++) {
+      const dir = fs.mkdtempSync('/tmp/sb-ctl-');
+      const runner = new SshRunner({ host: h.host, controlDir: dir, configFile: h.configFile });
+      try {
+        const rs = await Promise.all(Array.from({ length: 8 }, () => runner.run(['sleep', '0.3'])));
+        expect(rs.map((r) => r.code), `round ${round}`).toEqual(Array(8).fill(0));
+        expect(rs.map((r) => r.stderr).filter(Boolean), `round ${round}`).toEqual([]);
+      } finally {
+        await runner.control(['-O', 'exit']);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
   test('a host that asks for a password fails fast instead of hanging (Review Focus 4)', async () => {
     const pwDir = fs.mkdtempSync('/tmp/sb-ctl-');
     try {
