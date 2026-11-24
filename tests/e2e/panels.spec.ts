@@ -65,6 +65,24 @@ test('badge-only and muted deliveries open no panel', async () => {
   await expect.poll(() => sounds(), { timeout: 5000 }).toHaveLength(1);
 });
 
+// "Badge only" is the Dock icon's count; Off adds nothing (spec 6.9). The menu bar count holds open asks either way.
+test('badge only counts on the Dock icon while the window is away, off adds nothing, and coming back clears it', async () => {
+  const badge = () => f.app.evaluate(({ app }) => app.dock?.getBadge() ?? '');
+  const finished: NotifyRequest = { event: 'turn-finished', sessionId: SONG, askId: null, title: 'song-7e', body: 'Finished its turn', options: [] };
+  expect(await (await f.app.browserWindow(f.window)).evaluate((w) => w.isFocused())).toBe(false); // a test window never takes focus
+  await notify(finished); // badge only, by default
+  await expect.poll(badge).toBe('1');
+  await notify(finished);
+  await expect.poll(badge).toBe('2');
+  await f.window.evaluate(() => (window as unknown as { inbox: { updateSettings(p: object): Promise<void> } }).inbox.updateSettings({ notify: { delivery: { 'turn-finished': 'off' } } }));
+  await notify(finished);
+  await new Promise((r) => setTimeout(r, 500));
+  expect(await badge()).toBe('2');
+  await (await f.app.browserWindow(f.window)).evaluate((w) => w.emit('focus'));
+  await expect.poll(badge).toBe('');
+  expect(panels()).toHaveLength(0);
+});
+
 test('a blocked panel stays open after 10 s; a went-ahead panel closes by itself within 10 s', async () => {
   test.setTimeout(30_000);
   await notify(BLOCKED);

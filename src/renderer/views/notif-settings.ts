@@ -38,7 +38,7 @@ registerView('notif', (root) => {
     (t) => `<tr><td><b>${t.label}</b>${t.hint ? `<span class="hint">${esc(t.hint)}</span>` : ''}</td>
     <td><select data-event="${t.id}" aria-label="${t.label}">${DELIVERY.map(([v, l]) => opt(v, l, n.delivery[t.id])).join('')}</select></td></tr>`
   ).join('');
-  root.innerHTML = `<div class="head"><div class="ttl"><span class="name">Notification settings</span><span class="path">What reaches you when the app isn't in front. The menu bar count always updates.</span></div></div>
+  root.innerHTML = `<div class="head"><div class="ttl"><span class="name">Notification settings</span><span class="path">What reaches you when the app isn't in front. Badge only counts on the Dock icon; the menu bar count always updates.</span></div></div>
     <div class="nset">
       <table><tbody>${rows}</tbody></table>
       <div><h4>Reminders</h4><div class="line">Remind me every <select data-num="reminderEveryMin" aria-label="Reminder interval">${[15, 30, 60].map((v) => opt(v, `${v} minutes`, n.reminderEveryMin)).join('')}</select>

@@ -25,6 +25,20 @@ const defaultSettings: Settings = {
 };
 
 describe('decide', () => {
+  const EVENTS: NotifyEvent[] = ['blocked', 'went-ahead', 'update', 'reminder', 'failed', 'machine', 'turn-finished'];
+  it.each(EVENTS)('notify.delivery.%s decides how that event is delivered, whatever it is set to', (event) => {
+    for (const d of ['panel+sound', 'panel', 'badge', 'off'] as const) {
+      const settings = { ...defaultSettings, notify: { ...defaultSettings.notify, delivery: { ...defaultSettings.notify.delivery, [event]: d } } };
+      expect(decide(event, { muted: false, settings, now: new Date('2026-11-19T12:00:00') }), d).toBe(d);
+    }
+  });
+
+  it('notify.quiet.from and notify.quiet.to set the window: 12:00 to 13:00 is quiet at 12:30 only', () => {
+    const settings = { ...defaultSettings, notify: { ...defaultSettings.notify, quiet: { on: true, from: '12:00', to: '13:00' } } };
+    const at = (t: string) => decide('blocked', { muted: false, settings, now: new Date(`2026-11-19T${t}:00`) });
+    expect([at('11:59'), at('12:30'), at('13:00'), at('23:00')]).toEqual(['panel+sound', 'badge', 'panel+sound', 'panel+sound']);
+  });
+
   it('returns panel+sound for blocked with defaults', () => {
     const result = decide('blocked', {
       muted: false,

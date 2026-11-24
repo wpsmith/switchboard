@@ -518,6 +518,14 @@ describe('Core', () => {
     expect(w.core.snapshot().sessions).toHaveLength(1);
   });
 
+  test('a changed retentionDays is the one the next prune uses', async () => {
+    await w.core.api.updateSettings({ retentionDays: 30 });
+    await w.core.stop();
+    w.repo.upsertSession({ ...session()!, lastActivity: w.clock.t - 40 * 86_400_000 }); // kept by the default 365
+    await w.core.start();
+    expect(thread()).toEqual([]);
+  });
+
   // Final review Important 10: quitting during the first-launch import leaves the rest to the next start.
   test('an interrupted first-launch import is finished at the next start, and the flag is set only when it completes', async () => {
     expect(w.repo.settings().imported).toBe(true);

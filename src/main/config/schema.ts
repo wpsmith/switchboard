@@ -27,7 +27,7 @@ function setAt(o: Record<string, unknown>, id: string, v: unknown): void {
 
 const DELIVERY = ['panel+sound', 'panel', 'badge', 'off'] as const;
 const delivery = (event: string, what: string): SettingSpec =>
-  spec(`notify.delivery.${event}`, 'enum', 'Notifications', `How you're told ${what}.`, DELIVERY);
+  spec(`notify.delivery.${event}`, 'enum', 'Notifications', `How you're told ${what}: panel and sound, panel, badge (a count on the Dock icon) or off.`, DELIVERY);
 
 /** The default comes from DEFAULT_SETTINGS, so the two can't disagree. */
 function spec(id: string, type: SettingSpec['type'], category: string, description: string, values?: readonly (string | number)[]): SettingSpec {
@@ -48,22 +48,22 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('notify.quiet.from', 'string', 'Notifications', 'When quiet hours start, as HH:MM.'),
   spec('notify.quiet.to', 'string', 'Notifications', 'When quiet hours end, as HH:MM.'),
   spec('notify.soundsOn', 'boolean', 'Notifications', 'Play sounds.'),
-  spec('retentionDays', 'number', 'Storage', 'Days to keep the threads of inactive sessions.'),
+  spec('retentionDays', 'number', 'Storage', 'Days to keep the threads of inactive sessions. Checked at launch and once a day.'),
   // 'anthropic' (the Anthropic API) is coming soon: it stays valid so a file naming it reads cleanly, and means rules only.
-  spec('classifier.provider', 'enum', 'Model settings', 'Which model reads agent messages for questions: ollama, bedrock, gateway (OpenAI-compatible) or off.', ['ollama', 'bedrock', 'gateway', 'anthropic', 'off']),
-  spec('classifier.region', 'string', 'Model settings', 'The AWS region, for Bedrock.'),
-  spec('classifier.profile', 'string', 'Model settings', 'The AWS profile, for Bedrock without a Bedrock API key.'),
+  spec('classifier.provider', 'enum', 'Model settings', 'Which model reads agent messages for questions: ollama, bedrock, gateway (OpenAI-compatible) or off. anthropic is coming soon: until then it means rules only.', ['ollama', 'bedrock', 'gateway', 'anthropic', 'off']),
+  spec('classifier.region', 'string', 'Model settings', "The AWS region for Bedrock, when Claude Code's settings.json env sets no AWS_REGION; unset is us-west-2."),
+  spec('classifier.profile', 'string', 'Model settings', "The AWS profile for Bedrock without a Bedrock API key, when Claude Code's settings.json env sets no AWS_PROFILE."),
   spec('classifier.baseUrl', 'string', 'Model settings', 'The OpenAI-compatible gateway, http or https, such as https://gateway.example.com/v1.'),
   spec('classifier.gatewayModel', 'string', 'Model settings', 'The model the OpenAI-compatible gateway is asked for.'),
   spec('classifier.model', 'string', 'Model settings', 'The Ollama model, as Ollama names it.'),
   spec('hosts', 'map', 'Machines', 'Remote machines from ~/.ssh/config: host -> whether it is on.'),
   spec('launchAtLogin', 'boolean', 'General', 'Open Switchboard when you log in.'),
   spec('launch.settingsFile', 'string', 'New session', "The ~/.claude settings file new sessions on this Mac add with --settings; empty for settings.json alone."),
-  spec('cli.installed', 'boolean', 'Terminal command', 'Whether the switchboard command was installed.'),
+  spec('cli.installed', 'boolean', 'Terminal command', 'Whether the switchboard command is installed: off removes it, on installs it again.'),
   spec('cli.shortName', 'string', 'Terminal command', 'A shorter name for the switchboard command.'),
   spec('cli.aliases', 'map', 'Terminal command', 'Short names for subcommands: alias -> subcommand.'),
   spec('cli.allowSend', 'boolean', 'Terminal command', 'Let the switchboard command send text to agents.'),
-  spec('home.view', 'enum', 'Home', 'Which view the home pane opens in: Home, or Overview with its four tiles.', ['home', 'overview']),
+  spec('home.view', 'enum', 'Home', 'Which view the home pane opens in at launch: Home, or Overview with its four tiles.', ['home', 'overview']),
   spec('home.sortOrder', 'enum', 'Home', 'Time order within each group of the home feed. Blocked asks always lead Needs you.', ['oldest', 'newest']),
   spec('sidebar.visible', 'boolean', 'View', 'Show the sidebar. ⌘B shows or hides it.'),
   spec('terminal.app', 'enum', 'General', 'Where Show in terminal opens a live session no window shows: auto is iTerm when installed, then Ghostty, else Terminal.', ['auto', 'iterm', 'ghostty', 'terminal']),
