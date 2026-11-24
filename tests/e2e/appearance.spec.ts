@@ -43,8 +43,16 @@ test('launches in the chosen palette and mode, background first', async () => {
 });
 
 test('an unknown palette, and customPalettes that is not a list, launch in Switchboard', async () => {
-  await launch({ palette: 'nope', customPalettes: {} as never });
-  expect(await token(f.window, 'teal')).toBe('#0E7C74');
+  await launch({ palette: 'nope', mode: 'dark', customPalettes: 'str' as never });
+  await f.window.emulateMedia({ colorScheme: null });
+  expect(await token(f.window, 'teal')).toBe('#3DBDB0'); // dark: only main's themeSource gives it under a light system
+  expect(await bgOfMain()).toMatch(/^#181b20$/i);
+  // Away and back: the second Switchboard can only come from the inserted CSS resolving 'nope', not styles.css.
+  await setAppearance({ palette: 'forest' });
+  await expect.poll(() => token(f.window, 'teal')).toBe('#4CB483');
+  await setAppearance({ palette: 'nope' });
+  await expect.poll(() => token(f.window, 'teal')).toBe('#3DBDB0');
+  await expect.poll(bgOfMain).toMatch(/^#181b20$/i);
 });
 
 test('palette and mode switch live, without a reload', async () => {

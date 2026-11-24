@@ -10,6 +10,9 @@ export const APPEARANCE_CHANNEL = 'appearance:css';
 let css = '';
 let palette: Palette = PALETTES[0];
 let mode: Settings['appearance']['mode'] | null = null;
+// From module load (spec 5.4): a window opened before the first resolve (say, by 'activate' while Core starts)
+// gets '' and paints in styles.css's palette 1, never blocks; the first apply then pushes it the palette.
+ipcMain.on(APPEARANCE_CHANNEL, (e) => { e.returnValue = css; });
 
 /** The window's colour before the page paints: the palette's --win for the mode in effect. */
 export const windowBackground = (): string => (nativeTheme.shouldUseDarkColors ? palette.dark.win : palette.light.win);
@@ -29,9 +32,8 @@ function apply(settings: Settings, mainWindow: () => BrowserWindow | null): void
   mainWindow()?.setBackgroundColor(windowBackground());
 }
 
-/** Answers the channel, applies the first Snapshot's settings, then each later Snapshot's. */
+/** Applies the first Snapshot's settings, then each later Snapshot's. */
 export async function startAppearance(api: CoreApi, mainWindow: () => BrowserWindow | null): Promise<void> {
-  ipcMain.on(APPEARANCE_CHANNEL, (e) => { e.returnValue = css; });
   apply((await api.getSnapshot()).settings, mainWindow);
   api.onSnapshot((s) => apply(s.settings, mainWindow));
 }
