@@ -7,6 +7,7 @@ import { PALETTES, appearanceOf, customPalettes, resolvePalette, type Palette } 
 import type { CustomPalette, DeepPartial, Settings } from '../../shared/types';
 import { esc } from '../format';
 import { navigate, registerView, snapshot, type View } from '../router';
+import { renderEditor } from './appearance-editor';
 
 type Mode = 'light' | 'dark';
 const SB = PALETTES[0];
@@ -14,9 +15,9 @@ const MODES = [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match system']]
 const SWATCHES = ['win', 'side', 'ink', 'teal', 'wait', 'late'];
 
 /** The mark's own variables: the palette's accent, or Switchboard teal in every palette (spec 5.7). */
-const markVars = (follow: boolean, m: Mode) =>
+export const markVars = (follow: boolean, m: Mode) =>
   follow ? '--mark-accent:var(--teal);--mark-dot:var(--mark-wait)' : `--mark-accent:${SB[m].teal};--mark-dot:${SB[m]['mark-wait']}`;
-const MARK = (style: string) => mark.replace('<svg class="mark"', `<svg class="mark" style="${esc(style)}"`);
+export const MARK = (style: string) => mark.replace('<svg class="mark"', `<svg class="mark" style="${esc(style)}"`);
 
 /** The window in miniature, in `p`'s variables (validated colours only: customToPalette). */
 const mini = (p: Palette, m: Mode, follow: boolean) => {
@@ -45,7 +46,7 @@ const idOf = (el: Element | null): string => {
 
 export function renderAppearance(root: HTMLElement, v: View & { kind: 'appearance' }, focus?: string): void {
   last = { root, v };
-  if (v.edit !== undefined) return; // the editor (spec 5.9)
+  if (v.edit !== undefined) return renderEditor(root, { edit: v.edit, from: v.from }); // the editor (spec 5.9)
   const fresh = !root.querySelector('.aset');
   if (fresh) confirming = null;
   const a = appearanceOf(snapshot().settings);
@@ -96,17 +97,20 @@ const save = (appearance: DeepPartial<Settings['appearance']>) =>
     redraw();
   });
 
-/** Deletes a custom palette; if it was in use, the one it was based on is chosen, or Switchboard (spec 5.9). */
-function remove(id: string): void {
-  const a = appearanceOf(snapshot().settings);
+/** The write that deletes a custom palette; if it was in use, the one it was based on is chosen, or Switchboard (spec 5.9). */
+export function deletePatch(a: Settings['appearance'], id: string): { customPalettes: CustomPalette[]; palette?: string } {
   const idOfEntry = (c: unknown) => (c as Partial<CustomPalette> | null)?.id;
   const patch: { customPalettes: CustomPalette[]; palette?: string } = { customPalettes: a.customPalettes.filter((c) => idOfEntry(c) !== id) };
   if (resolvePalette(a).id === id) {
     const basedOn = (a.customPalettes.find((c) => idOfEntry(c) === id) as Partial<CustomPalette>).basedOn;
     patch.palette = PALETTES.some((q) => q.id === basedOn) ? basedOn! : SB.id;
   }
+  return patch;
+}
+
+function remove(id: string): void {
   confirming = null;
-  save(patch);
+  save(deletePatch(appearanceOf(snapshot().settings), id));
 }
 
 document.addEventListener('click', (e) => {

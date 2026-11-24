@@ -126,7 +126,7 @@ export function importJson(text: string, saved: readonly CustomPalette[]): Impor
 }
 
 export function importMessage(i: Imported): string {
-  let msg = `Imported "${i.name}".`;
+  let msg = `Imported “${i.name}”.`;
 
   if (i.ignored.length > 0) {
     msg += ` Ignored ${i.ignored.length} unknown: ${i.ignored.join(', ')}.`;

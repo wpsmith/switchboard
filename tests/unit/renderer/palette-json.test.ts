@@ -301,7 +301,7 @@ describe('palette-json', () => {
       };
 
       const message = importMessage(imported);
-      expect(message).toBe('Imported "Imported palette". Ignored 1 unknown: evil. Skipped 1 invalid: light ink. Save to keep it.');
+      expect(message).toBe('Imported “Imported palette”. Ignored 1 unknown: evil. Skipped 1 invalid: light ink. Save to keep it.');
     });
 
     test('shows simple message when nothing ignored or skipped', () => {
@@ -317,7 +317,7 @@ describe('palette-json', () => {
       };
 
       const message = importMessage(imported);
-      expect(message).toBe('Imported "X". Save to keep it.');
+      expect(message).toBe('Imported “X”. Save to keep it.');
     });
 
     test('handles multiple ignored and skipped', () => {
