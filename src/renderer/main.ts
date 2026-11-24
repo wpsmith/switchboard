@@ -9,6 +9,7 @@ import { renderSidebar } from './views/sidebar';
 import { flashAsk } from './views/pins';
 import { runRendererCommand } from './commands';
 import { paintSwitcher } from './views/home';
+import { syncDockIcon } from './dock-icon';
 
 import.meta.glob('./views/*.ts', { eager: true });
 
@@ -26,6 +27,7 @@ const queued: RunCommand[] = []; // commands main sent before the first Snapshot
 /** Takes each Snapshot; the first one also opens the home pane (home feed spec 5.1). */
 function take(s: Snapshot): void {
   setSnapshot(s);
+  syncDockIcon(s.settings);
   const ver = document.querySelector<HTMLElement>('.bar .ver')!;
   ver.textContent = s.version ?? '';
   ver.title = s.version ? `Switchboard version ${s.version}` : '';

@@ -13,6 +13,8 @@ ipcRenderer.on('appearance:css', (_e, css: string) => {
 
 const api: Record<string, unknown> = {};
 for (const [k, ch] of Object.entries({ ...CHANNELS, ...REVIEW_CHANNELS, ...CLAUDE_CHANNELS })) api[k] = (...args: unknown[]) => ipcRenderer.invoke(ch, ...args);
+// setDockIcon: app:setDockIcon is spelled out (a preload can't share a chunk).
+api.setDockIcon = (pngDataUrl: string) => ipcRenderer.invoke('app:setDockIcon', pngDataUrl);
 api.onSnapshot = (cb: (s: Snapshot) => void) => {
   const h = (_e: IpcRendererEvent, s: Snapshot) => cb(s);
   ipcRenderer.on(CHANNELS.onSnapshot, h);

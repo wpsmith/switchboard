@@ -1,5 +1,5 @@
 // Main's side of the colour palettes (spec 5.3–5.6): the palette's CSS for every page, the mode, the window background.
-import { BrowserWindow, ipcMain, nativeTheme } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeImage, nativeTheme } from 'electron';
 import { appearanceOf, PALETTES, paletteCss, resolvePalette, type Palette } from '../shared/appearance';
 import type { CoreApi } from '../shared/ipc';
 import type { Settings } from '../shared/types';
@@ -36,4 +36,16 @@ function apply(settings: Settings, mainWindow: () => BrowserWindow | null): void
 export async function startAppearance(api: CoreApi, mainWindow: () => BrowserWindow | null): Promise<void> {
   apply((await api.getSnapshot()).settings, mainWindow);
   api.onSnapshot((s) => apply(s.settings, mainWindow));
+
+  // Dock icon handler (spec 5.7): 'app:setDockIcon' is spelled out (preload can't share a chunk).
+  ipcMain.handle('app:setDockIcon', (e, pngDataUrl: unknown) => {
+    const win = mainWindow();
+    // Validate: sender is the main window, a data:image/png;base64, string within the size cap, not a BACKGROUND/test run.
+    if (!win || e.sender !== win.webContents) return;
+    if (typeof pngDataUrl !== 'string' || !pngDataUrl.startsWith('data:image/png;base64,')) return;
+    if (pngDataUrl.length > 8_000_000) return;
+    if (process.env.SWITCHBOARD_BACKGROUND === '1') return;
+
+    app.dock?.setIcon(nativeImage.createFromDataURL(pngDataUrl));
+  });
 }
