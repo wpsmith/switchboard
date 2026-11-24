@@ -1,0 +1,121 @@
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
+import type { Session } from '../../shared/types';
+import { sinceMs, type SearchFilters, type SearchHit } from '../../shared/search';
+import { matchText, snippet, wordScore } from '../../shared/search-match';
+
+/** The newest candidate rows one stored search scores (plan Global Constraints). */
+export const STORED_CAP = 2000;
+/** The vocabulary terms one query word expands to, at most. */
+export const TERMS_PER_WORD = 64;
+/** How long the vocabulary scan is reused. */
+export const VOCAB_TTL_MS = 60_000;
+/** A hit's snippet window, in characters (main and worker). */
+export const SNIP_WINDOW = 600;
+
+type Row = { id: string; session_id: string; kind: string; ts: number; text: string; machine: string };
+
+/** An FTS5 string: always double-quoted, with `"` doubled, so no query text is ever FTS syntax. */
+const quote = (s: string) => `"${s.replaceAll('"', '""')}"`;
+
+/**
+ * Stored-message search (search spec 5.9): the agent and user items, through the items_fts index of migration 6.
+ *
+ * Each query word expands through the index's vocabulary with the shared matcher, so typos and dropped letters find
+ * their FTS terms; the raw word is always added as a prefix term, so words stored since the vocabulary was read still
+ * match. The newest STORED_CAP candidates are then scored and marked with `matchText`, exactly as transcripts are.
+ */
+export class MessageSearch {
+  private vocab: { term: string; doc: number }[] = [];
+  private vocabAt = -Infinity;
+  /** Each word's kept terms, for the current vocabulary. */
+  private expanded = new Map<string, string[]>();
+  private statements = new Map<string, StatementSync>();
+
+  constructor(
+    private readonly db: DatabaseSync,
+    private readonly now: () => number = Date.now
+  ) {}
+
+  /**
+   * The stored messages matching every word, newest first, for sessions in `sessions` (others have nothing to open).
+   * Hits of removed sessions are included; the caller splits them. `capped` says more than STORED_CAP rows matched.
+   */
+  search(words: string[], f: SearchFilters, sessions: Map<string, Session>): { hits: SearchHit[]; capped: boolean } {
+    const ws = words.filter((w) => w.length > 0);
+    if (!ws.length || !f.messages) return { hits: [], capped: false };
+    const now = this.now();
+    this.refreshVocab(now);
+
+    const match = ws.map((w) => `(${[...this.terms(w).map(quote), `${quote(w)}*`].join(' OR ')})`).join(' AND ');
+    const where = ['items_fts MATCH ?'];
+    const params: (string | number)[] = [match];
+    const since = sinceMs(f.since, now);
+    if (Number.isFinite(since)) {
+      where.push('i.ts >= ?');
+      params.push(since);
+    }
+    if (f.machine !== 'all') {
+      where.push('s.machine = ?');
+      params.push(f.machine);
+    }
+    if (f.where !== 'all') {
+      where.push(f.where === 'local' ? 's.machine = ?' : 's.machine != ?');
+      params.push('local');
+    }
+    const sql = `SELECT i.id, i.session_id, i.kind, i.ts, i.text, s.machine
+      FROM items_fts JOIN items i ON i.rowid = items_fts.rowid JOIN sessions s ON s.id = i.session_id
+      WHERE ${where.join(' AND ')} ORDER BY i.ts DESC, i.rowid DESC LIMIT ?`;
+    // One more than the cap tells a full page from a capped one.
+    const rows = this.statement(sql).all(...params, STORED_CAP + 1) as Row[];
+    const capped = rows.length > STORED_CAP;
+
+    const hits: SearchHit[] = [];
+    for (const r of capped ? rows.slice(0, STORED_CAP) : rows) {
+      if (!sessions.has(r.session_id)) continue;
+      const m = matchText(ws, r.text);
+      if (!m) continue;
+      hits.push({
+        key: r.id,
+        itemId: r.id,
+        sessionId: r.session_id,
+        machine: r.machine,
+        source: 'message',
+        role: r.kind === 'user' ? 'you' : 'claude',
+        ts: r.ts,
+        score: m.score,
+        snippet: snippet(r.text, m.ranges, SNIP_WINDOW)
+      });
+    }
+    return { hits, capped };
+  }
+
+  /** Reads the vocabulary at most once per VOCAB_TTL_MS. */
+  private refreshVocab(now: number): void {
+    if (now - this.vocabAt < VOCAB_TTL_MS) return;
+    this.vocab = this.statement('SELECT term, doc FROM items_vocab').all() as { term: string; doc: number }[];
+    this.vocabAt = now;
+    this.expanded.clear();
+  }
+
+  /** The vocabulary terms `w` matches: best score first, then most documents, at most TERMS_PER_WORD. */
+  private terms(w: string): string[] {
+    let kept = this.expanded.get(w);
+    if (!kept) {
+      const scored: { term: string; score: number; doc: number }[] = [];
+      for (const { term, doc } of this.vocab) {
+        const score = wordScore(w, term);
+        if (score > 0) scored.push({ term, score, doc });
+      }
+      scored.sort((a, b) => b.score - a.score || b.doc - a.doc);
+      kept = scored.slice(0, TERMS_PER_WORD).map((t) => t.term);
+      this.expanded.set(w, kept);
+    }
+    return kept;
+  }
+
+  private statement(sql: string): StatementSync {
+    let s = this.statements.get(sql);
+    if (!s) this.statements.set(sql, (s = this.db.prepare(sql)));
+    return s;
+  }
+}
