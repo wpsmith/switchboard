@@ -149,9 +149,19 @@ test('custom palette card, buttons and confirm text use correct class selectors'
       { id: 'custom:paper-copy', name: 'Paper copy', basedOn: 'paper', light: {}, dark: {}, overrides: { light: [], dark: [] } }
     ]
   } as Partial<Settings['appearance']>);
-  const card = pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') });
+  const card = pane(w).locator('.pcw', { has: w.locator('input[value=”custom:night-shift”]') });
   await expect(card.locator('.pcard')).toBeVisible();
   await expect(card.locator('.pacts')).toBeVisible();
   await card.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(card.locator('.pask')).toContainText('Delete “Night shift”?');
+});
+
+test('clicking Appearance in settings sidebar leaves focus on sidebar item, not radio', async () => {
+  const w = await open();
+  const appearanceBtn = modal(w).getByRole('navigation', { name: 'Settings screens' }).getByRole('button', { name: 'Appearance' });
+  await modal(w).getByRole('button', { name: 'All settings' }).click();
+  await expect(pane(w).locator('.head .name')).toHaveText('All settings');
+  await appearanceBtn.click();
+  await expect(pane(w).locator('.head .name')).toHaveText('Appearance');
+  await expect(appearanceBtn).toBeFocused();
 });

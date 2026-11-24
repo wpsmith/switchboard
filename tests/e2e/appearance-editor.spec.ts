@@ -290,3 +290,47 @@ test('a custom palette based on no built-in is based on Switchboard', async () =
   await btn(w, 'Export JSON').click();
   expect((JSON.parse(await pane(w).getByRole('textbox', { name: 'Exported JSON' }).inputValue()) as CustomPalette).basedOn).toBe('switchboard');
 });
+
+test('Back from editor focuses the checked palette radio', async () => {
+  const w = await open({ palette: 'custom:night-shift', customPalettes: [NIGHT] });
+  await pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(pane(w).locator('.pedh .name')).toContainText('Edit palette');
+  await btn(w, 'Back').click();
+  await expect(heading(w)).toHaveText('Appearance');
+  await expect(pane(w).locator('input[name="palette"]:checked')).toBeFocused();
+});
+
+test('Delete in editor focuses the checked palette radio', async () => {
+  const w = await open({ palette: 'custom:night-shift', customPalettes: [NIGHT] });
+  await pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(pane(w).locator('.pedh .name')).toContainText('Edit palette');
+  await btn(w, 'Delete').click();
+  await btn(w, 'Delete').click();
+  await expect(heading(w)).toHaveText('Appearance');
+  await expect(pane(w).locator('input[name="palette"]:checked')).toBeFocused();
+});
+
+test('after Save then import unmatched, Revert shows the stored version', async () => {
+  const w = await open({ palette: 'custom:night-shift', customPalettes: [NIGHT] });
+  await pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(pane(w).locator('.pedh .name')).toContainText('Edit palette');
+
+  // Change the accent and save
+  const tealInput = pane(w).locator('input[type="color"][data-tok="teal"]').first();
+  await tealInput.fill('#FF0000');
+  await btn(w, 'Save').click();
+  await expect(pane(w)).toContainText('Saved');
+
+  // Import JSON with unmatched id
+  await btn(w, 'Import JSON').click();
+  const importBox = pane(w).getByRole('textbox', { name: 'JSON to import' });
+  await importBox.fill(JSON.stringify({ id: 'custom:other', name: 'Other', light: { teal: '#00FF00' }, dark: {} }));
+  await btn(w, 'Import').click();
+  await expect(pane(w)).toContainText('Imported "Other"');
+
+  // Revert should show the stored (saved) version
+  await btn(w, 'Revert').click();
+  await expect(pane(w)).toContainText('Back to the saved version.');
+  await expect(btn(w, 'Save')).toContainText('Save');
+  expect(await tealInput.inputValue()).toBe('#ff0000');
+});

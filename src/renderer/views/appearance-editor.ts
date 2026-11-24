@@ -403,12 +403,12 @@ document.addEventListener('click', (e) => {
     case 'save':
       return save(d);
     case 'revert': {
-      const revertTo = JSON.parse(d.saved ?? d.start) as ReturnType<typeof body>;
-      load(d, revertTo);
-      // Restore d.saved if the reverted draft is a saved palette
+      // When d.saved is null but the draft's id is a stored palette, rebuild from storage
       const a = settingsA();
-      const isSaved = d.id && a.customPalettes.some((c) => idOfEntry(c) === d.id);
-      d.saved = isSaved ? snap(d) : null;
+      const stored = d.id ? a.customPalettes.find((c) => idOfEntry(c) === d.id) : null;
+      const revertTo = !d.saved && stored ? stored : JSON.parse(d.saved ?? d.start);
+      load(d, revertTo as ReturnType<typeof body>);
+      d.saved = stored ? snap(d) : null;
       Object.assign(d, { msg: d.saved ? 'Back to the saved version.' : 'Back to where you started.', err: false, confirm: false });
       $<HTMLInputElement>('#ped-name')!.value = d.name;
       redrawRows();

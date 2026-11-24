@@ -55,7 +55,7 @@ export function renderAppearance(root: HTMLElement, v: View & { kind: 'appearanc
   if (key === drawn && !fresh && !focus) return;
   drawn = key;
   const inPane = root.contains(document.activeElement);
-  const want = focus ?? (inPane ? idOf(document.activeElement) : (fresh ? 'checked-radio' : ''));
+  const want = focus ?? (inPane ? idOf(document.activeElement) : (fresh && document.activeElement === document.body ? 'checked-radio' : ''));
 
   const p = resolvePalette(a), follow = a.markFollowsAccent;
   const mine = customPalettes(a);
