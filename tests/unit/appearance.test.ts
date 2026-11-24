@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { PALETTES, TOKENS, appearanceOf, resolvePalette, customToPalette, customPalettes, paletteCss, customId } from '../../src/shared/appearance';
+import { PALETTES, TOKENS, appearanceOf, resolvePalette, customToPalette, customPalettes, paletteCss, customId, isColour } from '../../src/shared/appearance';
 
 test('ten palettes, in order, each mode holding exactly the 59 tokens', () => {
   expect(PALETTES.map((p) => p.id)).toEqual(['switchboard', 'paper', 'slate', 'contrast', 'solar', 'forest', 'dusk', 'graphite', 'rose', 'ocean']);
@@ -145,20 +145,16 @@ describe('paletteCss', () => {
 
   test('PALETTES[1] with markFollowsAccent false', () => {
     const css = paletteCss(PALETTES[1], false);
-    expect(css).toContain('--mark-accent:#0E7C74');
-    expect(css).toContain('--mark-dot:#C48509');
-    expect(css).toContain('--brand-tile:#009999');
-    expect(css).toMatch(/@media[^}]+--mark-accent:#3DBDB0/);
-    expect(css).toMatch(/@media[^}]+--mark-dot:#F2B84B/);
-    expect(css).toMatch(/@media[^}]+--brand-tile:#009999/);
+    const [light, dark] = css.split('@media (prefers-color-scheme: dark){:root:root{');
+    expect(light).toContain('--mark-accent:#0E7C74;--mark-dot:#C48509;--brand-tile:#009999');
+    expect(dark).toContain('--mark-accent:#3DBDB0;--mark-dot:#F2B84B;--brand-tile:#009999');
   });
 
   test('PALETTES[1] with markFollowsAccent true', () => {
     const css = paletteCss(PALETTES[1], true);
-    expect(css).toContain('--mark-accent:var(--teal)');
-    expect(css).toContain('--mark-dot:var(--mark-wait)');
-    expect(css).toContain('--brand-tile:var(--brand)');
-    expect(css).toMatch(/@media[^}]+--mark-accent:var\(--teal\)/);
+    const [light, dark] = css.split('@media (prefers-color-scheme: dark){:root:root{');
+    expect(light).toContain('--mark-accent:var(--teal);--mark-dot:var(--mark-wait);--brand-tile:var(--brand)');
+    expect(dark).toContain('--mark-accent:var(--teal);--mark-dot:var(--mark-wait);--brand-tile:var(--brand)');
   });
 });
 
@@ -179,5 +175,24 @@ describe('customId', () => {
     const longName = 'a'.repeat(60);
     const id = customId(longName, []);
     expect(id.length).toBeLessThanOrEqual(47); // 'custom:' + 40
+  });
+
+  test('collision on 40-char slug keeps total under 40', () => {
+    const longName = 'a'.repeat(60);
+    const taken = ['custom:' + 'a'.repeat(40)];
+    const id = customId(longName, taken);
+    expect(id).toMatch(/^custom:[a-z0-9-]{1,40}$/);
+    const p = customToPalette({ id, name: 'Test', basedOn: 'slate', light: {}, dark: {} });
+    expect(p).not.toBeNull();
+  });
+});
+
+describe('isColour edge cases', () => {
+  test('constructor returns false', () => {
+    expect(isColour('constructor', '#fff')).toBe(false);
+  });
+
+  test('unknown token returns false', () => {
+    expect(isColour('unknown-token', '#fff')).toBe(false);
   });
 });

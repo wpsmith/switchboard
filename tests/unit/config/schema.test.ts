@@ -83,11 +83,15 @@ describe('settings schema', () => {
     const bad = fromFlat({ 'appearance.customPalettes': {} }, BUILTIN_SETTINGS);
     expect(bad.settings.appearance.customPalettes).toEqual([]);
     expect(bad.warnings).toHaveLength(1);
-    expect(bad.warnings[0]).toContain('appearance.customPalettes');
-    expect(bad.warnings[0]).toContain('list');
+    expect(bad.warnings[0]).toBe('"appearance.customPalettes" should be a list; the default is used.');
 
     const good = fromFlat({ 'appearance.customPalettes': [{ id: 'custom:test', name: 'Test' }] }, BUILTIN_SETTINGS);
     expect(good.settings.appearance.customPalettes).toEqual([{ id: 'custom:test', name: 'Test' }]);
     expect(good.warnings).toEqual([]);
+  });
+
+  test('appearance.mode enum values', () => {
+    const mode = BUILTIN_SETTINGS.find((s) => s.id === 'appearance.mode');
+    expect(mode?.enum).toEqual(['system', 'light', 'dark']);
   });
 });

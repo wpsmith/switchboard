@@ -1,3 +1,5 @@
+import type { Settings } from './types';
+
 export type Tokens = Record<string, string>;
 
 export interface Palette {
@@ -43,8 +45,6 @@ export const PALETTES: readonly Palette[] = [
 
 export const TOKENS: readonly string[] = Object.keys(PALETTES[0].light);
 
-import type { Settings, CustomPalette as CustomPaletteInput } from './types';
-
 export function appearanceOf(s: { appearance?: Partial<Settings['appearance']> }): Settings['appearance'] {
   const a = s.appearance ?? {};
   return {
@@ -58,8 +58,8 @@ export function appearanceOf(s: { appearance?: Partial<Settings['appearance']> }
 export function isColour(token: string, v: unknown): v is string {
   if (typeof v !== 'string') return false;
   const trimmed = v.trim();
+  if (!Object.hasOwn(PALETTES[0].light, token)) return false;
   const base = PALETTES[0].light[token];
-  if (!base) return false;
 
   if (base.startsWith('#')) {
     return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(trimmed);
@@ -176,19 +176,21 @@ export function paletteCss(p: Palette, markFollowsAccent: boolean): string {
 }
 
 export function customId(name: string, taken: Iterable<string>): string {
-  const slug = (s: string): string => {
+  const slug = (s: string, maxLen: number): string => {
     let result = s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-    if (result.length > 40) result = result.slice(0, 40).replace(/-+$/, '');
+    if (result.length > maxLen) result = result.slice(0, maxLen).replace(/-+$/, '');
     return result || 'palette';
   };
 
-  const base = `custom:${slug(name)}`;
   const takenSet = new Set(taken);
+  const base = `custom:${slug(name, 40)}`;
 
   if (!takenSet.has(base)) return base;
 
   for (let i = 2; ; i++) {
-    const candidate = `${base}-${i}`;
+    const suffix = `-${i}`;
+    const baseSlug = slug(name, 40 - suffix.length);
+    const candidate = `custom:${baseSlug}${suffix}`;
     if (!takenSet.has(candidate)) return candidate;
   }
 }
