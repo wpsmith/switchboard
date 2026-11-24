@@ -53,7 +53,7 @@ export function claudeCodeProvider(o: { paths: AppPaths; sessions: () => Promise
       }
       return refs;
     },
-    schemaFor: async () => null // T7 wires in the schema cache
+    schemaFor: async () => null // ClaudeSettingsService picks the schema by kind (service.ts)
   };
 }
 

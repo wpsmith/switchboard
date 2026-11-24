@@ -17,6 +17,7 @@ import type {
   Keybinding
 } from './types';
 import type { CommandInfo, CommandResult, RunCommand } from './commands';
+import type { BackupInfo, SettingsFileRef, WriteResult } from './claude-settings';
 
 /** Thread items per getThread page; a shorter page means the session's first item is in it. */
 export const THREAD_PAGE = 500;
@@ -175,6 +176,42 @@ export const REVIEW_CHANNELS: { [K in keyof ReviewViewApi]: `review:${K}` } = {
   hideReview: 'review:hideReview',
   openReviewInBrowser: 'review:openReviewInBrowser'
 };
+
+/** The Claude settings editor (plan Task 7): served by ClaudeSettingsService beside Core, on its own channels. */
+export interface OpenedFile {
+  ref: SettingsFileRef;
+  /** null: missing (the renderer shows `{}` or `[]` as a new buffer). */
+  text: string | null;
+  hash: string | null;
+  schema: object | null;
+  /** The schema copy's fetchedAt. */
+  schemaDate: number | null;
+  /** Its source, for the rule completion. */
+  rulePattern: string | null;
+}
+export type ClaudeEvent = { kind: 'changed'; path: string; hash: string | null } | { kind: 'refined'; path: string };
+export interface ClaudeFilesApi {
+  listSettingsFiles(): Promise<SettingsFileRef[]>;
+  /** Reads the file and watches it until the next open or close. Refreshes the schema if it's over a day old (in the background). */
+  openSettingsFile(path: string): Promise<OpenedFile>;
+  closeSettingsFile(): Promise<void>;
+  saveSettingsFile(path: string, text: string, baseHash: string | null, saveAnyway: boolean): Promise<WriteResult>;
+  listBackups(path: string): Promise<BackupInfo[]>;
+  readBackup(path: string, file: string): Promise<string>;
+  refreshSchema(): Promise<{ ok: boolean; schemaDate: number }>;
+  onClaudeEvent(cb: (e: ClaudeEvent) => void): () => void;
+}
+export const CLAUDE_CHANNELS: { [K in Exclude<keyof ClaudeFilesApi, 'onClaudeEvent'>]: `claude:${K}` } = {
+  listSettingsFiles: 'claude:listSettingsFiles',
+  openSettingsFile: 'claude:openSettingsFile',
+  closeSettingsFile: 'claude:closeSettingsFile',
+  saveSettingsFile: 'claude:saveSettingsFile',
+  listBackups: 'claude:listBackups',
+  readBackup: 'claude:readBackup',
+  refreshSchema: 'claude:refreshSchema'
+};
+/** main -> renderer, carrying a ClaudeEvent. */
+export const CLAUDE_EVENT_CHANNEL = 'claude:event';
 
 /** What a floating panel shows (spec 6.9): the notify request, and when it closes by itself. */
 export interface PanelView {

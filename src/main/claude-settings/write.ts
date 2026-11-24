@@ -198,7 +198,7 @@ export async function listBackups(ref: Pick<SettingsFileRef, 'path' | 'kind'>, b
     for (const n of await fsp.readdir(dir).catch(() => [])) {
       if (!n.startsWith(prefix)) continue;
       const file = path.join(dir, n);
-      const st = await fsp.stat(file);
+      const st = await fsp.lstat(file); // never a symlink: readBackup reads only what this lists
       if (st.isFile()) out.push({ file, at: st.mtime.getTime(), size: st.size, older: true });
     }
   }
