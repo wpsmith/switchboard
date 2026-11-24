@@ -21,10 +21,11 @@ const zdot = path.join(tmp, 'zdot');
 const bin = path.join(tmp, 'bin');
 fs.mkdirSync(zdot);
 fs.mkdirSync(bin);
-fs.writeFileSync(path.join(zdot, '.zshrc'), 'alias sbx=ls\nfunction sbf(){ :; }\n');
 fs.writeFileSync(path.join(bin, 'sbprog'), '#!/bin/sh\n', { mode: 0o755 });
-// A PATH of the temp bin folder and the system's own, so no program the user installed can answer.
+// A PATH of the temp bin folder and the system's own, so no program the user installed can answer. The .zshrc sets it
+// again: /etc/zprofile's path_helper adds /etc/paths.d folders (Homebrew's), where a real `switchboard` may be linked.
 const PATH = `${bin}:/usr/bin:/bin`;
+fs.writeFileSync(path.join(zdot, '.zshrc'), `alias sbx=ls\nfunction sbf(){ :; }\nexport PATH='${PATH}'\n`);
 const env = { ...process.env, ZDOTDIR: zdot, PATH };
 
 describe('whatIs, in a real login zsh', () => {
@@ -35,6 +36,13 @@ describe('whatIs, in a real login zsh', () => {
     expect(await whatIs('while', '/bin/zsh', env)).toBe('a reserved word');
     expect(await whatIs('sbprog', '/bin/zsh', env)).toBe(path.join(bin, 'sbprog'));
     expect(await whatIs('sbfree123', '/bin/zsh', env)).toBeNull();
+  });
+
+  test('a login shell slower than 5 s still answers', async () => {
+    const slow = path.join(tmp, 'zdot-slow');
+    fs.mkdirSync(slow);
+    fs.writeFileSync(path.join(slow, '.zshrc'), 'sleep 6\n');
+    expect(await whatIs('sbfree123', '/bin/zsh', { ...env, ZDOTDIR: slow })).toBeNull();
   });
 
   test('a shell that exits before the check throws: it never counts as free', async () => {

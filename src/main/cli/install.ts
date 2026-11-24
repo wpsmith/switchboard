@@ -10,7 +10,8 @@ export const INSTALLED = 'Installed the `switchboard` command.';
 const NO_DIR =
   'No folder on your PATH can take the `switchboard` command. Run `mkdir -p ~/.local/bin`, add `export PATH="$HOME/.local/bin:$PATH"` to ~/.zshrc, then Install again.';
 const SCRIPT = 'Contents/Resources/bin/switchboard'; // the script's place in a bundle
-const SHELL_MS = 5_000;
+// A login zsh with pyenv, rbenv and the like can take 4 s idle, more while the app starts; the check runs in the background.
+const SHELL_MS = 15_000;
 const MARK = '@@switchboard-whatis@@'; // what comes before it is an rc file's greeting
 const KIND: Record<string, string> = { alias: 'an alias', function: 'a shell function', builtin: 'a builtin', reserved: 'a reserved word', keyword: 'a reserved word' };
 
@@ -19,7 +20,7 @@ export const validShortName = (n: string): boolean => /^[a-z0-9_][a-z0-9_-]*$/.t
 /**
  * What `name` already is in the user's login shell: "an alias", "a shell function", "a builtin", "a reserved word",
  * a program's path, or null when it's free. zsh's `whence`, or bash's `type`; any other shell is checked with zsh.
- * Throws when the shell doesn't answer within 5 s, so a slow shell never counts as "free".
+ * Throws when the shell doesn't answer within 15 s, so a slow shell never counts as "free".
  */
 export async function whatIs(name: string, shell: string, env: NodeJS.ProcessEnv): Promise<string | null> {
   const bash = path.basename(shell) === 'bash';
