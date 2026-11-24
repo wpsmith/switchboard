@@ -8,6 +8,10 @@ export interface AppPaths {
   hookSock: string;
   /** The `switchboard` command's socket (spec 5.6). */
   cliSock: string;
+  /** Where the command may be linked, in order (spec 5.5); none in tests unless set. */
+  cliBinDirs: string[];
+  /** The shell for the PATH and conflict checks. */
+  shell: string;
   sshDir: string;
   projectsDir: string;
   tmuxArgs: string[];
@@ -46,6 +50,8 @@ export function appPaths(): AppPaths {
     dbPath: path.join(dataDir, 'inbox.db'),
     hookSock: path.join(dataDir, 'hook.sock'),
     cliSock: path.join(dataDir, 'cli.sock'),
+    cliBinDirs: (env.SWITCHBOARD_CLI_BIN_DIRS ?? (test ? '' : `/opt/homebrew/bin:${home}/.local/bin:${home}/bin`)).split(':').filter(Boolean),
+    shell: env.SWITCHBOARD_SHELL || env.SHELL || '/bin/zsh',
     sshDir: defaultControlDir(), // short /tmp path: macOS caps socket paths at 104 bytes (Ruling 14)
     projectsDir: env.SWITCHBOARD_PROJECTS_DIR || path.join(claudeHome, '.claude/projects'),
     tmuxArgs: (env.SWITCHBOARD_TMUX_ARGS ?? '').split(/\s+/).filter(Boolean),

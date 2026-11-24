@@ -40,6 +40,27 @@ If a check fails (gh missing, not signed in, no access, or offline), it fails qu
 section says why. A copy of the app it replaced is kept at
 `~/Library/Application Support/Switchboard/updates/previous.app`.
 
+## Terminal command
+
+Opened from Applications, Switchboard links its `switchboard` command into the first of `/opt/homebrew/bin`,
+`~/.local/bin` and `~/bin` that is on your PATH and that you can write to, and says so with an Undo. It never
+replaces or shadows anything: if `switchboard` already means something in your shell, it leaves it and tells
+you what it is. Each launch puts the link back if it's missing or points at an older copy of the app.
+
+Install and Uninstall are in All settings (Terminal command) and in the menu bar item. Uninstall, or Undo, sets
+`"cli.installed": false` in settings.json, and Switchboard doesn't reinstall until you click Install again.
+
+To link it by hand instead:
+
+```sh
+ln -s "/Applications/Switchboard.app/Contents/Resources/bin/switchboard" /opt/homebrew/bin/switchboard
+```
+
+For a shorter name, set `cli.shortName`, such as `"sb"`. Switchboard first checks that the name means nothing
+yet in your login shell (no program, alias, function, builtin or reserved word), then adds a second link next
+to `switchboard`. If something else takes the name later, it warns and changes nothing. Clearing the setting
+removes the link.
+
 ## Developing
 
 ```sh

@@ -7,7 +7,8 @@ import { defaultControlDir } from '../../src/main/exec/ssh';
 
 const VARS = [
   'SWITCHBOARD_DATA_DIR', 'SWITCHBOARD_PROJECTS_DIR', 'SWITCHBOARD_TMUX_ARGS', 'SWITCHBOARD_SSH_CONFIG', 'SWITCHBOARD_CLAUDE_SETTINGS', 'SWITCHBOARD_USER_DIR',
-  'SWITCHBOARD_CLAUDE_MANAGED', 'SWITCHBOARD_DESKTOP_CONFIG_LIBRARY', 'SWITCHBOARD_DESKTOP_MCP', 'SWITCHBOARD_SCHEMA_URL', 'SWITCHBOARD_SCHEMA_CATALOG_URL'
+  'SWITCHBOARD_CLAUDE_MANAGED', 'SWITCHBOARD_DESKTOP_CONFIG_LIBRARY', 'SWITCHBOARD_DESKTOP_MCP', 'SWITCHBOARD_SCHEMA_URL', 'SWITCHBOARD_SCHEMA_CATALOG_URL',
+  'SWITCHBOARD_CLI_BIN_DIRS', 'SWITCHBOARD_SHELL'
 ];
 afterEach(() => { vi.unstubAllEnvs(); });
 
@@ -20,6 +21,8 @@ test('unset, it returns the real defaults', () => {
     dbPath: path.join(data, 'inbox.db'),
     hookSock: path.join(data, 'hook.sock'),
     cliSock: path.join(data, 'cli.sock'),
+    cliBinDirs: ['/opt/homebrew/bin', path.join(home, '.local/bin'), path.join(home, 'bin')],
+    shell: process.env.SHELL || '/bin/zsh',
     sshDir: defaultControlDir(),
     projectsDir: path.join(home, '.claude/projects'),
     tmuxArgs: [],
@@ -51,11 +54,15 @@ test('with each override set, it returns the override', () => {
   vi.stubEnv('SWITCHBOARD_DESKTOP_MCP', '/tmp/sb/desktop.json');
   vi.stubEnv('SWITCHBOARD_SCHEMA_URL', 'http://127.0.0.1:9/schema.json');
   vi.stubEnv('SWITCHBOARD_SCHEMA_CATALOG_URL', 'http://127.0.0.1:9/catalog.json');
+  vi.stubEnv('SWITCHBOARD_CLI_BIN_DIRS', '/tmp/sb/bin1:/tmp/sb/bin2');
+  vi.stubEnv('SWITCHBOARD_SHELL', '/bin/bash');
   expect(appPaths()).toEqual({
     dataDir: '/tmp/sb/data',
     dbPath: '/tmp/sb/data/inbox.db',
     hookSock: '/tmp/sb/data/hook.sock',
     cliSock: '/tmp/sb/data/cli.sock',
+    cliBinDirs: ['/tmp/sb/bin1', '/tmp/sb/bin2'],
+    shell: '/bin/bash',
     sshDir: defaultControlDir(),
     projectsDir: '/tmp/sb/projects',
     tmuxArgs: ['-L', 'switchboard-accept-1', '-f', '/dev/null'],
@@ -97,13 +104,14 @@ test('with only the data folder set, every Claude path moves under <data>/test-h
   expect(p.sshConfig).toBe('/tmp/x/test-home/.ssh/config'); // not a Claude path, but no test may read the real host names
   expect(p.schemaUrl).toBe('');
   expect(p.schemaCatalogUrl).toBe('');
+  expect(p.cliBinDirs).toEqual([]); // no test links the command into a real PATH folder
 });
 
 test('with the data folder set, no path resolves to the real home or the real managed file', () => {
   for (const v of VARS) vi.stubEnv(v, undefined);
   vi.stubEnv('SWITCHBOARD_DATA_DIR', '/tmp/x');
   const home = os.homedir();
-  const { tmuxArgs: _t, ...rest } = appPaths();
+  const { tmuxArgs: _t, cliBinDirs: _b, ...rest } = appPaths(); // cliBinDirs is [] here (test above)
   for (const [k, v] of Object.entries(rest)) {
     if (v === '') continue;
     expect(v.startsWith(home + '/') || v === home, `${k}: ${v}`).toBe(false);
