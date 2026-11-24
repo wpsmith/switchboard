@@ -36,6 +36,7 @@ import { pruneRetention } from './store/retention';
 import { canType, classifyScreen, type ScreenState } from './send/screen';
 import { dueReminders } from './notify/reminders';
 import { focusCommands } from './notify/focus';
+import { herdrAttachArgv, itermInstalled, openWindowCommand, pickApp, tmuxAttachArgv } from './notify/terminal';
 import { launchPreview } from './launch/command';
 import { listFolders } from './launch/folders';
 import { settingsFileNames } from './launch/settings-files';
@@ -93,6 +94,8 @@ export interface CoreDeps {
   claudeDir?: string;
   /** Installing the `switchboard` command (spec 5.5): the running bundle (null outside one), bin folders and shell. */
   cli?: { bundle: string | null; binDirs: string[]; shell: string };
+  /** Whether iTerm is installed, for terminal.app auto; tests pass their own. */
+  itermInstalled?: () => boolean;
 }
 
 /** What Core needs of the Updater (src/main/update/updater.ts). */
@@ -503,16 +506,49 @@ export class Core {
     return this.hooks.get(sessionId)?.env ?? null;
   }
 
-  /** Brings the session's terminal to the front, as notify.sh's panel click did. tmux runs where the session runs. */
+  /**
+   * Brings the session's terminal to the front, as notify.sh's panel click did. tmux runs where the session runs.
+   * A live session no terminal shows gets a new iTerm or Terminal window attached to it instead (spec 6.9).
+   */
   private async focusTerminal(sessionId: string): Promise<void> {
     const s = this.sessions.get(sessionId);
     if (!s) return;
     const hook = this.hooks.get(sessionId);
+    const attach = s.status === 'ended' ? null : await this.attachArgv(s.target, hook?.env ?? {});
+    if (attach) {
+      const app = pickApp(this.settings().terminal.app, this.deps.itermInstalled ?? itermInstalled);
+      const [cmd, ...args] = openWindowCommand(app, attach);
+      const r = await this.deps.runners.get('local')?.run([cmd, ...args], { timeoutMs: CHECK_MS });
+      if (r && r.code !== 0) report(new Error(`Opening ${app} failed: ${r.stderr.trim()}`));
+      return;
+    }
     for (const c of focusCommands(hook?.env ?? {}, hook?.tty ?? null, s.target)) {
       const runner = this.deps.runners.get(c.cmd === 'tmux' && s.target.kind !== 'none' ? s.target.machine : 'local');
       const r = await runner?.run([c.cmd, ...c.args], { timeoutMs: CHECK_MS });
       if (r && r.code !== 0) report(new Error(`${c.cmd} failed: ${r.stderr.trim()}`));
     }
+  }
+
+  /**
+   * What a new terminal window runs to attach to the session, or null when a terminal already shows it (or it
+   * can't be told): tmux with no client on the pane's session, or herdr with no terminal the hook saw.
+   * ponytail: herdr's CLI can't list its clients, so a local herdr session counts as shown once a hook named its app.
+   */
+  private async attachArgv(t: Session['target'], env: HookMessage['env']): Promise<string[] | null> {
+    if (t.kind === 'none') return null;
+    const runner = this.deps.runners.get(t.machine);
+    if (!runner) return null;
+    let argv: string[];
+    if (t.kind === 'herdr') {
+      if (t.machine === 'local' && env.__CFBundleIdentifier) return null;
+      argv = herdrAttachArgv(t.pane);
+    } else {
+      const r = await runner.run(['tmux', 'display-message', '-p', '-t', t.pane, '#{session_attached} #{session_name}'], { timeoutMs: CHECK_MS });
+      const m = r.code === 0 ? /^(\d+) (.*)$/.exec(r.stdout.replace(/\n$/, '')) : null;
+      if (!m || m[1] !== '0') return null; // a client shows it, or the pane is gone: focus as before
+      argv = tmuxAttachArgv(m[2], t.pane);
+    }
+    return runner.terminalArgv?.(argv) ?? argv;
   }
 
   // --- discovery ---

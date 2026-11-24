@@ -74,6 +74,9 @@ interface World {
   asksOf(sid: string): { id: string; state: string; since: number }[];
   lavish: { list: string; poll: string };
   db: ReturnType<typeof openDb>;
+  /** What `tmux display-message` says of the pane's session for Show in terminal: "<clients> <name>". */
+  tmuxSession: { reply: string };
+  iterm: { installed: boolean };
 }
 
 let w: World;
@@ -93,6 +96,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
   let screenText = screen('idle');
   let buffer = '', pasted: string | null = null; // shown in the input box after a paste, until Enter, as Claude Code does
   const lavish = { list: 'sessions[0]{file,status,url,pending_prompts,listener}:\n', poll: '' };
+  const tmuxSession = { reply: '1 pa-fx' }, iterm = { installed: true };
   const runner: CommandRunner = {
     machine: 'local',
     async run(argv, opts): Promise<RunResult> {
@@ -104,6 +108,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
       if (argv[0] === 'herdr') return ok('[]');
       if (argv[0] === 'ps') return ok(fx('ps.txt'));
       if (argv.includes('list-panes')) return ok(fx('tmux-list-panes.txt'));
+      if (argv.includes('#{session_attached} #{session_name}')) return ok(`${tmuxSession.reply}\n`);
       if (argv.includes('display-message')) return ok('99051\n');
       if (argv.includes('load-buffer')) buffer = String(opts?.input);
       if (argv.includes('paste-buffer')) pasted = buffer;
@@ -136,12 +141,13 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
     projectsDir,
     attachmentsDir: path.join(tmp, 'attachments'),
     claudeDir: path.join(tmp, 'claude'),
-    pageTitle: async () => null
+    pageTitle: async () => null,
+    itermInstalled: () => iterm.installed
   });
   const notes: NotifyRequest[] = [];
   core.on('notify', (x) => notes.push(x));
   return {
-    core, repo, db, notes, agents, calls, timeouts, inputs, clock, model, transcriptOf, lavish,
+    core, repo, db, notes, agents, calls, timeouts, inputs, clock, model, transcriptOf, lavish, tmuxSession, iterm,
     asksOf: (sid) => db.prepare('SELECT id, state, since FROM asks WHERE session_id = ? ORDER BY since').all(sid) as never,
     setScreen: (name) => (screenText = screen(name)),
     say: (text, ts) => fs.appendFileSync(transcriptOf(SID), line('assistant', text, { ts })),
@@ -576,6 +582,56 @@ describe('Core', () => {
     await w.core.api.focusTerminal(SID);
     expect(w.calls).toContainEqual(['tmux', 'select-window', '-t', '%0', ';', 'select-pane', '-t', '%0']);
     await w.core.api.focusTerminal('nobody'); // unknown session: nothing, no throw
+  });
+
+  describe('Show in terminal opens a window for a live session no terminal shows (spec 6.9)', () => {
+    const osa = () => w.calls.filter((c) => c[0] === 'osascript');
+    const ATTACH = "tmux 'attach-session' '-t' '=pa-fx' ';' 'select-window' '-t' '%0' ';' 'select-pane' '-t' '%0'";
+
+    test('no tmux client on its session: iTerm (auto, installed) opens attached to it, and nothing is focused', async () => {
+      w.tmuxSession.reply = '0 pa-fx';
+      w.calls.length = 0;
+      await w.core.api.focusTerminal(SID);
+      expect(osa()).toHaveLength(1);
+      expect(osa()[0][2]).toContain('tell application "iTerm2"');
+      expect(osa()[0][3]).toBe(ATTACH);
+      expect(w.calls.some((c) => c.includes('select-window') && c[0] === 'tmux')).toBe(false);
+    });
+
+    test('auto without iTerm, and an explicit terminal.app, pick Terminal', async () => {
+      w.tmuxSession.reply = '0 pa-fx';
+      w.iterm.installed = false;
+      w.calls.length = 0;
+      await w.core.api.focusTerminal(SID);
+      expect(osa()[0][2]).toContain('tell application "Terminal"');
+      w.iterm.installed = true;
+      await w.core.api.updateSettings({ terminal: { app: 'terminal' } });
+      w.calls.length = 0;
+      await w.core.api.focusTerminal(SID);
+      expect(osa()[0][2]).toContain('tell application "Terminal"');
+      w.iterm.installed = false;
+      await w.core.api.updateSettings({ terminal: { app: 'iterm' } });
+      w.calls.length = 0;
+      await w.core.api.focusTerminal(SID);
+      expect(osa()[0][2]).toContain('tell application "iTerm2"');
+    });
+
+    test('a client already attached: focus as before, no new window', async () => {
+      w.tmuxSession.reply = '1 pa-fx';
+      w.calls.length = 0;
+      await w.core.api.focusTerminal(SID);
+      expect(osa()).toEqual([]);
+      expect(w.calls).toContainEqual(['tmux', 'select-window', '-t', '%0', ';', 'select-pane', '-t', '%0']);
+    });
+
+    test('an ended session never opens a window', async () => {
+      w.tmuxSession.reply = '0 pa-fx';
+      w.agents.length = 0;
+      await until(() => session()?.status === 'ended');
+      w.calls.length = 0;
+      await w.core.api.focusTerminal(SID);
+      expect(osa()).toEqual([]);
+    });
   });
 
   test('NotifyRequest has exactly the brief fields', async () => {

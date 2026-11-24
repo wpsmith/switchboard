@@ -14,6 +14,11 @@ export function shq(v: string): string {
   return `'${v.replace(/'/g, "'\\''")}'`;
 }
 
+/** One shell command line: the command word (bare when it's a plain word), then each argument shq-quoted. */
+export function shellLine([cmd, ...args]: string[]): string {
+  return [/^[\w./-]+$/.test(cmd) ? cmd : shq(cmd), ...args.map(shq)].join(' ');
+}
+
 /**
  * Creates a double-quoted string with proper escaping for shell metacharacters.
  * Escapes: backslash, double quote, dollar sign, backtick.

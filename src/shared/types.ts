@@ -170,6 +170,8 @@ export interface Settings {
   home: { view: 'home' | 'overview'; sortOrder: 'oldest' | 'newest' };
   /** Whether the sidebar shows (⌘B, view.toggleSidebar). */
   sidebar: { visible: boolean };
+  /** Which app Show in terminal opens a new window in (spec 6.9); auto is iTerm when it's installed, else Terminal. */
+  terminal: { app: 'auto' | 'iterm' | 'terminal' };
   /** App state: when the user last chose Mark all as seen; unset means everything since yesterday is new. */
   homeSeenAt?: number;
 }
@@ -264,6 +266,8 @@ export interface CommandRunner {
   /** input goes to stdin; bytes for binary data such as an image (spec 6.5). */
   run(argv: string[], opts?: { input?: string | Uint8Array; timeoutMs?: number }): Promise<RunResult>;
   stream(argv: string[], onData: (chunk: string) => void): { stop(): void; done: Promise<RunResult> };
+  /** The argv a terminal window on this Mac runs to use argv interactively on this machine; argv itself if missing. */
+  terminalArgv?(argv: string[]): string[];
 }
 
 export type ClassifyFn = (
