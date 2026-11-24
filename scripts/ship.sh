@@ -1,25 +1,41 @@
 #!/usr/bin/env bash
-# Ships and releases a build after each merge into main: npm run ship [-- --dry-run] [-- --no-bump] [-- --release-only]
+# Ships and releases a build after each merge into main: npm run ship [-- --dry-run] [-- --no-bump] [-- --release-only [<version>]]
 # (`npm run release` is the same command.) Refreshes the bundled settings schema, bumps the minor version in a commit
 # that also adds its CHANGELOG.md entry, tags it v<version>, builds the app with the DMG and the zip the updater uses,
 # quits the installed app, backs it up, installs the new one in /Applications and reopens it, then pushes main and the
-# tag and creates the GitHub release. Signs and notarizes only when SWITCHBOARD_SIGN_IDENTITY and
-# SWITCHBOARD_NOTARY_PROFILE are both set.
+# tag and starts the GitHub release upload in the background (log: ~/Library/Logs/Switchboard/release-<version>.log),
+# so the caller can release the main lock as soon as ship returns. Signs and notarizes only when
+# SWITCHBOARD_SIGN_IDENTITY and SWITCHBOARD_NOTARY_PROFILE are both set.
 # --dry-run prints each step instead of running it. --no-bump ships the current version (tagging it if it has no tag).
-# --release-only pushes and releases the current version from the DMG and zip already in dist/, building nothing.
+# --release-only pushes and releases a version (the current one by default) from the DMG and zip already in dist/,
+# building nothing. (--upload <version> is the background upload itself; ship starts it.)
+# Refuses to ship when the last full test run (npm run test:full) is more than 5 versions back; --require-full-every N
+# changes the 5.
 set -euo pipefail
 
+usage() { echo "usage: npm run ship [-- --dry-run] [-- --no-bump] [-- --release-only [<version>]] [-- --require-full-every N]" >&2; exit 2; }
 dry=0
 bump=1
 release_only=0
+upload=0
+release_ver=''
+full_every=5
+next=''
 for a in "$@"; do
+  if [ "$next" = every ]; then full_every=$a; next=''; continue; fi
   case "$a" in
     --dry-run) dry=1 ;;
     --no-bump) bump=0 ;;
     --release-only) bump=0; release_only=1 ;;
-    *) echo "usage: npm run ship [-- --dry-run] [-- --no-bump] [-- --release-only]" >&2; exit 2 ;;
+    --upload) upload=1 ;;
+    [0-9]*.[0-9]*.[0-9]*) { [ "$release_only$upload" != 00 ] && [ -z "$release_ver" ]; } || usage; release_ver=$a ;;
+    --require-full-every) next=every ;;
+    --require-full-every=*) full_every=${a#*=} ;;
+    *) usage ;;
   esac
 done
+[ "$upload" = 0 ] || [ -n "$release_ver" ] || usage
+case "$next$full_every" in every* | '' | *[!0-9]*) echo "ship: --require-full-every needs a number" >&2; exit 2 ;; esac
 # `npm run ship --dry-run` (no `--`) gives the flag to npm, which passes it on only as npm_config_dry_run.
 [ "${npm_config_dry_run:-}" = true ] && dry=1
 
@@ -29,7 +45,8 @@ APP=/Applications/Switchboard.app
 BIN="$APP/Contents/MacOS/Switchboard"
 BUILT=dist/mac-arm64/Switchboard.app
 BACKUPS="$HOME/Library/Application Support/Switchboard/app-backups"
-LOCK=/tmp/switchboard-ship.lock
+LOCK=${SWITCHBOARD_SHIP_LOCK:-/tmp/switchboard-ship.lock}
+LOGS="$HOME/Library/Logs/Switchboard"
 KEEP=3
 SLUG=wpsmith/switchboard
 # This Mac's ssh key isn't loaded and the GITHUB_TOKEN in the environment can't write, so git and gh use gh's own login.
@@ -68,16 +85,83 @@ wait_for() {
   done
 }
 
+# The pid of a live upload of version $1, if there is one. Each upload holds $LOGS/release-<version>.lock.
+uploading() {
+  local pid
+  pid=$(cat "$LOGS/release-$1.lock/pid" 2>/dev/null || true)
+  [ -n "$pid" ] && ps -p "$pid" >/dev/null && echo "$pid"
+}
+
+# The background upload (--upload <version>), started by a ship after its push: one per version. It creates the
+# release from dist/ and the notes the ship wrote, then marks the highest published release as latest, since uploads
+# of two versions can finish out of order. ponytail: it reads the DMG and zip from dist/, which a later ship's build
+# leaves alone (other names); stage copies if electron-builder ever starts clearing dist/.
+if [ "$upload" = 1 ]; then
+  v=$release_ver
+  retry="retry with: npm run ship -- --release-only $v"
+  mkdir -p "$LOGS"
+  if ! mkdir "$LOGS/release-$v.lock" 2>/dev/null; then
+    pid=$(uploading "$v") && die "another upload of $v (pid $pid) is running; see $LOGS/release-$v.log"
+    rm -f "$LOGS/release-$v.lock/pid"; rmdir "$LOGS/release-$v.lock" 2>/dev/null || true # a stale lock
+    mkdir "$LOGS/release-$v.lock" 2>/dev/null || die "another upload of $v just started; see $LOGS/release-$v.log"
+  fi
+  echo $$ >"$LOGS/release-$v.lock/pid"
+  trap 'rm -f "$LOGS/release-$v.lock/pid"; rmdir "$LOGS/release-$v.lock" 2>/dev/null || true' EXIT
+  say "$(date '+%F %T') uploading v$v"
+  # A published release is left alone. A draft is what a failed upload leaves (gh creates the release as a draft and
+  # publishes it once the files are up), so it's deleted (its tag stays) and made again.
+  draft=$("${GH[@]}" release view "v$v" -R "$SLUG" --json isDraft -q .isDraft 2>/dev/null || true)
+  if [ "$draft" = true ]; then
+    say "deleting the draft v$v a failed upload left"
+    "${GH[@]}" release delete "v$v" -R "$SLUG" --yes || die "couldn't delete the draft release v$v; $retry"
+  fi
+  if [ "$draft" = false ]; then
+    say "the release v$v already exists; leaving it as it is"
+  else
+    "${GH[@]}" release create "v$v" "dist/Switchboard-$v-arm64.dmg" "dist/Switchboard-$v-arm64.zip" -R "$SLUG" \
+      --title "Switchboard $v" --notes-file "$LOGS/release-$v.notes.md" --latest=false || die "creating the release v$v failed; $retry"
+  fi
+  newest=$("${GH[@]}" release list -R "$SLUG" -L 100 --exclude-drafts --json tagName -q '.[].tagName' | sort -V | tail -n 1) ||
+    die "couldn't list the releases to mark the latest; $retry"
+  "${GH[@]}" release edit "${newest:-v$v}" -R "$SLUG" --latest >/dev/null || die "couldn't mark ${newest:-v$v} as latest; $retry"
+  say "$(date '+%F %T') released v$v; latest is ${newest:-v$v}"
+  exit 0
+fi
+
+# The full test gate: npm run test:impact runs part of the suites per merge; a full run (npm run test:full, or an
+# escalated test:impact) records "<version> <sha> <time>" in .superpowers/last-full-gate of the main checkout.
+# Refuses when $1 is more than $full_every minor versions past that record, or there is none.
+full_gate_check() {
+  local file last msg
+  file="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.superpowers/last-full-gate"
+  last=$(cut -d' ' -f1 "$file" 2>/dev/null || true)
+  if [ -z "$last" ]; then
+    msg="no full test run is recorded in $file"
+  else
+    local major minor lmajor lminor
+    IFS=. read -r major minor _ <<<"$1"
+    IFS=. read -r lmajor lminor _ <<<"$last"
+    if [ "$major" = "$lmajor" ] && [ $((minor - lminor)) -le "$full_every" ]; then
+      say "the last full test run was at $last"
+      return 0
+    fi
+    msg="the last full test run was at $last, more than $full_every versions before $1"
+  fi
+  die "$msg. Run npm run test:full first."
+}
+
 # 1. Lock: one ship at a time. A lock whose pid is gone is stale.
 own_lock=0
 backup=''
 installed=0
 notes=''
+notes_kept=''
 entry=''
+buildlog=''
 cleanup() {
   local code=$?
   set +e
-  rm -f ${notes:+"$notes"} ${entry:+"$entry"}
+  rm -f ${notes:+"$notes"} ${entry:+"$entry"} ${buildlog:+"$buildlog"}
   if [ "$code" != 0 ] && [ -n "$backup" ] && [ "$installed" = 0 ] && [ -d "$backup" ]; then
     say "putting the old app back from $backup"
     if running; then osascript -e "tell application \"$APP\" to quit" >/dev/null 2>&1 || true; wait_for 20 quit_done || true; fi
@@ -146,10 +230,14 @@ add_to_changelog() {
 # The CHANGELOG.md entry for version $1, without its heading.
 changelog_of() { awk -v h="## [$1]" 'index($0, h) == 1 { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md 2>/dev/null || true; }
 
+IFS=. read -r cur_major cur_minor _ <<<"$(node -p "require('./package.json').version")"
+[ "$release_only" = 1 ] || full_gate_check "$cur_major.$((cur_minor + bump)).0" # a release of a shipped version builds nothing
+
 # 3. Refresh the bundled settings schema in a commit of its own (only when it changed), so the version commit carries
 #    only the version and the changelog. Homebrew Node's outbound TCP sometimes fails here (EBADF), so a failed fetch
 #    retries once on Electron's own Node; when both fail, the bundled copy ships.
 version=$(node -p "require('./package.json').version")
+[ -n "$release_ver" ] && version=$release_ver
 if [ "$bump" = 1 ]; then
   if run node scripts/refresh-schema.mjs || run env ELECTRON_RUN_AS_NODE=1 node_modules/.bin/electron scripts/refresh-schema.mjs; then
     if [ "$dry" = 1 ]; then say "would commit resources/schemas if the refresh changed it"
@@ -190,17 +278,14 @@ sha=$(git rev-parse --short HEAD)
 dmg="dist/Switchboard-$version-arm64.dmg"
 zip="dist/Switchboard-$version-arm64.zip"
 
-# The release: push main and the tag, then create the GitHub release from the DMG and the zip, unless it exists. The
-# notes are the version's CHANGELOG.md entry and how to install. A failure leaves the install standing and says how to
-# retry without a new version.
+# The release: push main and the tag, write the notes (the version's CHANGELOG.md entry and how to install), then start
+# the upload detached in its own session, so ship returns (and the caller can release the main lock) without waiting
+# out a long upload. A failed push leaves the install standing and says how to retry without a new version.
 publish() {
-  local retry="once GitHub is reachable, publish it with: npm run ship -- --release-only"
+  local retry="once GitHub is reachable, publish it with: npm run ship -- --release-only $version"
+  local log="$LOGS/release-$version.log" pid
   run "${PUSH[@]}" main "v$version" || die "pushing main and v$version failed; $retry"
-  if [ "$dry" = 0 ] && "${GH[@]}" release view "v$version" -R "$SLUG" >/dev/null 2>&1; then
-    say "the release v$version already exists; leaving it as it is"
-    return
-  fi
-  notes=$(mktemp -t switchboard-notes)
+  if [ "$dry" = 1 ]; then notes=$(mktemp -t switchboard-notes); else mkdir -p "$LOGS"; notes_kept="$LOGS/release-$version.notes.md"; fi
   # A dry run wrote no CHANGELOG.md, so its notes take the entry it would have written.
   { if [ -n "$entry" ] && [ "$dry" = 1 ]; then tail -n +2 "$entry"; else changelog_of "$version"; fi; cat <<EOF
 
@@ -212,22 +297,46 @@ Switchboard isn't signed by Apple yet, so macOS blocks the first open. Open it o
 
 Once installed, Switchboard updates itself from these releases. It needs access to this repo and the GitHub CLI signed in (\`gh auth login\`).
 EOF
-  } >"$notes"
-  run "${GH[@]}" release create "v$version" "$dmg" "$zip" -R "$SLUG" --title "Switchboard $version" --notes-file "$notes" --latest ||
-    die "creating the release v$version failed; $retry"
-  if [ "$dry" = 1 ]; then echo "--- release notes ---"; cat "$notes"; fi
+  } >"${notes:-$notes_kept}"
+  if [ "$dry" = 1 ]; then
+    say "would upload in the background (log: $log):"
+    show "${GH[@]}" release create "v$version" "$dmg" "$zip" -R "$SLUG" --title "Switchboard $version" --notes-file "$LOGS/release-$version.notes.md" --latest=false
+    echo "--- release notes ---"; cat "$notes"
+    return
+  fi
+  if pid=$(uploading "$version"); then say "an upload of v$version (pid $pid) is already running; see $log"; return; fi
+  perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' bash "$PWD/scripts/ship.sh" --upload "$version" </dev/null >>"$log" 2>&1 &
+  say "uploading the release in the background (pid $!); follow it with: tail -f '$log'"
 }
 
 if [ "$release_only" = 1 ]; then
   for f in "$dmg" "$zip"; do
     [ -f "$f" ] || die "$f isn't there to release. Build and release this version with: npm run ship -- --no-bump"
   done
+  pid=$(uploading "$version") && die "an upload of v$version (pid $pid) is already running; see $LOGS/release-$version.log"
   say "releasing $version ($sha) from $dmg and $zip"
   publish
-  echo "Released Switchboard $version ($sha)"
+  echo "Pushed Switchboard $version ($sha); its release is uploading in the background"
   exit 0
 fi
 say "shipping $version"
+
+# electron-builder downloads its 7zip and dmgbuild tools once, into its cache. Homebrew Node on this Mac can't connect
+# out (EBADF), so when a build fails that way, print the curl commands that put the missing archives where it looks
+# (it checks each one's sha256 before using it).
+toolset_hint() {
+  local cache="$HOME/Library/Caches/electron-builder" base=https://github.com/electron-userland/electron-builder-binaries/releases/download
+  local zip7 dmgb dmgf f
+  zip7=$(grep -o '7zip@[0-9.]*' node_modules/app-builder-lib/out/toolsets/7zip.js 2>/dev/null | head -n 1 || true)
+  dmgb=$(grep -o 'dmg-builder@[0-9.]*' node_modules/dmg-builder/out/dmgUtil.js 2>/dev/null | head -n 1 || true)
+  dmgf=$(grep -o 'dmgbuild-bundle-${arch}-[0-9a-f]*' node_modules/dmg-builder/out/dmgUtil.js 2>/dev/null | head -n 1 || true)
+  [ -n "$dmgf" ] || dmgf='dmgbuild-bundle-${arch}-75c8a6c'
+  echo "ship: electron-builder couldn't download its build tools (connect EBADF: Node here can't reach GitHub)." >&2
+  echo "ship: put them in its cache with curl, then re-run with: npm run ship -- --no-bump" >&2
+  for f in "${zip7:-7zip@1.0.0}/7zip-darwin-arm64.tar.gz" "${dmgb:-dmg-builder@1.2.5}/${dmgf/\$\{arch\}/arm64}.tar.gz"; do
+    [ -f "$cache/$f" ] || echo "  curl -fsSL --create-dirs -o '$cache/$f' $base/$f" >&2
+  done
+}
 
 # 5. Build the app, the DMG and the zip (electron-builder makes the app in dist/mac-arm64 on the way).
 if [ -n "${SWITCHBOARD_SIGN_IDENTITY:-}" ] && [ -n "${SWITCHBOARD_NOTARY_PROFILE:-}" ]; then
@@ -238,7 +347,11 @@ else
   package=(npx electron-builder --mac dmg zip --arm64 -c.mac.notarize=false)
 fi
 if [ "$dry" = 0 ]; then
-  { npm run build && "${package[@]}"; } || die "the build failed$([ "$bump" = 1 ] && echo "; the version commit and its tag stay, so re-run with: npm run ship -- --no-bump")"
+  buildlog=$(mktemp -t switchboard-build)
+  { npm run build && "${package[@]}"; } 2>&1 | tee "$buildlog" || {
+    grep -q 'EBADF' "$buildlog" && toolset_hint
+    die "the build failed$([ "$bump" = 1 ] && echo "; the version commit and its tag stay, so re-run with: npm run ship -- --no-bump")"
+  }
   [ "$(plist CFBundleShortVersionString "$BUILT")" = "$version" ] || die "$BUILT is version $(plist CFBundleShortVersionString "$BUILT"), not $version"
   [ "$(plist CFBundleIdentifier "$BUILT")" = com.switchboard.app ] || die "$BUILT has bundle id $(plist CFBundleIdentifier "$BUILT"), not com.switchboard.app"
   for f in "$dmg" "$zip"; do [ -f "$f" ] || die "the build made no $f"; done
@@ -312,4 +425,4 @@ echo "Installed Switchboard $version ($sha) in /Applications; backup: ${backup:-
 
 # 10. Release it.
 publish
-echo "Shipped Switchboard $version ($sha): installed and released"
+echo "Shipped Switchboard $version ($sha): installed and pushed; its release is uploading in the background"

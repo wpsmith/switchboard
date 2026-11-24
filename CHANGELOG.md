@@ -2,6 +2,31 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.26.0] - 2026-11-24
+
+### Fixed
+
+- **ship:** An upload replaces a draft release a failed upload left, instead of skipping it as released
+
+## [0.25.0] - 2026-11-24
+
+### Fixed
+
+- **ship:** Refuse, not warn, without a full test run in the last 5 versions
+- **ship:** --release-only skips the full test gate; it publishes a version that already shipped
+
+## [0.24.0] - 2026-11-23
+
+### Added
+
+- **ship:** Upload the release in the background so a ship never blocks the next merge
+
+## [0.23.0] - 2026-11-23
+
+### Added
+
+- **home:** Icon buttons for Mark all as seen and the tile filters, by Oldest/by Newest, a tooltip for the cut-off summary
+
 ## [0.22.0] - 2026-11-23
 
 ### Added

@@ -60,7 +60,7 @@ test('the Running filter, then clearing it two ways', async () => {
   const all = await w.locator('.feed').innerHTML();
   await tile(w, 'running').click();
   await expect(tile(w, 'running')).toHaveAttribute('aria-pressed', 'true');
-  await expect(tile(w, 'running').locator('.go')).toHaveText('Showing');
+  await expect(tile(w, 'running').locator('.go.fbtn.on')).toHaveAttribute('data-tip', 'Show everything');
   await expect(w.locator('.filt')).toHaveText(/Showing Running now/);
   await expect(w.locator('.feed .fc.mini')).toHaveCount(4);
   await expect(w.locator('.feed .fc.mini').first().getByRole('button', { name: 'Open' })).toBeVisible();

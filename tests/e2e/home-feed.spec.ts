@@ -44,7 +44,7 @@ test('Needs you: blocked first by since, in both sort orders; the late clock', a
   await expect.poll(() => cardOrder(w)).toEqual([...BLOCKED, 'k-api']);
   await expect(card(w, 'k-api').locator('.who .clock.l')).toBeVisible();
   await expect(w.locator('.hhead .sum .lt')).toHaveText('1 over an hour');
-  await w.locator('.sortseg').getByRole('button', { name: 'Newest first' }).click();
+  await w.locator('.sortseg').getByRole('button', { name: 'by Newest' }).click();
   await expect.poll(() => cardOrder(w)).toEqual([...BLOCKED].reverse().concat('k-api'));
   await expect(w.locator('.feed .fsub').first()).toContainText('newest first in each');
 });
@@ -139,16 +139,16 @@ test('the sort toggle reverses Earlier today and is kept across a reload', async
   const w = await openHome();
   const rows = () => group(w, 'Earlier today').locator(':scope > :not(.fgrp)').allInnerTexts();
   await expect.poll(async () => (await rows())[0]).toContain('Finished 3 turns');
-  await w.locator('.sortseg').getByRole('button', { name: 'Newest first' }).click();
+  await w.locator('.sortseg').getByRole('button', { name: 'by Newest' }).click();
   await expect.poll(() => called(w, 'updateSettings')).toContainEqual([{ home: { sortOrder: 'newest' } }]);
   await expect.poll(async () => (await rows())[0]).toContain('old-3d');
   await expect.poll(async () => (await rows()).at(-1)).toContain('Finished 3 turns');
   await w.reload();
   await expect(w.locator('.hpane .hhead .name')).toHaveText('Home');
-  await expect(w.locator('.sortseg [aria-pressed="true"]')).toHaveText('Newest first');
+  await expect(w.locator('.sortseg [aria-pressed="true"]')).toHaveText('by Newest');
   await w.keyboard.press('Meta+2');
   await expect(w.locator('.hpane .hhead .name')).toHaveText('Overview');
-  await expect(w.locator('.sortseg [aria-pressed="true"]')).toHaveText('Newest first');
+  await expect(w.locator('.sortseg [aria-pressed="true"]')).toHaveText('by Newest');
 });
 
 test("a muted agent's turn is under Earlier today, not New", async () => {

@@ -77,7 +77,7 @@ interface World {
   db: ReturnType<typeof openDb>;
   /** What `tmux display-message` says of the pane's session for Show in terminal: "<clients> <name>". */
   tmuxSession: { reply: string };
-  iterm: { installed: boolean };
+  iterm: { installed: boolean; ghostty?: boolean };
 }
 
 let w: World;
@@ -144,7 +144,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
     claudeDir: path.join(tmp, 'claude'),
     keybindingsFile: path.join(tmp, 'User', 'keybindings.json'),
     pageTitle: async () => null,
-    itermInstalled: () => iterm.installed,
+    appInstalled: (app) => (app === 'iterm' ? iterm.installed : !!iterm.ghostty),
     // MOCK: base64 stands in for safeStorage (the Keychain), which only runs inside Electron.
     secrets: new Secrets(path.join(tmp, 'secrets.json'), { available: () => true, encrypt: (v) => Buffer.from(Buffer.from(v).toString('base64')), decrypt: (b) => Buffer.from(b.toString(), 'base64').toString() })
   });
@@ -645,6 +645,22 @@ describe('Core', () => {
       w.calls.length = 0;
       await w.core.api.focusTerminal(SID);
       expect(osa()[0][2]).toContain('tell application "iTerm2"');
+    });
+
+    test('auto without iTerm picks Ghostty when installed; an explicit ghostty wins', async () => {
+      w.tmuxSession.reply = '0 pa-fx';
+      w.iterm.installed = false;
+      w.iterm.ghostty = true;
+      w.calls.length = 0;
+      await w.core.api.focusTerminal(SID);
+      expect(osa()[0][2]).toContain('tell application "Ghostty"');
+      expect(osa()[0][3]).toBe(ATTACH);
+      w.iterm.installed = true;
+      w.iterm.ghostty = false;
+      await w.core.api.updateSettings({ terminal: { app: 'ghostty' } });
+      w.calls.length = 0;
+      await w.core.api.focusTerminal(SID);
+      expect(osa()[0][2]).toContain('tell application "Ghostty"');
     });
 
     test('a client already attached: focus as before, no new window', async () => {

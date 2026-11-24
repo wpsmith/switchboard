@@ -73,6 +73,34 @@ npm run build && npm run test:e2e
 npm run pack         # an unsigned dist/mac-arm64/Switchboard.app for this Mac
 ```
 
+## Testing
+
+A full gate (unit, integration, build, e2e, acceptance) takes 20 to 40 minutes, and most changes need only part of it.
+
+```sh
+npm run test:impact                    # the tests this branch's changes can break (since its merge-base with main)
+npm run test:impact -- --dry-run       # print the plan only
+npm run test:impact -- --base <ref>    # changes since <ref> instead
+npm run test:impact -- --files a b     # these paths instead of git's
+npm run test:full                      # every suite
+```
+
+`test:impact` always runs the typecheck. Unit and integration tests come from `vitest related` (the tests that
+import a changed file); e2e and acceptance specs come from `tests/impact-map.json`, which maps source globs to
+spec globs, and a selected spec adds a build. Changed test files always run. Changes only under `docs/` or to
+`*.md` run the typecheck alone. It runs everything instead, and says why, when a risky shared file changes
+(`src/shared/types.ts`, `src/shared/ipc.ts`, `src/preload/`, `src/main/index.ts`, `core.ts`, `fake-core.ts`,
+`store/db.ts`, `send/`, `transcript/parse.ts`, `package.json`, the lockfile, the build and test configs, the
+e2e and acceptance harnesses or stubs), or when a changed file matches no rule in the map. The heavy steps run
+through the shared gate lock (`/tmp/sb-gate-lock.sh`) when it exists. A new spec, or a new file under `src/`,
+needs a rule in the map: `tests/unit/test-impact.test.ts` fails until it has one.
+
+The rule for merges to `main`: run `test:impact` for each merge, and a full run (`test:full`, or a
+`test:impact` that escalated) at least every 5th version and whenever `test:impact` escalates. A full run
+that passes is recorded in `.superpowers/last-full-gate` of the main checkout (git-ignored). `npm run ship`
+refuses, before it bumps anything, when there is no record or it is more than 5 versions behind the version it
+ships; run `npm run test:full`, then ship again. `--require-full-every N` changes the 5.
+
 ## Shipping and releasing
 
 Every merge into `main` is a new minor version, and every version is a tag and a GitHub release. Right after a
@@ -81,7 +109,7 @@ merge, run this from a clean `main` (`npm run release` is the same command):
 ```sh
 npm run ship                     # 0.1.0 -> 0.2.0: tag, build, install in /Applications, release
 npm run ship -- --no-bump        # build, install and release the current version
-npm run ship -- --release-only   # push and release the current version from the DMG and zip already in dist/
+npm run ship -- --release-only [<version>]  # push and release a version (default: the current one) from dist/
 npm run ship -- --dry-run        # print every step without running any
 ```
 
@@ -97,11 +125,16 @@ The script:
 5. quits the installed app, moves it to `~/Library/Application Support/Switchboard/app-backups/`, installs
    the new build in `/Applications` and reopens it. The newest 3 backups are kept; older ones go to the
    Trash. If the install fails, the old app is put back;
-6. pushes `main` and the tag, and creates the GitHub release with both files; its notes are the changelog
-   entry and how to install. A release that already exists is left alone.
+6. pushes `main` and the tag, then starts the upload of the GitHub release with both files in the
+   background and returns, so the next merge doesn't wait on it (the upload can take most of an hour). Its
+   log is `~/Library/Logs/Switchboard/release-<version>.log`; its notes are the changelog entry and how to
+   install. One upload per version runs at a time, a release that already exists is left alone, and when
+   it finishes the highest published version is marked latest.
 
-If the push or the release fails, the installed app stays, and `npm run ship -- --release-only` publishes
-that version later without making a new one. Only one ship runs at a time. It needs `gh` signed in with
+If the push or the upload fails, the installed app stays, and `npm run ship -- --release-only <version>`
+(printed with the failure) publishes that version later without making a new one. If the build fails with
+`connect EBADF` (Node can't download electron-builder's 7zip and dmgbuild tools), ship prints the `curl`
+commands that put them in electron-builder's cache. Only one ship runs at a time. It needs `gh` signed in with
 permission to push to and create releases in this repo.
 
 ### Signing and notarization

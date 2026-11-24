@@ -66,7 +66,7 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('home.view', 'enum', 'Home', 'Which view the home pane opens in: Home, or Overview with its four tiles.', ['home', 'overview']),
   spec('home.sortOrder', 'enum', 'Home', 'Time order within each group of the home feed. Blocked asks always lead Needs you.', ['oldest', 'newest']),
   spec('sidebar.visible', 'boolean', 'View', 'Show the sidebar. ⌘B shows or hides it.'),
-  spec('terminal.app', 'enum', 'General', 'Where Show in terminal opens a live session no window shows: auto is iTerm when installed, else Terminal.', ['auto', 'iterm', 'terminal'])
+  spec('terminal.app', 'enum', 'General', 'Where Show in terminal opens a live session no window shows: auto is iTerm when installed, then Ghostty, else Terminal.', ['auto', 'iterm', 'ghostty', 'terminal'])
 ];
 
 /** Each setting's value in `s`, by id; unset ones are left out. */

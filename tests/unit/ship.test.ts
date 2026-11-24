@@ -35,7 +35,15 @@ function repo(branch = 'main'): string {
   git(dir, 'init', '-q', '-b', branch);
   git(dir, 'add', '.');
   git(dir, 'commit', '-q', '-m', 'init');
+  record(dir, '0.1.0');
   return dir;
+}
+
+// test:impact records a passing full run here (the real checkout git-ignores .superpowers/); ship.sh refuses without one.
+function record(dir: string, version: string) {
+  fs.appendFileSync(path.join(dir, '.git/info/exclude'), '.superpowers/\n');
+  fs.mkdirSync(path.join(dir, '.superpowers'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.superpowers/last-full-gate'), `${version} abc1234 2026-11-23T00:00:00Z\n`);
 }
 
 function ship(dir: string, args: string[]) {
@@ -111,11 +119,12 @@ describe('ship.sh --dry-run', () => {
       'xattr -dr com.apple.quarantine /Applications/Switchboard.app',
       'open /Applications/Switchboard.app',
       "env -u GITHUB_TOKEN git -c http.postBuffer=524288000 -c credential.helper= -c 'credential.helper=!env -u GITHUB_TOKEN gh auth git-credential' push -q https://github.com/wpsmith/switchboard.git main v0.2.0",
-      expect.stringMatching(/^env -u GITHUB_TOKEN gh release create v0\.2\.0 dist\/Switchboard-0\.2\.0-arm64\.dmg dist\/Switchboard-0\.2\.0-arm64\.zip -R wpsmith\/switchboard --title 'Switchboard 0\.2\.0' --notes-file \S+ --latest$/)
+      expect.stringMatching(/^env -u GITHUB_TOKEN gh release create v0\.2\.0 dist\/Switchboard-0\.2\.0-arm64\.dmg dist\/Switchboard-0\.2\.0-arm64\.zip -R wpsmith\/switchboard --title 'Switchboard 0\.2\.0' --notes-file \S+\/Library\/Logs\/Switchboard\/release-0\.2\.0\.notes\.md --latest=false$/)
     ]);
     expect(r.out).toMatch(/^mv \/Applications\/Switchboard\.app '.*\/Library\/Application Support\/Switchboard\/app-backups\/Switchboard \S+ \d{4}-\d\d-\d\d \d{4}\.app'$/m);
     expect(r.out).toContain('/tmp/switchboard-ship.lock');
-    expect(r.out).toMatch(/Shipped Switchboard 0\.2\.0 \(\w+\): installed and released/);
+    expect(r.out).toMatch(/would upload in the background \(log: \S+\/Library\/Logs\/Switchboard\/release-0\.2\.0\.log\)/);
+    expect(r.out).toMatch(/Shipped Switchboard 0\.2\.0 \(\w+\): installed and pushed; its release is uploading in the background/);
     expect(r.out).not.toMatch(/kill|--force/);
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version).toBe('0.1.0');
     expect(fs.existsSync(path.join(dir, 'CHANGELOG.md'))).toBe(false);
@@ -166,5 +175,49 @@ describe('ship.sh --dry-run', () => {
     const r = ship(repo(), ['--dry-run', '--force']);
     expect(r.code).toBe(2);
     expect(r.err).toMatch(/usage/);
+  });
+});
+
+describe('ship.sh full test gate', () => {
+  test('with no record it refuses before the bump', () => {
+    const dir = repo();
+    fs.renameSync(path.join(dir, '.superpowers/last-full-gate'), path.join(dir, '.superpowers/old'));
+    const r = ship(dir, ['--dry-run']);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/no full test run is recorded.*npm run test:full first/);
+    expect(r.out).not.toMatch(/npm version|refresh-schema/);
+  });
+
+  test('--release-only publishes a version already shipped: no record needed', () => {
+    const dir = repo();
+    fs.renameSync(path.join(dir, '.superpowers/last-full-gate'), path.join(dir, '.superpowers/old'));
+    const r = ship(dir, ['--dry-run', '--release-only']);
+    expect(r.err).not.toMatch(/full test run/);
+    expect(r.err).toMatch(/isn't there to release/); // it got past the gate, to the release's own checks
+  });
+
+  test('a record within N versions passes quietly', () => {
+    const dir = repo(); // at 0.1.0, shipping 0.2.0
+    record(dir, '0.1.0');
+    const r = ship(dir, ['--dry-run', '--require-full-every=1']);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('the last full test run was at 0.1.0');
+    expect(r.err).not.toMatch(/warning/);
+  });
+
+  test('a record more than 5 versions back refuses; --require-full-every changes the 5', () => {
+    const dir = repo();
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', version: '0.6.0' }));
+    git(dir, 'commit', '-q', '-am', 'v');
+    record(dir, '0.1.0'); // shipping 0.7.0: six versions on
+    const strict = ship(dir, ['--dry-run']);
+    expect(strict.code).not.toBe(0);
+    expect(strict.err).toMatch(/last full test run was at 0\.1\.0, more than 5 versions before 0\.7\.0/);
+    expect(ship(dir, ['--dry-run', '--require-full-every', '6']).code).toBe(0);
+  });
+
+  test('--require-full-every needs a number', () => {
+    expect(ship(repo(), ['--dry-run', '--require-full-every']).code).toBe(2);
+    expect(ship(repo(), ['--dry-run', '--require-full-every=x']).code).toBe(2);
   });
 });

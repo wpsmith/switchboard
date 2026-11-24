@@ -1,6 +1,6 @@
 {
   "name": "switchboard",
-  "version": "0.22.0",
+  "version": "0.26.0",
   "private": true,
   "description": "A macOS inbox for Claude Code sessions: answer their questions and read their threads in one place.",
   "repository": {
@@ -17,6 +17,8 @@
     "test:int": "vitest run --config vitest.int.config.ts",
     "test:e2e": "playwright test --project=e2e",
     "test:accept": "playwright test --project=accept",
+    "test:impact": "node scripts/test-impact.mjs",
+    "test:full": "node scripts/test-impact.mjs --full",
     "pack": "electron-builder --mac dir",
     "release": "scripts/ship.sh",
     "ship": "scripts/ship.sh"
