@@ -8,7 +8,8 @@ import { cantReply, machineOf, refresh, snapshot } from '../router';
 import { dotClass, GLOBE, where } from '../views/sidebar';
 import { todoBtn } from '../views/pins';
 import { paint } from '../views/home';
-import { btn, busy, feedGroups, homeHead, how, I, isLong, kindOf, machine, openBtn, quick, sessionOf, sinceWord } from './cards';
+import { ssoCommand } from '../views/signin-dialog';
+import { btn, busy, failParts, feedGroups, homeHead, how, I, tm, isLong, kindOf, machine, openBtn, quick, sessionOf, sinceWord } from './cards';
 import { focusQueue, openNeeds } from './order';
 import { home, pending } from './state';
 
@@ -53,7 +54,7 @@ function msg(i: ThreadItem): string {
   if (i.kind === 'tools' || i.kind === 'receipt' || i.kind === 'gap') return `<div class="tools">${esc(i.text)}</div>`;
   if (i.kind === 'review') return '';
   const me = i.kind === 'user', key = `c-${i.id}`, long = isLong(i.text), open = home.openLong.has(key);
-  return `<div class="cm${me ? ' me' : ''}"><span class="meta">${me ? 'You' : 'Claude'} · ${hhmm(i.ts)}</span><div class="txt md${long && !open ? ' long' : ''}">${renderMarkdown(i.text)}</div>${long ? btn('long', open ? 'Show less' : 'Show all', { id: key }) : ''}</div>`;
+  return `<div class="cm${me ? ' me' : ''}"><span class="meta">${me ? 'You' : 'Claude'} · ${hhmm(i.ts)}</span><div class="txt md${long && !open ? ' long' : ''}">${renderMarkdown(i.text)}</div>${long ? btn('long', open ? 'Show less' : 'Show all', { id: key }, 'lnk t') : ''}</div>`;
 }
 
 /** The messages before the ask, the ask, what it shows on screen, then what the agent did since. */
@@ -64,18 +65,24 @@ function context(a: Ask, s: Session | undefined): string {
   const after = item ? items!.slice(at + 1, at + 1 + MAX - before.length) : [];
   const typed = a.kind === 'text' || a.kind === 'question-prompt';
   // Not found (or still loading): the ask's own question and context.
-  const text = item && typed && item.text ? renderMarkdown(item.text)
+  const [err, step] = a.kind === 'failure' ? failParts(a.context) : ['', ''];
+  const text = err ? `<span class="bad">${esc(err)}</span>`
+    : item && typed && item.text ? renderMarkdown(item.text)
     : renderInline(a.question) + (typed && a.context && a.context !== a.question ? `<div class="ctx">${renderInline(a.context)}</div>` : '');
+  if (a.kind === 'machine') { // the mockup's sign-in card: what happened, then the command signing in runs
+    const p = machine(a.machine)?.awsProfile;
+    return `<div class="cm"><div class="txt">${renderInline(a.question)}</div></div>` +
+      `<div class="cm"><span class="meta">Signing in runs</span><pre class="scr">${esc(ssoCommand(p))}</pre></div>`;
+  }
   const who = s ? 'Claude' : esc(machine(a.machine)?.label ?? a.machine);
   let h = before.map(msg).join('') +
-    `<div class="cm cq"><span class="meta">${who} · ${hhmm(a.since)} · ${a.kind === 'failure' ? 'the error' : 'the ask'}</span><div class="txt">${text}</div></div>`;
+    `<div class="cm cq"><span class="meta">${who} · ${hhmm(a.since)} · ${a.kind === 'failure' ? 'the error' : 'the ask'}</span><div class="txt md">${text}</div></div>`;
   if (a.kind === 'permission' || a.kind === 'trust')
     h += `<div class="cm"><span class="meta">On screen${pane(s) ? ` in ${esc(pane(s))}` : ''}</span><pre class="scr">${esc([a.question, a.context].filter(Boolean).join('\n'))}</pre></div>`;
   else if (a.kind === 'review') {
     const r = snapshot().reviews.find((x) => x.sessionId === a.sessionId && x.listening);
     if (r) h += `<div class="cm"><span class="meta">Review</span><div class="txt mono">${esc(homePath(r.file))}</div></div>`;
-  } else if (a.kind === 'failure' && a.context) h += `<div class="cm"><div class="err">${esc(a.context)}</div></div>`;
-  else if (a.kind === 'machine') h += `<div class="cm"><span class="meta">How it's reached</span><div class="txt">${esc(how(machine(a.machine)))}</div></div>`;
+  } else if (step) h += `<div class="cm"><div class="txt ctx">${esc(step)}</div></div>`;
   if (after.length) h += `<div class="since">Since it asked, ${ago(minsSince(a.since))} ago, it kept going</div>` + after.map(msg).join('');
   return h;
 }
@@ -122,16 +129,16 @@ function allClear(): string {
     `<div class="fr ok">${I.check}<b>${esc(nameOf(snap.asks.find((a) => a.id === id)))}</b><span class="txt" title="${esc(receipt)}">${esc(receipt)}</span></div>`);
   for (const r of feedGroups().fresh) {
     for (const e of r.kind === 'turns' ? r.entries : r.kind === 'turn' || r.kind === 'update' ? [r.entry] : []) {
-      const { item } = e, tm = `<span class="tm">${hhmm(item.ts)}</span>`;
+      const { item } = e;
       if (r.kind === 'update') {
         const open = home.openLong.has(item.id);
-        rows.push(`<div class="fr">${I.update}${by(item.sessionId)}<span class="txt">Update: ${esc(stripMarkdown(item.text))}</span>${tm}${btn('long', open ? 'Hide' : 'Read', { id: item.id })}</div>${open ? `<div class="md more">${renderMarkdown(item.text)}</div>` : ''}`);
-      } else rows.push(`<div class="fr">${I.done}${by(item.sessionId)}<span class="txt">Finished: ${esc(stripMarkdown(item.text).split('\n')[0]!)}</span>${tm}</div>`);
+        rows.push(`<div class="fr">${I.update}${by(item.sessionId)}<span class="txt">Update: ${esc(stripMarkdown(item.text))}</span>${tm(item.ts)}${btn('long', open ? 'Hide' : 'Read', { id: item.id }, 'lnk t')}</div>${open ? `<div class="md more">${renderMarkdown(item.text)}</div>` : ''}`);
+      } else rows.push(`<div class="fr">${I.done}${by(item.sessionId)}<span class="txt">Finished: ${esc(stripMarkdown(item.text).split('\n')[0]!)}</span>${tm(item.ts)}</div>`);
     }
   }
   const running = b.map((s) => {
     const act = s.activity ? stripMarkdown(s.activity.text).split('\n')[0]! : '';
-    return `<div class="fr"><span class="dot busy"></span>${by(s.id)}<span class="txt" title="${esc(act)}">${esc(act)}</span>${openBtn(s.id, 'Open')}</div>`;
+    return `<div class="fr"><span class="dot busy"></span>${where(s, label(s))}<b>${esc(s.name)}</b><span class="txt" title="${esc(act)}">${esc(act)}</span>${openBtn(s.id, 'Open')}</div>`;
   });
   const n = home.visit.size;
   return `<div class="clear"><div class="hero"><span class="okbadge">${I.bigcheck}</span><div><h2>All clear</h2><p>Nothing is waiting on you.${n ? ` You answered or handled ${n} just now.` : ''} New asks come straight here.</p></div></div>

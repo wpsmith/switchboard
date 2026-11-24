@@ -13,6 +13,13 @@ export const hhmm = (ts: number): string =>
 /** Minutes from `ts` (epoch ms) to now. */
 export const minsSince = (ts: number): number => (Date.now() - ts) / 60_000;
 
+/** A feed row's time (the home mockup's `when`): "12m" or "2h" today, "yesterday 16:00" before midnight. */
+export function when(ts: number): string {
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  return ts < midnight.getTime() ? `yesterday ${hhmm(ts)}` : agoShort(minsSince(ts));
+}
+
 /** A path under the home folder, shown with ~. */
 export const home = (p: string): string => p.replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
 

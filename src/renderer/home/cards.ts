@@ -2,7 +2,7 @@
 // the groups, need cards, info cards and history rows, and the one listener for their buttons.
 import type { Ask, FeedEntry, Machine, Session } from '../../shared/types';
 import { clockStyle } from '../../shared/clock';
-import { clock, esc, hhmm, home as homePath, minsSince } from '../format';
+import { agoShort, clock, esc, hhmm, home as homePath, minsSince, when } from '../format';
 import { renderInline, renderMarkdown, stripMarkdown } from '../markdown';
 import { cantReply, machineOf, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
 import { dotClass, GLOBE, LAPTOP, where } from '../views/sidebar';
@@ -39,7 +39,7 @@ export function kindOf(a: Ask): [icon: string, words: string, why: string] {
 export const sessionOf = (id: string | null): Session | undefined => (id ? snapshot().sessions.find((s) => s.id === id) : undefined);
 export const machine = (id: string): Machine | undefined => snapshot().machines.find((m) => m.id === id);
 export const how = (m: Machine | undefined): string => (m?.id === 'local' ? 'On this Mac' : m?.awsProfile ? `EC2 over AWS SSM, profile ${m.awsProfile}` : 'SSH');
-const tm = (ts: number): string => `<span class="tm">${hhmm(ts)}</span>`;
+export const tm = (ts: number): string => `<span class="tm" title="${hhmm(ts)}">${when(ts)}</span>`;
 export const btn = (h: string, label: string, data: Record<string, string | number> = {}, cls = 'lnk', off = false): string =>
   `<button type="button" class="${cls}" data-h="${h}"${Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')}${off ? ' disabled' : ''}>${label}</button>`;
 export const openBtn = (sessionId: string, label = 'Open thread'): string => btn('open', label, { sid: sessionId });
@@ -101,22 +101,32 @@ export function quick(a: Ask, off: boolean, big: boolean): string {
   }
 }
 
+/** A failure's context (detector.ts): the error, then "Last step: …" when it had tools. */
+export function failParts(context: string): [err: string, step: string] {
+  const i = context.indexOf('\n\nLast step: ');
+  return i < 0 ? [context, ''] : [context.slice(0, i), context.slice(i + 2)];
+}
+
 /** An open ask's card: who, the kind line, the question, the actions, then why it can't or didn't send. */
 export function needCard(a: Ask, big = false): string {
   const s = sessionOf(a.sessionId), off = s ? cantReply(s) : null;
   const [icon, words, why] = kindOf(a);
-  const tone = clockStyle(minsSince(a.since)).tone === 'red' ? 'l' : 'w';
+  const tone = a.kind === 'failure' || clockStyle(minsSince(a.since)).tone === 'red' ? 'l' : 'w';
+  const end = a.kind === 'failure' ? `<span class="tm">${agoShort(minsSince(a.since))} ago</span>` : clock(a.since);
   let body = `<div class="q">${renderInline(a.question)}</div>`;
-  if (a.kind === 'failure') body += a.context ? `<div class="err">${esc(a.context)}</div>` : '';
+  if (a.kind === 'failure') {
+    const [err, step] = failParts(a.context);
+    body += (err ? `<div class="err">${esc(err)}</div>` : '') + (step ? `<div class="ctx">${esc(step)}</div>` : '');
+  }
   else if (a.kind === 'review') {
     const r = snapshot().reviews.find((x) => x.sessionId === a.sessionId && x.listening);
-    if (r) body += `<div class="ctx mono">${esc(homePath(r.file))}</div>`;
+    if (r || a.context) body += `<div class="ctx">${a.context ? `${renderInline(a.context)} ` : ''}${r ? `<span class="mono">${esc(homePath(r.file))}</span>` : ''}</div>`;
   } else if (a.context && a.context !== a.question) body += `<div class="ctx">${renderInline(a.context)}</div>`;
   const held = home.held.get(a.id);
   const reply = home.openReply.has(a.id) && !off
     ? `<div class="reply"><textarea data-for="${esc(a.id)}" rows="1" aria-label="Reply to ${esc(s?.name)}" placeholder="Reply to ${esc(s?.name)}. Enter to send, Shift+Enter for a new line"></textarea>${btn('send', 'Send', { ask: a.id }, 'send')}</div>`
     : '';
-  return `<article class="fc ${tone}" data-card="${esc(a.id)}">${who(a.sessionId, a.machine, clock(a.since))}
+  return `<article class="fc ${tone}" data-card="${esc(a.id)}">${who(a.sessionId, a.machine, end)}
     <div class="kind">${icon}${words}<span class="why">· ${why}</span></div>${body}
     <div class="acts">${quick(a, !!off, big)}<span class="sp"></span>${s ? openBtn(s.id) : ''}${btn('handled', 'Mark handled', { ask: a.id })}${a.itemId ? todoBtn(a.itemId) : ''}</div>
     ${off && a.kind !== 'review' ? `<div class="off">${esc(off)}</div>` : ''}${held ? `<div class="held" role="status">Not sent: ${esc(held)}</div>` : ''}${reply}</article>`;

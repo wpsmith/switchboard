@@ -6,6 +6,9 @@ import { registerView, snapshot } from '../router';
 import { esc } from '../format';
 import type { View } from '../router';
 
+/** The command signing in runs for a machine's AWS profile; Focus's sign-in card shows it too. */
+export const ssoCommand = (profile: string | undefined): string => (profile ? `aws sso login --profile ${profile}` : 'aws sso login');
+
 registerView('signin', (root, v: View) => {
   if (v.kind !== 'signin') return;
 
@@ -13,7 +16,7 @@ registerView('signin', (root, v: View) => {
   const machine = v.machine;
   const m = snapshot().machines.find((x) => x.id === machine);
   const profile = m?.awsProfile;
-  const command = profile ? `aws sso login --profile ${profile}` : 'aws sso login';
+  const command = ssoCommand(profile);
 
   root.innerHTML = `<div class="head">
       <div class="ttl">
