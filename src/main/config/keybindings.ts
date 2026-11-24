@@ -5,7 +5,15 @@ import path from 'node:path';
 import type { ConfigProblem, Keybinding } from '../../shared/types';
 import { CLAUDE_KEYBINDINGS } from '../commands/claude';
 import { HOME_KEYBINDINGS } from '../commands/home';
+import { searchEnabled } from '../search';
 import { appendToArray, parseJsonc } from './jsonc';
+
+/** Search (search spec 5.10): ⌘⇧F even while typing; ⌘G and ⇧⌘G only while a find state is on screen. ⌘F stays free. */
+export const SEARCH_KEYBINDINGS: Keybinding[] = [
+  { key: 'cmd+shift+f', command: 'search.open' },
+  { key: 'cmd+g', command: 'search.nextMatch', when: 'searchMarks' },
+  { key: 'cmd+shift+g', command: 'search.previousMatch', when: 'searchMarks' }
+];
 
 /** Spec 5.4's table (plan, Global Constraints), plus the bindings the other plans' commands bring. */
 export const DEFAULT_KEYBINDINGS: Keybinding[] = [
@@ -21,7 +29,8 @@ export const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: 'cmd+up', command: 'asks.previous', when: '!textInputFocus' },
   { key: 'cmd+down', command: 'asks.next', when: '!textInputFocus' },
   ...HOME_KEYBINDINGS, // ⌘1 to ⌘3 (home feed spec 5.7)
-  ...CLAUDE_KEYBINDINGS
+  ...CLAUDE_KEYBINDINGS,
+  ...(searchEnabled() ? SEARCH_KEYBINDINGS : [])
 ];
 
 const KEPT = 'Your last saved keyboard shortcuts are still in use.';

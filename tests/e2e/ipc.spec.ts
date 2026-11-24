@@ -5,6 +5,7 @@ import path from 'node:path';
 import { FIXTURE, launchFake, menuHookFile, type FakeApp } from './app';
 import { HOME_COMMANDS } from '../../src/main/commands/home';
 import type { Snapshot } from '../../src/shared/types';
+import type { InboxApi } from '../../src/shared/ipc';
 
 const { threads: _threads, ...SNAPSHOT } = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
 let f: FakeApp;
@@ -13,6 +14,22 @@ test.afterEach(async () => { await f?.close(); });
 test('window.inbox.getSnapshot() returns the FakeCore fixture', async () => {
   f = await launchFake();
   expect(await f.window.evaluate(() => (window as unknown as { inbox: { getSnapshot(): Promise<unknown> } }).inbox.getSnapshot())).toEqual(SNAPSHOT);
+});
+
+test('window.inbox.search finds a stored message on FakeCore, typo and all (search spec 5.9)', async () => {
+  f = await launchFake();
+  const r = await f.window.evaluate(async () => {
+    const inbox = (window as unknown as { inbox: InboxApi }).inbox;
+    const filters = { machine: 'all', where: 'all', since: 'any', messages: true, transcripts: true, toolOutput: false, removed: false } as const;
+    const res = await inbox.search(1, 'migratoin', filters);
+    const around = await inbox.getAround(res.groups[0].sessionId, res.groups[0].hits[0].key);
+    await inbox.cancelSearch(1);
+    return { res, around };
+  });
+  expect(r.res.id).toBe(1);
+  expect(r.res.groups.map((g) => [g.sessionId, g.hits.map((h) => h.key)])).toEqual([['5e550006-0000-4000-8000-000000000006', ['ae-d2-m']]]);
+  expect(r.res.machines.local).toEqual({ state: 'done', n: 1 });
+  expect(r.around.map((i) => i.id)).toEqual(['ae-d2-m', 'ae-d2-0']);
 });
 
 test('listCommands and executeCommand reach the FakeCore, and its call log records them', async () => {

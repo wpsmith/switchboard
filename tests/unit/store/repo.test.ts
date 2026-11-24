@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { openDb } from '../../../src/main/store/db';
+import type { DatabaseSync } from 'node:sqlite';
 import { FEED_MAX, FEED_SQL, Repo } from '../../../src/main/store/repo';
 import type { ThreadItem, Session, Ask, SavedAnswer, Review } from '../../../src/shared/types';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -208,11 +209,12 @@ describe('Repo', () => {
       };
       repo.upsertSession(s);
       // Back to the version 3 file an older build left behind.
-      db.exec(`ALTER TABLE sessions DROP COLUMN trashed_at; ALTER TABLE sessions DROP COLUMN seen_at;
+      db.exec(`DROP TABLE items_vocab; DROP TABLE items_fts; DROP TRIGGER items_fts_ai; DROP TRIGGER items_fts_ad;
+               ALTER TABLE sessions DROP COLUMN trashed_at; ALTER TABLE sessions DROP COLUMN seen_at;
                ALTER TABLE items DROP COLUMN mark; DROP INDEX items_ts; PRAGMA user_version = 3;`);
       db.close();
       const again = openDb(path);
-      expect((again.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(5);
+      expect((again.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(6);
       const r = new Repo(again);
       expect(r.listSessions()).toEqual([{ ...s, trashedAt: null, seenAt: 1_000 }]);
       r.upsertSession({ ...s, trashedAt: 5_000 });
@@ -343,6 +345,80 @@ describe('Repo', () => {
       } finally {
         cleanup();
       }
+    });
+  });
+
+  describe('search index and helpers (search T2)', () => {
+    const session = (id: string, machine = 'local', extra: Partial<Session> = {}): Session => ({
+      id, machine, name: id, cwd: `/Users/me/Projects/demo/${id}`, transcriptPath: `/Users/me/.claude/projects/demo/${id}.jsonl`,
+      pid: null, status: 'idle', target: { kind: 'none' }, muted: false, lastActivity: 1_000, ...extra
+    });
+    const item = (id: string, sessionId: string, kind: ThreadItem['kind'], ts: number, text = id): ThreadItem => ({ id, sessionId, kind, ts, text });
+    const fts = (db: DatabaseSync, match: string) =>
+      (db.prepare('SELECT rowid FROM items_fts WHERE items_fts MATCH ?').all(match) as { rowid: number }[]).length;
+
+    test('addItems indexes agent and user items only, and a duplicate addItems adds nothing to the index', () => {
+      const db = openDb(':memory:');
+      const repo = new Repo(db);
+      repo.addItems([item('a', 'api-7a', 'agent', 1, 'deploy finished'), item('u', 'api-7a', 'user', 2, 'deploy again'),
+        item('t', 'api-7a', 'tools', 3, 'Ran 1 tool: deploy'), item('g', 'api-7a', 'gap', 4, 'deploy gap')]);
+      expect(fts(db, 'deploy')).toBe(2);
+      expect(repo.addItems([item('a', 'api-7a', 'agent', 1, 'deploy finished')])).toBe(0);
+      expect(fts(db, 'deploy')).toBe(2);
+      expect(fts(db, 'finished')).toBe(1);
+      db.close();
+    });
+
+    test('pruneInactive removes the pruned rows from the index, and keeps the rest', () => {
+      const db = openDb(':memory:');
+      const repo = new Repo(db);
+      repo.upsertSession(session('old-3d', 'local', { lastActivity: 100 }));
+      repo.upsertSession(session('api-7a', 'local', { lastActivity: 9_000 }));
+      repo.addItems([item('o1', 'old-3d', 'agent', 50, 'stale cache note'), item('o2', 'old-3d', 'user', 60, 'cache please'),
+        item('k1', 'api-7a', 'agent', 8_000, 'fresh cache note')]);
+      expect(fts(db, 'cache')).toBe(3);
+      repo.pruneInactive(1_000);
+      expect(fts(db, 'cache')).toBe(1);
+      expect(fts(db, 'stale')).toBe(0);
+      expect(fts(db, 'fresh')).toBe(1);
+      db.close();
+    });
+
+    test('existingIds: the given ids that are stored, in one query', () => {
+      const repo = new Repo(openDb(':memory:'));
+      repo.addItems([item('a', 'api-7a', 'agent', 1), item('b', 'api-7a', 'user', 2)]);
+      expect(repo.existingIds(['a', 'x', 'b', 'a'])).toEqual(new Set(['a', 'b']));
+      expect(repo.existingIds([])).toEqual(new Set());
+      expect(repo.existingIds(["it's", '"q"'])).toEqual(new Set());
+    });
+
+    test('lastItemTs: the newest item of any session on the machine, or null', () => {
+      const repo = new Repo(openDb(':memory:'));
+      repo.upsertSession(session('api-7a', 'local'));
+      repo.upsertSession(session('docs-91', 'build-box'));
+      repo.upsertSession(session('eval-12', 'build-box'));
+      repo.upsertSession(session('web-b8', 'gpu-box'));
+      repo.addItems([item('a', 'api-7a', 'agent', 900), item('d1', 'docs-91', 'agent', 300), item('d2', 'docs-91', 'tools', 450),
+        item('e1', 'eval-12', 'user', 400)]);
+      expect(repo.lastItemTs('local')).toBe(900);
+      expect(repo.lastItemTs('build-box')).toBe(450);
+      expect(repo.lastItemTs('gpu-box')).toBeNull();
+      expect(repo.lastItemTs('nowhere')).toBeNull();
+    });
+
+    test('around: the item with the one before and the one after it, by (ts, rowid)', () => {
+      const repo = new Repo(openDb(':memory:'));
+      // Equal timestamps keep insertion order; another session's items never come in.
+      repo.addItems([item('a', 's', 'user', 10), item('b', 's', 'agent', 20), item('c', 's', 'agent', 20), item('d', 's', 'tools', 30),
+        item('x', 'other', 'agent', 20)]);
+      const ids = (sessionId: string, itemId: string) => repo.around(sessionId, itemId).map((i) => i.id);
+      expect(ids('s', 'b')).toEqual(['a', 'b', 'c']);
+      expect(ids('s', 'c')).toEqual(['b', 'c', 'd']);
+      expect(ids('s', 'a')).toEqual(['a', 'b']);
+      expect(ids('s', 'd')).toEqual(['c', 'd']);
+      expect(ids('s', 'gone')).toEqual([]);
+      expect(ids('other', 'b')).toEqual([]);
+      expect(repo.around('s', 'b')[1]).toMatchObject(item('b', 's', 'agent', 20));
     });
   });
 });

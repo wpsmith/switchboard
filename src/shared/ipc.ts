@@ -19,6 +19,7 @@ import type {
 } from './types';
 import type { CommandInfo, CommandResult, RunCommand } from './commands';
 import type { BackupInfo, SettingsFileRef, WriteResult } from './claude-settings';
+import type { SearchEvent, SearchFilters, SearchResults } from './search';
 
 /** Thread items per getThread page; a shorter page means the session's first item is in it. */
 export const THREAD_PAGE = 500;
@@ -96,7 +97,16 @@ export interface InboxApi {
   getKeybindings(): Promise<Keybinding[]>;
   /** Appends a binding to keybindings.json, keeping its comments. Rejects when the file doesn't parse. */
   addKeybinding(b: Keybinding): Promise<void>;
+  /**
+   * Search across sessions (search spec 5.9): the stored-message results at once; transcript hits follow as
+   * onSearchEvent events. It cancels any earlier id; events for an older id are dropped on both sides.
+   */
+  search(id: number, query: string, filters: SearchFilters): Promise<SearchResults>;
+  cancelSearch(id: number): Promise<void>;
+  /** The item, with the one before and the one after it. */
+  getAround(sessionId: string, itemId: string): Promise<ThreadItem[]>;
   onSnapshot(cb: (s: Snapshot) => void): () => void;
+  onSearchEvent(cb: (e: SearchEvent) => void): () => void;
   /** Main runs a `runsIn: 'renderer'` command in the window. */
   onRunCommand(cb: (c: RunCommand) => void): () => void;
   /** Main asks the window to open a session, for example from the menu bar or a panel (Ruling 24). */
@@ -119,7 +129,7 @@ export const NAVIGATE_CHANNEL = 'inbox:navigate';
 /** main -> renderer, carrying a RunCommand. */
 export const RUN_COMMAND_CHANNEL = 'inbox:runCommand';
 
-export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
+export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbox:searchEvent' : `inbox:${K}` } = {
   getSnapshot: 'inbox:getSnapshot',
   getThread: 'inbox:getThread',
   getFeed: 'inbox:getFeed',
@@ -164,7 +174,11 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   executeCommand: 'inbox:executeCommand',
   getKeybindings: 'inbox:getKeybindings',
   addKeybinding: 'inbox:addKeybinding',
-  onSnapshot: 'inbox:onSnapshot'
+  search: 'inbox:search',
+  cancelSearch: 'inbox:cancelSearch',
+  getAround: 'inbox:getAround',
+  onSnapshot: 'inbox:onSnapshot',
+  onSearchEvent: 'inbox:searchEvent'
 };
 
 /**

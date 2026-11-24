@@ -183,6 +183,11 @@
       "files": ["tests/integration/harness/**"],
       "int": "all", "accept": ["tests/acceptance/harness-remote.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts"]
     },
-    { "files": ["build/icon*", "scripts/make-icon.mjs", "scripts/eval-classifier.ts", "scripts/retag-versions.sh", "LICENSE", ".gitignore"], "_note": "no test covers these" }
+    { "files": ["build/icon*", "scripts/make-icon.mjs", "scripts/eval-classifier.ts", "scripts/retag-versions.sh", "LICENSE", ".gitignore"], "_note": "no test covers these" },
+    {
+      "files": ["src/shared/search-match.ts", "src/shared/search.ts", "src/main/search/**", "src/renderer/search/**"],
+      "unit": ["tests/unit/shared/search-match.test.ts", "tests/unit/shared/search.test.ts", "tests/unit/search/messages.test.ts", "tests/unit/search/service.test.ts", "tests/unit/renderer/search-state.test.ts"],
+      "accept": ["tests/acceptance/search.accept.spec.ts"]
+    }
   ]
 }
