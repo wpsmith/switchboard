@@ -2,6 +2,17 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.34.0] - 2026-11-24
+
+### Added
+
+- **settings:** Model settings picks the provider from one Model dropdown
+
+### Fixed
+
+- **settings:** The hook offer at launch shows in the main pane, not the Settings modal
+- **settings:** Claude settings shows its editor; screens keep scroll and focus; the hook only on its screen; no settings links in the sidebar
+
 ## [0.33.0] - 2026-11-24
 
 ### Added
