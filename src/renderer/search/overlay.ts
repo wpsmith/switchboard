@@ -21,7 +21,11 @@ function close(restore = true): void {
   const { wrap, back, unlisten } = overlay;
   overlay = null;
   unlisten();
-  // Don't cancel search state - keep it for reopening (spec 5.1)
+  // Cancel running search but keep results/query for reopening (spec 5.11)
+  const st = getState();
+  if (st.id > 0) {
+    void window.inbox.cancelSearch(st.id).catch(() => {});
+  }
   wrap.remove();
   if (restore && back instanceof HTMLElement && back.isConnected) back.focus();
 }
@@ -57,8 +61,11 @@ function updateSelection(st: SearchState): void {
   if (!overlay) return;
   const rows = overlay.list.querySelectorAll<HTMLElement>('[role=option]');
   rows.forEach((r, i) => {
-    const key = r.dataset.hit || r.dataset.expand || (r.classList.contains('seeall') ? 'see-all' : '');
-    r.setAttribute('aria-selected', String(key === st.sel));
+    // See-all row is selected when sel === null (spec 5.1)
+    const isSeeAll = r.classList.contains('seeall');
+    const key = r.dataset.hit || r.dataset.expand;
+    const isSelected = isSeeAll ? st.sel === null : key === st.sel;
+    r.setAttribute('aria-selected', String(isSelected));
     r.id = `r-${i}`;
   });
 
@@ -105,8 +112,8 @@ function handleEnter(cmdEnter: boolean): void {
     return;
   }
 
-  // Enter on see-all row
-  if (st.sel === null || st.sel === 'see-all') {
+  // Enter on see-all row (sel === null means see-all is selected)
+  if (st.sel === null) {
     close();
     openSearchView();
     return;
@@ -140,7 +147,14 @@ function handleClick(e: MouseEvent): void {
   // Click on row (hit or see-all)
   const row = target.closest<HTMLElement>('[role=option]');
   if (row) {
-    const key = row.dataset.hit || (row.classList.contains('seeall') ? 'see-all' : '');
+    // See-all row: set sel to null; hits/more: set to their key
+    if (row.classList.contains('seeall')) {
+      setSel(null);
+      handleEnter(false);
+      return;
+    }
+
+    const key = row.dataset.hit;
     if (key) {
       setSel(key);
       handleEnter(false);

@@ -50,6 +50,7 @@ function renderSnippet(hit: SearchHit, maxLen: number): string {
   return html;
 }
 
+// Renders search results as count + mstrip + rows. Caller must provide role="listbox" container.
 export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot): string {
   if (!st.results) {
     return renderEmpty(st);

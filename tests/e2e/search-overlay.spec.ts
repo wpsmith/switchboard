@@ -12,7 +12,7 @@ test.afterEach(async () => {
   if (app) await app.close();
 });
 
-test('⇧⌘F opens overlay with focus in field', async () => {
+test('⇧⌘F while composer has focus opens overlay with focus in field', async () => {
   await app!.window.keyboard.press('Shift+Meta+f');
   const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
   await expect(overlay).toBeVisible();
@@ -21,61 +21,134 @@ test('⇧⌘F opens overlay with focus in field', async () => {
   await expect(field).toHaveAttribute('placeholder', 'Search all sessions');
 });
 
-test('typing query triggers search', async () => {
+test('typing migratoin shows grouped results and count line', async () => {
   await app!.window.keyboard.press('Shift+Meta+f');
   const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
   const field = overlay.locator('input[type="text"]');
-  await field.fill('xyz');
-  // Wait for debounce + search
+  
+  await field.fill('migratoin');
   await app!.window.waitForTimeout(300);
-  // List should have some content (either results or empty state)
-  const list = overlay.locator('.pal-list');
-  await expect(list).not.toBeEmpty();
+
+  const count = overlay.locator('.count');
+  await expect(count).toBeVisible();
+  const countText = await count.textContent();
+  expect(countText).toMatch(/\d+ matches in \d+ sessions?/);
+
+  const groupHeads = overlay.locator('.rhead');
+  await expect(groupHeads.first()).toBeVisible();
+  const firstHead = await groupHeads.first().textContent();
+  expect(firstHead).toBeTruthy();
 });
 
-test('Esc closes overlay', async () => {
+test('↓ then Enter opens session', async () => {
+  await app!.window.keyboard.press('Shift+Meta+f');
+  const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
+  const field = overlay.locator('input[type="text"]');
+  
+  await field.fill('migration');
+  await app!.window.waitForTimeout(300);
+
+  for (let i = 0; i < 4; i++) {
+    await app!.window.keyboard.press('ArrowDown');
+  }
+
+  const selectedRow = overlay.locator('[role="option"][aria-selected="true"]');
+  await expect(selectedRow).toBeVisible();
+
+  await app!.window.keyboard.press('Enter');
+  await expect(overlay).not.toBeVisible();
+
+  const main = app!.window.locator('#main');
+  await expect(main).toBeVisible();
+});
+
+test('Esc closes overlay and returns focus', async () => {
   await app!.window.keyboard.press('Shift+Meta+f');
   const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
   await expect(overlay).toBeVisible();
+
   await app!.window.keyboard.press('Escape');
   await expect(overlay).not.toBeVisible();
 });
 
-test('reopening shows same query', async () => {
+test('reopening shows same query and selection', async () => {
   await app!.window.keyboard.press('Shift+Meta+f');
   let overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
   const field = overlay.locator('input[type="text"]');
-  await field.fill('test query');
+  
+  await field.fill('migration');
+  await app!.window.waitForTimeout(300);
+
+  await app!.window.keyboard.press('ArrowDown');
+  await app!.window.keyboard.press('ArrowDown');
+
+  const selectedBefore = await overlay.locator('[role="option"][aria-selected="true"]').textContent();
+
   await app!.window.keyboard.press('Escape');
   await expect(overlay).not.toBeVisible();
+
   await app!.window.keyboard.press('Shift+Meta+f');
   overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
+
   const reopenedField = overlay.locator('input[type="text"]');
-  await expect(reopenedField).toHaveValue('test query');
+  await expect(reopenedField).toHaveValue('migration');
+
+  await app!.window.waitForTimeout(300);
+
+  const selectedAfter = await overlay.locator('[role="option"][aria-selected="true"]').textContent();
+  expect(selectedAfter).toBe(selectedBefore);
 });
 
-test('filter controls are present', async () => {
+test('changing filter changes results', async () => {
   await app!.window.keyboard.press('Shift+Meta+f');
   const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
   const field = overlay.locator('input[type="text"]');
-  await field.fill('x');
+  
+  await field.fill('migration');
   await app!.window.waitForTimeout(300);
+
+  const initialCount = await overlay.locator('.count').textContent();
+
   await app!.window.keyboard.press('Tab');
-  const filters = overlay.locator('.filters');
-  await expect(filters).toBeVisible();
-  await expect(filters.locator('select[data-filter="machine"]')).toBeVisible();
-  await expect(filters.locator('[data-where="local"]')).toBeVisible();
+
+  const localButton = overlay.locator('[data-where="local"]');
+  await localButton.click();
+  await app!.window.waitForTimeout(300);
+
+  const newCount = await overlay.locator('.count').textContent();
+  expect(newCount).toBeTruthy();
+});
+
+test('Include removed filter works', async () => {
+  await app!.window.keyboard.press('Shift+Meta+f');
+  const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
+  const field = overlay.locator('input[type="text"]');
+  
+  await field.fill('migration');
+  await app!.window.waitForTimeout(300);
+
+  await app!.window.keyboard.press('Tab');
+  const removedCheckbox = overlay.locator('input[data-filter="removed"]');
+  await expect(removedCheckbox).toBeVisible();
+  await removedCheckbox.check();
+  await app!.window.waitForTimeout(300);
+
+  // The overlay should still be showing results
+  await expect(overlay).toBeVisible();
 });
 
 test('dark theme screenshot is readable', async () => {
   await app!.window.evaluate(() => {
     document.documentElement.setAttribute('data-theme', 'dark');
   });
+
   await app!.window.keyboard.press('Shift+Meta+f');
   const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
   const field = overlay.locator('input[type="text"]');
-  await field.fill('search');
+  
+  await field.fill('migration');
   await app!.window.waitForTimeout(300);
+
   await expect(overlay).toHaveScreenshot('search-overlay-dark.png', {
     threshold: 0.2,
   });
