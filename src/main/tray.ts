@@ -14,7 +14,7 @@ export function trayTitle(s: Snapshot): string {
 
 /**
  * The menu bar dropdown: a downloaded update's offer (spec 6.12), open asks oldest first, then Open Switchboard,
- * Mute sounds (spec 6.9), Check for updates and Quit.
+ * Mute sounds (spec 6.9), Check for updates, Install or Uninstall the switchboard command (spec 5.5) and Quit.
  */
 export function trayMenu(
   s: Snapshot,
@@ -24,6 +24,7 @@ export function trayMenu(
     setSoundsOn(on: boolean): void;
     checkForUpdates(): void;
     installUpdate(when: 'now' | 'quit' | 'later'): void;
+    runCommand(id: string): void;
     quit(): void;
   }
 ): MenuItemConstructorOptions[] {
@@ -52,6 +53,9 @@ export function trayMenu(
     // Electron flips `checked` before calling click, so the item already holds the new state.
     { label: 'Mute sounds', type: 'checkbox', checked: !s.settings.notify.soundsOn, click: (item) => act.setSoundsOn(!item.checked) },
     { label: 'Check for updates', click: () => act.checkForUpdates() },
+    s.settings.cli.installed === true
+      ? { label: 'Uninstall the switchboard command', click: () => act.runCommand('app.uninstallCommand') }
+      : { label: 'Install the switchboard command', click: () => act.runCommand('app.installCommand') },
     { type: 'separator' },
     { label: 'Quit', click: () => act.quit() }
   ];

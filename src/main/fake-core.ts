@@ -11,6 +11,7 @@ import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
 import { settingsFileNames } from './launch/settings-files';
 import { deepMerge, FEED_MAX } from './store/repo';
+import { INSTALLED } from './cli/install';
 
 export interface FakeCall {
   method: keyof CoreApi;
@@ -38,6 +39,8 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * The home feed (Task 5): getFeed serves the optional `feed`; markSeen and setViewing raise seenAt, as Core does.
  * With `closeOnAnswer`, send (with an ask) and answerOption mark the ask answered, and markHandled marks it handled.
  * Tests push Snapshot changes in with `patch`.
+ * The terminal command (Task 8): app.installCommand notes the install with Undo, app.uninstallCommand clears the note;
+ * a cli.shortName found in the optional `cliConflicts` (name -> what it is) notes the conflict, as Core's shell check does.
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -58,10 +61,15 @@ export class FakeCore {
     checks: Record<MachineId, MachineState> = {},
     models: { setups?: ModelSetup[]; hfModels?: HfModel[]; quants?: Record<string, string[]> } = {},
     claudeFiles: string[] = [],
-    home: { feed?: FeedEntry[]; closeOnAnswer?: boolean } = {}
+    home: { feed?: FeedEntry[]; closeOnAnswer?: boolean } = {},
+    cliConflicts: Record<string, string> = {}
   ) {
     registerClaudeCommands(this.commands);
     registerHomeCommands(this.commands);
+    const setCli = (installed: boolean, cliNote: Snapshot['cliNote']): void =>
+      this.patch({ settings: deepMerge(this.snap.settings, { cli: { installed } }), cliNote });
+    this.commands.register({ id: 'app.installCommand', title: 'App: Install the switchboard Command', category: 'App', runsIn: 'main', run: async () => setCli(true, { text: INSTALLED, undo: true }) });
+    this.commands.register({ id: 'app.uninstallCommand', title: 'App: Uninstall the switchboard Command', category: 'App', runsIn: 'main', run: async () => setCli(false, undefined) });
     const setups = [...(models.setups ?? [])];
     const sent = async (): Promise<SendResult> => sendResult;
     const nothing = async (): Promise<void> => {};
@@ -170,7 +178,9 @@ export class FakeCore {
       updateSettings: async (patch) => {
         const settings = deepMerge(this.snap.settings, patch);
         const machines = this.snap.machines.map((m) => (m.id === 'local' ? m : { ...m, enabled: settings.hosts[m.id] ?? m.enabled }));
-        this.snap = { ...this.snap, settings, machines };
+        const n = patch.cli?.shortName, what = typeof n === 'string' ? cliConflicts[n] : undefined;
+        const cli = patch.cli && 'shortName' in patch.cli ? { cliNote: what ? { text: `\`${n}\` is already ${what}`, undo: false } : undefined } : {};
+        this.snap = { ...this.snap, settings, machines, ...cli };
         this.emitter.emit('snapshot', this.snap);
       },
       onSnapshot: (cb) => {
@@ -229,8 +239,9 @@ export class FakeCore {
       claudeFiles?: string[];
       feed?: FeedEntry[];
       closeOnAnswer?: boolean;
+      cliConflicts?: Record<string, string>;
     };
-    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer });
+    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, cliConflicts, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer }, cliConflicts);
   }
 }

@@ -8,7 +8,7 @@ import type { Ask, Machine, Snapshot } from '../../src/shared/types';
 const FIXTURE: Snapshot = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/snapshot-core.json'), 'utf8'));
 const ask = (i: number, since = i): Ask => ({ ...FIXTURE.asks[0], id: `x${i}`, since });
 const machine = (id: string, state: Machine['state']): Machine => ({ id, label: id, state, since: 0, enabled: true });
-const actions = () => ({ openAsk: vi.fn(), open: vi.fn(), setSoundsOn: vi.fn(), checkForUpdates: vi.fn(), installUpdate: vi.fn(), quit: vi.fn() });
+const actions = () => ({ openAsk: vi.fn(), open: vi.fn(), setSoundsOn: vi.fn(), checkForUpdates: vi.fn(), installUpdate: vi.fn(), runCommand: vi.fn(), quit: vi.fn() });
 
 describe('trayTitle', () => {
   test('counts open asks plus signed-out machines', () => {
@@ -29,15 +29,23 @@ describe('trayTitle', () => {
 });
 
 describe('trayMenu', () => {
-  test('lists open asks oldest first, then Open Switchboard, Mute sounds, Check for updates and Quit', () => {
+  test('lists open asks oldest first, then Open Switchboard, Mute sounds, Check for updates, Install and Quit', () => {
     const labels = trayMenu(FIXTURE, actions()).map((i) => i.type === 'separator' ? '---' : i.label);
     expect(labels).toEqual([
       'claymore-b8: Which SMTP port should Mailpit use locally, 1025 or 2525?',
       'stretch-3f: Should the permit export include cancelled works?',
       'cutlass: Review the filters panel layouts in Lavish',
       'product-cutlass-dashboard: Which Jira project key should the epic links use, CUT or PCD?',
-      '---', 'Open Switchboard', 'Mute sounds', 'Check for updates', '---', 'Quit'
+      '---', 'Open Switchboard', 'Mute sounds', 'Check for updates', 'Install the switchboard command', '---', 'Quit'
     ]);
+  });
+
+  test('Install runs app.installCommand; once installed, the item is Uninstall (spec 5.5)', () => {
+    const a = actions();
+    const pick = (s: Snapshot, label: string) => trayMenu(s, a).find((i) => i.label === label)!.click!({} as never, undefined, {} as never);
+    pick(FIXTURE, 'Install the switchboard command');
+    pick({ ...FIXTURE, settings: { ...FIXTURE.settings, cli: { ...FIXTURE.settings.cli, installed: true } } }, 'Uninstall the switchboard command');
+    expect(a.runCommand.mock.calls).toEqual([['app.installCommand'], ['app.uninstallCommand']]);
   });
 
   test('says nothing is waiting when there are no asks', () => {

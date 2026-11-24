@@ -309,7 +309,7 @@ function registerPanelIpc(api: CoreApi): void {
  * The real Core, or a FakeCore from SWITCHBOARD_FAKE for e2e tests. `started` settles when Core's start
  * (the first-launch import, then the first poll) is done; the window needn't wait for it (Ruling 33).
  */
-async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
+async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afterWindow?: () => void }> {
   const fake = fakeFixture(process.env, app.isPackaged); // the only branch that opens the inbox:__* test channels
   if (fake) {
     // The fake only edits a settings.json the test made; without one, nothing needs replacing.
@@ -380,7 +380,9 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     connect,
     copy: (text) => clipboard.writeText(text),
     updates: updater ?? undefined,
-    models
+    models,
+    // Only a packaged app has a bundle; ensureCli also needs it under /Applications (spec 5.5).
+    cli: { bundle: app.isPackaged ? bundlePath(app.getPath('exe')) : null, binDirs: paths.cliBinDirs, shell: paths.shell }
   });
   installWakeHandler(core.monitors); // a wake from sleep probes every remote machine at once (Ruling 5)
   // Only one instance runs (the lock below), so a socket file left here is stale from a crash.
@@ -399,7 +401,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void> }> {
     await core.stop();
     await hooks.close();
   };
-  return { api: core.api, started: core.start() };
+  return { api: core.api, started: core.start(), afterWindow: () => void core.ensureCli() };
 }
 
 /**
@@ -453,6 +455,7 @@ function startTray(api: CoreApi): void {
           setSoundsOn: (on) => void api.updateSettings({ notify: { soundsOn: on } }),
           checkForUpdates: () => void api.checkForUpdates().catch(report),
           installUpdate: (when) => void api.installUpdate(when).catch(report),
+          runCommand: (id) => void api.executeCommand(id, {}).then((r) => r.ok || report(r.error)),
           quit: () => app.quit()
         })
       )
@@ -501,7 +504,7 @@ if (!app.requestSingleInstanceLock()) {
       // Opened from the Dock, the app gets launchd's minimal PATH, without tmux, claude, herdr, aws or lavish-axi.
       // Only the installed app: dev runs start from a shell, and test runs put their stubs first on PATH.
       if (app.isPackaged) process.env.PATH = mergePath(await loginPath(), process.env.PATH, app.getPath('home'));
-      const { api, started } = await startCore();
+      const { api, started, afterWindow } = await startCore();
       started.catch(fail);
       coreApi = api;
       registerIpc(api);
@@ -510,6 +513,7 @@ if (!app.requestSingleInstanceLock()) {
       api.onSnapshot((s) => panels.sync(new Set(s.asks.filter((a) => a.state === 'open').map((a) => a.id))));
       startTray(api);
       showWindow((await offerHookSetup(api)) ? 'hook-setup' : undefined);
+      afterWindow?.(); // the command's install check starts login shells: not before the window is up
     })
     .catch(fail);
 }
