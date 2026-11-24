@@ -3,14 +3,15 @@
 // and from the "Replace notify.sh…" button in Notification settings. At any start it also opens when
 // Switchboard's hook there runs another copy of the app (final review I9), to update it.
 import { esc } from '../format';
-import { navigate, refresh, registerView, snapshot } from '../router';
+import { mainView, navigate, refresh, registerView, snapshot } from '../router';
 import { openAsks } from './sidebar';
 
 type Plan = Awaited<ReturnType<Window['inbox']['hookPlan']>>;
 let state: { plan?: Plan; backupPath?: string; error?: string; busy?: boolean } = {};
 let drawn = ''; // a redraw would drop keyboard focus from the buttons
 
-if (location.hash === '#hook-setup') navigate({ kind: 'hook' });
+// At launch it's the main pane's, not the Settings modal's: an offer, not something that holds up the window.
+if (location.hash === '#hook-setup') navigate({ kind: 'hook' }, true);
 
 registerView('hook', (root) => {
   if (!root.querySelector('.hooks')) {
@@ -70,7 +71,9 @@ document.addEventListener('click', (e) => {
       .catch(fail);
   } else {
     void offered().catch(console.error);
+    // From the launch offer, on to the inbox; from Notifications (in the modal), back there.
+    if (mainView()?.kind !== 'hook') return navigate({ kind: 'notif' });
     const s = snapshot(), id = openAsks(s).find((a) => a.sessionId)?.sessionId ?? s.sessions[0]?.id;
-    navigate(id ? { kind: 'session', id, tab: 'thread' } : { kind: 'notif' });
+    navigate(id ? { kind: 'session', id, tab: 'thread' } : { kind: 'home' });
   }
 });

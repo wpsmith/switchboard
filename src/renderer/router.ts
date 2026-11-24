@@ -42,13 +42,13 @@ export function registerModal(m: (v: View | null) => HTMLElement | null): void {
 }
 
 /**
- * A settings screen opens the modal on it; any other view goes to the main pane and closes the modal, unless
- * `keepSettings` (the first view, under a settings screen opened at launch).
+ * A settings screen opens the modal on it, unless `inMain`: the hook offer at launch shows in the main pane, so the
+ * window stays usable. Any other view goes to the main pane and closes the modal.
  */
-export function navigate(v: View, keepSettings = false): void {
-  if (isSettings(v.kind)) settings = v;
+export function navigate(v: View, inMain = false): void {
+  if (isSettings(v.kind) && !inMain) settings = v;
   else {
-    if (!keepSettings) settings = null;
+    settings = null;
     view = v;
   }
   refresh();
