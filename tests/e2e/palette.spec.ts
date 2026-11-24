@@ -3,9 +3,12 @@
 // keybindings.json itself is covered by tests/unit/config/keybindings.test.ts and the Core unit test.
 import { test, expect } from '@playwright/test';
 import { execFile } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { launchFake, type FakeApp } from './app';
+import os from 'node:os';
+import { FIXTURE, launchFake, type FakeApp } from './app';
+import type { Session, Snapshot, ThreadItem } from '../../src/shared/types';
 
 const CLAYMORE = '5e550001-0000-4000-8000-000000000001';
 const STRETCH = '5e550002-0000-4000-8000-000000000002';
@@ -23,8 +26,11 @@ const CLI = path.resolve(import.meta.dirname, '../../out/cli/switchboard.js');
 /** Runs the built `switchboard` command against this app's socket (plan Task 7). */
 const fromCli = (...argv: string[]) => promisify(execFile)(process.execPath, [CLI, ...argv], { env: { ...process.env, SWITCHBOARD_DATA_DIR: f.dataDir }, timeout: 20_000 });
 
-test.beforeEach(async () => {
-  f = await launchFake();
+// A test tagged @messages runs on messagesFixture(); one tagged @search-off, without search (rule R4).
+test.beforeEach(async ({}, info) => {
+  f = await (info.tags.includes('@messages') ? launchFake(messagesFixture())
+    : info.tags.includes('@search-off') ? launchFake(FIXTURE, [], { SWITCHBOARD_SEARCH: '0' })
+    : launchFake());
   await expect(f.window.locator('.head .name')).not.toBeEmpty();
 });
 test.afterEach(async () => f?.close());
@@ -206,64 +212,87 @@ test('Open Keyboard Shortcuts: click a row, press ⌘⇧L, and it is added to ke
   await expect.poll(executed).toContain('app.focus');
 });
 
-test.fixme('% in quick open searches messages: lists one row per session with match count', async () => {
+// --- `%` in quick open (search spec 5.1) ---
+
+/**
+ * The default fixture plus build-box and two agents with messages to find: api-7a (This Mac) mentions
+ * "migration" twice and "rate" once, eval-12 (build-box) mentions "rate". ae-d2's one migration message is older.
+ */
+function messagesFixture(): string {
+  const base = JSON.parse(fs.readFileSync(FIXTURE, 'utf8')) as Snapshot & { threads: Record<string, ThreadItem[]> };
+  const T = 1794668400000, MIN = 60_000; // ae-d2's newest item
+  const agent = (name: string, machine: string, word: string, pid: number, pane: string): Session => ({
+    id: name, machine, name, cwd: `/Users/me/Projects/demo/${word}`, transcriptPath: `/Users/me/.claude/projects/-Users-me-Projects-demo-${word}/${name}.jsonl`,
+    pid, status: 'idle', target: { kind: 'tmux', machine, pane, label: `${word}:0` }, muted: false, lastActivity: T + 30 * MIN
+  });
+  const msg = (sessionId: string, n: number, kind: ThreadItem['kind'], mins: number, text: string): ThreadItem => ({ id: `${sessionId}-${n}`, sessionId, kind, ts: T + mins * MIN, text });
+  const fixture = {
+    ...base,
+    machines: [...base.machines, { id: 'build-box', label: 'build-box', state: 'connected', since: T, enabled: true }],
+    sessions: [...base.sessions, agent('api-7a', 'local', 'api', 52001, '%8'), agent('eval-12', 'build-box', 'eval', 52002, '%9')],
+    threads: {
+      ...base.threads,
+      'api-7a': [
+        msg('api-7a', 0, 'user', 10, 'Write the migration for the orders table.'),
+        msg('api-7a', 1, 'agent', 20, 'The orders migration is written and passes on a copy of staging.'),
+        msg('api-7a', 2, 'agent', 30, 'Added a rate limit of 50 requests a second to the export.')
+      ],
+      'eval-12': [msg('eval-12', 0, 'agent', 25, 'The failure rate fell to 2% after the retry fix.')]
+    }
+  };
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-quick-search-')), 'snapshot.json');
+  fs.writeFileSync(file, JSON.stringify(fixture));
+  return file;
+}
+
+const ttls = () => rows().locator('.ttl').allTextContents();
+
+test('% migratoin lists one row per session, its best match with "+N" for the rest and its time', { tag: '@messages' }, async () => {
   await f.window.keyboard.press('Meta+P');
-  await field().fill('% migration');
-
-  // Poll until search results appear (not agent rows)
-  await expect(async () => {
-    const hasDir = await rows().first().locator('.dir').count();
-    expect(hasDir).toBe(0); // Search results don't have .dir, agents do
-  }).toPass({ timeout: 2000 });
-
-  // Should show search result with migration text
-  await expect(rows().first()).toContainText('migration');
+  await field().fill('% migratoin');
+  await expect(field()).toHaveAttribute('aria-label', 'Search messages');
+  await expect.poll(ttls).toEqual(['api-7a', 'ae-d2']); // newest first, the typo and all
+  const [top, next] = [rows().nth(0), rows().nth(1)];
+  await expect(top.locator('.snip')).toHaveText('message · Claude · The orders migration is written and passes on a copy of staging.');
+  await expect(top.locator('.snip mark')).toHaveText('migration');
+  await expect(top.locator('.more')).toHaveText('+1');
+  await expect(top.locator('.tag')).toHaveText(/^\d\d:\d\d$/);
+  await expect(top).toHaveAttribute('aria-selected', 'true');
+  await expect(next.locator('.more')).toHaveCount(0);
+  await expect(next.locator('.snip')).toContainText('The asset table migration is written');
 });
 
-test.fixme('% with m: filter shows only specified machine', async () => {
+test('% rate m:build-box shows only build-box', { tag: '@messages' }, async () => {
   await f.window.keyboard.press('Meta+P');
-  await field().fill('% rate m:local');
-
-  // Poll for search results
-  await expect(async () => {
-    const count = await rows().count();
-    expect(count).toBeGreaterThan(0);
-    const hasDir = await rows().first().locator('.dir').count();
-    expect(hasDir).toBe(0);
-  }).toPass({ timeout: 2000 });
+  await field().fill('% rate');
+  await expect.poll(ttls).toEqual(expect.arrayContaining(['api-7a', 'eval-12']));
+  await field().fill('% rate m:build-box');
+  await expect.poll(ttls).toEqual(['eval-12']);
+  await expect(rows().first().locator('.mlabel')).toHaveText('build-box');
+  await expect(rows().first().locator('.snip mark')).toHaveText('rate');
 });
 
-test.fixme('% quick open: Enter opens the top result at its match', async () => {
+test('% quick open: Enter opens the top result at its match', { tag: '@messages' }, async () => {
   await f.window.keyboard.press('Meta+P');
-  await field().fill('% migration');
-
-  // Wait for search results
-  await expect(async () => {
-    const hasDir = await rows().first().locator('.dir').count();
-    expect(hasDir).toBe(0);
-  }).toPass({ timeout: 2000 });
-
+  await field().fill('% migratoin');
+  await expect.poll(ttls).toEqual(['api-7a', 'ae-d2']);
   await f.window.keyboard.press('Enter');
   await expect(palette()).toHaveCount(0);
-  // Should have opened a session
-  await expect(f.window.locator('.head .name')).not.toBeEmpty();
+  await expect(f.window.locator('.main .head .name')).toHaveText('api-7a');
+  await expect(f.window.locator('#msg-api-7a-1')).toHaveClass(/\bflash\b/);
 });
 
-test('% quick open: ⌘↵ calls openSearchView with tokens as filters', async () => {
+test('% quick open: ⌘↵ opens the Search view with the words, the tokens becoming its filters', async () => {
   await f.window.keyboard.press('Meta+P');
   await field().fill('% rate m:local');
-  await f.window.waitForTimeout(300);
-
   await f.window.keyboard.press('Meta+Enter');
   await expect(palette()).toHaveCount(0);
-  // Should have called openSearchView (via search.openView command)
-  await expect.poll(executed).toContain('search.openView');
+  await expect.poll(() => callsOf('executeCommand')).toContainEqual({ method: 'executeCommand', args: ['search.openView', { query: 'rate' }] });
 });
 
 test('quick open placeholder mentions % when search is available', async () => {
   await f.window.keyboard.press('Meta+P');
-  const input = field();
-  await expect(input).toHaveAttribute('placeholder', 'Search agents by name, or start with % to search messages');
+  await expect(field()).toHaveAttribute('placeholder', 'Search agents by name, or start with % to search messages');
 });
 
 test('quick open no-match mentions % when search is available', async () => {
@@ -272,11 +301,20 @@ test('quick open no-match mentions % when search is available', async () => {
   await expect(palette().locator('.none')).toHaveText('No matching agents. Type % to search messages, > for commands.');
 });
 
-test('% alone shows empty search results', async () => {
+test('% alone shows the tips, and words that match nothing say so', async () => {
   await f.window.keyboard.press('Meta+P');
+  await field().fill('%');
+  await expect(palette().locator('.none')).toHaveText('Typos are fine: migratoin finds migration.Words can be in any order.');
+  await field().fill('% xyzzyplugh');
+  await expect(palette().locator('.none')).toHaveText('No matches for “xyzzyplugh”');
+  await expect(rows()).toHaveCount(0);
+});
+
+test('without search (its dark launch), % is not a mode and the copy stays as it was', { tag: '@search-off' }, async () => {
+  await f.window.keyboard.press('Meta+P');
+  await expect(field()).toHaveAttribute('placeholder', 'Search agents by name');
   await field().fill('% migration');
-  await f.window.waitForTimeout(300);
-  // Should trigger search mode
-  const list = palette().locator('.pal-list');
-  await expect(list).toBeVisible();
+  await expect(field()).toHaveAttribute('aria-label', 'Type an agent name');
+  await expect(palette().locator('.none')).toHaveText('No matching agents. Type > for commands.');
+  expect(await callsOf('search')).toEqual([]);
 });

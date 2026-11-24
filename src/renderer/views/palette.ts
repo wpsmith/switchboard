@@ -10,11 +10,11 @@ import { context, execute } from '../commands';
 import { fuzzyScore } from '../fuzzy';
 import { effective, formatKey, keyOf, resolveKey } from '../keys';
 import { agentOrder } from './trash';
-import { parseTokens } from '../../shared/search-match';
-import { getState, setQuery, setFilters, onChange } from '../search/state';
+import { parseTokens, queryWords } from '../../shared/search-match';
+import { getState, setSearch, onChange } from '../search/state';
 import { openHit } from '../search/find';
 import { openSearchView } from '../search/view';
-import { ROLE_WORDS } from '../../shared/search';
+import { DEFAULT_FILTERS, ROLE_WORDS, type SearchHit } from '../../shared/search';
 
 // --- keybindings ---
 
@@ -148,101 +148,79 @@ function agentItems(q: string, snap: Snapshot): Item[] {
     }));
 }
 
+/** `%` in quick open (search spec 5.1): one row per session, its best hit on one line, "+N" for the rest, the hit's time. */
 function searchItems(): Item[] {
   const st = getState();
   if (!st.results) return [];
-
   const snap = snapshot();
-  const items: Item[] = [];
-
-  // One row per session, showing best hit
-  for (const group of st.results.groups) {
-    if (group.hits.length === 0) continue;
-
-    const session = snap.sessions.find(s => s.id === group.sessionId);
-    if (!session) continue;
-
-    const hit = group.hits[0];
-    const remaining = group.hits.length - 1;
-    const machineLabel = snap.machines.find(m => m.id === session.machine)?.label ?? session.machine;
-
-    // Render snippet (90 chars for flat mode)
-    const { text, ranges, before, after } = hit.snippet;
-    const truncated = text.slice(0, 90);
-    const truncRanges = ranges
-      .map(([a, b]) => [a, Math.min(b, 90)] as [number, number])
-      .filter(([a, b]) => a < 90 && b > 0);
-
-    let snip = '';
-    if (before) snip += '… ';
-    let pos = 0;
-    for (const [start, end] of truncRanges) {
-      if (start > pos) snip += esc(truncated.slice(pos, start));
-      snip += `<mark>${esc(truncated.slice(start, end))}</mark>`;
-      pos = end;
-    }
-    if (pos < truncated.length) snip += esc(truncated.slice(pos));
-    if (after || text.length > 90) snip += ' …';
-
-    const roleWord = ROLE_WORDS[hit.role];
-    const kind = hit.source === 'message' ? 'message' : 'transcript';
-    const plusN = remaining > 0 ? ` (+${remaining})` : '';
-
-    // Palette row format: flat structure like agent rows
-    items.push({
-      html: `<span class="ttl">${esc(session.name)}${plusN}</span><span class="snip">${kind} · ${roleWord} · ${snip}</span>${session.machine === 'local' ? '' : `<span class="mlabel">${esc(machineLabel)}</span>`}`,
-      run: () => {
-        close();
-        const words = st.query.split(/\s+/).filter(Boolean);
-        openHit(hit, group, words, 'quick');
-      }
-    });
-  }
-
-  return items;
+  const words = queryWords(st.query);
+  return st.results.groups.flatMap((group) => {
+    const session = snap.sessions.find((s) => s.id === group.sessionId), hit = group.hits[0];
+    if (!session || !hit) return [];
+    const label = snap.machines.find((m) => m.id === session.machine)?.label ?? session.machine;
+    const more = group.hits.length - 1;
+    return [{
+      html: `<span class="ttl">${esc(session.name)}</span><span class="snip">${esc(hit.source)} · ${esc(ROLE_WORDS[hit.role])} · ${snipHtml(hit.snippet, SNIP_QUICK)}</span>${more > 0 ? `<span class="more">+${more}</span>` : ''}<span class="tag">${esc(hhmm(hit.ts))}</span>${session.machine === 'local' ? '' : `<span class="mlabel">${esc(label)}</span>`}`,
+      run: () => openHit(hit, group, words, 'quick')
+    }];
+  });
 }
 
+const SNIP_QUICK = 90; // characters of snippet `%` shows (plan Global Constraints)
+
+/** The snippet cut to `max` characters, its matches as <mark>, "…" where text was cut. */
+function snipHtml(sn: SearchHit['snippet'], max: number): string {
+  const text = sn.text.slice(0, max);
+  let out = sn.before ? '… ' : '', pos = 0;
+  for (const [a, b] of sn.ranges) {
+    if (a >= text.length || a < pos) continue;
+    const end = Math.min(b, text.length);
+    out += `${esc(text.slice(pos, a))}<mark>${esc(text.slice(a, end))}</mark>`;
+    pos = end;
+  }
+  return out + esc(text.slice(pos)) + (sn.after || sn.text.length > max ? ' …' : '');
+}
+
+/** True when text starting with "%" searches messages: only with search on (rule R4, the dark launch). */
+const searchMode = (text: string): boolean => !!pal?.cmds.some((c) => c.id === 'search.open') && text.startsWith('%');
+
+/** Hands what follows "%" to the shared search state: the words and, from its tokens, the filters. */
+function typeSearch(): void {
+  if (!pal || !searchMode(pal.input.value)) return;
+  const { query, filters } = parseTokens(pal.input.value.slice(1).trim(), snapshot().machines);
+  const next = { ...DEFAULT_FILTERS, ...filters }, st = getState();
+  if (query === st.query && JSON.stringify(next) === JSON.stringify(st.filters)) return;
+  setSearch(query, next);
+}
+
+/**
+ * Draws the list from the field and, for "%", the search state. It only reads: the field's input hands
+ * text to the search state (typeSearch), whose changes come back here, so state written here would loop.
+ */
 function paint(): void {
   if (!pal) return;
-  const text = pal.input.value, commands = text.startsWith('>'), search = text.startsWith('%');
+  const text = pal.input.value, commands = text.startsWith('>'), search = searchMode(text);
   const q = commands || search ? text.slice(1).trim() : text.trim();
-
-  if (search) {
-    pal.input.setAttribute('aria-label', 'Search messages');
-    pal.list.setAttribute('aria-label', 'Search results');
-
-    // Parse tokens and update search state
-    const snap = snapshot();
-    const { query, filters } = parseTokens(q, snap.machines);
-    setQuery(query);
-    if (Object.keys(filters).length > 0) {
-      setFilters(filters);
-    }
-
-    // Items come from search state
-    pal.items = searchItems();
-  } else {
-    pal.input.setAttribute('aria-label', commands ? 'Type a command' : 'Type an agent name');
-    pal.list.setAttribute('aria-label', commands ? 'Commands' : 'Agents');
-    pal.items = commands ? commandItems(q) : agentItems(q, snapshot());
-  }
-  pal.sel = 0;
-
-  // Check if search is available
-  const hasSearch = pal.cmds.some(c => c.id === 'search.open');
-  const noMatchMsg = commands
-    ? 'No matching commands'
-    : pal.ids
-    ? 'No matching agents in that folder'
-    : hasSearch
-    ? 'No matching agents. Type % to search messages, > for commands.'
-    : 'No matching agents. Type > for commands.';
-
+  pal.input.setAttribute('aria-label', search ? 'Search messages' : commands ? 'Type a command' : 'Type an agent name');
+  pal.list.setAttribute('aria-label', search ? 'Search results' : commands ? 'Commands' : 'Agents');
+  pal.items = search ? searchItems() : commands ? commandItems(q) : agentItems(q, snapshot());
+  const hasSearch = pal.cmds.some((c) => c.id === 'search.open');
+  const st = getState();
+  const none = search
+    ? !q ? `<div class="none">${TIPS.map(esc).join('<br>')}</div>`
+      : st.results ? `<div class="none">${esc(`No matches for “${st.query}”`)}</div>`
+      : '' // the first results are on their way
+    : `<div class="none">${commands ? 'No matching commands'
+      : pal.ids ? 'No matching agents in that folder'
+      : hasSearch ? 'No matching agents. Type % to search messages, &gt; for commands.'
+      : 'No matching agents. Type &gt; for commands.'}</div>`;
   pal.list.innerHTML = pal.items.length
     ? pal.items.map((it, i) => `<div class="row" role="option" id="pal-${i}" data-i="${i}" aria-selected="${i === 0}">${it.html}</div>`).join('')
-    : `<div class="none">${noMatchMsg}</div>`;
-  select(0);
+    : none;
+  select(0); // the top row, as quick open always selects
 }
+
+const TIPS = ['Typos are fine: migratoin finds migration.', 'Words can be in any order.'];
 
 function select(i: number): void {
   if (!pal) return;
@@ -286,41 +264,31 @@ export async function openPalette(text: string, ids?: string[]): Promise<void> {
     <div class="pal-list" id="pal-list" role="listbox"></div></div>`;
   const input = wrap.querySelector('input')!, list = wrap.querySelector<HTMLElement>('.pal-list')!;
 
-  // Subscribe to search state changes
+  // Results arrive after the debounce and the search: redraw then, keeping the row the user moved to.
   const searchUnsubscribe = onChange(() => {
-    if (pal && input.value.startsWith('%')) {
-      paint();
-    }
+    if (!pal || !searchMode(input.value)) return;
+    const sel = pal.sel;
+    paint();
+    select(Math.min(sel, Math.max(pal.items.length - 1, 0)));
   });
 
   pal = { wrap, input, list, items: [], sel: 0, cmds, ids, back, searchUnsubscribe };
   input.value = text;
-  input.addEventListener('input', paint);
+  input.addEventListener('input', () => {
+    typeSearch();
+    paint();
+  });
   input.addEventListener('keydown', (e) => {
     const k = keyOf(e);
-    const isSearch = pal?.input.value.startsWith('%');
+    const isSearch = searchMode(pal?.input.value ?? '');
 
     if (k === 'escape') close();
     else if (k === 'down' || k === 'up') select((pal?.sel ?? 0) + (k === 'down' ? 1 : -1));
     else if (k === 'cmd+enter' && isSearch) {
-      // ⌘↵ in search mode opens Search view with filters
-      const text = pal?.input.value.slice(1).trim() ?? '';
-      const snap = snapshot();
-      const { query, filters } = parseTokens(text, snap.machines);
+      // The Search view, with the words as its query; the tokens are already the shared filters (typeSearch).
+      typeSearch();
       close();
-      // Build query string with tokens
-      let queryStr = query;
-      if (filters.machine && filters.machine !== 'all') {
-        queryStr += ` m:${filters.machine}`;
-      }
-      if (filters.where && filters.where !== 'all') {
-        queryStr += ` in:${filters.where}`;
-      }
-      if (filters.since && filters.since !== 'any') {
-        queryStr += ` since:${filters.since}`;
-      }
-      void execute('search.openView', { query: queryStr });
-      return e.preventDefault();
+      void execute('search.openView', { query: getState().query });
     }
     else if (k === 'enter') runSelected();
     else if (k === 'tab' || k === 'shift+tab') {} // focus stays in the field
@@ -336,6 +304,7 @@ export async function openPalette(text: string, ids?: string[]): Promise<void> {
     if (e.target === wrap) close();
   });
   (document.querySelector('dialog.smodal[open]') ?? document.querySelector('.body')!).append(wrap); // over the Settings modal when it's open
+  typeSearch();
   paint();
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);

@@ -117,6 +117,12 @@ export function setFilters(patch: Partial<SearchFilters>): void {
   void search();
 }
 
+/** Sets the query and every filter at once, as `%` in quick open types both: one debounced search, not two. */
+export function setSearch(q: string, filters: SearchFilters): void {
+  state.filters = { ...filters };
+  setQuery(q);
+}
+
 export function setSel(key: string | null): void {
   state.sel = key;
   notify();
