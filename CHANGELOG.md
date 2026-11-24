@@ -2,6 +2,16 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.28.0] - 2026-11-24
+
+### Added
+
+- **appearance:** Ten palettes, light and dark; palette 1 contrast and colour-blind fixes
+
+### Changed
+
+- **appearance:** CvdGap uses 'typical' instead of null; export dE; remove unused DEFAULT_PALETTE
+
 ## [0.27.0] - 2026-11-24
 
 ### Added
