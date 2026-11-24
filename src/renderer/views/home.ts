@@ -7,6 +7,7 @@ import { feedGroups, feedHtml, grow, homeHead, sortToggle } from '../home/cards'
 import { dayStarts } from '../home/order';
 import { renderOverview } from '../home/overview';
 import { removed } from './trash';
+import { renderFocus } from '../home/focus';
 
 const NAME: Record<Mode, string> = { home: 'Home', overview: 'Overview', focus: 'Focus' };
 const COMMAND_MODE: Record<string, Mode> = { 'view.home': 'home', 'view.overview': 'overview', 'view.focus': 'focus' };
@@ -52,11 +53,11 @@ export function fetchFeed(): void {
 const feedView = (mode: Mode) => (root: HTMLElement): void =>
   paint(root, `<div class="hpane">${homeHead(NAME[mode], sortToggle())}<div class="feed">${feedHtml(feedGroups())}</div></div>`);
 
-/** Each view's renderer; Overview (Task 7) and Focus (Task 8) replace theirs. Until then Overview shows the feed. */
+/** Each view's renderer: Home is the feed, Overview adds the tiles, Focus shows one waiting item at a time. */
 export const renderers: Record<Mode, (root: HTMLElement) => void> = {
   home: feedView('home'),
   overview: renderOverview,
-  focus: (root) => paint(root, `<div class="hpane">${head('focus')}</div>`)
+  focus: renderFocus
 };
 
 // Launch opens the remembered view (spec 5.2); read once, from the first Snapshot.
