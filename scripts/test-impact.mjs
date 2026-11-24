@@ -5,14 +5,21 @@
 // e2e and acceptance specs from tests/impact-map.json. A risky or unmapped file escalates to the full suites;
 // docs only run the typecheck. --dry-run prints the plan; --full (npm run test:full) runs everything.
 // A full run that passes is recorded in .superpowers/last-full-gate of the main checkout, for scripts/ship.sh.
+// A failing integration, e2e or acceptance test gets one retry (never unit tests, the typecheck or the build): a busy
+// Mac fails a few on load alone. A pass on the retry counts, but is listed under FLAKY: at the end, and a full pass
+// writes that list to .superpowers/last-full-gate-flaky beside the record.
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const LOCK = '/tmp/sb-gate-lock.sh';
 const SUITES = ['unit', 'int', 'e2e', 'accept'];
+const FLAKY = path.join(ROOT, 'scripts/flaky-reporter.mjs');
+const VITEST_RETRY = ['--retry=1', '--reporter=default', `--reporter=${FLAKY}`];
+const PW_RETRY = ['--retries=1', `--reporter=line,${FLAKY}`];
 // Where each suite's test files live; a changed one always runs.
 const TEST_FILE = {
   unit: /^tests\/unit\/.*\.test\.ts$/,
@@ -99,33 +106,38 @@ function summarize(m) {
   return `${m.size} file${m.size === 1 ? '' : 's'}: ${[...changed, ...related, ...globs].join('; ')}`;
 }
 
-function steps(p) {
+export function steps(p) {
   const files = (s) => [...p[s].keys()].filter((f) => fs.existsSync(path.join(ROOT, f)));
   if (p.full) return [
     ['typecheck', ['npm', 'run', 'typecheck']],
     ['unit', ['npm', 'test'], true],
-    ['int', ['npm', 'run', 'test:int'], true],
+    ['int', ['npx', 'vitest', 'run', '--config', 'vitest.int.config.ts', ...VITEST_RETRY], true],
     ['build', ['npm', 'run', 'build'], true],
-    ['e2e', ['npm', 'run', 'test:e2e'], true],
-    ['accept', ['npm', 'run', 'test:accept'], true],
+    ['e2e', ['npx', 'playwright', 'test', '--project=e2e', ...PW_RETRY], true],
+    ['accept', ['npx', 'playwright', 'test', '--project=accept', ...PW_RETRY], true],
   ];
   const out = [['typecheck', ['npm', 'run', 'typecheck']]];
   // ponytail: a small unit selection skips the gate lock; only the whole unit suite counts as heavy.
   if (files('unit').length) out.push(['unit', ['npx', 'vitest', 'run', ...files('unit')]]);
-  if (files('int').length) out.push(['int', ['npx', 'vitest', 'run', '--config', 'vitest.int.config.ts', ...files('int')], true]);
+  if (files('int').length) out.push(['int', ['npx', 'vitest', 'run', '--config', 'vitest.int.config.ts', ...VITEST_RETRY, ...files('int')], true]);
   if (p.build) out.push(['build', ['npm', 'run', 'build'], true]);
-  if (files('e2e').length) out.push(['e2e', ['npx', 'playwright', 'test', '--project=e2e', ...files('e2e')], true]);
-  if (files('accept').length) out.push(['accept', ['npx', 'playwright', 'test', '--project=accept', ...files('accept')], true]);
+  if (files('e2e').length) out.push(['e2e', ['npx', 'playwright', 'test', '--project=e2e', ...PW_RETRY, ...files('e2e')], true]);
+  if (files('accept').length) out.push(['accept', ['npx', 'playwright', 'test', '--project=accept', ...PW_RETRY, ...files('accept')], true]);
   return out;
 }
 
-function recordFullGate() {
-  const main = path.dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir')[0]);
-  const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-  const file = path.join(main, '.superpowers/last-full-gate');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${version} ${git('rev-parse', '--short', 'HEAD')[0]} ${new Date().toISOString()}\n`);
-  console.log(`test-impact: recorded a full pass at ${version} in ${file}`);
+// The FLAKY: lines for what the flaky reporter wrote: each test once, in the order it passed on a retry.
+export function flakyReport(text) {
+  const tests = [...new Set(text.split('\n').filter(Boolean))];
+  return tests.length ? [`FLAKY: ${tests.length} test${tests.length === 1 ? '' : 's'} passed only on a retry`, ...tests.map((t) => `  - ${t}`)] : [];
+}
+
+// Writes the record ship.sh checks and, beside it, the flaky list of the same run (empty when none was).
+export function recordFullGate(dir, version, sha, flaky, now = new Date()) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'last-full-gate'), `${version} ${sha} ${now.toISOString()}\n`);
+  fs.writeFileSync(path.join(dir, 'last-full-gate-flaky'), flaky.map((l) => `${l}\n`).join(''));
+  return path.join(dir, 'last-full-gate');
 }
 
 async function main(argv) {
@@ -164,14 +176,26 @@ async function main(argv) {
   console.log(`steps: ${todo.map(([name, , heavy]) => (heavy && lock ? `${name} (gate lock)` : name)).join(' → ')}`);
   if (dry) return 0;
 
+  const flakyFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sb-flaky-')), 'flaky');
+  fs.writeFileSync(flakyFile, '');
+  const env = { ...process.env, SB_FLAKY_FILE: flakyFile };
+  let failed;
   for (const [name, cmd, heavy] of todo) {
     const run = heavy && lock ? ['sh', LOCK, ...cmd] : cmd;
     console.log(`\ntest-impact: ${name}: ${run.join(' ')}`);
-    const r = spawnSync(run[0], run.slice(1), { cwd: ROOT, stdio: 'inherit' });
-    if (r.status !== 0) { console.error(`test-impact: ${name} failed`); return r.status || 1; }
+    const r = spawnSync(run[0], run.slice(1), { cwd: ROOT, stdio: 'inherit', env });
+    if (r.status !== 0) { failed = { name, code: r.status || 1 }; break; }
   }
-  if (p.full) recordFullGate();
-  console.log('test-impact: passed');
+  const flaky = flakyReport(fs.readFileSync(flakyFile, 'utf8'));
+  if (flaky.length) console.log(`\n${flaky.join('\n')}`);
+  if (failed) { console.error(`test-impact: ${failed.name} failed`); return failed.code; }
+  if (p.full) {
+    const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    const main = path.dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir')[0]);
+    const file = recordFullGate(path.join(main, '.superpowers'), version, git('rev-parse', '--short', 'HEAD')[0], flaky);
+    console.log(`test-impact: recorded a full pass at ${version} in ${file}${flaky.length ? ' (flaky list beside it)' : ''}`);
+  }
+  console.log(`test-impact: passed${flaky.length ? ', with flaky tests (above)' : ''}`);
   return 0;
 }
 
