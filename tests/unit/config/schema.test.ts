@@ -57,4 +57,37 @@ describe('settings schema', () => {
       expect(s.category, s.id).toMatch(/\S/);
     }
   });
+
+  test('the appearance settings are in the schema', () => {
+    const ids = BUILTIN_SETTINGS.map((s) => s.id);
+    expect(ids).toContain('appearance.palette');
+    expect(ids).toContain('appearance.mode');
+    expect(ids).toContain('appearance.markFollowsAccent');
+    expect(ids).toContain('appearance.customPalettes');
+
+    const palette = BUILTIN_SETTINGS.find((s) => s.id === 'appearance.palette');
+    expect(palette).toMatchObject({ type: 'string', default: 'switchboard', category: 'Appearance' });
+
+    const mode = BUILTIN_SETTINGS.find((s) => s.id === 'appearance.mode');
+    expect(mode).toMatchObject({ type: 'enum', default: 'system', category: 'Appearance' });
+
+    const mark = BUILTIN_SETTINGS.find((s) => s.id === 'appearance.markFollowsAccent');
+    expect(mark).toMatchObject({ type: 'boolean', default: true, category: 'Appearance' });
+
+    const custom = BUILTIN_SETTINGS.find((s) => s.id === 'appearance.customPalettes');
+    expect(custom).toMatchObject({ type: 'list', category: 'Appearance' });
+    expect(custom!.default).toEqual([]);
+  });
+
+  test('a list setting takes an array and warns on anything else', () => {
+    const bad = fromFlat({ 'appearance.customPalettes': {} }, BUILTIN_SETTINGS);
+    expect(bad.settings.appearance.customPalettes).toEqual([]);
+    expect(bad.warnings).toHaveLength(1);
+    expect(bad.warnings[0]).toContain('appearance.customPalettes');
+    expect(bad.warnings[0]).toContain('list');
+
+    const good = fromFlat({ 'appearance.customPalettes': [{ id: 'custom:test', name: 'Test' }] }, BUILTIN_SETTINGS);
+    expect(good.settings.appearance.customPalettes).toEqual([{ id: 'custom:test', name: 'Test' }]);
+    expect(good.warnings).toEqual([]);
+  });
 });

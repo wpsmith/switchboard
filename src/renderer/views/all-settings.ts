@@ -28,12 +28,14 @@ function editor(s: SettingSpec, v: unknown): string {
       return `<input type="text" ${label} value="${esc(String(v ?? ''))}">`;
     case 'map':
       return `<code class="amap">${esc(JSON.stringify(v ?? {}))}</code>`;
+    case 'list':
+      return `<code class="amap">${esc(JSON.stringify(v ?? []))}</code>`;
   }
 }
 
 function rowHtml(s: SettingSpec, settings: Settings): string {
   const v = valueAt(settings, s.id), changed = !same(v, s.default);
-  const reset = changed ? `<span class="amod">Modified</span>${s.type === 'map' ? '' : `<button class="chip ghost" data-reset="1">Reset</button>`}` : '';
+  const reset = changed ? `<span class="amod">Modified</span>${s.type === 'map' || s.type === 'list' ? '' : `<button class="chip ghost" data-reset="1">Reset</button>`}` : '';
   return `<div class="arow" data-id="${esc(s.id)}"><div><code>${esc(s.id)}</code><span class="hint">${esc(s.description)}</span></div>
     <div class="aed">${reset}${editor(s, v)}</div></div>`;
 }

@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS } from '../../shared/defaults';
 
 export interface SettingSpec {
   id: string;
-  type: 'boolean' | 'string' | 'number' | 'enum' | 'map';
+  type: 'boolean' | 'string' | 'number' | 'enum' | 'map' | 'list';
   /** Undefined for a setting that is unset until the user or the app sets it. */
   default: unknown;
   description: string;
@@ -64,7 +64,11 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('home.view', 'enum', 'Home', 'Which view the home pane opens in: Home, or Overview with its four tiles.', ['home', 'overview']),
   spec('home.sortOrder', 'enum', 'Home', 'Time order within each group of the home feed. Blocked asks always lead Needs you.', ['oldest', 'newest']),
   spec('sidebar.visible', 'boolean', 'View', 'Show the sidebar. ⌘B shows or hides it.'),
-  spec('terminal.app', 'enum', 'General', 'Where Show in terminal opens a live session no window shows: auto is iTerm when installed, else Terminal.', ['auto', 'iterm', 'terminal'])
+  spec('terminal.app', 'enum', 'General', 'Where Show in terminal opens a live session no window shows: auto is iTerm when installed, else Terminal.', ['auto', 'iterm', 'terminal']),
+  spec('appearance.palette', 'string', 'Appearance', 'The colour palette: switchboard, paper, slate, contrast, solar, forest, dusk, graphite, rose, ocean, or a custom palette\'s id.'),
+  spec('appearance.mode', 'enum', 'Appearance', 'Light, dark, or match the macOS appearance.', ['system', 'light', 'dark']),
+  spec('appearance.markFollowsAccent', 'boolean', 'Appearance', 'The logo mark in the title bar, the Dock and notification panels takes the palette\'s accent.'),
+  spec('appearance.customPalettes', 'list', 'Appearance', 'Palettes made in Settings → Appearance.')
 ];
 
 /** Each setting's value in `s`, by id; unset ones are left out. */
@@ -91,11 +95,13 @@ export function fits(spec: SettingSpec, v: unknown): boolean {
       return (spec.enum ?? []).includes(v as string | number);
     case 'map':
       return isMap(v);
+    case 'list':
+      return Array.isArray(v);
   }
 }
 
 const expected = (s: SettingSpec): string =>
-  s.type === 'enum' ? `one of ${(s.enum ?? []).map((e) => JSON.stringify(e)).join(', ')}` : s.type === 'map' ? 'an object' : `a ${s.type}`;
+  s.type === 'enum' ? `one of ${(s.enum ?? []).map((e) => JSON.stringify(e)).join(', ')}` : s.type === 'map' ? 'an object' : s.type === 'list' ? 'a list' : `a ${s.type}`;
 
 /** The Settings tree from flat values, with defaults for the rest. A wrong type or an unknown key is a warning, and ignored. */
 export function fromFlat(flat: Record<string, unknown>, specs: SettingSpec[]): { settings: Settings; warnings: string[] } {

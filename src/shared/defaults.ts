@@ -31,7 +31,8 @@ export const DEFAULT_SETTINGS: Settings = {
   cli: { aliases: {}, allowSend: false },
   home: { view: 'overview', sortOrder: 'oldest' },
   sidebar: { visible: true },
-  terminal: { app: 'auto' }
+  terminal: { app: 'auto' },
+  appearance: { palette: 'switchboard', mode: 'system', markFollowsAccent: true, customPalettes: [] }
 };
 
 /** Agent messages shorter than this aren't sent to the model (spec 6.4.1: the builder's cut-off). */

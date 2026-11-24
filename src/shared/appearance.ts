@@ -43,3 +43,153 @@ export const PALETTES: readonly Palette[] = [
 
 export const TOKENS: readonly string[] = Object.keys(PALETTES[0].light);
 
+import type { Settings, CustomPalette as CustomPaletteInput } from './types';
+
+export function appearanceOf(s: { appearance?: Partial<Settings['appearance']> }): Settings['appearance'] {
+  const a = s.appearance ?? {};
+  return {
+    palette: typeof a.palette === 'string' ? a.palette : 'switchboard',
+    mode: a.mode === 'light' || a.mode === 'dark' || a.mode === 'system' ? a.mode : 'system',
+    markFollowsAccent: typeof a.markFollowsAccent === 'boolean' ? a.markFollowsAccent : true,
+    customPalettes: Array.isArray(a.customPalettes) ? a.customPalettes : []
+  };
+}
+
+export function isColour(token: string, v: unknown): v is string {
+  if (typeof v !== 'string') return false;
+  const trimmed = v.trim();
+  const base = PALETTES[0].light[token];
+  if (!base) return false;
+
+  if (base.startsWith('#')) {
+    return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(trimmed);
+  } else {
+    return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(trimmed) ||
+           /^rgba?\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*(?:,\s*(?:0|1|0?\.\d+)\s*)?\)$/.test(trimmed);
+  }
+}
+
+export function normColour(v: string): string {
+  const trimmed = v.trim();
+  if (/^#[0-9a-f]{3}$/i.test(trimmed)) {
+    const r = trimmed[1];
+    const g = trimmed[2];
+    const b = trimmed[3];
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  if (/^#[0-9a-f]{6}$/i.test(trimmed)) {
+    return trimmed.toUpperCase();
+  }
+  return trimmed;
+}
+
+export function customToPalette(c: unknown): Palette | null {
+  if (typeof c !== 'object' || c === null) return null;
+  const obj = c as Record<string, unknown>;
+
+  if (typeof obj.id !== 'string' || !/^custom:[a-z0-9-]{1,40}$/.test(obj.id)) return null;
+
+  const basedOn = typeof obj.basedOn === 'string' ? obj.basedOn : '';
+  const base = PALETTES.find((p) => p.id === basedOn) ?? PALETTES[0];
+
+  const buildMode = (modeData: unknown, baseMode: Tokens): Tokens => {
+    const result: Tokens = {};
+    for (const token of TOKENS) {
+      const customValue = typeof modeData === 'object' && modeData !== null
+        ? (modeData as Record<string, unknown>)[token]
+        : undefined;
+
+      if (isColour(token, customValue)) {
+        result[token] = normColour(customValue);
+      } else {
+        result[token] = baseMode[token];
+      }
+    }
+    return result;
+  };
+
+  const light = buildMode(obj.light, base.light);
+  const dark = buildMode(obj.dark, base.dark);
+
+  let name = typeof obj.name === 'string' ? String(obj.name).trim() : '';
+  if (name.length > 40) name = name.slice(0, 40);
+  if (!name) name = 'Untitled palette';
+
+  return {
+    id: obj.id,
+    name,
+    character: `Your palette, based on ${base.name}.`,
+    light,
+    dark
+  };
+}
+
+export function customPalettes(a: Settings['appearance']): Palette[] {
+  const seen = new Set<string>();
+  const result: Palette[] = [];
+
+  for (const c of a.customPalettes) {
+    const p = customToPalette(c);
+    if (p && !seen.has(p.id)) {
+      seen.add(p.id);
+      result.push(p);
+    }
+  }
+
+  return result;
+}
+
+export function resolvePalette(a: Settings['appearance']): Palette {
+  const builtin = PALETTES.find((p) => p.id === a.palette);
+  if (builtin) return builtin;
+
+  const custom = customPalettes(a).find((p) => p.id === a.palette);
+  if (custom) return custom;
+
+  return PALETTES[0];
+}
+
+export function paletteCss(p: Palette, markFollowsAccent: boolean): string {
+  const buildBlock = (tokens: Tokens, markTokens: { accent: string; dot: string; tile: string }): string => {
+    let css = '';
+    for (const token of TOKENS) {
+      css += `--${token}:${tokens[token]};`;
+    }
+    css += `--mark-accent:${markTokens.accent};`;
+    css += `--mark-dot:${markTokens.dot};`;
+    css += `--brand-tile:${markTokens.tile};`;
+    return css;
+  };
+
+  const lightMark = markFollowsAccent
+    ? { accent: 'var(--teal)', dot: 'var(--mark-wait)', tile: 'var(--brand)' }
+    : { accent: PALETTES[0].light.teal, dot: PALETTES[0].light['mark-wait'], tile: PALETTES[0].light.brand };
+
+  const darkMark = markFollowsAccent
+    ? { accent: 'var(--teal)', dot: 'var(--mark-wait)', tile: 'var(--brand)' }
+    : { accent: PALETTES[0].dark.teal, dot: PALETTES[0].dark['mark-wait'], tile: PALETTES[0].dark.brand };
+
+  const lightBlock = buildBlock(p.light, lightMark);
+  const darkBlock = buildBlock(p.dark, darkMark);
+
+  return `:root:root{${lightBlock}}@media (prefers-color-scheme: dark){:root:root{${darkBlock}}}`;
+}
+
+export function customId(name: string, taken: Iterable<string>): string {
+  const slug = (s: string): string => {
+    let result = s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (result.length > 40) result = result.slice(0, 40).replace(/-+$/, '');
+    return result || 'palette';
+  };
+
+  const base = `custom:${slug(name)}`;
+  const takenSet = new Set(taken);
+
+  if (!takenSet.has(base)) return base;
+
+  for (let i = 2; ; i++) {
+    const candidate = `${base}-${i}`;
+    if (!takenSet.has(candidate)) return candidate;
+  }
+}
+
