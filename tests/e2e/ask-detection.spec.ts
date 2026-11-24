@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURE, launchFake, type FakeApp } from './app';
+import { FIXTURE, launchFake, type FakeApp, openSettings } from './app';
 import { RECOMMENDED_MODEL } from '../../src/shared/defaults';
 
 type Call = { method: string; args: unknown[] };
@@ -93,7 +93,7 @@ test('the picker searches Hugging Face, pulls the chosen quantization with progr
   expect(await calls(f)).toContainEqual({ method: 'pullModel', args: ['hf.co/Qwen/Qwen3-4B-GGUF:Q4_K_M'] });
   await expect(f.window.locator('.side')).not.toContainText('Model settings: rules only');
 
-  await f.window.locator('.side').getByRole('button', { name: 'Model settings', exact: true }).click();
+  await openSettings(f.window, 'Model settings');
   await expect(f.window.locator('.asks-ui')).toContainText('Ready: hf.co/Qwen/Qwen3-4B-GGUF:Q4_K_M on this Mac.');
   await expect(f.window.locator('.asks-ui .mrow', { hasText: 'hf.co/Qwen/Qwen3-4B-GGUF:Q4_K_M' })).toContainText('In use');
 });
@@ -130,6 +130,6 @@ test('on Bedrock without Haiku 5.5, Model settings says it is using Haiku 4.5', 
   temps.push(path.dirname(file));
   fs.writeFileSync(file, JSON.stringify(snap));
   f = await launchFake(file);
-  await f.window.locator('.side').getByRole('button', { name: 'Model settings', exact: true }).click();
+  await openSettings(f.window, 'Model settings');
   await expect(f.window.locator('.asks-ui')).toContainText("Using Claude Haiku 4.5 (5.5 isn't available on this account).");
 });

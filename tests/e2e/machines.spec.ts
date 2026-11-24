@@ -4,7 +4,7 @@ import { test, expect, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURE, launchFake, menuHookFile, type FakeApp } from './app';
+import { FIXTURE, launchFake, menuHookFile, type FakeApp, openSettings } from './app';
 import { launchCommandString } from '../../src/main/launch/command';
 import type { Ask, Machine, MachineState, Session } from '../../src/shared/types';
 
@@ -151,7 +151,7 @@ test('the New session Machine picker greys out machines that are not connected, 
 
 test('Settings list every host with an on/off switch', async () => {
   await launch();
-  await f.window.getByRole('button', { name: 'Notification settings' }).click();
+  await openSettings(f.window, 'Notifications');
   const ftp = f.window.getByRole('checkbox', { name: 'ftp.example.com' });
   await expect(f.window.getByRole('checkbox', { name: 'cutlass' })).toBeChecked();
   await expect(ftp).not.toBeChecked();
