@@ -1,4 +1,4 @@
-// The local model's setup (spec 6.4.1, Task G1): Ollama's state for the setup card and Settings → Ask detection,
+// The local model's setup (spec 6.4.1, Task G1): Ollama's state for the setup card and Settings → Model settings,
 // the Hugging Face picker, and one pull at a time. Core serves it; Snapshot.modelSetup shows it.
 import type { HfModel, ModelSetup, RunResult, Settings } from '../../shared/types';
 import { ggufQuants, HF_URL, searchGguf } from './hf';

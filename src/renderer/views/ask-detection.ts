@@ -1,20 +1,31 @@
-// Settings → Ask detection, and the local model setup card (spec 6.4.1, Task G1). The view picks the provider and,
-// for the local one, the model: what Ollama has, the recommended model, or any GGUF model on Hugging Face. The card
-// shows on first launch and whenever the local model isn't ready, until "Not now"; the view keeps the same steps.
-import type { HfModel, ModelSetup, OllamaState, Settings, Snapshot } from '../../shared/types';
-import { defaultQuant, RECOMMENDED_MODEL, sameModel } from '../../shared/defaults';
+// Settings → Model settings, and the local model setup card (spec 6.4.1, Task G1). The view picks the provider and
+// sets it up: for the local one, the model (what Ollama has, the recommended model, or any GGUF model on Hugging
+// Face); for Bedrock, a Bedrock API key or an AWS profile; for an OpenAI-compatible gateway, its URL, model and key.
+// Providers not built yet are listed, disabled, as coming soon. Keys go to main once and never come back: the view
+// only learns that one is saved. The card shows on first launch and whenever the local model isn't ready, until
+// "Not now"; the view keeps the same steps.
+import type { HfModel, ModelSetup, OllamaState, SecretName, Settings, Snapshot } from '../../shared/types';
+import { defaultQuant, httpUrl, RECOMMENDED_MODEL, sameModel } from '../../shared/defaults';
 import { esc } from '../format';
 import { currentView, refresh, registerView, snapshot } from '../router';
 
 const CHECK_MS = 5_000;
 const STEP: Record<OllamaState, number> = { 'not-installed': 0, 'not-running': 1, 'no-model': 2, ready: 3 };
-const PROVIDERS: [Settings['classifier']['provider'], string][] = [
-  ['ollama', 'Local model (Ollama)'],
-  ['bedrock', 'Amazon Bedrock'],
-  ['gateway', 'Anthropic-compatible gateway'],
-  ['anthropic', 'Anthropic API'],
-  ['off', 'Off (rules only)']
+const PROVIDERS: [Settings['classifier']['provider'], string, string][] = [
+  ['ollama', 'Local model (Ollama)', 'Runs on this Mac. Nothing leaves it.'],
+  ['bedrock', 'Amazon Bedrock', 'Claude Haiku, with a Bedrock API key or an AWS profile.'],
+  ['gateway', 'OpenAI-compatible gateway', 'Any server with a /chat/completions endpoint, such as LiteLLM, vLLM or LM Studio.'],
+  ['off', 'Off', 'Rules only.']
 ];
+/** Listed so they can be seen, but not built yet: disabled, with no client behind them. */
+const SOON: [string, string][] = [
+  ['Anthropic subscription', 'Sign in with your claude.ai account.'],
+  ['Anthropic API', 'An Anthropic API key.'],
+  ['OpenAI', 'An OpenAI API key.'],
+  ['xAI Grok', 'An xAI API key.'],
+  ['Google Gemini', 'A Gemini API key.']
+];
+const replacing = new Set<SecretName>(); // keys whose Replace was clicked: their field shows again
 
 // What the picker shows between Snapshots: the search, its results, and the result being chosen.
 let search: { q: string; busy?: boolean; error?: string; results?: HfModel[] } = { q: '' };
@@ -75,17 +86,60 @@ function picker(ms: ModelSetup, cfg: Settings['classifier']): string {
   return `<div class="picker">${h}</div>`;
 }
 
-/** Sets `el`'s HTML only when it changed, keeping the search box's focus and caret across a redraw. */
+/**
+ * Sets `el`'s HTML only when it changed. Across a redraw it keeps the focused field (its text and caret, or which
+ * radio), and what's typed in a key field, which the HTML never holds.
+ */
 function put(el: HTMLElement, html: string): void {
   if (el.dataset.html === html) return;
-  const q = document.activeElement as HTMLInputElement | null;
-  const typing = q?.name === 'q' && el.contains(q) ? q.selectionStart : null;
+  const f = document.activeElement as HTMLInputElement | null;
+  const had = f?.name && el.contains(f) ? { name: f.name, value: f.value, radio: f.type === 'radio', at: f.type === 'radio' ? null : f.selectionStart } : null;
+  const keys = [...el.querySelectorAll<HTMLInputElement>('input[type=password]')].map((i) => [i.name, i.value] as const);
   el.innerHTML = html;
   el.dataset.html = html;
-  if (typing === null) return;
-  const again = el.querySelector<HTMLInputElement>('input[name=q]');
-  again?.focus();
-  again?.setSelectionRange(typing, typing);
+  for (const [name, value] of keys) {
+    const i = el.querySelector<HTMLInputElement>(`input[type=password][name="${name}"]`);
+    if (i) i.value = value;
+  }
+  if (!had) return;
+  const again = el.querySelector<HTMLInputElement>(had.radio ? `input[name="${had.name}"][value="${CSS.escape(had.value)}"]` : `input[name="${had.name}"]`);
+  if (!again) return;
+  if (!had.radio) again.value = had.value;
+  again.focus();
+  if (had.at !== null) again.setSelectionRange(had.at, had.at);
+}
+
+/** A key field, or "Saved" with Replace and Clear once a key is saved. */
+function keyRow(snap: Snapshot, name: SecretName, label: string, hint: string): string {
+  if (snap.secrets?.[name] && !replacing.has(name))
+    return `<div class="line keyrow"><span>${label}</span><span class="saved" role="status">Saved</span><button class="chip" data-key-replace="${name}" aria-label="Replace the ${label}">Replace</button><button class="chip ghost" data-key-clear="${name}" aria-label="Clear the ${label}">Clear</button></div><span class="hint">${hint}</span>`;
+  return `<form class="line keyrow" data-key="${name}"><label>${label} <input type="password" name="key-${name}" autocomplete="off" spellcheck="false" placeholder="Paste the key"></label><button class="chip pri">Save</button>${
+    replacing.has(name) ? `<button type="button" class="chip ghost" data-key-cancel="${name}">Cancel</button>` : ''
+  }</form><span class="hint">${hint} It's kept in this Mac's keychain, not in settings.json.</span>`;
+}
+
+function bedrockPart(snap: Snapshot, cfg: Settings['classifier']): string {
+  const a = snap.bedrockAuth;
+  const using =
+    a?.using === 'key'
+      ? 'Signing in with the saved Bedrock API key.'
+      : a?.using === 'profile'
+        ? `Signing in with the AWS profile ${esc(a.profile)}${a.fromClaude ? ", from Claude Code's settings.json" : ''}.`
+        : 'Add a Bedrock API key or an AWS profile. Until then, ask detection is rules only.';
+  return `<div><h4>Amazon Bedrock</h4><div class="line ${a?.using === 'none' ? 'need' : 'using'}" role="status">${using}</div>
+    ${keyRow(snap, 'bedrock', 'Bedrock API key', 'Used before any AWS profile.')}
+    <label class="line">AWS profile <input type="text" name="profile" value="${esc(cfg.profile ?? '')}" placeholder="default" spellcheck="false"></label>
+    ${a?.using === 'profile' && a.fromClaude ? `<span class="hint">Claude Code's settings.json sets AWS_PROFILE, so that profile is used over this one.</span>` : ''}
+    <label class="line">Region <input type="text" name="region" value="${esc(cfg.region ?? '')}" placeholder="us-west-2" spellcheck="false"></label></div>`;
+}
+
+function gatewayPart(snap: Snapshot, cfg: Settings['classifier']): string {
+  const need = !httpUrl(cfg.baseUrl) ? "Add the gateway's URL." : !cfg.gatewayModel ? 'Add the model name.' : '';
+  return `<div><h4>OpenAI-compatible gateway</h4>${need ? `<div class="line need" role="status">${need} Until then, ask detection is rules only.</div>` : ''}
+    <label class="line">Base URL <input type="url" name="baseUrl" value="${esc(cfg.baseUrl ?? '')}" placeholder="https://gateway.example.com/v1" spellcheck="false"></label>
+    <span class="hint">Requests go to this URL followed by /chat/completions. http or https only.</span>
+    <label class="line">Model <input type="text" name="gatewayModel" value="${esc(cfg.gatewayModel ?? '')}" placeholder="As the gateway names it" spellcheck="false"></label>
+    ${keyRow(snap, 'gateway', 'API key', 'Sent as a bearer token. A server on this Mac may need none.')}</div>`;
 }
 
 const problemLine = (): string => (problem ? `<div class="line" role="alert">${esc(problem)}</div>` : '');
@@ -93,15 +147,29 @@ const problemLine = (): string => (problem ? `<div class="line" role="alert">${e
 registerView('asks', (root) => {
   const snap = snapshot(), cfg = snap.settings.classifier, ms = snap.modelSetup;
   if (!root.querySelector('.asks-ui')) {
-    root.innerHTML = `<div class="head"><div class="ttl"><span class="name">Ask detection</span><span class="path">Rules catch most asks. A model checks the agent messages they don't flag.</span></div></div>
+    root.innerHTML = `<div class="head"><div class="ttl"><span class="name">Model settings</span><span class="path">Rules catch most asks. A model checks the agent messages they don't flag.</span></div></div>
       <div class="nset asks-ui"></div>`;
     void window.inbox.checkModels().catch(console.error);
   }
-  const opt = PROVIDERS.map(([v, l]) => `<option value="${v}" ${v === cfg.provider ? 'selected' : ''}>${esc(l)}</option>`).join('');
-  let h = `<div><h4>Model</h4><label class="line">Ask detection uses <select data-provider aria-label="Ask detection model">${opt}</select></label>
-    <span class="hint">${snap.classifierStatus === 'rules-only' ? 'Right now ask detection is rules only.' : snap.classifierModel?.includes('haiku-4-5') ? "Using Claude Haiku 4.5 (5.5 isn't available on this account)." : 'The model is answering.'} The text of agent messages goes to the model; your own messages and tool output never do.</span></div>`;
-  if (cfg.provider === 'gateway')
-    h += `<div><h4>Gateway</h4><label class="line">URL <input type="url" data-baseurl value="${esc(cfg.baseUrl ?? '')}" placeholder="https://gateway.example.com" aria-label="Gateway URL"></label></div>`;
+  const radio = (v: string, label: string, hint: string, on: boolean, soon = false): string =>
+    `<label class="prov${soon ? ' soon' : ''}"><input type="radio" name="provider" value="${esc(v)}" ${on ? 'checked' : ''} ${soon ? 'disabled' : ''}><span class="pt"><b>${esc(label)}</b><span class="hint">${esc(hint)}</span></span>${
+      soon ? '<span class="soontag">Coming soon</span>' : ''
+    }</label>`;
+  const status =
+    cfg.provider === 'anthropic'
+      ? 'The Anthropic API is coming soon, so ask detection is rules only for now. Choose another model above.'
+      : snap.classifierStatus === 'rules-only'
+        ? 'Right now ask detection is rules only.'
+        : snap.classifierModel?.includes('haiku-4-5')
+          ? "Using Claude Haiku 4.5 (5.5 isn't available on this account)."
+          : 'The model is answering.';
+  let h = `<fieldset class="provs"><legend>Model</legend>${PROVIDERS.map(([v, l, hint]) => radio(v, l, hint, v === cfg.provider)).join('')}
+    <div class="soonh" aria-hidden="true">Coming soon</div>${SOON.map(([l, hint]) => radio(`soon:${l}`, l, hint, l === 'Anthropic API' && cfg.provider === 'anthropic', true)).join('')}</fieldset>
+    <div class="line${cfg.provider === 'anthropic' ? ' need' : ''}" role="status">${status}</div>
+    <span class="hint">The text of agent messages goes to the model; your own messages and tool output never do.</span>`;
+  if (cfg.provider === 'bedrock') h += bedrockPart(snap, cfg);
+  if (cfg.provider === 'gateway') h += gatewayPart(snap, cfg);
+  if (cfg.provider !== 'ollama') h += problemLine(); // the local model's section has its own
   if (cfg.provider === 'ollama')
     h += `<div><h4>Local model</h4>${!ms ? `<div class="line">Checking Ollama…</div>` : ms.state === 'ready' ? `<div class="line" role="status">Ready: ${esc(cfg.model ?? '')} on this Mac.</div>${picker(ms, cfg)}` : steps(ms, cfg)}${problemLine()}</div>`;
   put(root.querySelector<HTMLElement>('.asks-ui')!, h);
@@ -119,7 +187,7 @@ export function drawSetupCard(s: Snapshot): void {
   if (!card) {
     card = document.createElement('aside');
     card.className = 'setup asks-ui';
-    card.setAttribute('aria-label', 'Set up ask detection');
+    card.setAttribute('aria-label', 'Set up a local model');
     document.body.append(card);
   }
   put(
@@ -169,6 +237,19 @@ function get(model: string): void {
 }
 
 document.addEventListener('submit', (e) => {
+  const key = (e.target as Element).closest<HTMLFormElement>('.asks-ui form[data-key]');
+  if (key) {
+    e.preventDefault();
+    const name = key.dataset.key as SecretName, field = key.querySelector<HTMLInputElement>('input[type=password]')!;
+    if (!field.value.trim()) return;
+    problem = '';
+    void window.inbox.setSecret(name, field.value).then(() => {
+      field.value = ''; // the key is main's now; nothing here keeps it
+      replacing.delete(name);
+      refresh();
+    }, fail);
+    return;
+  }
   const form = (e.target as Element).closest<HTMLFormElement>('.asks-ui .hfs');
   if (!form) return;
   e.preventDefault();
@@ -181,18 +262,36 @@ document.addEventListener('input', (e) => {
   if (el.name === 'q' && el.closest('.asks-ui')) search.q = el.value; // kept across redraws
 });
 
+const save = (classifier: Partial<Record<keyof Settings['classifier'], unknown>>): void => {
+  problem = '';
+  void window.inbox.updateSettings({ classifier } as never).then(refresh, fail);
+};
+
 document.addEventListener('change', (e) => {
-  const el = e.target as HTMLInputElement | HTMLSelectElement;
+  const el = e.target as HTMLInputElement;
   if (!el.closest('.asks-ui')) return;
-  if (el.dataset.provider !== undefined) void window.inbox.updateSettings({ classifier: { provider: el.value as Settings['classifier']['provider'] } }).catch(fail);
-  else if (el.dataset.baseurl !== undefined && el.value.trim()) void window.inbox.updateSettings({ classifier: { baseUrl: el.value.trim() } }).catch(fail);
+  const v = el.value.trim();
+  if (el.name === 'provider') save({ provider: el.value });
+  else if (el.name === 'baseUrl' && v && !httpUrl(v)) {
+    problem = 'The gateway URL has to start with http:// or https://.';
+    refresh();
+  } else if (['baseUrl', 'gatewayModel', 'profile', 'region'].includes(el.name)) save({ [el.name]: v || null }); // empty removes it
 });
 
 document.addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLElement>('.asks-ui [data-ollama], .asks-ui button');
   if (!b) return;
   const d = b.dataset;
-  if (d.ollama) {
+  if (d.keyReplace || d.keyCancel) {
+    const name = (d.keyReplace ?? d.keyCancel) as SecretName;
+    if (d.keyReplace) replacing.add(name);
+    else replacing.delete(name);
+    refresh();
+    document.querySelector<HTMLInputElement>(`.asks-ui input[name="key-${name}"]`)?.focus();
+  } else if (d.keyClear) {
+    problem = '';
+    void window.inbox.clearSecret(d.keyClear as SecretName).then(refresh, fail);
+  } else if (d.ollama) {
     e.preventDefault(); // the link opens in the browser, not in the window
     problem = '';
     void window.inbox

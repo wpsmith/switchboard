@@ -39,7 +39,7 @@ test('the sidebar lists what is waiting on you, oldest first', async () => {
     'Review the filters panel layouts in Lavish',
     'Which Jira project key should the epic links use, CUT or PCD?'
   ]);
-  await expect(f.window.locator('.side')).not.toContainText('Ask detection: rules only');
+  await expect(f.window.locator('.side')).not.toContainText('Model settings: rules only');
 });
 
 test('the title bar shows the version next to the app name', async () => {
@@ -290,7 +290,7 @@ test('the title bar carries the Switchboard mark', async () => {
 
 test('rules-only ask detection is shown in the sidebar footer', async () => {
   f = await launchFake(fixtureWith({ classifierStatus: 'rules-only' }));
-  await expect(f.window.locator('.side')).toContainText('Ask detection: rules only');
+  await expect(f.window.locator('.side')).toContainText('Model settings: rules only');
 });
 
 test('picking an ask in the menu bar opens the app on it', async () => {

@@ -18,18 +18,47 @@ export type View =
 
 type Render = (root: HTMLElement, v: View) => void;
 
+/** The settings screens. They open in the Settings modal, over the main pane, which keeps what it showed. */
+export const SETTINGS_KINDS = ['all', 'asks', 'notif', 'keys', 'claude', 'hook'] as const;
+type SettingsKind = (typeof SETTINGS_KINDS)[number];
+const isSettings = (k: View['kind']): k is SettingsKind => (SETTINGS_KINDS as readonly string[]).includes(k);
+
 const views = new Map<View['kind'], Render>();
 let roots: { side: HTMLElement; main: HTMLElement; sidebar: (root: HTMLElement) => void } | null = null;
-let view: View | null = null;
+let view: View | null = null; // the main pane's
+let settings: View | null = null; // the Settings modal's, while it's open
 let shown = ''; // the view the main pane was last drawn for
+let shownSettings = '';
+let modal: ((v: View | null) => HTMLElement | null) | null = null;
 let snap: Snapshot | null = null;
 
 export function registerView(kind: View['kind'], render: (root: HTMLElement, v: View) => void): void {
   views.set(kind, render);
 }
 
-export function navigate(v: View): void {
-  view = v;
+/** views/settings-modal.ts: opens, updates or (given null) closes the modal, returning the pane a screen draws in. */
+export function registerModal(m: (v: View | null) => HTMLElement | null): void {
+  modal = m;
+}
+
+/**
+ * A settings screen opens the modal on it; any other view goes to the main pane and closes the modal, unless
+ * `keepSettings` (the first view, under a settings screen opened at launch).
+ */
+export function navigate(v: View, keepSettings = false): void {
+  if (isSettings(v.kind)) settings = v;
+  else {
+    if (!keepSettings) settings = null;
+    view = v;
+  }
+  refresh();
+  tellViewing();
+}
+
+/** Closes the Settings modal (Esc, its close button); the main pane is as it was. */
+export function closeSettings(): void {
+  if (!settings) return;
+  settings = null;
   refresh();
   tellViewing();
 }
@@ -39,7 +68,7 @@ let focused = document.hasFocus();
 let told: string | null | undefined;
 
 function tellViewing(): void {
-  const looking = focused && document.visibilityState === 'visible' && view?.kind === 'session' && view.tab === 'thread';
+  const looking = focused && document.visibilityState === 'visible' && !settings && view?.kind === 'session' && view.tab === 'thread';
   const id = looking && view?.kind === 'session' ? view.id : null;
   if (id === told) return;
   told = id;
@@ -56,7 +85,10 @@ window.addEventListener('blur', () => {
 });
 document.addEventListener('visibilitychange', tellViewing);
 
-export const currentView = (): View | null => view;
+/** The view in front: the Settings modal's screen while it's open, else the main pane's. */
+export const currentView = (): View | null => settings ?? view;
+/** The main pane's view, behind the modal or not. */
+export const mainView = (): View | null => view;
 
 /** The latest Snapshot. Views only run after the first one has arrived. */
 export const snapshot = (): Snapshot => snap!;
@@ -75,13 +107,22 @@ export function mount(side: HTMLElement, main: HTMLElement, sidebar: (root: HTML
 export function refresh(): void {
   if (!roots || !snap) return;
   roots.sidebar(roots.side);
-  if (!view) return;
-  const key = JSON.stringify(view);
-  if (key !== shown) {
-    roots.main.replaceChildren();
-    shown = key;
+  if (view) {
+    const key = JSON.stringify(view);
+    if (key !== shown) {
+      roots.main.replaceChildren();
+      shown = key;
+    }
+    views.get(view.kind)?.(roots.main, view);
   }
-  views.get(view.kind)?.(roots.main, view);
+  const pane = modal?.(settings) ?? null;
+  if (!pane || !settings) return void (shownSettings = '');
+  const key = JSON.stringify(settings);
+  if (key !== shownSettings) {
+    pane.replaceChildren();
+    shownSettings = key;
+  }
+  views.get(settings.kind)?.(pane, settings);
 }
 
 export const STATE_WORD: Record<MachineState, string> = {

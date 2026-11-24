@@ -230,14 +230,14 @@ export function renderSidebar(root: HTMLElement): void {
     `<button class="item compact ${v?.kind === 'saved' ? 'sel' : ''}" data-saved="1"><span class="top"><span class="name dim">${nSaved} saved answer${nSaved === 1 ? '' : 's'}</span></span></button>`, nSaved);
   h += section('settings', `<span>Settings</span>`,
     `<button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>` +
-    `<button class="item compact ${v?.kind === 'asks' ? 'sel' : ''}" data-asks="1"><span class="top"><span class="name dim">Ask detection</span></span></button>` +
+    `<button class="item compact ${v?.kind === 'asks' ? 'sel' : ''}" data-asks="1"><span class="top"><span class="name dim">Model settings</span></span></button>` +
     `<button class="item compact ${v?.kind === 'all' ? 'sel' : ''}" data-allset="1"><span class="top"><span class="name dim">All settings</span></span></button>` +
     (snap.updateProblem ? `<div class="none updprob">${esc(snap.updateProblem)}</div>` : '')); // why the last update check failed (spec 6.12)
   // Spec 6.11: removed agents, collapsed at first; Restore brings one back.
   const nTrash = snap.sessions.filter(removed).length;
   if (nTrash) h += section('trash', `<span>Trash (${nTrash})</span>`, trashRows(snap, where), null);
   // Spec 6.4.1: when the model can't be reached, the rules' answers stand and the app says so.
-  if (snap.classifierStatus === 'rules-only') h += `<button class="none rules" data-asks="1">Ask detection: rules only</button>`;
+  if (snap.classifierStatus === 'rules-only') h += `<button class="none rules" data-asks="1">Model settings: rules only</button>`;
   // Ruling 33: the window opens while the first-launch import runs.
   if (snap.importing) h += `<div class="none importing">Importing history… ${Number(snap.importing.done)} of ${Number(snap.importing.total)} files</div>`;
   root.innerHTML = h + undoNote();
@@ -264,7 +264,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.cfg) return void openConfig(b.dataset.cfg);
   if (b.dataset.allset) return void execute('settings.openAll');
   if (b.dataset.new) return void execute('agent.newSession');
-  if (b.dataset.notif) return void execute('settings.open');
+  if (b.dataset.notif) return navigate({ kind: 'notif' });
   if (b.dataset.asks) return navigate({ kind: 'asks' });
   if (b.dataset.saved) return navigate({ kind: 'saved' });
   if (b.dataset.orv) return navigate({ kind: 'review', id: b.dataset.orv });

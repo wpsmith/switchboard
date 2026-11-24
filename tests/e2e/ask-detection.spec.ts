@@ -1,4 +1,4 @@
-// The local model setup card and Settings → Ask detection (spec 6.4.1, Task G1): the card's three steps, the
+// The local model setup card and Settings → Model settings (spec 6.4.1, Task G1): the card's three steps, the
 // Hugging Face picker's search → pull → model set, and "Not now". MOCK: FakeCore stands in for the real Core
 // (see ./app.ts); its `setups` are what each checkModels call finds, and its pull reports half, then finishes.
 import { test, expect } from '@playwright/test';
@@ -39,7 +39,7 @@ test('the card ticks its three steps in order as it re-checks every 5 s', async 
   await expect(card(f)).toBeVisible();
   await expect(current(f)).toContainText('Install Ollama');
   await expect(current(f).getByRole('link', { name: 'Download Ollama' })).toHaveAttribute('href', 'https://ollama.com/download');
-  await expect(f.window.locator('.side')).toContainText('Ask detection: rules only');
+  await expect(f.window.locator('.side')).toContainText('Model settings: rules only');
 
   await expect(current(f)).toContainText('Start Ollama', { timeout: 8_000 });
   await expect(step(f, 0).getByRole('img', { name: 'Done' })).toBeVisible();
@@ -91,28 +91,28 @@ test('the picker searches Hugging Face, pulls the chosen quantization with progr
   await expect(card(f).getByRole('button', { name: 'Cancel' })).toBeVisible();
   await expect(card(f)).toHaveCount(0); // ready: the card goes
   expect(await calls(f)).toContainEqual({ method: 'pullModel', args: ['hf.co/Qwen/Qwen3-4B-GGUF:Q4_K_M'] });
-  await expect(f.window.locator('.side')).not.toContainText('Ask detection: rules only');
+  await expect(f.window.locator('.side')).not.toContainText('Model settings: rules only');
 
-  await f.window.locator('.side').getByRole('button', { name: 'Ask detection' }).click();
+  await f.window.locator('.side').getByRole('button', { name: 'Model settings', exact: true }).click();
   await expect(f.window.locator('.asks-ui')).toContainText('Ready: hf.co/Qwen/Qwen3-4B-GGUF:Q4_K_M on this Mac.');
   await expect(f.window.locator('.asks-ui .mrow', { hasText: 'hf.co/Qwen/Qwen3-4B-GGUF:Q4_K_M' })).toContainText('In use');
 });
 
-test('Not now hides the card; Settings → Ask detection, or the rules-only line, still has the steps', async () => {
+test('Not now hides the card; Settings → Model settings, or the rules-only line, still has the steps', async () => {
   f = await launchFake(fixture('not-running'));
   await expect(card(f)).toBeVisible();
   await card(f).getByRole('button', { name: 'Not now' }).click();
   await expect(card(f)).toHaveCount(0);
   expect(await calls(f)).toContainEqual({ method: 'updateSettings', args: [{ classifier: { setupDismissed: true } }] });
 
-  await f.window.locator('.side').getByRole('button', { name: 'Ask detection: rules only' }).click();
+  await f.window.locator('.side').getByRole('button', { name: 'Model settings: rules only' }).click();
   const view = f.window.locator('.asks-ui');
-  await expect(f.window.locator('.head .name')).toHaveText('Ask detection');
-  await expect(view.getByRole('combobox', { name: 'Ask detection model' })).toHaveValue('ollama');
+  await expect(f.window.locator('dialog.smodal .head .name')).toHaveText('Model settings');
+  await expect(view.getByRole('radio', { name: /^Local model \(Ollama\)/ })).toBeChecked();
   await expect(view.locator('.steps > li[aria-current="step"]')).toContainText('Start Ollama');
   await expect(card(f)).toHaveCount(0);
 
-  await view.getByRole('combobox', { name: 'Ask detection model' }).selectOption('bedrock');
+  await view.getByRole('radio', { name: /^Amazon Bedrock/ }).check();
   await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ classifier: { provider: 'bedrock' } }] });
 });
 
@@ -122,7 +122,7 @@ test('an existing Bedrock setup shows no card', async () => {
   await expect(card(f)).toHaveCount(0);
 });
 
-test('on Bedrock without Haiku 5.5, Ask detection says it is using Haiku 4.5', async () => {
+test('on Bedrock without Haiku 5.5, Model settings says it is using Haiku 4.5', async () => {
   const snap = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
   Object.assign(snap, { classifierStatus: 'model', classifierModel: 'anthropic.claude-haiku-4-5' });
   snap.settings.classifier = { provider: 'bedrock' };
@@ -130,6 +130,6 @@ test('on Bedrock without Haiku 5.5, Ask detection says it is using Haiku 4.5', a
   temps.push(path.dirname(file));
   fs.writeFileSync(file, JSON.stringify(snap));
   f = await launchFake(file);
-  await f.window.locator('.side').getByRole('button', { name: 'Ask detection' }).click();
+  await f.window.locator('.side').getByRole('button', { name: 'Model settings', exact: true }).click();
   await expect(f.window.locator('.asks-ui')).toContainText("Using Claude Haiku 4.5 (5.5 isn't available on this account).");
 });

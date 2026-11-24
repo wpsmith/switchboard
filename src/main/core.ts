@@ -37,7 +37,7 @@ import { pruneRetention } from './store/retention';
 import { canType, classifyScreen, type ScreenState } from './send/screen';
 import { dueReminders } from './notify/reminders';
 import { focusCommands } from './notify/focus';
-import { herdrAttachArgv, itermInstalled, openWindowCommand, pickApp, tmuxAttachArgv } from './notify/terminal';
+import { appInstalled, herdrAttachArgv, openWindowCommand, pickApp, tmuxAttachArgv } from './notify/terminal';
 import { launchPreview } from './launch/command';
 import { listFolders } from './launch/folders';
 import { settingsFileNames } from './launch/settings-files';
@@ -51,6 +51,7 @@ import { pageTitle, Reviews } from './lavish/reviews';
 import { openTunnel } from './machines/tunnel';
 import { composeMessage, copyToRemote, saveAttachments } from './send/attachments';
 import type { LocalModels } from './models/setup';
+import type { Secrets } from './config/secrets';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -68,7 +69,9 @@ export interface CoreDeps {
   runners: Map<MachineId, CommandRunner>;
   sender: Sender;
   detector: AskDetector;
-  classifier: { status(): Snapshot['classifierStatus']; model?(): string | null };
+  classifier: { status(): Snapshot['classifierStatus']; model?(): string | null; auth?(): Snapshot['bedrockAuth'] };
+  /** API keys (spec 6.4.1), kept with safeStorage; main passes them, tests may leave them out (none can be saved). */
+  secrets?: Pick<Secrets, 'set' | 'clear' | 'list'>;
   pollMs: number;
   now(): number;
   projectsDir: string;
@@ -97,8 +100,8 @@ export interface CoreDeps {
   claudeDir?: string;
   /** Installing the `switchboard` command (spec 5.5): the running bundle (null outside one), bin folders and shell. */
   cli?: { bundle: string | null; binDirs: string[]; shell: string };
-  /** Whether iTerm is installed, for terminal.app auto; tests pass their own. */
-  itermInstalled?: () => boolean;
+  /** Whether iTerm or Ghostty is installed, for terminal.app auto; tests pass their own. */
+  appInstalled?: (app: 'iterm' | 'ghostty') => boolean;
 }
 
 /** What Core needs of the Updater (src/main/update/updater.ts). */
@@ -251,6 +254,15 @@ export class Core {
         if (patch.hosts && this.running) this.applyHosts();
         if (patch.classifier) void deps.models?.check().catch(report);
         if (patch.cli && 'shortName' in patch.cli) void this.ensureCli();
+        this.changed();
+      },
+      setSecret: async (name, value) => {
+        if (!deps.secrets) throw new Error("Keys can't be saved here.");
+        deps.secrets.set(name, value);
+        this.changed();
+      },
+      clearSecret: async (name) => {
+        deps.secrets?.clear(name);
         this.changed();
       },
       previewLaunch: async (form) => launchPreview(form),
@@ -470,6 +482,7 @@ export class Core {
     );
     const modelSetup = this.deps.models?.view();
     const classifierModel = this.deps.classifier.model?.();
+    const bedrockAuth = this.deps.classifier.auth?.();
 
     return {
       ...(this.importing && { importing: this.importing }),
@@ -487,6 +500,8 @@ export class Core {
       ...(this.cliNote && { cliNote: this.cliNote }),
       classifierStatus: this.modelReady() ? 'model' : 'rules-only',
       ...(classifierModel && { classifierModel }),
+      ...(bedrockAuth && { bedrockAuth }),
+      ...(this.deps.secrets && { secrets: this.deps.secrets.list() }),
       ...(modelSetup && { modelSetup }),
       ...this.deps.updates?.state()
     };
@@ -532,7 +547,7 @@ export class Core {
 
   /**
    * Brings the session's terminal to the front, as notify.sh's panel click did. tmux runs where the session runs.
-   * A live session no terminal shows gets a new iTerm or Terminal window attached to it instead (spec 6.9).
+   * A live session no terminal shows gets a new iTerm, Ghostty or Terminal window attached to it instead (spec 6.9).
    */
   private async focusTerminal(sessionId: string): Promise<void> {
     const s = this.sessions.get(sessionId);
@@ -540,7 +555,7 @@ export class Core {
     const hook = this.hooks.get(sessionId);
     const attach = s.status === 'ended' ? null : await this.attachArgv(s.target, hook?.env ?? {});
     if (attach) {
-      const app = pickApp(this.settings().terminal.app, this.deps.itermInstalled ?? itermInstalled);
+      const app = pickApp(this.settings().terminal.app, this.deps.appInstalled ?? appInstalled);
       const [cmd, ...args] = openWindowCommand(app, attach);
       const r = await this.deps.runners.get('local')?.run([cmd, ...args], { timeoutMs: CHECK_MS });
       if (r && r.code !== 0) report(new Error(`Opening ${app} failed: ${r.stderr.trim()}`));

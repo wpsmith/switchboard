@@ -11,7 +11,7 @@ const IDS = [
   'asks.listWaiting', 'asks.answerOption', 'asks.markHandled', 'asks.reopen', 'asks.next', 'asks.previous',
   'agents.openFolder',
   'app.focus', 'app.showCommands', 'app.quickOpen', 'app.checkForUpdates', 'app.installUpdate', 'app.toggleSounds',
-  'settings.open', 'settings.openAll', 'keybindings.open'
+  'settings.open', 'settings.openAll', 'settings.openModels', 'keybindings.open'
 ];
 
 const session = (id: string, cwd: string, extra: Partial<Session> = {}): Session => ({

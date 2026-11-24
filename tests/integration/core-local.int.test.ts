@@ -84,7 +84,7 @@ describe('Core with real local tmux', () => {
       repo,
       settings: tempSettings(root),
       runners: new Map([['local', local]]),
-      itermInstalled: () => true,
+      appInstalled: (app) => app === 'iterm',
       sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected' }),
       detector: new AskDetector({ classify: null, minModelChars: 40, idGen: randomUUID }),
       classifier: { classify: async () => null, status: () => 'rules-only' },

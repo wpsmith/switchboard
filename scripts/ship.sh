@@ -108,7 +108,14 @@ if [ "$upload" = 1 ]; then
   echo $$ >"$LOGS/release-$v.lock/pid"
   trap 'rm -f "$LOGS/release-$v.lock/pid"; rmdir "$LOGS/release-$v.lock" 2>/dev/null || true' EXIT
   say "$(date '+%F %T') uploading v$v"
-  if "${GH[@]}" release view "v$v" -R "$SLUG" >/dev/null 2>&1; then
+  # A published release is left alone. A draft is what a failed upload leaves (gh creates the release as a draft and
+  # publishes it once the files are up), so it's deleted (its tag stays) and made again.
+  draft=$("${GH[@]}" release view "v$v" -R "$SLUG" --json isDraft -q .isDraft 2>/dev/null || true)
+  if [ "$draft" = true ]; then
+    say "deleting the draft v$v a failed upload left"
+    "${GH[@]}" release delete "v$v" -R "$SLUG" --yes || die "couldn't delete the draft release v$v; $retry"
+  fi
+  if [ "$draft" = false ]; then
     say "the release v$v already exists; leaving it as it is"
   else
     "${GH[@]}" release create "v$v" "dist/Switchboard-$v-arm64.dmg" "dist/Switchboard-$v-arm64.zip" -R "$SLUG" \

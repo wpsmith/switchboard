@@ -182,7 +182,7 @@ test('the default keys run their commands: ⌘N, ⌘, and ⌘⇧M', async () => 
   await f.window.keyboard.press('Meta+N');
   await expect(f.window.locator('#nsf')).toBeVisible();
   await f.window.keyboard.press('Meta+,');
-  await expect(f.window.locator('.nset')).toBeVisible();
+  await expect(f.window.getByRole('dialog', { name: 'Settings' }).locator('.aset')).toBeVisible(); // All settings first
   expect(await executed()).toEqual(expect.arrayContaining(['agent.toggleMute', 'agent.newSession', 'settings.open']));
 });
 
@@ -190,7 +190,7 @@ test('Open Keyboard Shortcuts: click a row, press ⌘⇧L, and it is added to ke
   await f.window.keyboard.press('Meta+Shift+P');
   await f.window.keyboard.type('open keyboard shortcuts');
   await f.window.keyboard.press('Enter');
-  await expect(f.window.locator('.head .name')).toHaveText('Keyboard Shortcuts');
+  await expect(f.window.locator('dialog.smodal .head .name')).toHaveText('Keyboard Shortcuts');
   const row = f.window.locator('.kb-row[data-cmd="app.focus"]');
   await expect(f.window.locator('.kb-row[data-cmd="app.showCommands"] kbd')).toHaveText('⇧⌘P');
   await f.window.getByRole('searchbox', { name: 'Search keyboard shortcuts' }).fill('show switchboard');
@@ -201,7 +201,7 @@ test('Open Keyboard Shortcuts: click a row, press ⌘⇧L, and it is added to ke
   await expect.poll(() => callsOf('addKeybinding')).toEqual([{ method: 'addKeybinding', args: [{ key: 'cmd+shift+l', command: 'app.focus' }] }]);
   await expect(row.locator('kbd')).toHaveText('⇧⌘L');
   // and the new key works at once
-  await f.window.locator('.head .name').click();
+  await f.window.locator('dialog.smodal .head .name').click();
   await f.window.keyboard.press('Meta+Shift+L');
   await expect.poll(executed).toContain('app.focus');
 });

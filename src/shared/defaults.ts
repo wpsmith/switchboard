@@ -1,6 +1,6 @@
 // Default settings for Switchboard
 
-import type { Settings } from './types';
+import type { SecretName, Settings } from './types';
 
 export { CHANNELS } from './ipc';
 
@@ -56,3 +56,8 @@ export function sameModel(a: string, b: string): boolean {
 /** The quantization the picker preselects: Q4_K_M when there is one (or a variant such as UD-Q4_K_M), else the first. */
 export const defaultQuant = (quants: string[]): string | undefined =>
   quants.find((q) => q === 'Q4_K_M') ?? quants.find((q) => q.endsWith('-Q4_K_M')) ?? quants[0];
+
+export const SECRET_NAMES: readonly SecretName[] = ['bedrock', 'gateway'];
+
+/** An http or https URL, the only kind the OpenAI-compatible gateway takes (spec 6.4.1). */
+export const httpUrl = (s: string | undefined): boolean => /^https?:$/.test(URL.parse(s?.trim() ?? '')?.protocol ?? '');
