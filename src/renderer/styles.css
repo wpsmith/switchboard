@@ -447,7 +447,7 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .ntf .countdown { grid-column: 1 / -1; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--teal); transform-origin: left; animation: drain linear forwards; }
 @keyframes drain { to { transform: scaleX(0); } }
 
-/* Ask detection and the local model setup card (spec 6.4.1, Task G1) */
+/* Model settings and the local model setup card (spec 6.4.1, Task G1) */
 .side button.none.rules { display: block; width: 100%; text-align: left; background: none; border: 0; font: inherit; cursor: pointer; }
 .side button.none.rules:hover { color: var(--ink-2); text-decoration: underline; }
 .setup { position: fixed; top: 50px; right: 16px; width: 400px; max-height: calc(100vh - 66px); overflow-y: auto; z-index: 20; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px -8px var(--shadow); padding: 12px 14px; font-size: 13px; }
