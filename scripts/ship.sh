@@ -92,13 +92,19 @@ uploading() {
   [ -n "$pid" ] && ps -p "$pid" >/dev/null && echo "$pid"
 }
 
-# The background upload (--upload <version>), started by a ship after its push: one per version. It creates the
-# release from dist/ and the notes the ship wrote, then marks the highest published release as latest, since uploads
-# of two versions can finish out of order. ponytail: it reads the DMG and zip from dist/, which a later ship's build
-# leaves alone (other names); stage copies if electron-builder ever starts clearing dist/.
+# The background upload (--upload <version>), started by a ship after its push. One per version (its own lock), and
+# one at a time across versions: this Mac's uplink is slow, and uploads side by side time out, so each waits its turn
+# in the queue ($LOGS/upload.lock) for as long as the one ahead of it is alive. It makes a draft release, uploads the
+# DMG and the zip one at a time, then publishes it and marks the highest published release latest (uploads can finish
+# out of order). Every step retries with growing pauses, and a draft left by a failed upload is picked up where it
+# stopped. ponytail: it reads the DMG and zip from dist/, which a later ship's build leaves alone (other names); stage
+# copies if electron-builder ever starts clearing dist/.
 if [ "$upload" = 1 ]; then
   v=$release_ver
   retry="retry with: npm run ship -- --release-only $v"
+  notes="$LOGS/release-$v.notes.md"
+  tries=${SWITCHBOARD_UPLOAD_TRIES:-5}
+  pause=${SWITCHBOARD_UPLOAD_PAUSE:-60}
   mkdir -p "$LOGS"
   if ! mkdir "$LOGS/release-$v.lock" 2>/dev/null; then
     pid=$(uploading "$v") && die "another upload of $v (pid $pid) is running; see $LOGS/release-$v.log"
@@ -106,24 +112,67 @@ if [ "$upload" = 1 ]; then
     mkdir "$LOGS/release-$v.lock" 2>/dev/null || die "another upload of $v just started; see $LOGS/release-$v.log"
   fi
   echo $$ >"$LOGS/release-$v.lock/pid"
-  trap 'rm -f "$LOGS/release-$v.lock/pid"; rmdir "$LOGS/release-$v.lock" 2>/dev/null || true' EXIT
+  queued=0
+  trap 'rm -f "$LOGS/release-$v.lock/pid"; rmdir "$LOGS/release-$v.lock" 2>/dev/null
+    [ "$queued" = 1 ] && { rm -f "$LOGS/upload.lock/pid"; rmdir "$LOGS/upload.lock" 2>/dev/null; }; true' EXIT
+  waiting=''
+  until mkdir "$LOGS/upload.lock" 2>/dev/null; do
+    pid=$(cat "$LOGS/upload.lock/pid" 2>/dev/null || true)
+    if [ -n "$pid" ] && ! ps -p "$pid" >/dev/null; then # its upload died: a stale lock
+      rm -f "$LOGS/upload.lock/pid"; rmdir "$LOGS/upload.lock" 2>/dev/null || true
+      continue
+    fi
+    [ -n "$waiting" ] || { waiting=1; say "$(date '+%F %T') waiting for the upload ahead (pid ${pid:-?}) to finish"; }
+    sleep 5
+  done
+  echo $$ >"$LOGS/upload.lock/pid"
+  queued=1
   say "$(date '+%F %T') uploading v$v"
-  # A published release is left alone. A draft is what a failed upload leaves (gh creates the release as a draft and
-  # publishes it once the files are up), so it's deleted (its tag stays) and made again.
-  draft=$("${GH[@]}" release view "v$v" -R "$SLUG" --json isDraft -q .isDraft 2>/dev/null || true)
-  if [ "$draft" = true ]; then
-    say "deleting the draft v$v a failed upload left"
-    "${GH[@]}" release delete "v$v" -R "$SLUG" --yes || die "couldn't delete the draft release v$v; $retry"
-  fi
+
+  # Runs the command, and again up to $tries times in all, pausing $pause s, then 4, 9, 16 times that, between tries.
+  again() {
+    local n=1
+    until "$@"; do
+      [ "$n" -ge "$tries" ] && return 1
+      say "$(date '+%F %T') try $n of $tries failed; trying again in $((pause * n * n)) s"
+      sleep $((pause * n * n))
+      n=$((n + 1))
+    done
+  }
+  # Sets $draft to true or false for the release, making a draft when there's none. A gh error other than "not found"
+  # (the network) fails, so it's tried again.
+  draft=''
+  find_or_draft() {
+    local out err=$LOGS/release-$v.gh-error
+    if out=$("${GH[@]}" release view "v$v" -R "$SLUG" --json isDraft -q .isDraft 2>"$err"); then draft=$out; return 0; fi
+    grep -qi 'release not found' "$err" || { cat "$err" >&2; return 1; }
+    "${GH[@]}" release create "v$v" -R "$SLUG" --draft --verify-tag --title "Switchboard $v" --notes-file "$notes" >/dev/null &&
+      draft=true
+  }
+  # Uploads file $1 to the draft unless it's there already, fully uploaded and the same size.
+  put() {
+    local name size
+    name=$(basename "$1"); size=$(stat -f %z "$1")
+    "${GH[@]}" release view "v$v" -R "$SLUG" --json assets \
+      -q ".assets[] | select(.name == \"$name\" and .state == \"uploaded\" and .size == $size) | .name" 2>/dev/null | grep -q . && return 0
+    "${GH[@]}" release upload "v$v" "$1" -R "$SLUG" --clobber
+  }
+  publish_draft() { "${GH[@]}" release edit "v$v" -R "$SLUG" --draft=false --latest=false --notes-file "$notes" >/dev/null; }
+  latest() {
+    newest=$("${GH[@]}" release list -R "$SLUG" -L 100 --exclude-drafts --json tagName -q '.[].tagName' | sort -V | tail -n 1) &&
+      "${GH[@]}" release edit "${newest:-v$v}" -R "$SLUG" --latest >/dev/null
+  }
+
+  again find_or_draft || die "couldn't find or make the release v$v; $retry"
   if [ "$draft" = false ]; then
-    say "the release v$v already exists; leaving it as it is"
+    say "the release v$v is already published; leaving it as it is"
   else
-    "${GH[@]}" release create "v$v" "dist/Switchboard-$v-arm64.dmg" "dist/Switchboard-$v-arm64.zip" -R "$SLUG" \
-      --title "Switchboard $v" --notes-file "$LOGS/release-$v.notes.md" --latest=false || die "creating the release v$v failed; $retry"
+    for f in "dist/Switchboard-$v-arm64.dmg" "dist/Switchboard-$v-arm64.zip"; do
+      again put "$f" || die "uploading $f failed; $retry"
+    done
+    again publish_draft || die "publishing the release v$v failed; $retry"
   fi
-  newest=$("${GH[@]}" release list -R "$SLUG" -L 100 --exclude-drafts --json tagName -q '.[].tagName' | sort -V | tail -n 1) ||
-    die "couldn't list the releases to mark the latest; $retry"
-  "${GH[@]}" release edit "${newest:-v$v}" -R "$SLUG" --latest >/dev/null || die "couldn't mark ${newest:-v$v} as latest; $retry"
+  again latest || die "couldn't mark the latest release; $retry"
   say "$(date '+%F %T') released v$v; latest is ${newest:-v$v}"
   exit 0
 fi
@@ -275,6 +324,8 @@ elif ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
   run git tag -a "v$version" -m "Switchboard $version" ${at:+"$at"}
 fi
 sha=$(git rev-parse --short HEAD)
+# A release of an already-built version names its tag's commit, not HEAD's.
+[ "$release_only" = 1 ] && sha=$(git rev-parse -q --short --verify "v$version^{commit}" 2>/dev/null || echo "$sha")
 dmg="dist/Switchboard-$version-arm64.dmg"
 zip="dist/Switchboard-$version-arm64.zip"
 
