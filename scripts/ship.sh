@@ -9,25 +9,33 @@
 # --dry-run prints each step instead of running it. --no-bump ships the current version (tagging it if it has no tag).
 # --release-only pushes and releases a version (the current one by default) from the DMG and zip already in dist/,
 # building nothing. (--upload <version> is the background upload itself; ship starts it.)
+# Refuses to ship when the last full test run (npm run test:full) is more than 5 versions back; --require-full-every N
+# changes the 5.
 set -euo pipefail
 
-usage() { echo "usage: npm run ship [-- --dry-run] [-- --no-bump] [-- --release-only [<version>]]" >&2; exit 2; }
+usage() { echo "usage: npm run ship [-- --dry-run] [-- --no-bump] [-- --release-only [<version>]] [-- --require-full-every N]" >&2; exit 2; }
 dry=0
 bump=1
 release_only=0
 upload=0
 release_ver=''
+full_every=5
+next=''
 for a in "$@"; do
+  if [ "$next" = every ]; then full_every=$a; next=''; continue; fi
   case "$a" in
     --dry-run) dry=1 ;;
     --no-bump) bump=0 ;;
     --release-only) bump=0; release_only=1 ;;
     --upload) upload=1 ;;
     [0-9]*.[0-9]*.[0-9]*) { [ "$release_only$upload" != 00 ] && [ -z "$release_ver" ]; } || usage; release_ver=$a ;;
+    --require-full-every) next=every ;;
+    --require-full-every=*) full_every=${a#*=} ;;
     *) usage ;;
   esac
 done
 [ "$upload" = 0 ] || [ -n "$release_ver" ] || usage
+case "$next$full_every" in every* | '' | *[!0-9]*) echo "ship: --require-full-every needs a number" >&2; exit 2 ;; esac
 # `npm run ship --dry-run` (no `--`) gives the flag to npm, which passes it on only as npm_config_dry_run.
 [ "${npm_config_dry_run:-}" = true ] && dry=1
 
@@ -100,7 +108,14 @@ if [ "$upload" = 1 ]; then
   echo $$ >"$LOGS/release-$v.lock/pid"
   trap 'rm -f "$LOGS/release-$v.lock/pid"; rmdir "$LOGS/release-$v.lock" 2>/dev/null || true' EXIT
   say "$(date '+%F %T') uploading v$v"
-  if "${GH[@]}" release view "v$v" -R "$SLUG" >/dev/null 2>&1; then
+  # A published release is left alone. A draft is what a failed upload leaves (gh creates the release as a draft and
+  # publishes it once the files are up), so it's deleted (its tag stays) and made again.
+  draft=$("${GH[@]}" release view "v$v" -R "$SLUG" --json isDraft -q .isDraft 2>/dev/null || true)
+  if [ "$draft" = true ]; then
+    say "deleting the draft v$v a failed upload left"
+    "${GH[@]}" release delete "v$v" -R "$SLUG" --yes || die "couldn't delete the draft release v$v; $retry"
+  fi
+  if [ "$draft" = false ]; then
     say "the release v$v already exists; leaving it as it is"
   else
     "${GH[@]}" release create "v$v" "dist/Switchboard-$v-arm64.dmg" "dist/Switchboard-$v-arm64.zip" -R "$SLUG" \
@@ -112,6 +127,28 @@ if [ "$upload" = 1 ]; then
   say "$(date '+%F %T') released v$v; latest is ${newest:-v$v}"
   exit 0
 fi
+
+# The full test gate: npm run test:impact runs part of the suites per merge; a full run (npm run test:full, or an
+# escalated test:impact) records "<version> <sha> <time>" in .superpowers/last-full-gate of the main checkout.
+# Refuses when $1 is more than $full_every minor versions past that record, or there is none.
+full_gate_check() {
+  local file last msg
+  file="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.superpowers/last-full-gate"
+  last=$(cut -d' ' -f1 "$file" 2>/dev/null || true)
+  if [ -z "$last" ]; then
+    msg="no full test run is recorded in $file"
+  else
+    local major minor lmajor lminor
+    IFS=. read -r major minor _ <<<"$1"
+    IFS=. read -r lmajor lminor _ <<<"$last"
+    if [ "$major" = "$lmajor" ] && [ $((minor - lminor)) -le "$full_every" ]; then
+      say "the last full test run was at $last"
+      return 0
+    fi
+    msg="the last full test run was at $last, more than $full_every versions before $1"
+  fi
+  die "$msg. Run npm run test:full first."
+}
 
 # 1. Lock: one ship at a time. A lock whose pid is gone is stale.
 own_lock=0
@@ -192,6 +229,9 @@ add_to_changelog() {
 }
 # The CHANGELOG.md entry for version $1, without its heading.
 changelog_of() { awk -v h="## [$1]" 'index($0, h) == 1 { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md 2>/dev/null || true; }
+
+IFS=. read -r cur_major cur_minor _ <<<"$(node -p "require('./package.json').version")"
+[ "$release_only" = 1 ] || full_gate_check "$cur_major.$((cur_minor + bump)).0" # a release of a shipped version builds nothing
 
 # 3. Refresh the bundled settings schema in a commit of its own (only when it changed), so the version commit carries
 #    only the version and the changelog. Homebrew Node's outbound TCP sometimes fails here (EBADF), so a failed fetch

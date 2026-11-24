@@ -209,7 +209,7 @@ export async function openPalette(text: string, ids?: string[]): Promise<void> {
   wrap.addEventListener('mousedown', (e) => {
     if (e.target === wrap) close();
   });
-  document.querySelector('.body')!.append(wrap);
+  (document.querySelector('dialog.smodal[open]') ?? document.querySelector('.body')!).append(wrap); // over the Settings modal when it's open
   paint();
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);

@@ -1,0 +1,185 @@
+{
+  "_doc": "Read by scripts/test-impact.mjs (npm run test:impact). A changed file in `skip` runs nothing; in `escalate`, the full suites. Otherwise every rule whose `files` match it adds its `unit`/`int`/`e2e`/`accept` globs (\"all\" = the whole suite). A changed file no rule matches escalates. Unit and integration tests are also picked by `vitest related`, so rules list those only when a test reads the file instead of importing it. tests/unit/test-impact.test.ts fails if a spec or a tracked src/ file is in no rule.",
+  "skip": ["docs/**", "**/*.md"],
+  "escalate": [
+    { "files": ["src/shared/types.ts"], "why": "shared types: main, preload and renderer all build on them" },
+    { "files": ["src/shared/ipc.ts"], "why": "the IPC contract between main, preload and renderer" },
+    { "files": ["src/preload/**"], "why": "the preload bridge every window goes through" },
+    { "files": ["src/main/index.ts"], "why": "the main entry point wires every module" },
+    { "files": ["src/main/core.ts"], "why": "the real Core" },
+    { "files": ["src/main/fake-core.ts"], "why": "FakeCore, which every e2e spec runs on" },
+    { "files": ["src/main/store/db.ts"], "why": "database migrations" },
+    { "files": ["src/main/send/**"], "why": "typing into agents" },
+    { "files": ["src/main/transcript/parse.ts"], "why": "the transcript parser everything reads through" },
+    { "files": ["package.json", "package-lock.json"], "why": "dependencies or scripts" },
+    { "files": ["electron.vite.config.ts", "electron-builder.yml", "tsconfig.json", "tsconfig.node.json", "playwright.config.ts", "vitest.config.ts", "vitest.int.config.ts"], "why": "a build or test config" },
+    { "files": ["tests/e2e/app.ts", "tests/acceptance/harness.ts", "tests/stubs/**"], "why": "a test harness or stub" }
+  ],
+  "rules": [
+    {
+      "files": ["src/renderer/main.ts", "src/renderer/router.ts", "src/renderer/index.html", "src/renderer/env.d.ts", "src/renderer/styles.css", "src/renderer/format.ts", "src/shared/clock.ts", "build/logo-*.svg"],
+      "e2e": "all", "accept": ["tests/acceptance/harness.accept.spec.ts"]
+    },
+    { "files": ["src/renderer/styles.css"], "unit": ["tests/unit/renderer/contrast.test.ts"] },
+    { "files": ["src/shared/appearance.ts", "src/renderer/colour.ts"], "unit": ["tests/unit/appearance.test.ts", "tests/unit/renderer/contrast.test.ts"] },
+    {
+      "files": ["src/renderer/home/**", "src/renderer/views/home.ts"],
+      "e2e": ["tests/e2e/home-*.spec.ts"], "accept": ["tests/acceptance/home-feed.accept.spec.ts"]
+    },
+    { "files": ["tests/e2e/home-fixture.ts"], "e2e": ["tests/e2e/home-*.spec.ts", "tests/e2e/sidebar-collapse.spec.ts"] },
+    {
+      "files": ["src/renderer/views/sidebar.ts"],
+      "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/sidebar-*.spec.ts", "tests/e2e/trash.spec.ts", "tests/e2e/machines.spec.ts", "tests/e2e/keeping.spec.ts", "tests/e2e/update.spec.ts", "tests/e2e/home-parity.spec.ts", "tests/e2e/all-settings.spec.ts", "tests/e2e/commands.spec.ts"]
+    },
+    { "files": ["src/renderer/views/trash.ts"], "e2e": ["tests/e2e/trash.spec.ts", "tests/e2e/core-ui.spec.ts"] },
+    {
+      "files": ["src/renderer/views/composer.ts"],
+      "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/trash.spec.ts", "tests/e2e/sidebar-collapse.spec.ts", "tests/e2e/home-feed.spec.ts", "tests/e2e/home-focus.spec.ts"],
+      "accept": ["tests/acceptance/stage1.accept.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/thread.ts"],
+      "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/thread-paging.spec.ts", "tests/e2e/markdown.spec.ts", "tests/e2e/keeping.spec.ts", "tests/e2e/reviews.spec.ts"],
+      "accept": ["tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage2.accept.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/markdown.ts"],
+      "e2e": ["tests/e2e/markdown.spec.ts", "tests/e2e/panels.spec.ts", "tests/e2e/core-ui.spec.ts", "tests/e2e/thread-paging.spec.ts"],
+      "accept": ["tests/acceptance/stage1.accept.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/pins.ts"],
+      "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/keeping.spec.ts"],
+      "accept": ["tests/acceptance/stage2.accept.spec.ts", "tests/acceptance/stage3.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/saved.ts", "src/renderer/views/todos.ts"],
+      "e2e": ["tests/e2e/keeping.spec.ts", "tests/e2e/home-feed.spec.ts"], "accept": ["tests/acceptance/stage2.accept.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/new-session.ts", "src/main/launch/**"],
+      "e2e": ["tests/e2e/new-session.spec.ts", "tests/e2e/machines.spec.ts", "tests/e2e/commands.spec.ts", "tests/e2e/home-shell.spec.ts"],
+      "accept": ["tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts", "tests/acceptance/stage5-cli.accept.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/all-settings.ts", "src/main/config/**", "src/shared/defaults.ts"],
+      "e2e": ["tests/e2e/all-settings.spec.ts", "tests/e2e/palette.spec.ts", "tests/e2e/cli-install.spec.ts", "tests/e2e/sidebar-collapse.spec.ts", "tests/e2e/ipc.spec.ts", "tests/e2e/ask-detection.spec.ts"],
+      "accept": ["tests/acceptance/harness.accept.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/panel.ts", "src/renderer/panel.html"],
+      "e2e": ["tests/e2e/panels.spec.ts", "tests/e2e/theme.spec.ts", "tests/e2e/hardening.spec.ts", "tests/e2e/machines.spec.ts", "tests/e2e/core-ui.spec.ts"],
+      "accept": ["tests/acceptance/stage1.accept.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/notif-settings.ts"],
+      "e2e": ["tests/e2e/panels.spec.ts", "tests/e2e/hook-setup.spec.ts", "tests/e2e/machines.spec.ts"]
+    },
+    {
+      "files": ["src/main/notify/**"],
+      "e2e": ["tests/e2e/panels.spec.ts", "tests/e2e/theme.spec.ts", "tests/e2e/hardening.spec.ts", "tests/e2e/machines.spec.ts"],
+      "accept": ["tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts", "tests/acceptance/home-feed.accept.spec.ts", "tests/acceptance/harness.accept.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/ask-detection.ts", "src/main/models/**"],
+      "e2e": ["tests/e2e/ask-detection.spec.ts", "tests/e2e/core-ui.spec.ts", "tests/e2e/settings-modal.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/settings-modal.ts", "src/main/menu.ts", "src/renderer/router.ts", "src/renderer/index.html", "src/renderer/views/sidebar.ts", "src/renderer/views/palette.ts", "src/main/config/**"],
+      "e2e": ["tests/e2e/settings-modal.spec.ts", "tests/e2e/palette.spec.ts", "tests/e2e/hook-setup.spec.ts", "tests/e2e/home-shell.spec.ts", "tests/e2e/new-session.spec.ts"]
+    },
+    {
+      "files": ["src/main/asks/openai-compatible.ts", "src/main/asks/classifier.ts"],
+      "int": ["tests/integration/openai-gateway.int.test.ts"]
+    },
+    {
+      "files": ["src/main/asks/**"],
+      "accept": ["tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage2.accept.spec.ts", "tests/acceptance/stage3.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts", "tests/acceptance/home-feed.accept.spec.ts", "tests/acceptance/stage5-cli.accept.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/signin-dialog.ts"],
+      "e2e": ["tests/e2e/machines.spec.ts", "tests/e2e/core-ui.spec.ts", "tests/e2e/home-focus.spec.ts", "tests/e2e/home-feed.spec.ts", "tests/e2e/home-overview.spec.ts", "tests/e2e/home-parity.spec.ts"]
+    },
+    {
+      "files": ["src/main/machines/**"],
+      "e2e": ["tests/e2e/machines.spec.ts", "tests/e2e/new-session.spec.ts"],
+      "accept": ["tests/acceptance/stage4.accept.spec.ts", "tests/acceptance/harness-remote.accept.spec.ts"]
+    },
+    {
+      "files": ["src/main/exec/**"],
+      "e2e": ["tests/e2e/machines.spec.ts"], "accept": "all"
+    },
+    {
+      "files": ["src/renderer/views/review.ts", "src/main/lavish/**"],
+      "e2e": ["tests/e2e/reviews.spec.ts", "tests/e2e/hardening.spec.ts"],
+      "accept": ["tests/acceptance/stage3.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts", "tests/acceptance/harness.accept.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/hook-setup.ts", "src/main/hooks/**", "src/hook/**"],
+      "e2e": ["tests/e2e/hook-setup.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/claude-settings.ts", "src/renderer/claude/**", "src/main/claude-settings/**", "src/shared/claude-settings.ts", "resources/schemas/**", "scripts/refresh-schema.mjs"],
+      "e2e": ["tests/e2e/claude-*.spec.ts", "tests/e2e/all-settings.spec.ts"]
+    },
+    { "files": ["src/renderer/claude/**"], "unit": ["tests/unit/build-monaco.test.ts"] },
+    { "files": ["src/main/claude-settings/scan-worker.ts"], "unit": ["tests/unit/build-scan-worker.test.ts"] },
+    {
+      "files": ["src/cli/**", "src/main/cli/**", "resources/bin/**"],
+      "e2e": ["tests/e2e/cli-*.spec.ts", "tests/e2e/commands.spec.ts"], "accept": ["tests/acceptance/stage5-cli.accept.spec.ts"]
+    },
+    {
+      "files": ["src/main/commands/**", "src/renderer/commands.ts", "src/shared/commands.ts", "src/shared/when.ts"],
+      "e2e": ["tests/e2e/commands.spec.ts", "tests/e2e/palette.spec.ts", "tests/e2e/ipc.spec.ts", "tests/e2e/home-shell.spec.ts", "tests/e2e/sidebar-collapse.spec.ts", "tests/e2e/claude-monaco.spec.ts", "tests/e2e/core-ui.spec.ts"],
+      "accept": ["tests/acceptance/stage5-cli.accept.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/views/palette.ts", "src/renderer/views/keybindings.ts", "src/renderer/fuzzy.ts"],
+      "e2e": ["tests/e2e/palette.spec.ts"]
+    },
+    {
+      "files": ["src/renderer/keys.ts"],
+      "e2e": ["tests/e2e/palette.spec.ts", "tests/e2e/trash.spec.ts", "tests/e2e/sidebar-collapse.spec.ts", "tests/e2e/home-shell.spec.ts", "tests/e2e/home-focus.spec.ts", "tests/e2e/claude-monaco.spec.ts"]
+    },
+    {
+      "files": ["src/main/ipc-handlers.ts"],
+      "e2e": ["tests/e2e/ipc.spec.ts", "tests/e2e/claude-monaco.spec.ts", "tests/e2e/commands.spec.ts"], "accept": ["tests/acceptance/harness.accept.spec.ts", "tests/acceptance/test-channels.accept.spec.ts"]
+    },
+    { "files": ["src/main/update/**"], "e2e": ["tests/e2e/update.spec.ts"] },
+    {
+      "files": ["src/main/tray.ts"],
+      "e2e": ["tests/e2e/ipc.spec.ts", "tests/e2e/machines.spec.ts", "tests/e2e/update.spec.ts", "tests/e2e/core-ui.spec.ts"], "accept": ["tests/acceptance/harness.accept.spec.ts"]
+    },
+    {
+      "files": ["src/main/store/repo.ts", "src/main/store/retention.ts"],
+      "e2e": ["tests/e2e/thread-paging.spec.ts", "tests/e2e/keeping.spec.ts"],
+      "accept": ["tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage2.accept.spec.ts", "tests/acceptance/home-feed.accept.spec.ts"]
+    },
+    { "files": ["src/main/sessions/**"], "accept": "all" },
+    {
+      "files": ["src/main/transcript/follow.ts", "src/main/transcript/import.ts"],
+      "accept": ["tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage2.accept.spec.ts", "tests/acceptance/home-feed.accept.spec.ts", "tests/acceptance/stage5-cli.accept.spec.ts"]
+    },
+    {
+      "files": ["src/main/app-paths.ts", "src/main/login-path.ts"],
+      "e2e": ["tests/e2e/launch.spec.ts", "tests/e2e/cli-install.spec.ts"],
+      "accept": ["tests/acceptance/harness.accept.spec.ts", "tests/acceptance/stage2.accept.spec.ts"]
+    },
+    { "files": ["scripts/ship.sh"], "unit": ["tests/unit/ship.test.ts", "tests/unit/update/release.test.ts"] },
+    { "files": ["scripts/test-impact.mjs", "tests/impact-map.json"], "unit": ["tests/unit/test-impact.test.ts"] },
+    { "files": ["tests/helpers/**", "tests/unit/**", "tests/integration/*.ts"], "_note": "test helpers: vitest related finds the tests that import them" },
+    { "files": ["tests/fixtures/**"], "unit": "all", "_note": "unit tests read fixtures by name, so vitest related can't see them" },
+    { "files": ["tests/fixtures/snapshot-core.json"], "int": ["tests/integration/cli.int.test.ts"], "e2e": "all" },
+    { "files": ["tests/fixtures/settings-hooks.json"], "e2e": ["tests/e2e/hook-setup.spec.ts"] },
+    { "files": ["tests/fixtures/transcript-permissions.jsonl"], "int": ["tests/integration/scan-worker.int.test.ts"] },
+    {
+      "files": ["tests/fixtures/lavish-*.txt", "tests/fixtures/transcript-lavish.jsonl", "tests/fixtures/screens/**"],
+      "accept": ["tests/acceptance/harness.accept.spec.ts", "tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage3.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts"]
+    },
+    {
+      "files": ["tests/integration/harness/**"],
+      "int": "all", "accept": ["tests/acceptance/harness-remote.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts"]
+    },
+    { "files": ["build/icon*", "scripts/make-icon.mjs", "scripts/eval-classifier.ts", "scripts/retag-versions.sh", "LICENSE", ".gitignore"], "_note": "no test covers these" }
+  ]
+}

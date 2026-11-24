@@ -145,7 +145,12 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
   });
 
   // --- Settings ---
-  cmd({ id: 'settings.open', title: 'Settings: Open Settings', category: 'Settings' });
+  // The Settings window (a modal over the main pane), on All settings unless `screen` names another.
+  cmd({
+    id: 'settings.open', title: 'Settings: Open Settings', category: 'Settings',
+    args: [{ name: 'screen', type: 'string', description: 'all, models, notifications, keys, claude or hook; all by default' }]
+  });
   cmd({ id: 'settings.openAll', title: 'Settings: Open All Settings', category: 'Settings' });
+  cmd({ id: 'settings.openModels', title: 'Settings: Open Model Settings', category: 'Settings' });
   cmd({ id: 'keybindings.open', title: 'Settings: Open Keyboard Shortcuts', category: 'Settings' });
 }

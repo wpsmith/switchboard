@@ -30,7 +30,10 @@ function repo(): string {
   fs.mkdirSync(path.join(dir, 'scripts'));
   fs.copyFileSync(SCRIPT, path.join(dir, 'scripts/ship.sh'));
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', version: '0.1.0' }));
-  fs.writeFileSync(path.join(dir, '.gitignore'), 'dist/\n');
+  fs.writeFileSync(path.join(dir, '.gitignore'), 'dist/\n.superpowers/\n');
+  // ship.sh refuses without a recent full test run (tests/unit/ship.test.ts covers that).
+  fs.mkdirSync(path.join(dir, '.superpowers'));
+  fs.writeFileSync(path.join(dir, '.superpowers/last-full-gate'), '0.1.0 abc1234 2026-11-23T00:00:00Z\n');
   const git = (...a: string[]) => spawnSync('git', a, { cwd: dir, env: { ...process.env, ...GIT_ENV } });
   git('init', '-q', '-b', 'main');
   git('add', '.');
@@ -116,12 +119,13 @@ describe('ship.sh release --dry-run', () => {
 
 // The upload a ship starts in the background (--upload <version>), run for real with gh as a logging stub on PATH.
 describe('ship.sh --upload', () => {
+  // GH_DRAFT, when set, is what `gh release view --json isDraft` answers; unset, the release isn't there.
   function stubs(dir: string): { env: Record<string, string>; log: string; home: string } {
     const bin = path.join(dir, '.bin');
     const log = path.join(dir, 'gh.log');
     fs.mkdirSync(bin);
     fs.appendFileSync(path.join(dir, '.git/info/exclude'), '.bin/\ngh.log\n');
-    const gh = ['#!/bin/sh', `echo "$*" >> "${log}"`, 'case "$1 $2" in', '  "release view") exit 1 ;;', "  \"release list\") printf 'v0.9.0\\nv0.10.0\\nv0.1.0\\n' ;;", 'esac', 'exit 0', ''];
+    const gh = ['#!/bin/sh', `echo "$*" >> "${log}"`, 'case "$1 $2" in', '  "release view") [ -n "$GH_DRAFT" ] || exit 1; echo "$GH_DRAFT" ;;', "  \"release list\") printf 'v0.9.0\\nv0.10.0\\nv0.1.0\\n' ;;", 'esac', 'exit 0', ''];
     fs.writeFileSync(path.join(bin, 'gh'), gh.join('\n'), { mode: 0o755 });
     const home = tmp();
     return { env: { PATH: `${bin}:${process.env.PATH}`, HOME: home }, log, home };
@@ -138,6 +142,23 @@ describe('ship.sh --upload', () => {
     expect(calls[2]).toMatch(/^release list /);
     expect(calls[3]).toMatch(/^release edit v0\.10\.0 .*--latest$/);
     expect(r.out).toMatch(/released v0\.1\.0; latest is v0\.10\.0/);
+  });
+
+  test('a draft a failed upload left is deleted and made again; a published release is left alone', () => {
+    const dir = repo();
+    const { env, log } = stubs(dir);
+    let r = ship(dir, ['--upload', '0.1.0'], { ...env, GH_DRAFT: 'true' });
+    expect(r.code).toBe(0);
+    let calls = fs.readFileSync(log, 'utf8').trim().split('\n');
+    expect(calls[0]).toMatch(/^release view v0\.1\.0 .*--json isDraft/);
+    expect(calls[1]).toMatch(/^release delete v0\.1\.0 -R wpsmith\/switchboard --yes$/);
+    expect(calls[2]).toMatch(/^release create v0\.1\.0 /);
+    fs.rmSync(log);
+    r = ship(dir, ['--upload', '0.1.0'], { ...env, GH_DRAFT: 'false' });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('already exists; leaving it');
+    calls = fs.readFileSync(log, 'utf8').trim().split('\n');
+    expect(calls.some((c) => /^release (create|delete)/.test(c))).toBe(false);
   });
 
   test('one upload per version: a live upload of it makes another refuse, and --release-only too', () => {

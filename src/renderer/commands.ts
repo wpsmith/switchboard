@@ -1,7 +1,8 @@
 // The window's side of commands (spec 5.1, 5.3): the context keys `when` is checked against, the
 // commands that run here (`runsIn: 'renderer'`), and `execute`, which every button calls.
 import type { CommandResult } from '../shared/commands';
-import { currentView, navigate, snapshot } from './router';
+import { currentView, navigate, snapshot, type View } from './router';
+import { SCREEN_ARG } from './views/settings-modal';
 import { openAsks, toggleSidebar } from './views/sidebar';
 import { flashAsk } from './views/pins';
 import { confirmRemove, removed, removeAgent, restoreAgent, undoAvailable, undoRemove } from './views/trash';
@@ -99,10 +100,12 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
       return stepAsk(1);
     case 'asks.previous':
       return stepAsk(-1);
-    case 'settings.open':
-      return navigate({ kind: 'notif' });
+    case 'settings.open': // the Settings modal, on All settings unless `screen` names another
+      return navigate({ kind: SCREEN_ARG[str(args.screen) ?? 'all'] ?? 'all' } as View);
     case 'settings.openAll':
       return navigate({ kind: 'all' });
+    case 'settings.openModels':
+      return navigate({ kind: 'asks' });
     case 'view.toggleSidebar':
       return toggleSidebar();
     case 'app.showCommands':

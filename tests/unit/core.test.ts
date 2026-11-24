@@ -17,6 +17,7 @@ import { decide } from '../../src/main/notify/policy';
 import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
 import type { ClassifyFn, CommandRunner, Delivery, RunResult, Session } from '../../src/shared/types';
 import { tempSettings } from '../helpers/settings';
+import { Secrets } from '../../src/main/config/secrets';
 
 const fx = (p: string) => fs.readFileSync(path.join(__dirname, '../fixtures', p), 'utf8');
 const screen = (name: string) => fx(`screens/${name}.txt`);
@@ -76,7 +77,7 @@ interface World {
   db: ReturnType<typeof openDb>;
   /** What `tmux display-message` says of the pane's session for Show in terminal: "<clients> <name>". */
   tmuxSession: { reply: string };
-  iterm: { installed: boolean };
+  iterm: { installed: boolean; ghostty?: boolean };
 }
 
 let w: World;
@@ -143,7 +144,9 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
     claudeDir: path.join(tmp, 'claude'),
     keybindingsFile: path.join(tmp, 'User', 'keybindings.json'),
     pageTitle: async () => null,
-    itermInstalled: () => iterm.installed
+    appInstalled: (app) => (app === 'iterm' ? iterm.installed : !!iterm.ghostty),
+    // MOCK: base64 stands in for safeStorage (the Keychain), which only runs inside Electron.
+    secrets: new Secrets(path.join(tmp, 'secrets.json'), { available: () => true, encrypt: (v) => Buffer.from(Buffer.from(v).toString('base64')), decrypt: (b) => Buffer.from(b.toString(), 'base64').toString() })
   });
   const notes: NotifyRequest[] = [];
   core.on('notify', (x) => notes.push(x));
@@ -527,6 +530,18 @@ describe('Core', () => {
     expect(w.core.snapshot().configProblems[0].message).toMatch(/^settings\.json has an error on line 1/);
   });
 
+  // Spec 6.4.1: API keys go to Secrets, never settings.json; the Snapshot says only which are saved.
+  test('setSecret and clearSecret save and remove a key, and the Snapshot never carries it', async () => {
+    await w.core.api.setSecret('gateway', 'sk-live-abc');
+    const s = w.core.snapshot();
+    expect(s.secrets).toEqual({ bedrock: false, gateway: true });
+    expect(JSON.stringify(s)).not.toContain('sk-live-abc');
+    expect(fs.existsSync(path.join(tmp, 'User', 'settings.json')) ? fs.readFileSync(path.join(tmp, 'User', 'settings.json'), 'utf8') : '').not.toContain('sk-live-abc');
+    await expect(w.core.api.setSecret('gateway', '')).rejects.toThrow();
+    await w.core.api.clearSecret('gateway');
+    expect(w.core.snapshot().secrets).toEqual({ bedrock: false, gateway: false });
+  });
+
   // Spec 5.4: keybindings.json is layered over the defaults; a broken file keeps the last good list, with a notice.
   test('addKeybinding writes keybindings.json, getKeybindings serves it, and a broken file keeps the last good list', async () => {
     const file = path.join(tmp, 'User', 'keybindings.json');
@@ -630,6 +645,22 @@ describe('Core', () => {
       w.calls.length = 0;
       await w.core.api.focusTerminal(SID);
       expect(osa()[0][2]).toContain('tell application "iTerm2"');
+    });
+
+    test('auto without iTerm picks Ghostty when installed; an explicit ghostty wins', async () => {
+      w.tmuxSession.reply = '0 pa-fx';
+      w.iterm.installed = false;
+      w.iterm.ghostty = true;
+      w.calls.length = 0;
+      await w.core.api.focusTerminal(SID);
+      expect(osa()[0][2]).toContain('tell application "Ghostty"');
+      expect(osa()[0][3]).toBe(ATTACH);
+      w.iterm.installed = true;
+      w.iterm.ghostty = false;
+      await w.core.api.updateSettings({ terminal: { app: 'ghostty' } });
+      w.calls.length = 0;
+      await w.core.api.focusTerminal(SID);
+      expect(osa()[0][2]).toContain('tell application "Ghostty"');
     });
 
     test('a client already attached: focus as before, no new window', async () => {

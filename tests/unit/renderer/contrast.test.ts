@@ -35,7 +35,8 @@ function contrast(a: string, b: string): number {
 const PAIRS: [string, string][] = [
   ['ink', 'page'], ['ink', 'win'], ['ink-2', 'win'], ['ink-2', 'side'], ['teal', 'win'],
   ['ink-3', 'win'], ['ink-3', 'side'], ['ink-3', 'fill'], // timestamps, group headings, paths, the stepper (final review must-fix)
-  ['late', 'late-soft'], ['wait', 'wait-soft'], ['on-teal', 'teal'], ['on-teal', 'wait'], ['on-teal', 'late'] // on-teal on wait and late: the sidebar toggle's badge
+  ['late', 'late-soft'], ['wait', 'wait-soft'], ['on-teal', 'teal'], ['on-teal', 'wait'], ['on-teal', 'late'], // on-teal on wait and late: the sidebar toggle's badge
+  ['teal', 'teal-soft']
 ];
 
 test('styles.css has a dark palette', () => {
@@ -58,4 +59,45 @@ test('the dark palette differs from the light one for every pair colour', () => 
 test('no literal colours outside the variable definitions', () => {
   const rest = CSS.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[\w-]+\s*:[^;]+;/g, '');
   expect(rest.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(|(?<![\w-])(?:white|black)(?![\w-])/gi) ?? []).toEqual([]);
+});
+
+// Additional palette tests
+import { PALETTES, TOKENS } from '../../../src/shared/appearance';
+import { contrast as contrastFn, cvdGap, CVD_MIN, type Cvd } from '../../../src/renderer/colour';
+
+test('styles.css :root is palette 1, light and dark', () => {
+  for (const t of TOKENS) {
+    expect(light[t]).toBe(PALETTES[0].light[t]);
+    expect(dark[t]).toBe(PALETTES[0].dark[t]);
+  }
+});
+
+describe.each(
+  PALETTES.flatMap((p) => [['light', p] as const, ['dark', p] as const])
+)('%s %s', (mode, p) => {
+  test.each(PAIRS)('--%s on --%s meets the bar', (fg, bg) => {
+    const v = p[mode];
+    const bar = p.id === 'contrast' ? 7 : 4.5;
+    expect(contrastFn(v[fg], v[bg])).toBeGreaterThanOrEqual(bar);
+  });
+});
+
+test.each(PALETTES)('%s keeps accent, waiting and late apart', (p) => {
+  for (const mode of ['light', 'dark'] as const) {
+    const v = p[mode];
+    for (const kind of ['typical', 'protanopia', 'deuteranopia', 'tritanopia'] as const) {
+      expect(cvdGap(v, kind)).toBeGreaterThanOrEqual(CVD_MIN[kind]);
+    }
+  }
+});
+
+test("today's light waiting and late collide for deuteranopia", () => {
+  expect(cvdGap({ teal: '#0E7C74', wait: '#996102', late: '#BA3E0C' }, 'deuteranopia')).toBeLessThan(0.01);
+});
+
+test('the mark and the panel tile use the mark tokens', () => {
+  expect(CSS).toMatch(/\.mark \.cable \{ stroke: var\(--mark-accent\)/);
+  expect(CSS).toMatch(/\.mark \.plug \{ fill: var\(--mark-accent\)/);
+  expect(CSS).toMatch(/\.mark \.wait \{ fill: var\(--mark-dot\)/);
+  expect(CSS).toMatch(/\.ntf \.ic \{[^}]*background: var\(--brand-tile\)/);
 });

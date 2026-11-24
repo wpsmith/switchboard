@@ -4,16 +4,17 @@
 *, *::before, *::after { box-sizing: border-box; }
 /* Light and dark palettes (spec 6.11): the app follows the macOS appearance, live. Every colour below is a
    variable; the dark palette keeps each colour's meaning. --wait and --late are darkened from the prototype's
-   #B87503 and #C2410C so their text meets WCAG AA on --wait-soft and --late-soft (tests/unit/renderer/contrast),
+   #B87503 and #AB2C39 so their text meets WCAG AA on --wait-soft and --late-soft (tests/unit/renderer/contrast),
    and --ink-3 from #8A929C (3.15:1) so the quietest text meets it on --win, --side and --fill. */
 :root {
   color-scheme: light dark;
   --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #646C76;
   --win: #FFFFFF; --side: #EEEFF2; --line: #E3E5E8;
-  --teal: #0E7C74; --teal-soft: #E1F2F0; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
+  --teal: #0E7C74; --teal-soft: #E6F7F5; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
   --wait: #996102; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
-  --late: #BA3E0C; --late-soft: #FFE7DA; --late-line: #F6C9B0;
+  --late: #AB2C39; --late-soft: #FFE7DA; --late-line: #F6C9C2;
   --brand: #009999; --mark-jack: #E9ECEF; --mark-wait: #C48509; --focus: #7CC4BD; --divider: #C9CED4;
+  --mark-accent: var(--teal); --mark-dot: var(--mark-wait); --brand-tile: var(--brand);
   --light-red: #FF5F57; --light-yellow: #FEBC2E; --light-green: #28C840;
   --edge: rgba(0,0,0,.2); --shadow: rgba(20,30,45,.45); --shadow-soft: rgba(20,30,45,.4); --backdrop: rgba(20,30,45,.25);
   --track: rgba(0,0,0,.12); --hover: rgba(0,0,0,.035); --hover-2: rgba(0,0,0,.04); --tint: rgba(0,0,0,.05); --tint-2: rgba(0,0,0,.06);
@@ -60,9 +61,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 /* The Switchboard mark (build/logo-mark.svg): its colours are the light ones, so theme them here. */
 .brand .mark { width: 18px; height: 18px; display: block; margin-right: -4px; }
 .mark .jack { fill: var(--mark-jack); stroke: var(--off-ring); }
-.mark .cable { stroke: var(--teal); }
-.mark .plug { fill: var(--teal); }
-.mark .wait { fill: var(--mark-wait); }
+.mark .cable { stroke: var(--mark-accent); }
+.mark .plug { fill: var(--mark-accent); }
+.mark .wait { fill: var(--mark-dot); }
 .bar .title { font: inherit; font-weight: 600; color: var(--ink-2); border: 0; background: none; padding: 2px 6px; border-radius: 5px; }
 .bar .title:hover { background: var(--tint-2); color: var(--ink); }
 .bar .ver { margin-left: -4px; font-size: 11px; color: var(--ink-3); }
@@ -428,7 +429,7 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .ntf { background: var(--panel); border-radius: 14px; padding: 10px 12px; box-shadow: 0 0 0 .5px var(--edge), 0 4px 8px -4px var(--shadow); display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 2px 10px; font: 13px/1.38 var(--ui); animation: nin .28s ease-out 1; }
 @keyframes nin { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ntf { animation: none; } }
-.ntf .ic { width: 32px; height: 32px; border-radius: 8px; background: var(--brand); display: grid; place-items: center; grid-row: span 3; }
+.ntf .ic { width: 32px; height: 32px; border-radius: 8px; background: var(--brand-tile); display: grid; place-items: center; grid-row: span 3; }
 .ntf .top { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--ink-3); }
 .ntf .top .x, .ntf .top .mz { margin-left: auto; }
 .ntf .top .mz + .x { margin-left: 0; }
@@ -447,7 +448,7 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .ntf .countdown { grid-column: 1 / -1; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--teal); transform-origin: left; animation: drain linear forwards; }
 @keyframes drain { to { transform: scaleX(0); } }
 
-/* Ask detection and the local model setup card (spec 6.4.1, Task G1) */
+/* Model settings and the local model setup card (spec 6.4.1, Task G1) */
 .side button.none.rules { display: block; width: 100%; text-align: left; background: none; border: 0; font: inherit; cursor: pointer; }
 .side button.none.rules:hover { color: var(--ink-2); text-decoration: underline; }
 .setup { position: fixed; top: 50px; right: 16px; width: 400px; max-height: calc(100vh - 66px); overflow-y: auto; z-index: 20; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px -8px var(--shadow); padding: 12px 14px; font-size: 13px; }
@@ -806,3 +807,48 @@ mark { background: var(--hl); color: var(--hl-ink); border-radius: 2px; padding:
 .prev .ph { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--ink-3); }
 .prev .ph b { color: var(--ink); font-size: 13px; }
 .prev .m { max-width: 100%; }
+/* Settings: the gear at the far right of the title bar, and the Settings modal over the window. The gear sits in a
+   pill of its own, like the view switcher, and shows pressed while the modal is open. */
+.bar .gear { width: 34px; height: 28px; border: 0; border-radius: 8px; padding: 0; line-height: 0; display: grid; place-items: center;
+  color: var(--ink-2); background: var(--fill-2); box-shadow: inset 0 0 0 2px var(--fill-2); }
+.bar .gear svg { border-radius: 6px; padding: 4.5px 7.5px; box-sizing: content-box; }
+.bar .gear:hover svg { color: var(--ink); background: var(--tint-2); }
+.bar .gear:active svg, .bar .gear[aria-expanded="true"] svg { background: var(--win); color: var(--teal); box-shadow: 0 0 0 1px var(--teal), 0 1px 2px var(--tint-2); }
+dialog.smodal { width: min(1040px, calc(100vw - 48px)); height: min(680px, calc(100vh - 48px)); max-width: none; max-height: none; padding: 0; border: 0;
+  border-radius: 12px; background: var(--win); color: var(--ink); font: 13px/1.42 var(--ui); box-shadow: 0 0 0 .5px var(--edge), 0 24px 60px -18px var(--shadow); overflow: hidden; }
+dialog.smodal[open] { display: grid; grid-template-columns: 210px minmax(0, 1fr); }
+dialog.smodal::backdrop { background: var(--backdrop); }
+.sm-side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px; overflow-y: auto; }
+.sm-side h2 { margin: 2px 8px 12px; font-size: 15px; }
+.sm-side nav { display: grid; gap: 2px; }
+.sm-side nav button { font: inherit; text-align: left; border: 0; border-radius: 6px; background: none; color: var(--ink-2); padding: 6px 9px; }
+.sm-side nav button:hover { background: var(--tint-2); color: var(--ink); }
+.sm-side nav button[aria-current="page"] { background: var(--teal-soft); color: var(--ink); font-weight: 600; }
+.sm-main { position: relative; min-width: 0; min-height: 0; display: grid; }
+/* The pane is laid out like .main, so each screen's header and body sit as they do there. */
+.spane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.spane .head { padding-right: 56px; }
+.sm-x { position: absolute; top: 9px; right: 12px; width: 30px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); font-size: 20px; line-height: 1; }
+.sm-x:hover { background: var(--tint-2); color: var(--ink); }
+
+/* Model settings: the providers as radios, the ones coming soon disabled; key fields and what signs in. */
+.provs { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; max-width: 720px; }
+.provs legend { font-weight: 700; font-size: 13.5px; margin-bottom: 6px; padding: 0; }
+.prov { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.prov:hover { background: var(--hover); }
+.prov:has(input:checked) { border-color: var(--teal); background: var(--teal-soft); }
+.prov input { margin: 2px 0 0; accent-color: var(--teal); }
+.prov .pt { display: grid; min-width: 0; }
+.prov.soon { cursor: default; color: var(--ink-3); background: none; }
+.prov.soon:hover { background: none; }
+.prov.soon:has(input:checked) { border-color: var(--line); background: none; }
+.soonh { margin: 8px 0 2px; font: 600 11px var(--ui); color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }
+.soontag { align-self: center; font-size: 11px; font-weight: 600; color: var(--ink-2); background: var(--fill); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.asks-ui .line.need { color: var(--wait); }
+.asks-ui .line.using { color: var(--teal); }
+.asks-ui input[type=text], .asks-ui input[type=password], .asks-ui input[type=url] { font: inherit; font-size: 12.5px; border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 8px; background: var(--field); color: var(--ink); width: 300px; max-width: 100%; }
+/* A label, its field, then any buttons, lined up from row to row. */
+.asks-ui label.line, .asks-ui .keyrow { display: grid; grid-template-columns: 130px minmax(0, 300px) auto auto; justify-content: start; }
+.asks-ui .keyrow label { display: contents; }
+.asks-ui div.keyrow { grid-template-columns: 130px auto auto auto; } /* Saved, Replace, Clear */
+.asks-ui .keyrow .saved { color: var(--teal); font-weight: 600; }

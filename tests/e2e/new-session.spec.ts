@@ -20,7 +20,7 @@ let tmp = '';
 
 type Call = { method: string; args: unknown[] };
 const calls = () => f.window.evaluate(() => (window as unknown as { inbox: { __calls(): Promise<Call[]> } }).inbox.__calls());
-const field = (label: string) => f.window.getByLabel(label, { exact: true });
+const field = (label: string) => f.window.locator('.main').getByLabel(label, { exact: true }); // not the title bar's Settings gear
 const preview = () => f.window.locator('#nscmd');
 
 test.beforeEach(async () => {

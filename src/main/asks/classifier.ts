@@ -1,9 +1,12 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicBedrockMantle } from '@anthropic-ai/bedrock-sdk';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import type { Settings, ClassifyFn } from '../../shared/types';
+import type { BedrockAuth, ClassifyFn, SecretName, Settings } from '../../shared/types';
+import { httpUrl } from '../../shared/defaults';
 import { appPaths } from '../app-paths';
 import { OLLAMA_URL } from '../models/ollama';
+import { openAiCompatible } from './openai-compatible';
 
 export const CLASSIFIER_SYSTEM =
   'You classify agent messages to determine if they contain a question or request that needs human input. Return is_ask=true if the message asks for something, blocked=true if it says waiting, and extract any clear options like "X or Y".';
@@ -19,7 +22,7 @@ const CLASSIFY_MS = 10_000;
 
 /**
  * Ollama (checked live, 0.40.17) ignores `output_config.format`, so a local model is asked for JSON here, and
- * `parseVerdict` reads it leniently.
+ * `parseVerdict` reads it leniently. A gateway is asked the same way, as not every one does structured output.
  */
 const JSON_ONLY =
   ' Reply with only a JSON object, no other text: {"is_ask": true or false, "blocked": true or false, "options": ["..."]}.';
@@ -42,15 +45,25 @@ interface ClassifierResult {
   status(): 'model' | 'rules-only';
   /** The model that last answered for the setup in force (Haiku 4.5 after a fallback); null before any answer. */
   model(): string | null;
+  /** How Bedrock signs in, while it's the provider (spec 6.4.1); undefined for any other. */
+  auth(): BedrockAuth | undefined;
 }
 
 const RETRY_MS = 86_400_000; // after a fallback, Haiku 5.5 is tried again once a day
 
-/** Haiku 5.5, and Haiku 4.5 for accounts that don't have 5.5 yet (spec 6.4.1). */
-const MODELS = {
-  bedrock: ['anthropic.claude-haiku-5-5', 'anthropic.claude-haiku-4-5'],
-  api: ['claude-haiku-5-5', 'claude-haiku-4-5'],
-} as const;
+/** Haiku 5.5 on Bedrock, and Haiku 4.5 for accounts that don't have 5.5 yet (spec 6.4.1). */
+const BEDROCK_MODELS = ['anthropic.claude-haiku-5-5', 'anthropic.claude-haiku-4-5'] as const;
+
+/** The model a one-model provider (Ollama, a gateway) is asked for; undefined for Bedrock, which picks Haiku. */
+const ownModel = (c: Settings['classifier']): string | undefined =>
+  c.provider === 'ollama' ? c.model : c.provider === 'gateway' ? c.gatewayModel : undefined;
+
+/** Whether `c` can be asked at all. The Anthropic API is listed as coming soon (spec 6.4.1), so it can't. */
+function usable(c: Settings['classifier']): boolean {
+  if (c.provider === 'bedrock') return true; // a key or a profile: makeClient says which is missing
+  if (c.provider === 'gateway') return httpUrl(c.baseUrl) && !!c.gatewayModel;
+  return c.provider === 'ollama' && !!c.model;
+}
 
 /**
  * The provider says the model doesn't exist or this account can't use it: a 404 (Bedrock Mantle's "model does not
@@ -71,14 +84,19 @@ export function modelUnavailable(e: unknown): boolean {
  */
 export function createClassifier(
   cfg: Settings['classifier'] | (() => Settings['classifier']),
-  deps?: { client?: MessagesClient; now?: () => number; log?: (msg: string) => void }
+  deps?: { client?: MessagesClient; now?: () => number; log?: (msg: string) => void; secrets?: { get(name: SecretName): string | undefined }; timeoutMs?: number }
 ): ClassifierResult {
   const now = deps?.now ?? Date.now;
   const log = deps?.log ?? ((msg: string) => console.log(msg));
   const current = typeof cfg === 'function' ? cfg : () => cfg;
-  const usable = (c: Settings['classifier']) => c.provider !== 'off' && (c.provider !== 'ollama' || !!c.model);
-  const keyOf = (c: Settings['classifier']) => JSON.stringify([c.provider, c.baseUrl, c.region, c.profile, c.model]);
-  const clientKey = (c: Settings['classifier']) => JSON.stringify([c.provider, c.baseUrl, c.region, c.profile]);
+  const secret = (c: Settings['classifier']) => (c.provider === 'bedrock' || c.provider === 'gateway' ? deps?.secrets?.get(c.provider) : undefined);
+  // A saved key is part of the setup, as a hash: a new or cleared key makes a new client and starts afresh.
+  const keyHash = (c: Settings['classifier']) => {
+    const k = secret(c);
+    return k ? createHash('sha256').update(k).digest('hex') : '';
+  };
+  const clientKey = (c: Settings['classifier']) => JSON.stringify([c.provider, c.baseUrl, c.region, c.profile, keyHash(c)]);
+  const keyOf = (c: Settings['classifier']) => JSON.stringify([clientKey(c), ownModel(c)]);
   let failedFor: string | null = null;
   let made: { key: string; client: MessagesClient } | undefined;
   // In memory only: a new run, or a new setup, starts on Haiku 5.5 again.
@@ -88,7 +106,7 @@ export function createClassifier(
   const clientFor = (c: Settings['classifier']): MessagesClient => {
     if (deps?.client) return deps.client;
     const key = clientKey(c);
-    if (made?.key !== key) made = { key, client: makeClient(c) };
+    if (made?.key !== key) made = { key, client: makeClient(c, secret(c)) };
     return made.client;
   };
 
@@ -97,24 +115,24 @@ export function createClassifier(
     if (!usable(c)) return null;
     const key = keyOf(c);
     try {
-      const local = c.provider === 'ollama';
+      const own = ownModel(c), local = c.provider === 'ollama';
       const ask = (model: string) => {
         const params: any = {
           model,
           max_tokens: 256,
           messages: [{ role: 'user', content: text }],
-          system: local ? CLASSIFIER_SYSTEM + JSON_ONLY : CLASSIFIER_SYSTEM,
+          system: own ? CLASSIFIER_SYSTEM + JSON_ONLY : CLASSIFIER_SYSTEM,
           // Haiku 4.5 refuses `effort` (checked live, Task G1).
           output_config: { ...(model.includes('haiku-4-5') ? {} : { effort: 'low' }), format: { type: 'json_schema', schema: SCHEMA } },
         };
         if (local) params.thinking = { type: 'disabled' }; // qwen3 and other thinking models: fast, and no prose first
-        return withTimeout((signal) => clientFor(c).messages.create(params, { signal }));
+        return withTimeout((signal) => clientFor(c).messages.create(params, { signal }), deps?.timeoutMs);
       };
 
       let model: string, response: any;
-      if (local) response = await ask((model = c.model!));
+      if (own) response = await ask((model = own));
       else {
-        const [best, backup] = MODELS[c.provider === 'bedrock' ? 'bedrock' : 'api'];
+        const [best, backup] = BEDROCK_MODELS;
         const ck = clientKey(c);
         const onBackup = fellBack?.key === ck && now() - fellBack.at < RETRY_MS;
         try {
@@ -146,6 +164,10 @@ export function createClassifier(
       return usable(c) && failedFor !== keyOf(c) ? 'model' : 'rules-only';
     },
     model: () => (answered?.key === keyOf(current()) ? answered.model : null),
+    auth: () => {
+      const c = current();
+      return c.provider === 'bedrock' ? bedrockAuth(c, !!secret(c)) : undefined;
+    },
   };
 }
 
@@ -190,14 +212,14 @@ function objectEnd(t: string, start: number): number {
 }
 
 /** Our own timer rather than the SDK's `timeout`, which is retried and so can run several times as long. */
-async function withTimeout<T>(call: (signal: AbortSignal) => Promise<T>): Promise<T> {
+async function withTimeout<T>(call: (signal: AbortSignal) => Promise<T>, ms = CLASSIFY_MS): Promise<T> {
   const ac = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       ac.abort();
-      reject(new Error(`classifier request timed out after ${CLASSIFY_MS} ms`));
-    }, CLASSIFY_MS);
+      reject(new Error(`classifier request timed out after ${ms} ms`));
+    }, ms);
   });
   try {
     return await Promise.race([call(ac.signal), timedOut]);
@@ -206,31 +228,49 @@ async function withTimeout<T>(call: (signal: AbortSignal) => Promise<T>): Promis
   }
 }
 
+/** The `env` block of Claude Code's settings.json; nothing else in it is read. */
+function claudeEnv(settingsFile: string): Record<string, unknown> {
+  try {
+    const env = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))?.env;
+    return env && typeof env === 'object' ? env : {};
+  } catch {
+    return {}; // no settings file, or not JSON: nothing from Claude Code
+  }
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+
 /**
  * Spec 6.4.1: Bedrock with the AWS profile and region Claude Code uses, which is the `env` block of its
  * settings.json (the packaged app gets no AWS_PROFILE of its own). Then Settings.classifier, then us-west-2.
  * Only that file is read; credentials are the SDK's business, on the first request.
  */
 export function bedrockAws(cfg: Settings['classifier'], settingsFile = appPaths().claudeSettings): { awsProfile?: string; awsRegion: string } {
-  let env: Record<string, unknown> = {};
-  try {
-    env = JSON.parse(fs.readFileSync(settingsFile, 'utf8'))?.env ?? {};
-  } catch {
-    // no settings file, or not JSON: nothing from Claude Code
-  }
-  const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+  const env = claudeEnv(settingsFile);
   return { awsProfile: str(env.AWS_PROFILE) ?? cfg.profile, awsRegion: str(env.AWS_REGION) ?? cfg.region ?? 'us-west-2' };
 }
 
-export function makeClient(cfg: Settings['classifier']): MessagesClient {
-  if (cfg.provider === 'bedrock') return new AnthropicBedrockMantle(bedrockAws(cfg)) as any;
+/** How Bedrock signs in: a saved Bedrock API key first, then the AWS profile (and where it's set), else neither. */
+export function bedrockAuth(cfg: Settings['classifier'], hasKey: boolean, settingsFile = appPaths().claudeSettings): BedrockAuth {
+  if (hasKey) return { using: 'key' };
+  const fromClaude = str(claudeEnv(settingsFile).AWS_PROFILE), profile = fromClaude ?? cfg.profile;
+  return profile ? { using: 'profile', profile, fromClaude: !!fromClaude } : { using: 'none' };
+}
 
-  if (cfg.provider === 'gateway') {
-    return new Anthropic({ baseURL: cfg.baseUrl }) as any;
+/** `key`: the saved API key for the provider (spec 6.4.1), from Secrets. */
+export function makeClient(cfg: Settings['classifier'], key?: string): MessagesClient {
+  if (cfg.provider === 'bedrock') {
+    const { awsProfile, awsRegion } = bedrockAws(cfg);
+    // A Bedrock API key goes as the client's apiKey, which it sends as a bearer token (AWS_BEARER_TOKEN_BEDROCK's role).
+    if (key) return new AnthropicBedrockMantle({ apiKey: key, awsRegion }) as any;
+    if (awsProfile) return new AnthropicBedrockMantle({ awsProfile, awsRegion }) as any;
+    throw new Error('Add a Bedrock API key or an AWS profile in Model settings.');
   }
+
+  if (cfg.provider === 'gateway' && httpUrl(cfg.baseUrl)) return openAiCompatible(cfg.baseUrl!, key);
 
   // Ollama ≥0.14 serves the Anthropic Messages API; it needs no key, but the SDK wants one.
   if (cfg.provider === 'ollama') return new Anthropic({ baseURL: OLLAMA_URL, apiKey: 'ollama' }) as any;
 
-  return new Anthropic() as any;
+  throw new Error(`There's no model client for ${cfg.provider}.`);
 }

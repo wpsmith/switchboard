@@ -2,6 +2,35 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.28.0] - 2026-11-24
+
+### Added
+
+- **appearance:** Ten palettes, light and dark; palette 1 contrast and colour-blind fixes
+
+### Changed
+
+- **appearance:** CvdGap uses 'typical' instead of null; export dE; remove unused DEFAULT_PALETTE
+
+## [0.27.0] - 2026-11-24
+
+### Added
+
+- **terminal:** Show in terminal opens Ghostty; auto is iTerm, then Ghostty, else Terminal
+
+## [0.26.0] - 2026-11-24
+
+### Fixed
+
+- **ship:** An upload replaces a draft release a failed upload left, instead of skipping it as released
+
+## [0.25.0] - 2026-11-24
+
+### Fixed
+
+- **ship:** Refuse, not warn, without a full test run in the last 5 versions
+- **ship:** --release-only skips the full test gate; it publishes a version that already shipped
+
 ## [0.24.0] - 2026-11-23
 
 ### Added

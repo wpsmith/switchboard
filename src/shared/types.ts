@@ -138,14 +138,21 @@ export interface Settings {
   };
   retentionDays: number;
   classifier: {
-    /** 'ollama': a local model through Ollama's Anthropic-compatible API (spec 6.4.1, Task G1). */
+    /**
+     * 'ollama': a local model through Ollama's Anthropic-compatible API (spec 6.4.1, Task G1). 'gateway': an
+     * OpenAI-compatible server (`{baseUrl}/chat/completions`). 'anthropic' is the Anthropic API, coming soon: until it
+     * comes, it means rules only.
+     */
     provider: 'ollama' | 'bedrock' | 'gateway' | 'anthropic' | 'off';
     region?: string;
     profile?: string;
+    /** The OpenAI-compatible gateway's base URL, http or https, such as `https://gateway.example.com/v1`. */
     baseUrl?: string;
+    /** The model the gateway is asked for, as the gateway names it. */
+    gatewayModel?: string;
     /** The Ollama model, as Ollama names it (`qwen3`, `hf.co/<owner>/<repo>:<quant>`); unset until one is set up. */
     model?: string;
-    /** "Not now" on the local model setup card; Settings → Ask detection still has the steps. */
+    /** "Not now" on the local model setup card; Settings → Model settings still has the steps. */
     setupDismissed?: boolean;
   };
   hosts: Record<MachineId, boolean>;
@@ -170,11 +177,17 @@ export interface Settings {
   home: { view: 'home' | 'overview'; sortOrder: 'oldest' | 'newest' };
   /** Whether the sidebar shows (⌘B, view.toggleSidebar). */
   sidebar: { visible: boolean };
-  /** Which app Show in terminal opens a new window in (spec 6.9); auto is iTerm when it's installed, else Terminal. */
-  terminal: { app: 'auto' | 'iterm' | 'terminal' };
+  /** Which app Show in terminal opens a new window in (spec 6.9); auto is iTerm when it's installed, then Ghostty, else Terminal. */
+  terminal: { app: 'auto' | 'iterm' | 'ghostty' | 'terminal' };
   /** App state: when the user last chose Mark all as seen; unset means everything since yesterday is new. */
   homeSeenAt?: number;
 }
+
+/** An API key kept with safeStorage in the data folder, never in settings.json (spec 6.4.1). */
+export type SecretName = 'bedrock' | 'gateway';
+
+/** A saved Bedrock API key wins; then the AWS profile, from Claude Code's settings.json env or Settings; else neither. */
+export type BedrockAuth = { using: 'key' } | { using: 'profile'; profile: string; fromClaude: boolean } | { using: 'none' };
 
 export interface Snapshot {
   machines: Machine[];
@@ -184,6 +197,10 @@ export interface Snapshot {
   reviews: Review[];
   settings: Settings;
   classifierStatus: 'model' | 'rules-only';
+  /** Which API keys are saved (spec 6.4.1). Never the keys themselves: they stay in main. */
+  secrets?: Record<SecretName, boolean>;
+  /** How Bedrock signs in, while it's the provider. */
+  bedrockAuth?: BedrockAuth;
   /** The model that last answered, e.g. `anthropic.claude-haiku-4-5` after a fallback from 5.5 (spec 6.4.1); absent before any answer. */
   classifierModel?: string;
   /** First-launch import progress in transcript files; absent when no import is running. */

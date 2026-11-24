@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+// npm run test:impact [-- --base <ref> | --files a b ...] [--dry-run] [--full]
+// Runs the tests a change can break, not the whole gate. Changed files are `git diff <base>...HEAD` (base: the
+// merge-base with main) plus uncommitted ones, or --files. Unit and integration tests come from `vitest related`;
+// e2e and acceptance specs from tests/impact-map.json. A risky or unmapped file escalates to the full suites;
+// docs only run the typecheck. --dry-run prints the plan; --full (npm run test:full) runs everything.
+// A full run that passes is recorded in .superpowers/last-full-gate of the main checkout, for scripts/ship.sh.
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const LOCK = '/tmp/sb-gate-lock.sh';
+const SUITES = ['unit', 'int', 'e2e', 'accept'];
+// Where each suite's test files live; a changed one always runs.
+const TEST_FILE = {
+  unit: /^tests\/unit\/.*\.test\.ts$/,
+  int: /^tests\/integration\/.*\.test\.ts$/,
+  e2e: /^tests\/e2e\/(?!.*\.accept\.spec\.ts$).*\.spec\.ts$/,
+  accept: /^tests\/acceptance\/.*\.accept\.spec\.ts$/,
+};
+
+const matches = (file, globs) => globs.some((g) => path.matchesGlob(file, g));
+
+// The pure part: which tests a list of changed files needs. `tests` lists every test file per suite.
+export function plan(changed, map, tests) {
+  const p = { changed, skipped: [], escalate: [], related: [], full: false, build: false };
+  for (const s of SUITES) p[s] = new Map(); // test file -> the reasons it runs
+  const add = (suite, file, why) => (p[suite].get(file) ?? p[suite].set(file, new Set()).get(file)).add(why);
+  for (const f of changed) {
+    if (matches(f, map.skip)) { p.skipped.push(f); continue; }
+    const esc = map.escalate.find((e) => matches(f, e.files));
+    if (esc) { p.escalate.push(`${f}: ${esc.why}`); continue; }
+    const suite = SUITES.find((s) => TEST_FILE[s].test(f));
+    if (suite) { add(suite, f, 'changed'); continue; }
+    if (/\.(ts|mts|mjs|js)$/.test(f)) p.related.push(f);
+    const rules = map.rules.filter((r) => matches(f, r.files));
+    if (!rules.length) { p.escalate.push(`${f}: no rule in tests/impact-map.json covers it`); continue; }
+    for (const r of rules) {
+      const src = r.files.find((g) => path.matchesGlob(f, g));
+      for (const s of SUITES) {
+        const want = r[s];
+        if (!want) continue;
+        const label = want === 'all' ? 'all' : want.join(', ');
+        for (const t of tests[s]) if (want === 'all' || matches(t, want)) add(s, t, `${label} (map: ${src})`);
+      }
+    }
+  }
+  p.full = p.escalate.length > 0;
+  p.build = p.full || p.e2e.size > 0 || p.accept.size > 0;
+  return p;
+}
+
+const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
+
+function changedFiles(base) {
+  // --no-renames: a moved file shows as its old path and its new one, so both are mapped.
+  const files = [
+    ...git('diff', '--name-only', '--no-renames', `${base}...HEAD`),
+    ...git('diff', '--name-only', '--no-renames', 'HEAD'),
+    ...git('ls-files', '--others', '--exclude-standard'),
+  ];
+  return [...new Set(files)].sort();
+}
+
+function testFiles() {
+  const all = [...git('ls-files', 'tests'), ...git('ls-files', '--others', '--exclude-standard', 'tests')];
+  return Object.fromEntries(SUITES.map((s) => [s, all.filter((f) => TEST_FILE[s].test(f)).sort()]));
+}
+
+// `vitest related`, without running anything: the test files that import a changed file, under one config.
+async function related(config, files) {
+  const existing = files.filter((f) => fs.existsSync(path.join(ROOT, f)));
+  if (!existing.length) return [];
+  const { createVitest } = await import('vitest/node');
+  const v = await createVitest('test', { config, related: existing, watch: false, run: true, root: ROOT }, {}, {});
+  try {
+    return (await v.getRelevantTestSpecifications()).map((s) => path.relative(ROOT, s.moduleId)).sort();
+  } finally {
+    await v.close();
+  }
+}
+
+// The globs that picked a suite's files, each with its map sources: "home-*.spec.ts (map: src/renderer/home/**)".
+function summarize(m) {
+  if (!m.size) return 'none';
+  const changed = [...m].filter(([, w]) => w.has('changed')).map(([f]) => `${path.basename(f)} (changed)`);
+  const byGlob = new Map();
+  for (const [, why] of m) for (const w of why) {
+    const g = /^(.*) \(map: (.*)\)$/.exec(w);
+    if (g) (byGlob.get(g[1]) ?? byGlob.set(g[1], new Set()).get(g[1])).add(g[2]);
+  }
+  const rel = [...m].filter(([, w]) => w.has('related') && !w.has('changed')).map(([f]) => path.basename(f));
+  const related = rel.length ? [`related (${rel.length > 6 ? `${rel.slice(0, 6).join(', ')}, …` : rel.join(', ')})`] : [];
+  // With the whole suite picked, the narrower globs say nothing more.
+  if (byGlob.has('all')) return `all ${m.size} files (map: ${[...byGlob.get('all')].join(', ')})`;
+  const globs = [...byGlob].map(([g, src]) => `${g.split(', ').map((x) => path.basename(x)).join(', ')} (map: ${[...src].join(', ')})`);
+  return `${m.size} file${m.size === 1 ? '' : 's'}: ${[...changed, ...related, ...globs].join('; ')}`;
+}
+
+function steps(p) {
+  const files = (s) => [...p[s].keys()].filter((f) => fs.existsSync(path.join(ROOT, f)));
+  if (p.full) return [
+    ['typecheck', ['npm', 'run', 'typecheck']],
+    ['unit', ['npm', 'test'], true],
+    ['int', ['npm', 'run', 'test:int'], true],
+    ['build', ['npm', 'run', 'build'], true],
+    ['e2e', ['npm', 'run', 'test:e2e'], true],
+    ['accept', ['npm', 'run', 'test:accept'], true],
+  ];
+  const out = [['typecheck', ['npm', 'run', 'typecheck']]];
+  // ponytail: a small unit selection skips the gate lock; only the whole unit suite counts as heavy.
+  if (files('unit').length) out.push(['unit', ['npx', 'vitest', 'run', ...files('unit')]]);
+  if (files('int').length) out.push(['int', ['npx', 'vitest', 'run', '--config', 'vitest.int.config.ts', ...files('int')], true]);
+  if (p.build) out.push(['build', ['npm', 'run', 'build'], true]);
+  if (files('e2e').length) out.push(['e2e', ['npx', 'playwright', 'test', '--project=e2e', ...files('e2e')], true]);
+  if (files('accept').length) out.push(['accept', ['npx', 'playwright', 'test', '--project=accept', ...files('accept')], true]);
+  return out;
+}
+
+function recordFullGate() {
+  const main = path.dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir')[0]);
+  const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  const file = path.join(main, '.superpowers/last-full-gate');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${version} ${git('rev-parse', '--short', 'HEAD')[0]} ${new Date().toISOString()}\n`);
+  console.log(`test-impact: recorded a full pass at ${version} in ${file}`);
+}
+
+async function main(argv) {
+  let base, files, dry = false, full = false;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--dry-run') dry = true;
+    else if (a === '--full') full = true;
+    else if (a === '--base') base = argv[++i];
+    else if (a === '--files') { files = argv.slice(i + 1); break; }
+    else { console.error('usage: npm run test:impact -- [--dry-run] [--full] [--base <ref> | --files a b ...]'); return 2; }
+  }
+  if (!base && !files) base = git('merge-base', 'main', 'HEAD')[0];
+  const changed = files ?? changedFiles(base);
+  const map = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/impact-map.json'), 'utf8'));
+  const p = plan(changed, map, testFiles());
+  if (full) { p.full = true; p.escalate.unshift('--full'); }
+
+  if (!p.full) {
+    const [unit, int] = await Promise.all([related('vitest.config.ts', p.related), related('vitest.int.config.ts', p.related)]);
+    for (const [s, list] of [['unit', unit], ['int', int]]) for (const f of list) (p[s].get(f) ?? p[s].set(f, new Set()).get(f)).add('related');
+  }
+
+  const n = changed.length;
+  console.log(`changed: ${n} file${n === 1 ? '' : 's'}${files ? ' (--files)' : ` since ${base.slice(0, 7)}`}`);
+  if (p.full) {
+    console.log('FULL: every suite runs, because');
+    for (const why of p.escalate) console.log(`  - ${why}`);
+  } else if (n === p.skipped.length) {
+    console.log(`→ ${n ? 'docs only' : 'nothing changed'}: typecheck only`);
+  } else {
+    console.log(`→ unit: ${summarize(p.unit)}\n· int: ${summarize(p.int)}\n· e2e: ${summarize(p.e2e)}\n· accept: ${summarize(p.accept)}`);
+  }
+  const todo = steps(p);
+  const lock = fs.existsSync(LOCK);
+  console.log(`steps: ${todo.map(([name, , heavy]) => (heavy && lock ? `${name} (gate lock)` : name)).join(' → ')}`);
+  if (dry) return 0;
+
+  for (const [name, cmd, heavy] of todo) {
+    const run = heavy && lock ? ['sh', LOCK, ...cmd] : cmd;
+    console.log(`\ntest-impact: ${name}: ${run.join(' ')}`);
+    const r = spawnSync(run[0], run.slice(1), { cwd: ROOT, stdio: 'inherit' });
+    if (r.status !== 0) { console.error(`test-impact: ${name} failed`); return r.status || 1; }
+  }
+  if (p.full) recordFullGate();
+  console.log('test-impact: passed');
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = await main(process.argv.slice(2));
