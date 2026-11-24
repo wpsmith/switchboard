@@ -224,7 +224,7 @@ add_to_changelog() {
 changelog_of() { awk -v h="## [$1]" 'index($0, h) == 1 { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md 2>/dev/null || true; }
 
 IFS=. read -r cur_major cur_minor _ <<<"$(node -p "require('./package.json').version")"
-full_gate_check "$cur_major.$((cur_minor + bump)).0"
+[ "$release_only" = 1 ] || full_gate_check "$cur_major.$((cur_minor + bump)).0" # a release of a shipped version builds nothing
 
 # 3. Refresh the bundled settings schema in a commit of its own (only when it changed), so the version commit carries
 #    only the version and the changelog. Homebrew Node's outbound TCP sometimes fails here (EBADF), so a failed fetch

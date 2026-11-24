@@ -188,6 +188,14 @@ describe('ship.sh full test gate', () => {
     expect(r.out).not.toMatch(/npm version|refresh-schema/);
   });
 
+  test('--release-only publishes a version already shipped: no record needed', () => {
+    const dir = repo();
+    fs.renameSync(path.join(dir, '.superpowers/last-full-gate'), path.join(dir, '.superpowers/old'));
+    const r = ship(dir, ['--dry-run', '--release-only']);
+    expect(r.err).not.toMatch(/full test run/);
+    expect(r.err).toMatch(/isn't there to release/); // it got past the gate, to the release's own checks
+  });
+
   test('a record within N versions passes quietly', () => {
     const dir = repo(); // at 0.1.0, shipping 0.2.0
     record(dir, '0.1.0');
