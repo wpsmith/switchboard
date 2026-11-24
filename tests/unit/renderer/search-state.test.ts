@@ -230,3 +230,55 @@ describe('stop', () => {
     expect(true).toBe(true); // Placeholder
   });
 });
+
+describe('stop and cancel', () => {
+  // MOCK: These tests run with window.inbox undefined, so state.ts uses stub IPC
+  
+  it('stop preserves query, filters, and selection', async () => {
+    const { getState, setQuery, setFilters, setSel, stop } = await import('../../../src/renderer/search/state.js');
+    
+    // Set up state
+    setQuery('test query');
+    setFilters({ machine: 'build-box' as any });
+    setSel('hit-1');
+    
+    // Wait for debounce
+    await new Promise(resolve => setTimeout(resolve, 200));
+    
+    const beforeStop = getState();
+    const idBeforeStop = beforeStop.id;
+    
+    // Stop the search
+    stop();
+    
+    // Check state preserved
+    const afterStop = getState();
+    expect(afterStop.query).toBe('test query');
+    expect(afterStop.filters.machine).toBe('build-box');
+    expect(afterStop.sel).toBe('hit-1');
+    expect(afterStop.results).toBe(beforeStop.results);
+    
+    // ID should be incremented to mark old one inactive
+    expect(afterStop.id).toBe(idBeforeStop + 1);
+  });
+
+  it('cancel clears all state including query and filters', async () => {
+    const { getState, setQuery, setFilters, setSel, cancel } = await import('../../../src/renderer/search/state.js');
+    
+    // Set up state
+    setQuery('test query');
+    setFilters({ machine: 'build-box' as any });
+    setSel('hit-1');
+    
+    // Cancel
+    cancel();
+    
+    // Check state cleared
+    const afterCancel = getState();
+    expect(afterCancel.query).toBe('');
+    expect(afterCancel.filters.machine).toBe('all');
+    expect(afterCancel.sel).toBe(null);
+    expect(afterCancel.results).toBe(null);
+    expect(afterCancel.id).toBe(0);
+  });
+});
