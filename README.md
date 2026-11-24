@@ -81,7 +81,7 @@ merge, run this from a clean `main` (`npm run release` is the same command):
 ```sh
 npm run ship                     # 0.1.0 -> 0.2.0: tag, build, install in /Applications, release
 npm run ship -- --no-bump        # build, install and release the current version
-npm run ship -- --release-only   # push and release the current version from the DMG and zip already in dist/
+npm run ship -- --release-only [<version>]  # push and release a version (default: the current one) from dist/
 npm run ship -- --dry-run        # print every step without running any
 ```
 
@@ -97,11 +97,16 @@ The script:
 5. quits the installed app, moves it to `~/Library/Application Support/Switchboard/app-backups/`, installs
    the new build in `/Applications` and reopens it. The newest 3 backups are kept; older ones go to the
    Trash. If the install fails, the old app is put back;
-6. pushes `main` and the tag, and creates the GitHub release with both files; its notes are the changelog
-   entry and how to install. A release that already exists is left alone.
+6. pushes `main` and the tag, then starts the upload of the GitHub release with both files in the
+   background and returns, so the next merge doesn't wait on it (the upload can take most of an hour). Its
+   log is `~/Library/Logs/Switchboard/release-<version>.log`; its notes are the changelog entry and how to
+   install. One upload per version runs at a time, a release that already exists is left alone, and when
+   it finishes the highest published version is marked latest.
 
-If the push or the release fails, the installed app stays, and `npm run ship -- --release-only` publishes
-that version later without making a new one. Only one ship runs at a time. It needs `gh` signed in with
+If the push or the upload fails, the installed app stays, and `npm run ship -- --release-only <version>`
+(printed with the failure) publishes that version later without making a new one. If the build fails with
+`connect EBADF` (Node can't download electron-builder's 7zip and dmgbuild tools), ship prints the `curl`
+commands that put them in electron-builder's cache. Only one ship runs at a time. It needs `gh` signed in with
 permission to push to and create releases in this repo.
 
 ### Signing and notarization

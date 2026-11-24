@@ -85,7 +85,7 @@ describe('ship.sh release --dry-run', () => {
       expect.stringMatching(/^env -u GITHUB_TOKEN git .* push -q https:\/\/github\.com\/wpsmith\/switchboard\.git main v0\.1\.0$/),
       expect.stringMatching(/^env -u GITHUB_TOKEN gh release create v0\.1\.0 dist\/Switchboard-0\.1\.0-arm64\.dmg dist\/Switchboard-0\.1\.0-arm64\.zip /)
     ]);
-    expect(r.out).toMatch(/Released Switchboard 0\.1\.0/);
+    expect(r.out).toMatch(/Pushed Switchboard 0\.1\.0 \(\w+\); its release is uploading in the background/);
   });
 
   test('--release-only without the built files says how to build them', () => {
@@ -100,5 +100,91 @@ describe('ship.sh release --dry-run', () => {
     expect(r.code).toBe(0);
     expect(r.out).toContain('npm version minor --no-git-tag-version');
     expect(r.out).toContain('gh release create v0.2.0');
+  });
+
+  test('--release-only takes a version; a version needs --release-only, and only one', () => {
+    const dir = repo();
+    fs.mkdirSync(path.join(dir, 'dist'));
+    for (const ext of ['dmg', 'zip']) fs.writeFileSync(path.join(dir, `dist/Switchboard-0.0.9-arm64.${ext}`), 'x');
+    const r = ship(dir, ['--dry-run', '--release-only', '0.0.9']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/gh release create v0\.0\.9 dist\/Switchboard-0\.0\.9-arm64\.dmg /);
+    expect(ship(dir, ['--dry-run', '0.0.9']).code).toBe(2);
+    expect(ship(dir, ['--dry-run', '--release-only', '0.0.9', '0.0.8']).code).toBe(2);
+  });
+});
+
+// The upload a ship starts in the background (--upload <version>), run for real with gh as a logging stub on PATH.
+describe('ship.sh --upload', () => {
+  function stubs(dir: string): { env: Record<string, string>; log: string; home: string } {
+    const bin = path.join(dir, '.bin');
+    const log = path.join(dir, 'gh.log');
+    fs.mkdirSync(bin);
+    fs.appendFileSync(path.join(dir, '.git/info/exclude'), '.bin/\ngh.log\n');
+    const gh = ['#!/bin/sh', `echo "$*" >> "${log}"`, 'case "$1 $2" in', '  "release view") exit 1 ;;', "  \"release list\") printf 'v0.9.0\\nv0.10.0\\nv0.1.0\\n' ;;", 'esac', 'exit 0', ''];
+    fs.writeFileSync(path.join(bin, 'gh'), gh.join('\n'), { mode: 0o755 });
+    const home = tmp();
+    return { env: { PATH: `${bin}:${process.env.PATH}`, HOME: home }, log, home };
+  }
+
+  test('creates the release without marking it latest, then marks the highest published release latest', () => {
+    const dir = repo();
+    const { env, log } = stubs(dir);
+    const r = ship(dir, ['--upload', '0.1.0'], env);
+    expect(r.code).toBe(0);
+    const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
+    expect(calls[0]).toMatch(/^release view v0\.1\.0 /);
+    expect(calls[1]).toMatch(/^release create v0\.1\.0 dist\/Switchboard-0\.1\.0-arm64\.dmg dist\/Switchboard-0\.1\.0-arm64\.zip .*--latest=false$/);
+    expect(calls[2]).toMatch(/^release list /);
+    expect(calls[3]).toMatch(/^release edit v0\.10\.0 .*--latest$/);
+    expect(r.out).toMatch(/released v0\.1\.0; latest is v0\.10\.0/);
+  });
+
+  test('one upload per version: a live upload of it makes another refuse, and --release-only too', () => {
+    const dir = repo();
+    const { env, log, home } = stubs(dir);
+    const lock = path.join(home, 'Library/Logs/Switchboard/release-0.1.0.lock');
+    fs.mkdirSync(lock, { recursive: true });
+    fs.writeFileSync(path.join(lock, 'pid'), String(process.pid));
+    let r = ship(dir, ['--upload', '0.1.0'], env);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/another upload of 0\.1\.0 \(pid \d+\) is running/);
+    expect(fs.existsSync(log)).toBe(false);
+    fs.mkdirSync(path.join(dir, 'dist'));
+    for (const ext of ['dmg', 'zip']) fs.writeFileSync(path.join(dir, `dist/Switchboard-0.1.0-arm64.${ext}`), 'x');
+    r = ship(dir, ['--dry-run', '--release-only'], env);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/an upload of v0\.1\.0 \(pid \d+\) is already running/);
+  });
+
+  test('a stale lock (its pid gone) is taken over, and the lock is gone afterwards', () => {
+    const dir = repo();
+    const { env, home } = stubs(dir);
+    const lock = path.join(home, 'Library/Logs/Switchboard/release-0.1.0.lock');
+    fs.mkdirSync(lock, { recursive: true });
+    fs.writeFileSync(path.join(lock, 'pid'), '999999');
+    expect(ship(dir, ['--upload', '0.1.0'], env).code).toBe(0);
+    expect(fs.existsSync(lock)).toBe(false);
+  });
+});
+
+describe('ship.sh build failing on EBADF', () => {
+  // Not a dry run: npm and npx are stubs on PATH, npx failing the way electron-builder does when Node can't connect.
+  test("prints the curl commands that put the missing build tools in electron-builder's cache", () => {
+    const dir = repo();
+    fs.symlinkSync(path.resolve(__dirname, '../../../node_modules'), path.join(dir, 'node_modules'));
+    const bin = path.join(dir, '.bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'npm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'npx'), '#!/bin/sh\necho "RequestError: connect EBADF 140.82.112.4:443"\nexit 1\n', { mode: 0o755 });
+    fs.appendFileSync(path.join(dir, '.git/info/exclude'), '.bin/\nnode_modules\n');
+    const home = tmp();
+    const r = ship(dir, ['--no-bump'], { PATH: `${bin}:${process.env.PATH}`, HOME: home, SWITCHBOARD_SHIP_LOCK: path.join(tmp(), 'ship.lock') });
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/couldn't download its build tools \(connect EBADF/);
+    const cache = path.join(home, 'Library/Caches/electron-builder');
+    expect(r.err).toContain(`curl -fsSL --create-dirs -o '${cache}/7zip@1.0.0/7zip-darwin-arm64.tar.gz' https://github.com/electron-userland/electron-builder-binaries/releases/download/7zip@1.0.0/7zip-darwin-arm64.tar.gz`);
+    expect(r.err).toMatch(/dmg-builder@[\d.]+\/dmgbuild-bundle-arm64-[0-9a-f]+\.tar\.gz/);
+    expect(r.err).toMatch(/the build failed/);
   });
 });
