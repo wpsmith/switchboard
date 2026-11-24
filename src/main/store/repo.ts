@@ -287,6 +287,36 @@ export class Repo {
     )[0] ?? null;
   }
 
+  /** Which of `ids` are stored items, in one query (search deduplicates transcript lines against them, spec 5.3). */
+  existingIds(ids: string[]): Set<string> {
+    if (!ids.length) return new Set();
+    const rows = this.db.prepare('SELECT id FROM items WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(ids)) as { id: string }[];
+    return new Set(rows.map((r) => r.id));
+  }
+
+  /** The newest item's ts over the machine's sessions, or null: how far an offline machine's stored messages go. */
+  lastItemTs(machine: MachineId): number | null {
+    // One max per session on items_session_ts, not a scan of the machine's items.
+    const row = this.db
+      .prepare('SELECT MAX((SELECT MAX(ts) FROM items WHERE session_id = s.id)) AS ts FROM sessions s WHERE s.machine = ?')
+      .get(machine) as { ts: number | null };
+    return row.ts;
+  }
+
+  /** The item, with the session's item before and after it by (ts, rowid), oldest first; [] if it isn't the session's. */
+  around(sessionId: string, itemId: string): ThreadItem[] {
+    return this.items(
+      `WITH t AS (SELECT ts, rowid AS r FROM items WHERE id = ? AND session_id = ?)
+       SELECT * FROM (SELECT i.*, i.rowid AS r FROM items i, t WHERE i.session_id = ? AND (i.ts, i.rowid) < (t.ts, t.r)
+                      ORDER BY i.ts DESC, i.rowid DESC LIMIT 1)
+       UNION ALL SELECT i.*, i.rowid AS r FROM items i, t WHERE i.rowid = t.r
+       UNION ALL SELECT * FROM (SELECT i.*, i.rowid AS r FROM items i, t WHERE i.session_id = ? AND (i.ts, i.rowid) > (t.ts, t.r)
+                                ORDER BY i.ts ASC, i.rowid ASC LIMIT 1)
+       ORDER BY ts ASC, r ASC`,
+      itemId, sessionId, sessionId, sessionId
+    );
+  }
+
   private items(sql: string, ...params: (string | number)[]): ThreadItem[] {
     return (this.db.prepare(sql).all(...params) as ItemRow[]).map(toItem);
   }
