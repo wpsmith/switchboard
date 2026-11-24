@@ -97,7 +97,22 @@
   .sidefield.bottom .recentline { top: auto; bottom: calc(100% + 2px); }
   .sidefield:focus-within .recentline.on { display: flex; }
   .recentline button { font: inherit; font-size: 11px; border: 1px solid var(--chip-line); background: var(--field); color: var(--ink); border-radius: 999px; padding: 0 7px; }
-  .sidefield.bottom { position: sticky; bottom: 0; top: auto; border-top: 1px solid var(--line); padding-top: 8px; margin-top: auto; }
+  .sidefield.bottom { position: sticky; bottom: 0; top: auto; border-top: 1px solid var(--line); padding: 8px; margin-top: auto; }
+  .side .reslist.up { margin-top: auto; padding-top: 6px; }      /* results anchored to the field, growing upward */
+  .reslist.up + .sidefield.bottom { margin-top: 0; }
+  .rrow.seeall { display: flex; align-items: center; gap: 8px; padding-left: 10px; color: var(--teal); font-weight: 600; font-size: 12.5px; margin-bottom: 4px; }
+  .rrow.seeall kbd { margin-left: auto; }
+  .flowstrip { display: grid; gap: 8px; margin: 4px 0 14px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .lane { display: grid; grid-template-columns: 110px minmax(0,1fr) 270px minmax(0,1fr); gap: 10px; align-items: center; }
+  .lane .how { font-size: 12.5px; color: var(--ink-2); text-align: right; }
+  .scr { text-align: left; font: inherit; font-size: 13px; border: 1px solid var(--chip-line); background: var(--field); color: var(--ink); border-radius: 9px; padding: 6px 10px; display: grid; min-width: 0; }
+  .scr small { color: var(--ink-3); font-size: 11.5px; }
+  .scr:hover { border-color: var(--teal); }
+  .scr[aria-pressed="true"] { border-color: var(--teal); background: var(--teal-soft); box-shadow: 0 0 0 1px var(--teal); }
+  .arw { font: inherit; font-size: 12px; border: 0; background: none; color: var(--teal); padding: 4px 6px; border-radius: 6px; text-align: center; }
+  .arw:hover { background: var(--teal-soft); }
+  .lanefoot { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); }
+  .spane .shead .chip { flex: none; }
   .sidefield.slim .field input { padding: 4px 2px; font-size: 12.5px; }
   .mono { font-family: var(--mono); font-size: 11.5px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
@@ -307,23 +322,32 @@
 </head>
 <body>
 <main class="page">
-  <h1>Search across sessions: four directions</h1>
-  <p class="lede">A fuzzy search over every session's stored messages and raw transcripts, on This Mac and on remote machines. Results are grouped by session, show the match in context, and open that session scrolled to the match. Pick a direction, type in the mockup (or use a sample query), and try the remote-machine switch. Every direction uses the same matching, data and opened-session view, so only the surface differs. Your answers so far are marked Decided at the bottom.</p>
+  <h1>Search across sessions: one search, four ways in</h1>
+  <p class="lede">A fuzzy search over every session's stored messages and raw transcripts, on This Mac and on remote machines. The four directions are now one design: ⇧⌘F opens the overlay; Enter on the search term opens the full Search view; the field at the bottom of the sidebar searches in place with a live preview; ⌘P with a leading % gives quick results. Click a screen or an arrow in the strip to move between them in the mockup. Your answers so far are marked Decided at the bottom.</p>
+
+  <section class="flowstrip" aria-label="How the four screens connect" data-lavish-annotate="off">
+    <div class="lane">
+      <span class="how"><kbd>⇧⌘F</kbd></span>
+      <button type="button" class="scr" data-opt="A"><b>Overlay</b><small>quick results over the main pane</small></button>
+      <button type="button" class="arw" data-act="tob">Enter on the term, the “See all” row, or <kbd>⌘↵</kbd> →</button>
+      <button type="button" class="scr" data-opt="B"><b>Search view</b><small>full filters, results and preview</small></button>
+    </div>
+    <div class="lane">
+      <span class="how">Sidebar field</span>
+      <button type="button" class="scr" data-opt="C"><b>Sidebar results</b><small>results above the field, live preview in the main pane</small></button>
+      <button type="button" class="arw" data-act="tob"><kbd>⌘↵</kbd> →</button>
+      <button type="button" class="scr" data-opt="B"><b>Search view</b><small>same query and filters</small></button>
+    </div>
+    <div class="lane">
+      <span class="how"><kbd>⌘P</kbd> then <code>%</code></span>
+      <button type="button" class="scr" data-opt="D"><b>Quick results</b><small>one row per session, typed filters</small></button>
+      <button type="button" class="arw" data-act="tob"><kbd>⌘↵</kbd> →</button>
+      <button type="button" class="scr" data-opt="B"><b>Search view</b><small>same query, tokens become filters</small></button>
+    </div>
+    <p class="lanefoot">From every screen, <b>Enter or a click on a result</b> opens that session scrolled to the match, with a find bar to step through the rest. The query and filters carry over between screens.</p>
+  </section>
 
   <div class="ctrl" data-lavish-annotate="off">
-    <span class="g opts" role="group" aria-label="Direction">Direction
-      <button type="button" data-opt="A">A · Palette overlay</button>
-      <button type="button" data-opt="B">B · Search view</button>
-      <button type="button" data-opt="C">C · Sidebar search<span class="rec">recommended</span></button>
-      <button type="button" data-opt="D">D · Inside ⌘P with %</button>
-    </span>
-  </div>
-  <div class="ctrl" data-lavish-annotate="off">
-    <span class="g" role="group" aria-label="Where C's field rests">C: field placement
-      <button type="button" data-place="top">Above New session</button>
-      <button type="button" data-place="icon">Title bar icon</button>
-      <button type="button" data-place="bottom">Bottom of sidebar</button>
-    </span>
     <span class="g" role="group" aria-label="Remote machines">Remote machines
       <button type="button" data-rem="mixed">gpu-lab offline, staging-2 slow</button>
       <button type="button" data-rem="up">All connected</button>
@@ -345,47 +369,43 @@
 
   <div class="win" id="win"></div>
 
-  <section class="before" aria-label="Direction C before you search">
-    <h2>Direction C before you search: where the field rests</h2>
-    <p>Before you type, the sidebar is the one you have today: New session, Waiting on you, each machine, Saved answers, Settings and Trash, each section collapsible. Only the search field is added. Here are three places it could rest. The placement switch above puts the same choice into the live mockup.</p>
-    <div class="places" id="places"></div>
-    <h2 style="margin-top:18px">Typing, Esc, and a hidden sidebar</h2>
+  <section class="before" aria-label="The sidebar field">
+    <h2>The sidebar field <span class="badge">Decided: bottom of the sidebar</span></h2>
+    <p>Before you type, the sidebar is the one you have today: New session, Waiting on you, each machine, Saved answers, Settings and Trash, each section collapsible. The only addition is a slim search field docked at the bottom, which stays in view as the list scrolls.</p>
     <div class="places" id="flow"></div>
     <ol class="steps">
-      <li><b>Typing</b> replaces the sections below the field with results. The field, its filter toggle and the title bar stay put.</li>
-      <li><b>Esc</b> (or emptying the field, or Clear in the find bar) brings the sidebar back exactly as it was: the same sections collapsed, the same scroll position, the same session selected. Nothing is re-expanded or reordered. A second Esc moves focus out of the field.</li>
-      <li><b>Sidebar hidden with ⌘B:</b> ⇧⌘F shows it with the field focused. If search was what opened it, Esc hides it again, so the window ends up the way you had it. Opening a result with Enter keeps it shown, because you are now working there. Try it: hide the sidebar with the button at the top left of the mockup, then press ⇧⌘F.</li>
+      <li><b>Typing</b> replaces the list above the field with results. They are anchored to the field: a few results sit just above it, and more grow upward until they fill the sidebar, which then scrolls. The best match is at the top of the stack. The filter toggle sits just above the field.</li>
+      <li><b>Esc</b> (or emptying the field, or Clear in the find bar) brings the sidebar back exactly as it was: the same sections collapsed, the same scroll position, the same session selected. A second Esc moves focus out of the field.</li>
+      <li><b>Sidebar hidden with ⌘B:</b> its field is hidden too. ⇧⌘F still opens the overlay, which doesn't need the sidebar.</li>
     </ol>
   </section>
 
   <div class="cards">
-    <section id="notes" aria-label="About this direction"></section>
-    <section aria-label="What every direction shares">
-      <h2>Shared by all four</h2>
+    <section id="notes" aria-label="About this screen"></section>
+    <section aria-label="What every screen shares">
+      <h2>Shared by all four screens</h2>
       <ul>
-        <li><b>Shortcut ⌘⇧F</b>, command <code>search.open</code> ("Search: Search All Sessions"), so it is in ⌘⇧P and rebindable in <code>keybindings.json</code>. Why ⌘⇧F: it is VS Code's "Search: Find in Files", the same muscle memory that already gives ⌘P and ⌘⇧P their meaning here. It leaves ⌘F free for "find in this thread" later. It works while typing in the compose box, as in VS Code.</li>
-        <li><b>Fuzzy, per word.</b> Each word you type must match a word in the text: as a substring, with one typo (<code>migratoin</code>, <code>tmeout</code>), or with letters dropped (<code>flky</code>). Words can be in any order. This uses whole-word matching and not the palette's letters-in-order matching (<code>fuzzy.ts</code>), because letters in order match almost anything in a long message.</li>
+        <li><b>⇧⌘F</b> runs <code>search.open</code> ("Search: Search All Sessions"): the overlay. <code>search.openView</code> opens the Search view directly, with no default key. Both are in ⌘⇧P and rebindable in <code>keybindings.json</code>. ⇧⌘F is VS Code's "Find in Files" and leaves ⌘F for "find in this thread" later.</li>
+        <li><b>Fuzzy, per word.</b> Each word you type must match a word in the text: as a substring, with one typo (<code>migratoin</code>, <code>tmeout</code>), or with letters dropped (<code>flky</code>). Words can be in any order. This is whole-word matching, not the palette's letters-in-order matching (<code>fuzzy.ts</code>), because letters in order would match almost anything in a long message.</li>
         <li><b>Grouped by session</b>, with the machine, the folder, the number of matches and each match's time. The best session comes first, and newer matches break ties.</li>
-        <li><b>Opening a result</b> opens that session scrolled to the message, with the message outlined and flashed and every match marked. A find bar shows "2 of 4", and ‹ › step through the matches in that session. Esc clears the marks. A transcript-only line (tool output, a tool call, thinking) shows inline in the thread at its time, as a card labelled with its file and line.</li>
-        <li><b>Remote machines.</b> Stored messages from every machine are already in Switchboard's database, so they are searched even when the machine is offline (marked "stored to 09:40"). Raw transcripts need the machine: offline ones are skipped and say so; slow ones show progress, and their results join the list as they arrive without moving the selection.</li>
-        <li><b>Keyboard:</b> <kbd>↑</kbd> <kbd>↓</kbd> move through matches across sessions, <kbd>Enter</kbd> opens, <kbd>Esc</kbd> clears or closes, <kbd>Tab</kbd> reaches the filters.</li>
+        <li><b>Opening a result</b> opens that session scrolled to the message, outlined and flashed, with every match marked. A find bar shows "2 of 4", ‹ › (⌘G, ⇧⌘G) step through that session's matches, and Esc clears the marks. A transcript-only line (a tool call, thinking, tool output) shows inline in the thread at its time, as a card labelled with its file and line.</li>
+        <li><b>Remote machines.</b> Stored messages from every machine are already in Switchboard's database, so they are searched even when the machine is offline. Raw transcripts need the machine: offline ones are skipped and say so, and slow ones show progress, with their results joining the list as they arrive.</li>
+        <li><b>Keyboard:</b> <kbd>↑</kbd> <kbd>↓</kbd> move, <kbd>Enter</kbd> opens what is selected, <kbd>⌘↵</kbd> opens the Search view, <kbd>Esc</kbd> clears or closes, <kbd>Tab</kbd> reaches the filters.</li>
       </ul>
     </section>
-    <section class="wide" aria-label="Comparison">
-      <h2>The four side by side</h2>
-      <table class="cmp">
-        <thead><tr><th>Direction</th><th>Where it lives</th><th>Filters</th><th>While reading a result</th><th>Build cost</th><th>Weak spot</th></tr></thead>
-        <tbody>
-          <tr><td>A · Palette overlay</td><td>Its own overlay, the same as ⌘P</td><td>A chip row under the field</td><td>Overlay closes; ⌘⇧F reopens with the same query and selection</td><td>Low: reuses the <code>.pal</code> overlay and its keys</td><td>Going through several matches means reopening each time</td></tr>
-          <tr><td>B · Search view</td><td>Replaces the main pane, with a title bar button</td><td>A full filter bar</td><td>Preview pane on the right; Enter opens the session with "Back to results"</td><td>Medium: a new view and a preview pane</td><td>Takes over the main pane; most suited to heavy, transcript-sized searches</td></tr>
-          <tr class="recd"><td>C · Sidebar search <span class="badge">recommended</span></td><td>A field at the top of the sidebar; results replace the session list</td><td>Behind a filter toggle, in the sidebar</td><td>Main pane previews the selected match live, as you arrow; results stay visible</td><td>Medium: the sidebar swaps content; the preview is the existing thread view</td><td>300 px sidebar: snippets are 2 lines</td></tr>
-          <tr><td>D · Inside ⌘P with %</td><td>The existing quick open: start with <code>%</code></td><td>Typed tokens: <code>m:build-box</code> <code>in:remote</code> <code>since:7d</code> <code>kind:tx</code></td><td>Same as A</td><td>Lowest: one more mode in <code>palette.ts</code></td><td>Filters are hidden unless you know them; one line per session</td></tr>
-        </tbody>
-      </table>
+    <section class="wide" aria-label="Calls I made">
+      <h2>Calls I made <span class="badge" style="background:var(--wait)">my call</span></h2>
+      <p>Say so in "Anything else?" if any of these is wrong.</p>
+      <ul>
+        <li><b>Enter on the term vs Enter on a result, in the overlay.</b> The first row is always “See all N results in Search view”, and it is selected while you type. So Enter in the field opens the Search view with the query and filters. <kbd>↓</kbd> moves onto the results, and Enter there opens that session. <kbd>⌘↵</kbd> opens the Search view from any row. A click on a result opens it.</li>
+        <li><b>⌘P with %</b> keeps quick open's rule: the top result is selected and Enter opens it, as Enter opens the top agent today. <kbd>⌘↵</kbd> opens the Search view, turning typed tokens (<code>m:build-box</code>, <code>since:7d</code>) into its filters.</li>
+        <li><b>The sidebar field</b>: Enter moves focus into the previewed session, and <kbd>⌘↵</kbd> opens the Search view.</li>
+        <li><b>Leaving the Search view</b> (Esc or Close) returns the main pane to what it showed before.</li>
+        <li><b>Bottom-docked results</b> are anchored to the field and grow upward, with the best match at the top of the stack, so reading order and <kbd>↑</kbd> <kbd>↓</kbd> stay as everywhere else.</li>
+      </ul>
     </section>
     <section class="wide" aria-label="Questions for you" data-lavish-annotate="off">
       <h2>Questions for you</h2>
-      <p>Each one has my recommendation marked. Choose an answer and press Queue, then Send to Agent in the Lavish bar.</p>
       <div class="qs" id="qs"></div>
     </section>
   </div>
@@ -496,19 +516,18 @@ const S = id => SESSIONS.find(s => s.id === id);
 
 // ---------- state ----------
 const st = {
-  opt: store.get('search.opt') || 'C',
+  opt: 'A',          // the screen in front; A with the overlay shut is the app at rest
   scope: 'tx',       // decided: stored messages and raw transcripts
   rem: 'mixed',
   theme: store.get('search.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   q: '',
   f: { machine: 'all', where: 'all', date: 'any', msg: true, tx: true, tool: false, removed: false },
-  place: store.get('search.place') || 'top', // C: where the field rests
   shut: new Set(['trash']),  // collapsed sidebar sections; Trash starts collapsed, as in the app
-  sideHidden: false, openedBySearch: false, iconOpen: false, sideScroll: 0,
+  sideHidden: false, sideScroll: 0, bBack: null,
   sel: 0,            // index into the flat list of result rows
   open: null,        // { eid } the opened session's target entry
   preview: false,    // C: the main pane shows the selected match before Enter
-  overlay: false,    // A, D: the overlay is open
+  overlay: true,     // A, D: the overlay is open
   bview: 'results',  // B: results | session
   showFilters: false,// C: filter row shown
   expanded: new Set(),
@@ -622,7 +641,7 @@ function search() {
   res.groups = [...by.values()].sort((a, b) => b.best - a.best || b.latest - a.latest);
   for (const g of res.groups) {
     g.hits.sort((a, b) => b.score - a.score || b.e.t - a.e.t);
-    g.shown = st.expanded.has(g.s.id) || st.opt === 'D' ? g.hits : g.hits.slice(0, 3);
+    g.shown = st.expanded.has(g.s.id) || st.opt === 'D' ? g.hits : g.hits.slice(0, st.opt === 'C' ? 2 : 3); // spec 5.5: the sidebar shows 2
     for (const h of (st.opt === 'D' ? g.hits.slice(0, 1) : g.shown)) res.rows.push(h);
     res.total += g.hits.length;
   }
@@ -684,7 +703,7 @@ function groupedResults(res) {
   if (!res.groups.length) return machineStrip(res) + noResults(res);
   let i = 0;
   return machineStrip(res) + `<div class="count">${res.total} match${res.total === 1 ? '' : 'es'} in ${res.groups.length} session${res.groups.length === 1 ? '' : 's'}${res.removedHits ? ` · <button type="button" class="more" style="padding:0" data-act="incrm">+${res.removedHits} in removed sessions</button>` : ''}</div>` +
-    `<div role="listbox" id="rlist" aria-label="Search results">` + res.groups.map(g => {
+    `<div role="listbox" id="rlist" aria-label="Search results">` + (st.opt === 'A' ? `<div class="rrow seeall" role="option" id="r--1" data-i="-1" aria-selected="${st.sel === -1}">${LENS} See all ${res.total} results in Search view<kbd>↵</kbd></div>` : '') + res.groups.map(g => {
       const rows = g.shown.map(h => { const n = i++; return `<div class="rrow${h.e.tx ? ' tx' : ''}" role="option" id="r-${n}" data-i="${n}" aria-selected="${n === st.sel}">
         <div class="meta"><span class="kind ${h.e.tx ? 'tx' : 'msg'}">${h.e.tx ? 'transcript' : 'message'}</span><span>${esc(who(h.e))}</span>${h.e.tx ? `<span class="mono" style="font-size:10.5px">line ${h.e.tx.line}</span>` : ''}<span class="t">${when(h.e.t)}</span></div>
         <div class="snip">${snippet(h.e.text, h.ranges, st.opt === 'C' ? 110 : 160)}</div></div>`; }).join('');
@@ -756,62 +775,53 @@ function sessionPane(res, { previewing = false, back = false } = {}) {
 }
 
 const SIDETOG = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="2.8" width="12" height="10.4" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.3 2.8v10.4" stroke="currentColor" stroke-width="1.4"/><path d="M3.8 5.5h.9M3.8 7.6h.9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>';
-/** The title bar: lights, the ⌘B sidebar toggle (badge counts asks while hidden), and in C's icon placement a magnifier. */
-function bar(searchBtn, { hidden = st.sideHidden, lens = st.opt === 'C' && st.place === 'icon', lensOn = st.iconOpen || !!st.q, live = true } = {}) {
-  return `<div class="bar"><div class="lights"><i></i><i></i><i></i></div><button type="button" class="sidetog"${live ? ' data-act="sidetog"' : ''} aria-label="${hidden ? 'Show' : 'Hide'} sidebar" title="${hidden ? 'Show' : 'Hide'} sidebar (⌘B)">${SIDETOG}${hidden ? '<span class="sbadge">2</span>' : ''}</button>${lens ? `<button type="button" class="sidetog"${live ? ' data-act="lens"' : ''} aria-label="Search all sessions" title="Search all sessions (⇧⌘F)" aria-pressed="${lensOn}">${LENS}</button>` : ''}<span class="brand">${MARK}<button class="title" type="button">Switchboard</button><span class="ver">0.22.0</span></span>
-    ${searchBtn ? `<button type="button" class="sbtn" data-act="bsearch" aria-label="Search all sessions" title="Search all sessions (⇧⌘F)" aria-pressed="${st.bview === 'results'}">${LENS}</button>` : ''}${VIEWS}</div>`;
+/** The title bar: lights, the ⌘B sidebar toggle (its badge counts asks while the sidebar is hidden), brand, views. */
+function bar() {
+  const hidden = st.sideHidden;
+  return `<div class="bar"><div class="lights"><i></i><i></i><i></i></div><button type="button" class="sidetog" data-act="sidetog" aria-label="${hidden ? 'Show' : 'Hide'} sidebar" title="${hidden ? 'Show' : 'Hide'} sidebar (⌘B)">${SIDETOG}${hidden ? '<span class="sbadge">2</span>' : ''}</button><span class="brand">${MARK}<button class="title" type="button">Switchboard</button><span class="ver">0.22.0</span></span>${VIEWS}</div>`;
 }
 
 const field = (ph, sc) => `<div class="field">${LENS}<input id="q" type="text" role="combobox" aria-expanded="true" aria-controls="rlist" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="${ph}" aria-label="${ph}" value="${esc(st.q)}">${sc ? `<kbd class="sc">${sc}</kbd>` : ''}</div>`;
 
 // ---------- rendering ----------
-// The whole window redraws on layout changes; typing only redraws the results and the main pane, so the field keeps focus.
+// st.opt is the screen in front: A the ⇧⌘F overlay (A with the overlay shut is the app at rest), B the Search view,
+// C the sidebar field, D ⌘P with %. The whole window redraws on screen changes; typing only redraws the results and
+// the main pane, so the field keeps focus.
 function render() {
   document.documentElement.dataset.theme = st.theme;
-  document.querySelectorAll('[data-opt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.opt === st.opt));
-  document.querySelectorAll('[data-place]').forEach(b => b.setAttribute('aria-pressed', b.dataset.place === st.place));
+  document.querySelectorAll('.scr[data-opt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.opt === st.opt && (st.overlay || b.dataset.opt === 'B' || b.dataset.opt === 'C')));
   document.querySelectorAll('[data-rem]').forEach(b => b.setAttribute('aria-pressed', b.dataset.rem === st.rem));
   document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeBtn === st.theme));
-  document.getElementById('kbhint').innerHTML = st.opt === 'D' ? 'In the mockup: <kbd>⌘P</kbd> or the button opens it.' : st.opt === 'C' ? 'In the mockup: <kbd>⇧⌘F</kbd> focuses the sidebar field.' : 'In the mockup: <kbd>⇧⌘F</kbd> or the button opens it.';
+  document.getElementById('kbhint').innerHTML = 'In the mockup: <kbd>⇧⌘F</kbd> overlay · <kbd>⌘P</kbd> then <code>%</code> · the field at the bottom of the sidebar · <kbd>⌘↵</kbd> Search view';
   renderBefore();
   const hadFocus = document.activeElement?.id === 'q';
   const oldSide = document.querySelector('#win .side');
-  if (oldSide && !st.q) st.sideScroll = oldSide.scrollTop; // the sidebar comes back where you left it
-  const w = document.getElementById('win');
+  if (oldSide && !(st.opt === 'C' && st.q)) st.sideScroll = oldSide.scrollTop; // the sidebar comes back where you left it
   const o = st.opt;
-  let side, main, overlay = '';
-  if (o === 'C') {
-    const showField = st.place !== 'icon' || st.iconOpen || st.q;
-    const sf = showField ? sideField(st.place) : '';
-    side = st.place === 'bottom' ? `<div id="res" class="reslist"></div>${sf}` : `${sf}<div id="res" class="reslist"></div>`;
-    main = `<div id="mainpane" class="main"></div>`;
-  } else if (o === 'B') {
-    side = realSidebar();
-    main = st.bview === 'results'
-      ? `<div id="mainpane" class="main"><div class="spane"><div class="shead">${field('Search all sessions', '')}</div>${filterRow()}<div class="split"><div id="res"></div><div class="prev" id="prev"></div></div></div></div>`
-      : `<div id="mainpane" class="main"></div>`;
-  } else {
-    side = realSidebar();
-    main = `<div id="mainpane" class="main"></div>`;
-    if (st.overlay) overlay = o === 'A'
-      ? `<div class="pal-wrap" data-act="scrim"><div class="pal" role="dialog" aria-label="Search all sessions">${field('Search all sessions', '⇧⌘F')}${filterRow()}<div class="pal-list" id="res"></div><div class="pfoot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>Tab</kbd> filters</span><span><kbd>Esc</kbd> close</span><span class="sp"></span><span>Messages and transcripts</span></div></div></div>`
-      : `<div class="pal-wrap" data-act="scrim"><div class="pal narrow" role="dialog" aria-label="Quick open">${field('Search agents by name, or start with % to search messages', '')}<div class="pal-list" id="res"></div><div class="pfoot"><span><code>%</code> messages</span><span><code>&gt;</code> commands</span><span><kbd>↵</kbd> open</span><span><kbd>Esc</kbd> close</span></div></div></div>`;
-  }
- w.innerHTML = bar(o === 'B') + `<div class="body${st.sideHidden ? ' noside' : ''}"><nav class="side" aria-label="${o === 'C' ? 'Search and sessions' : 'Sessions'}">${side}</nav>${main}${overlay}</div>`;
+  const side = o === 'C'
+    ? `<div id="res" class="reslist${st.q ? ' up' : ''}"></div>${sideField(true)}`
+    : realSidebar() + sideField(false);
+  let main = `<div id="mainpane" class="main"></div>`, overlay = '';
+  if (o === 'B' && st.bview === 'results') main = `<div id="mainpane" class="main"><div class="spane"><div class="shead">${field('Search all sessions', '')}<button type="button" class="chip" data-act="closeb" title="Close (Esc)">Close</button></div>${filterRow()}<div class="split"><div id="res"></div><div class="prev" id="prev"></div></div></div></div>`;
+  if (o === 'A' && st.overlay) overlay = `<div class="pal-wrap" data-act="scrim"><div class="pal" role="dialog" aria-label="Search all sessions">${field('Search all sessions', '⇧⌘F')}${filterRow()}<div class="pal-list" id="res"></div><div class="pfoot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>⌘↵</kbd> Search view</span><span><kbd>Tab</kbd> filters</span><span><kbd>Esc</kbd> close</span><span class="sp"></span><span>Messages and transcripts</span></div></div></div>`;
+  if (o === 'D' && st.overlay) overlay = `<div class="pal-wrap" data-act="scrim"><div class="pal narrow" role="dialog" aria-label="Quick open">${field('Search agents by name, or start with % to search messages', '')}<div class="pal-list" id="res"></div><div class="pfoot"><span><code>%</code> messages</span><span><code>&gt;</code> commands</span><span><kbd>↵</kbd> open</span><span><kbd>⌘↵</kbd> Search view</span><span><kbd>Esc</kbd> close</span></div></div></div>`;
+  document.getElementById('win').innerHTML = bar() + `<div class="body${st.sideHidden ? ' noside' : ''}"><nav class="side" aria-label="${o === 'C' ? 'Search and sessions' : 'Sessions'}">${side}</nav>${main}${overlay}</div>`;
   paint();
   const ns = document.querySelector('#win .side');
-  if (ns && !st.q) ns.scrollTop = st.sideScroll;
+  if (ns && !(o === 'C' && st.q)) ns.scrollTop = st.sideScroll;
   const q = document.getElementById('q');
-  if (q && (hadFocus || st.focusNext)) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+  if (q && (hadFocus || st.focusNext)) { q.focus({ preventScroll: true }); q.setSelectionRange(q.value.length, q.value.length); }
   st.focusNext = false;
 }
 const filtersOn = () => st.f.machine !== 'all' || st.f.where !== 'all' || st.f.date !== 'any' || !st.f.msg || !st.f.tx || st.f.tool || st.f.removed;
-/** C's field, its filter toggle and, while focused and empty, recent searches. */
-function sideField(place, live = true) {
-  const fld = live ? field('Search all sessions', st.q ? '' : '⇧⌘F') : `<div class="field">${LENS}<input type="text" tabindex="-1" placeholder="Search all sessions" aria-label="Search all sessions (example)"><kbd class="sc">⇧⌘F</kbd></div>`;
-  return `<div class="sidefield slim${place === 'bottom' ? ' bottom' : ''}">${fld}
-    <div class="recentline${live && !st.q ? ' on' : ''}">Recent: <button type="button" data-try="flaky test">flaky test</button><button type="button" data-try="migration lock">migration lock</button></div>
-    ${live && st.q ? `<div style="display:flex;justify-content:flex-end;margin:-2px 0 4px"><button type="button" class="ftoggle" data-act="ftoggle" aria-pressed="${st.showFilters}">${FUNNEL} Filters${filtersOn() ? ' · on' : ''}</button></div>${st.showFilters ? filterRow() : ''}` : ''}</div>`;
+/** The sidebar field, docked at the bottom. Live (C): the search field, with the filter toggle above it once you type
+ *  and recent searches over the list while it is empty. At rest: a field whose focus switches to C. */
+function sideField(live, example = false) {
+  if (!live) return `<div class="sidefield slim bottom"><div class="field">${LENS}<input ${example ? 'tabindex="-1"' : 'id="sideq"'} type="text" placeholder="Search all sessions" aria-label="Search all sessions in the sidebar"></div></div>`;
+  return `<div class="sidefield slim bottom">
+    ${st.q ? `<div style="display:flex;justify-content:flex-end;margin:0 0 4px"><button type="button" class="ftoggle" data-act="ftoggle" aria-pressed="${st.showFilters}">${FUNNEL} Filters${filtersOn() ? ' · on' : ''}</button></div>${st.showFilters ? filterRow() : ''}` : ''}
+    <div class="recentline${st.q ? '' : ' on'}">Recent: <button type="button" data-try="flaky test">flaky test</button><button type="button" data-try="migration lock">migration lock</button></div>
+    ${field('Search all sessions', '')}</div>`;
 }
 
 let res = search();
@@ -838,7 +848,7 @@ function paint() {
 function previewCtx(h) {
   const s = S(h.e.s), list = ENTRIES.filter(e => e.s === s.id && (!e.tx || e.id === h.e.id)).sort((a, b) => a.t - b.t);
   const k = list.findIndex(e => e.id === h.e.id), around = list.slice(Math.max(0, k - 1), k + 2);
-  return `<div class="ph">${whereIcon(s.m)}<b>${esc(s.id)}</b><span>${esc(MACHINES[s.m].label)} · ${when(h.e.t)}</span></div>` + around.map(e => {
+  return `<div class="ph">${whereIcon(s.m)}<b>${esc(s.id)}</b>${s.removed ? '<span class="tag rm">Removed</span>' : ''}<span>${esc(MACHINES[s.m].label)} · ${when(h.e.t)}</span></div>` + around.map(e => {
     const body = e.id === h.e.id ? highlight(e.text, h.ranges) : esc(e.text);
     if (e.tx) return `<div class="m target"><div class="txcard"><span class="src">From the transcript · ${esc(e.tx.role)} · line ${e.tx.line}</span>${body}</div></div>`;
     return `<div class="m ${e.who === 'me' ? 'me' : ''}${e.id === h.e.id ? ' target' : ''}"><div class="meta">${e.who === 'me' ? 'You' : 'Claude'} · ${when(e.t)}</div><div class="txt">${body}</div></div>`;
@@ -847,23 +857,34 @@ function previewCtx(h) {
 
 // ---------- actions ----------
 function setQ(v) {
-  st.q = v; st.sel = 0; st.expanded.clear(); st.txStart = Date.now();
+  st.q = v; st.expanded.clear(); st.txStart = Date.now();
+  st.sel = st.opt === 'A' ? -1 : 0; // the overlay starts on its "See all" row, so Enter on the term opens the Search view
   if (st.opt === 'C') st.preview = true;
   if (st.opt === 'C' && !v) { st.open = null; st.preview = false; }
 }
+/** To the Search view, carrying the query and filters; ⌘P's typed tokens become filters. */
+function goB() {
+  if (st.opt === 'D') { const p = parseTokens(st.q.replace(/^%\s*/, '')); st.q = p.q; st.f = p.f; }
+  st.q = st.q.replace(/^%\s*/, '') || 'flaky test';
+  st.bBack = st.preview ? null : st.open;
+  Object.assign(st, { opt: 'B', bview: 'results', overlay: false, sel: 0, preview: false, open: null, focusNext: true });
+  render();
+}
+function closeB() { Object.assign(st, { opt: 'A', overlay: false, bview: 'results', sel: -1, open: st.bBack || null }); render(); }
 function openRow(i) {
+  if (i === -1) return goB();
   const h = st.opt === 'D' ? res.groups[i]?.hits[0] : res.rows[i];
-  if (!h) return;
+  if (!h) return st.opt === 'A' && st.q ? goB() : undefined;
   st.open = { eid: h.e.id }; st.flash = true; st.preview = false;
-  if (st.opt === 'A' || st.opt === 'D') st.overlay = false;
+  if (st.opt === 'A' || st.opt === 'D') { st.overlay = false; st.opt = 'A'; }
   if (st.opt === 'B') st.bview = 'session';
-  st.openedBySearch = false; // working in a result now: the sidebar stays
   render();
   if (st.opt === 'C') document.getElementById('msgs')?.focus();
 }
 function move(d) {
   const n = st.opt === 'D' ? res.groups.length : res.rows.length;
   if (!n) return;
+  if (st.opt === 'A') { const m = n + 1; st.sel = ((st.sel + 1 + d + m) % m) - 1; return paint(); } // -1 is "See all"
   st.sel = (st.sel + d + n) % n;
   if (st.opt === 'C') { st.open = { eid: res.rows[st.sel].e.id }; st.preview = true; }
   paint();
@@ -875,48 +896,52 @@ function step(d) {
   st.open = { eid: hits[(k + d + hits.length) % hits.length].e.id }; st.flash = true;
   paint();
 }
-/** C: leaving the search puts the sidebar back as it was: hidden again if search showed it, icon field folded away. */
-function endSearchSide() {
-  if (st.opt !== 'C') return;
-  if (st.openedBySearch) { st.sideHidden = true; st.openedBySearch = false; }
-  st.iconOpen = false;
-}
-function openSearch() {
-  if (st.opt === 'C') { if (st.sideHidden) { st.sideHidden = false; st.openedBySearch = true; } st.iconOpen = true; }
-  if (st.opt === 'A') { st.overlay = true; st.focusNext = true; }
-  else if (st.opt === 'D') { st.overlay = true; st.focusNext = true; if (!st.q.startsWith('%')) setQ('%'); }
-  else if (st.opt === 'B') { st.bview = 'results'; st.focusNext = true; }
-  else st.focusNext = true;
+function openOverlay() {
+  if (st.opt === 'B' && st.bview === 'results') { st.focusNext = true; return render(); } // spec 5.1: the view's field instead
+  if (st.opt === 'C' && st.preview) { st.open = null; st.preview = false; }
+  const keep = st.opt === 'A'; // reopening keeps the query, filters and selection
+  Object.assign(st, { opt: 'A', overlay: true, focusNext: true, q: st.q.replace(/^%\s*/, ''), sel: keep ? st.sel : -1 });
   render();
 }
+function openQuick() { Object.assign(st, { opt: 'D', overlay: true, focusNext: true, q: '', sel: 0 }); render(); }
 
 document.addEventListener('input', e => {
   if (e.target.id === 'q') { const was = !!st.q; setQ(e.target.value); if (st.opt === 'C' && was !== !!st.q) render(); else paint(); }
+});
+// Focusing the resting sidebar field switches to the sidebar search.
+document.addEventListener('focusin', e => {
+  if (e.target.id !== 'sideq') return;
+  if (st.opt === 'B') st.open = st.bBack || null;
+  Object.assign(st, { opt: 'C', overlay: false, q: '', preview: false, focusNext: true, bview: 'results' });
+  render();
 });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.f) st.f[t.dataset.f] = t.value;
   else if (t.dataset.k) st.f[t.dataset.k] = t.checked;
   else return;
-  st.sel = 0; render();
+  st.sel = st.opt === 'A' ? -1 : 0; render();
 });
 document.addEventListener('keydown', e => {
   const k = e.key, mod = e.metaKey || e.ctrlKey;
-  if (mod && e.shiftKey && k.toLowerCase() === 'f') { e.preventDefault(); return openSearch(); }
-  if (mod && !e.shiftKey && k.toLowerCase() === 'b' && e.target.id !== 'q') { e.preventDefault(); st.sideHidden = !st.sideHidden; st.openedBySearch = false; return render(); }
-  if (mod && !e.shiftKey && k.toLowerCase() === 'p' && st.opt === 'D') { e.preventDefault(); st.overlay = true; st.focusNext = true; return render(); }
+  if (mod && e.shiftKey && k.toLowerCase() === 'f') { e.preventDefault(); return openOverlay(); }
+  if (mod && !e.shiftKey && k.toLowerCase() === 'p') { e.preventDefault(); return openQuick(); }
+  if (mod && !e.shiftKey && k.toLowerCase() === 'b' && e.target.id !== 'q') { e.preventDefault(); st.sideHidden = !st.sideHidden; return render(); }
   if (mod && k.toLowerCase() === 'g' && st.open) { e.preventDefault(); return step(e.shiftKey ? -1 : 1); }
   if (e.target.id !== 'q') {
-    if (k === 'Escape' && st.open && st.q) { e.preventDefault(); st.q = ''; st.preview = false; endSearchSide(); render(); }
+    if (k === 'Escape' && st.opt === 'B') { e.preventDefault(); return closeB(); }
+    if (k === 'Escape' && st.open && st.q && st.opt === 'C') { e.preventDefault(); st.q = ''; st.preview = false; render(); }
     return;
   }
+  if (k === 'Enter' && mod) { e.preventDefault(); if (st.opt !== 'B') goB(); return; }
   if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); move(k === 'ArrowDown' ? 1 : -1); }
   else if (k === 'Enter') { e.preventDefault(); openRow(st.sel); }
   else if (k === 'Escape') {
     e.preventDefault();
-    if ((st.opt === 'A' || st.opt === 'D')) { st.overlay = false; render(); }
+    if (st.opt === 'A' || st.opt === 'D') { st.overlay = false; st.opt = 'A'; render(); }
+    else if (st.opt === 'B') closeB();
     else if (st.q) { setQ(''); st.focusNext = true; render(); }
-    else { endSearchSide(); e.target.blur(); render(); }
+    else { e.target.blur(); st.opt = 'A'; render(); }
   }
 });
 document.addEventListener('mousedown', e => { if (e.target.closest('.recentline')) e.preventDefault(); }); // the field keeps focus
@@ -924,125 +949,108 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button, [data-i], [data-open], [data-act], [data-sess]');
   if (!t) return;
   const d = t.dataset;
-  if (d.opt) { st.opt = d.opt; store.set('search.opt', d.opt); st.open = null; st.preview = false; st.overlay = d.opt === 'A' || d.opt === 'D'; st.bview = 'results'; if (d.opt === 'D' && st.q && !st.q.startsWith('%')) st.q = '% ' + st.q; if (d.opt !== 'D') st.q = st.q.replace(/^%\s*/, ''); st.focusNext = true; return render(); }
-  if (d.place) { st.place = d.place; store.set('search.place', d.place); st.opt = 'C'; store.set('search.opt', 'C'); st.overlay = false; st.iconOpen = false; if (d.scroll) document.getElementById('win').scrollIntoView({ behavior: 'smooth', block: 'start' }); return render(); }
+  if (d.opt) { // a screen in the flow strip; it opens with a sample query so there is something to see
+    const q = st.q.replace(/^%\s*/, '') || 'flaky test';
+    if (d.opt === 'B') { st.q = q; return goB(); }
+    Object.assign(st, { opt: d.opt, overlay: d.opt === 'A' || d.opt === 'D', bview: 'results', open: null, preview: d.opt === 'C', focusNext: true });
+    setQ(d.opt === 'D' ? '% ' + q : q);
+    return render();
+  }
+  if (d.act === 'tob') { if (!st.q.replace(/^%\s*/, '')) st.q = 'flaky test'; return goB(); }
+  if (d.act === 'closeb') return closeB();
   if (d.sec) { if (!st.shut.delete(d.sec)) st.shut.add(d.sec); return render(); }
-  if (d.act === 'sidetog') { st.sideHidden = !st.sideHidden; st.openedBySearch = false; return render(); }
-  if (d.act === 'lens') { if (st.iconOpen || st.q) { setQ(''); endSearchSide(); } else { if (st.sideHidden) { st.sideHidden = false; st.openedBySearch = true; } st.iconOpen = true; st.focusNext = true; } return render(); }
+  if (d.act === 'sidetog') { st.sideHidden = !st.sideHidden; return render(); }
   if (d.act === 'incrm') { st.f.removed = true; return render(); }
   if (d.rem) { st.rem = d.rem; st.txStart = Date.now(); return render(); }
   if (d.themeBtn) { st.theme = d.themeBtn; store.set('search.theme', d.themeBtn); return render(); }
   if (d.try !== undefined) {
     if (st.opt === 'A' || st.opt === 'D') st.overlay = true;
-    if (st.opt === 'C' && st.sideHidden && d.try) { st.sideHidden = false; st.openedBySearch = true; }
     if (st.opt === 'B') st.bview = 'results';
     setQ(st.opt === 'D' ? '% ' + d.try : d.try); st.open = st.opt === 'C' ? st.open : null; st.focusNext = true; return render();
   }
-  if (d.where) { st.f.where = d.where; st.sel = 0; return render(); }
+  if (d.where) { st.f.where = d.where; st.sel = st.opt === 'A' ? -1 : 0; return render(); }
   if (d.more) { st.expanded.add(d.more); return paint(); }
-  if (d.open) { st.open = { eid: +d.open }; st.flash = true; st.preview = false; if (st.opt === 'A' || st.opt === 'D') st.overlay = false; if (st.opt === 'B') st.bview = 'session'; return render(); }
+  if (d.open) { st.open = { eid: +d.open }; st.flash = true; st.preview = false; if (st.opt === 'A' || st.opt === 'D') { st.overlay = false; st.opt = 'A'; } if (st.opt === 'B') st.bview = 'session'; return render(); }
   if (d.step) return step(+d.step);
   if (d.i !== undefined && (d.go || st.opt !== 'B')) return openRow(+d.i);
   if (d.i !== undefined && st.opt === 'B') { st.sel = +d.i; return paint(); }
-  if (d.sess) { const e0 = ENTRIES.filter(x => x.s === d.sess && !x.tx).at(-1); st.open = { eid: e0.id }; st.preview = false; st.overlay = false; if (st.opt === 'C') st.q = ''; return render(); }
-  if (d.act === 'scrim' && e.target === t) { st.overlay = false; return render(); }
-  if (d.act === 'bsearch') { st.bview = 'results'; st.focusNext = true; return render(); }
+  if (d.sess) { const e0 = ENTRIES.filter(x => x.s === d.sess && !x.tx).at(-1); st.open = { eid: e0.id }; st.preview = false; st.overlay = false; if (st.opt === 'C') st.q = ''; if (st.opt !== 'C') st.opt = 'A'; return render(); }
+  if (d.act === 'scrim' && e.target === t) { st.overlay = false; st.opt = 'A'; return render(); }
   if (d.act === 'back') { st.bview = 'results'; st.focusNext = true; return render(); }
   if (d.act === 'ftoggle') { st.showFilters = !st.showFilters; return render(); }
   if (d.act === 'clearf') { st.f = { machine: 'all', where: 'all', date: 'any', msg: true, tx: true, tool: false, removed: false }; return render(); }
-  if (d.act === 'clearmarks') { setQ(''); st.preview = false; endSearchSide(); const keep = st.open; render(); st.open = keep; return paint(); }
+  if (d.act === 'clearmarks') { const keep = st.open; setQ(''); st.preview = false; render(); st.open = keep; return paint(); }
 });
 // The slow machine's progress: redraw the results while it searches.
 setInterval(() => { if (st.f.tx && st.rem === 'mixed' && st.q && Date.now() - st.txStart < 6500) paint(); }, 250);
 
-// ---------- C before you search ----------
-function miniBar(place, hidden = false, lensOn = false) {
-  return `<div class="bar"><div class="lights"><i></i><i></i><i></i></div><button type="button" class="sidetog" tabindex="-1" aria-label="Sidebar toggle">${SIDETOG}${hidden ? '<span class="sbadge">2</span>' : ''}</button>${place === 'icon' ? `<button type="button" class="sidetog" tabindex="-1" aria-label="Search" aria-pressed="${lensOn}">${LENS}</button>` : ''}<span class="brand">${MARK}<span class="title" style="padding:0 4px">Switchboard</span></span></div>`;
+// ---------- the sidebar field, in small ----------
+function miniBar(hidden = false) {
+  return `<div class="bar"><div class="lights"><i></i><i></i><i></i></div><button type="button" class="sidetog" tabindex="-1" aria-label="Sidebar toggle">${SIDETOG}${hidden ? '<span class="sbadge">2</span>' : ''}</button><span class="brand">${MARK}<span class="title" style="padding:0 4px">Switchboard</span></span></div>`;
 }
 function miniTyping(q) {
-  const save = { q: st.q, opt: st.opt, sel: st.sel };
-  Object.assign(st, { q, opt: 'C', sel: 0 });
+  const save = { q: st.q, opt: st.opt, sel: st.sel, f: st.f };
+  Object.assign(st, { q, opt: 'C', sel: 0, f: { machine: 'all', where: 'all', date: 'any', msg: true, tx: true, tool: false, removed: false } });
   const html = groupedResults(search()).replace(/ id="[^"]*"/g, '');
   Object.assign(st, save);
   return html;
 }
-function miniSide(place, { state = 'rest', shut = new Set(['trash']) } = {}) {
-  if (state === 'hidden') return `<div class="mini" inert>${miniBar(place, true)}<div class="mainpeek"><div>Sidebar hidden with ⌘B.<br>The badge counts 2 asks waiting.<br><br><kbd>⇧⌘F</kbd> slides the sidebar in with the field focused. <kbd>Esc</kbd> hides it again.</div></div></div>`;
-  const fieldHtml = state === 'typing'
-    ? `<div class="sidefield slim${place === 'bottom' ? ' bottom' : ''}"><div class="field" style="outline:2px solid var(--focus)">${LENS}<input type="text" tabindex="-1" value="flaky" aria-label="Search (example)"></div></div>`
-    : place === 'icon' ? '' : sideField(place, false);
-  const list = state === 'typing' ? `<div class="reslist">${miniTyping('flaky')}</div>` : realSidebar(shut);
-  return `<div class="mini" inert>${miniBar(place, false, state === 'typing')}<nav class="side">${place === 'bottom' ? list + fieldHtml : fieldHtml + list}</nav></div>`;
+function miniSide({ state = 'rest', shut = new Set(['trash']), q = 'flaky' } = {}) {
+  if (state === 'hidden') return `<div class="mini" inert>${miniBar(true)}<div class="mainpeek"><div>Sidebar hidden with ⌘B, and its field with it.<br>The badge counts 2 asks waiting.<br><br><kbd>⇧⌘F</kbd> still opens the overlay, which doesn't need the sidebar.</div></div></div>`;
+  if (state === 'typing') return `<div class="mini" inert>${miniBar()}<nav class="side"><div class="reslist up">${miniTyping(q)}</div><div class="sidefield slim bottom"><div class="field" style="outline:2px solid var(--focus)">${LENS}<input type="text" tabindex="-1" value="${esc(q)}" aria-label="Search (example)"></div></div></nav></div>`;
+  return `<div class="mini" inert>${miniBar()}<nav class="side">${realSidebar(shut)}${sideField(false, true)}</nav></div>`;
 }
-const PLACES = [
-  ['top', 'A slim field above New session', true, 'Always there and one click away; results appear right under where you typed. Costs about 34 px of height. This is where VS Code, Mail and Slack put theirs.'],
-  ['icon', 'A magnifier in the title bar', false, 'Sits beside the sidebar toggle. A click or ⇧⌘F expands the field at the top of the sidebar, and Esc folds it away. Uses no space, but it is one more click and easy to miss.'],
-  ['bottom', 'Docked at the bottom of the sidebar', false, 'Always visible and out of the way, but results then fill the space above it, far from the field, and it competes with Trash and the undo note at the bottom.'],
-];
 function renderBefore() {
-  document.getElementById('places').innerHTML = PLACES.map(([id, t, rec, p]) => `<div class="place${rec ? ' rec' : ''}"><h3>${t}${rec ? '<span class="badge">recommended</span>' : ''}</h3>${miniSide(id)}<p>${p}</p><button type="button" class="chip try2" data-place="${id}" data-scroll="1">Try it in the mockup</button></div>`).join('');
   const sh = new Set(['trash', 'waiting', 'm:local']);
   document.getElementById('flow').innerHTML = [
-    ['1 · Before', 'Waiting on you and This Mac collapsed, as you left them.', miniSide('top', { shut: sh })],
-    ['2 · Typing “flaky”', 'Results replace the sections; the field stays put.', miniSide('top', { state: 'typing' })],
-    ['3 · After Esc', 'Exactly as before: Waiting on you and This Mac still collapsed, same scroll, same selection.', miniSide('top', { shut: sh })],
-    ['Hidden with ⌘B', 'Search brings the sidebar in and takes it away again.', miniSide('top', { state: 'hidden' })],
+    ['1 · Before', 'The sidebar you have today, with Waiting on you and This Mac collapsed. The field rests at the bottom.', miniSide({ shut: sh })],
+    ['2 · Typing “invoice”', 'A few matches sit just above the field.', miniSide({ state: 'typing', q: 'invoice' })],
+    ['3 · Typing “flaky”', 'More matches grow upward and replace the list; the field stays at the bottom.', miniSide({ state: 'typing' })],
+    ['4 · After Esc', 'Exactly as before: the same sections collapsed, the same scroll, the same selection.', miniSide({ shut: sh })],
+    ['Hidden with ⌘B', 'No sidebar, no sidebar field.', miniSide({ state: 'hidden' })],
   ].map(([t, p, m]) => `<div class="place"><h3>${t}</h3>${m}<p>${p}</p></div>`).join('');
 }
 
-// ---------- notes per direction ----------
+// ---------- notes per screen ----------
 const NOTES = {
-  A: { t: 'A · Palette overlay', p: 'A wider version of the ⌘P overlay, opened with ⇧⌘F. The field, a row of filter chips, results grouped by session, and a key hint footer. Enter closes it and opens the session at the match.',
-    how: ['Opens over the main pane like ⌘P and ⌘⇧P, so it is clearly "the third palette".', 'Filters are always visible as chips under the field; Tab reaches them.', 'Reopening with ⇧⌘F brings back the last query and the selection, so you can go to the next match quickly.'],
-    pro: 'Reuses the existing overlay, its focus handling and its keys. Familiar.', con: 'You can\'t see the results and the session at once. Remote progress and filters make a 640 px overlay busy.' },
-  B: { t: 'B · Search view in the main pane', p: 'Search becomes a place: a magnifier button in the title bar, next to Home, Overview and Focus. The main pane shows the field, a full filter bar, results on the left and the selected match with its neighbours on the right.',
-    how: ['Arrow through results; the preview on the right follows.', 'Enter or "Open" shows the session, with "← Results" in the find bar to go back to the same list.', 'Room for many transcript matches and for every filter.'],
-    pro: 'The most room. Best if transcripts (scope B) make results long, or if you search often and deeply.', con: 'It takes over the main pane, and it is the most new UI to build.' },
-  C: { t: 'C · Sidebar search (recommended)', p: 'A search field at the top of the sidebar, focused with ⇧⌘F, as in VS Code\'s search sidebar. When you type, the session list becomes the results. The main pane previews the selected match in the real thread view as you arrow. Enter puts focus in that session, and Esc brings the session list back.',
-    how: ['Results and the session stay on screen together, so you can step through matches across sessions without reopening anything.', 'The preview is the existing session view with marks and a find bar, so there is no new preview UI.', 'Filters sit behind a Filters toggle that appears once you type, so the narrow sidebar stays clean; it shows "· on" when one is set.', 'Before you type, the sidebar is the one you have today. Where the field rests is shown below the mockup.'],
-    pro: 'The best fit for "show the matches, click one, read it, try the next". Remote status fits as a chip row. The same muscle memory as VS Code ⇧⌘F.', con: 'The 300 px sidebar keeps snippets to 2 lines, and the sidebar has to swap between the list and the results.' },
-  D: { t: 'D · Inside ⌘P with %', p: 'No new surface. In the existing quick open, text starting with % searches messages, the way > already means commands. One row per session with its best match and a +N count. Filters are typed as tokens.',
-    how: ['Try “% flaky m:build-box” or “% migration since:7d”.', 'Without %, it is quick open for agents, unchanged.', 'Enter opens the session at its best match; the find bar steps through the rest.'],
-    pro: 'The least code: one more mode in palette.ts. Good first step that a later A or C can replace.', con: 'Filters are hidden unless you know the tokens. One line per session hides the other matches until you open it.' },
+  A: { t: '⇧⌘F · the overlay', p: 'Opens over the main pane like ⌘P and ⇧⌘P: quick results grouped by session, with filter chips under the field.',
+    how: ['The first row, “See all N results in Search view”, is selected while you type, so <b>Enter on the term opens the Search view</b> with the query and filters.', '<kbd>↓</kbd> moves onto the results; <b>Enter or a click on a result</b> opens that session at the match and closes the overlay.', '<kbd>⌘↵</kbd> opens the Search view from any row. Reopening with ⇧⌘F brings back the last query.'] },
+  B: { t: 'The Search view', p: 'The full view in the main pane: the field, every filter, results on the left and the selected match with the messages around it on the right.',
+    how: ['Reached with Enter on the term in the overlay, or with <kbd>⌘↵</kbd> from the overlay, the sidebar field or ⌘P %. The query and filters come along.', 'Arrow through results and the preview follows. Enter or Open shows the session, with “← Results” in the find bar.', 'Esc or Close returns the main pane to what it showed before.'] },
+  C: { t: 'The sidebar field', p: 'The field docked at the bottom of the sidebar. Typing turns the list above it into results, and the main pane previews the selected match live in the real thread view.',
+    how: ['Arrow through results and the preview follows; Enter moves focus into that session.', 'Filters sit behind a toggle just above the field once you type.', 'Esc brings the sidebar back exactly as it was. <kbd>⌘↵</kbd> opens the Search view.'] },
+  D: { t: '⌘P then %', p: 'In quick open, text starting with % searches messages, the way > means commands. One row per session with its best match and a +N count; filters are typed as tokens.',
+    how: ['Try “% flaky m:build-box” or “% migration since:7d”.', 'Enter opens the top result, as quick open does today; <kbd>⌘↵</kbd> opens the Search view, with tokens turned into filters.', 'Without %, it is quick open for agents, unchanged.'] },
 };
 function notes() {
   const n = NOTES[st.opt];
-  document.getElementById('notes').innerHTML = `<h2>${n.t}</h2><p>${n.p}</p><h3>How it behaves</h3><ul>${n.how.map(x => `<li>${x}</li>`).join('')}</ul>
-    <h3>Good</h3><p>${n.pro}</p><h3>Cost</h3><p>${n.con}</p>
-    <h3>Now showing (decided)</h3><p>Stored messages and raw transcripts. Transcript lines show only what is not already a stored message (tool calls, thinking, older history), so the same text never shows twice. Tool output is searched only when you tick Tool output. Removed sessions are searched only when you tick Include removed; until then, a count offers them.</p>`;
+  document.getElementById('notes').innerHTML = `<h2>${n.t}${st.opt === 'A' && !st.overlay ? ' <small style="font-weight:400;color:var(--ink-3)">(closed: press ⇧⌘F)</small>' : ''}</h2><p>${n.p}</p><ul>${n.how.map(x => `<li>${x}</li>`).join('')}</ul>
+    <h3>Searched (decided)</h3><p>Stored messages and raw transcripts. Transcript lines show only what is not already a stored message (tool calls, thinking, older history), so the same text never shows twice. Tool output is searched only when you tick Tool output, and removed sessions only when you tick Include removed; until then, a count offers them.</p>`;
 }
 
 // ---------- questions ----------
-const QS = [
-  { id: 'direction', t: 'Which direction?', p: 'The surface the search lives in.', opts: [
-    ['A', 'A · Palette overlay', ''], ['B', 'B · Search view in the main pane', ''], ['C', 'C · Sidebar search', 'Results stay up while you read each match.', true], ['D', 'D · Inside ⌘P with %', 'Smallest build.']] },
-  { id: 'placement', t: 'If C: where does the field rest before you search?', p: 'See "Direction C before you search" above.', opts: [
-    ['top', 'A slim field above New session', 'Always visible; results appear right under it.', true], ['icon', 'A magnifier in the title bar that expands into the field', 'No space used; easier to miss.'], ['bottom', 'Docked at the bottom of the sidebar', 'Out of the way; results appear far from the field.']] },
-];
 // Answered in Lavish; shown as decided, with no Queue button.
 const DECIDED = [
-  ['What gets searched?', 'Stored messages and raw transcripts (B), from the start.', 'The default everywhere on this page.'],
-  ['Which shortcut?', '⇧⌘F.', 'Command search.open, rebindable.'],
+  ['How is search reached?', 'All four ways, as one flow.', '⇧⌘F opens the overlay; Enter on the term opens the Search view; the sidebar field searches in place with a preview; ⌘P with % gives quick results.'],
+  ['Where does the sidebar field rest?', 'Docked at the bottom of the sidebar.', 'Results replace the list above it, anchored to the field.'],
+  ['What gets searched?', 'Stored messages and raw transcripts, from the start.', 'The default everywhere on this page.'],
+  ['Which shortcut?', '⇧⌘F, opening the overlay.', 'Command search.open, rebindable.'],
   ['Should tool output be searchable?', 'Yes, behind a filter, off by default.', 'Shown as a Tool output tick next to Transcripts. Transcripts themselves (tool calls, thinking, older history) are on by default.'],
   ['Search removed sessions too?', 'Yes, behind an "Include removed" filter.', 'Matches in removed sessions are counted while it is off, and results from them are marked Removed with a Restore button.'],
 ];
-document.getElementById('qs').innerHTML = QS.map(q => `<form class="q" data-lavish-question="${q.id}"><b>${q.t}</b><p>${q.p}</p>
-  ${q.opts.map(([v, l, d, rec]) => `<label><input type="radio" name="${q.id}" value="${v}"${rec ? ' checked' : ''}> <span>${l}${rec ? ' <span class="badge">recommended</span>' : ''}${d ? ` <small>${d}</small>` : ''}</span></label>`).join('')}
-  <div class="row2"><button type="submit" class="chip pri">Queue answer</button><span role="status" aria-live="polite"></span></div></form>`).join('') +
-  `<form class="q" data-lavish-question="other"><b>Anything else?</b><p>Anything missing, or something you want changed.</p><textarea name="other" rows="2"></textarea><div class="row2"><button type="submit" class="chip pri">Queue note</button><span role="status" aria-live="polite"></span></div></form>` +
+document.getElementById('qs').innerHTML =
+  `<form class="q" data-lavish-question="other"><b>Anything else?</b><p>Anything missing, or something you want changed, including the calls above.</p><textarea name="other" rows="2"></textarea><div class="row2"><button type="submit" class="chip pri">Queue note</button><span role="status" aria-live="polite"></span></div></form>` +
   DECIDED.map(([t, a, d]) => `<div class="q decided"><b>${t} <span class="badge">Decided</span></b><p style="color:var(--ink)">${a}</p><p>${d}</p></div>`).join('');
 document.getElementById('qs').addEventListener('submit', e => {
   e.preventDefault();
-  const f = e.target, id = f.dataset.lavishQuestion, v = new FormData(f).get(id);
+  const f = e.target, v = new FormData(f).get('other');
   if (!v) return;
-  const q = QS.find(x => x.id === id), label = q ? q.opts.find(o => o[0] === v)?.[1] : v;
-  const text = q ? `${q.t} ${label}` : `Note on search design: ${v}`;
-  const ok = window.lavish?.queuePrompt ? (window.lavish.queuePrompt(text, { tag: 'choice', text, element: f, queueKey: 'search-' + id, data: { question: id, answer: v } }), true) : false;
+  const text = `Note on search design: ${v}`;
+  const ok = window.lavish?.queuePrompt ? (window.lavish.queuePrompt(text, { tag: 'note', text, element: f, queueKey: 'search-other', data: { question: 'other', answer: v } }), true) : false;
   f.querySelector('[role=status]').textContent = ok ? 'Queued. Send it from the Lavish bar.' : 'Not in Lavish: tell the agent "' + text + '".';
 });
 
-st.overlay = st.opt === 'A' || st.opt === 'D';
-if (st.opt === 'D') st.q = '%';
+st.focusNext = true;
 render();
 </script>
 </body>
