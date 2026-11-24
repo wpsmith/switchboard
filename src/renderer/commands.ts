@@ -11,6 +11,8 @@ import { jsonEditorFocus, runClaudeCommand } from './views/claude-settings';
 import { allJsonFocus, saveAllJson } from './views/all-settings';
 import { runHomeCommand } from './views/home';
 import { openPalette } from './views/palette';
+import { openSearchView } from './search/view';
+import { openSearchOverlay } from './search/overlay';
 
 /** The agent on screen, if any. */
 export function openAgent(): string | undefined {
@@ -123,5 +125,9 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
     }
     case 'keybindings.open':
       return navigate({ kind: 'keys' });
+    case 'search.openView':
+      return openSearchView(str(args.query));
+    case 'search.open':
+      return openSearchOverlay(str(args.query));
   }
 }
