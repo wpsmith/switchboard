@@ -38,6 +38,12 @@ test('the toggle hides the sidebar, the badge counts the open asks, and ⌘B sho
   await expect(badge).toBeHidden(); // nothing waiting: no badge
   await expect.poll(() => settingsCalls(w)).toEqual([{ sidebar: { visible: false } }]);
 
+  // the palette follows the main pane while the sidebar is hidden
+  await w.keyboard.press('Meta+Shift+P');
+  const pal = (await w.getByRole('dialog', { name: 'Command palette' }).boundingBox())!;
+  expect(Math.abs(pal.x + pal.width / 2 - (await w.evaluate(() => window.innerWidth)) / 2)).toBeLessThan(2);
+  await w.keyboard.press('Escape');
+
   await w.keyboard.press('Meta+b');
   await expect(side(w)).toBeVisible();
   await expect(side(w)).not.toHaveAttribute('inert', '');
