@@ -41,13 +41,16 @@ const BLOCKED_CUES = [
 /** A command for the user to run at Claude's prompt (`! aws sso login`): Claude Code's way of asking them to run it. */
 const RUN_THIS = /(?:^|`)!\s[a-z]/m;
 
-/** The message without code, URLs and quoted lines: those can hold a "?" or "which" that asks nothing. */
+/** Spaces as long as the text they stand for, so a match in the masked message is at the same place in the message. */
+const blank = (m: string): string => ' '.repeat(m.length);
+
+/** The message without code, URLs and quoted lines: those can hold a "?" or "which" that asks nothing. Same length. */
 function withoutCode(text: string): string {
   return text
-    .replace(/```[\s\S]*?(?:```|$)/g, ' ')
-    .replace(/`[^`\n]*`/g, ' ')
-    .replace(/\bhttps?:\/\/\S+/g, ' ')
-    .replace(/^\s*>.*$/gm, ' ');
+    .replace(/```[\s\S]*?(?:```|$)/g, blank)
+    .replace(/`[^`\n]*`/g, blank)
+    .replace(/\bhttps?:\/\/\S+/g, blank)
+    .replace(/^\s*>.*$/gm, blank);
 }
 
 export function detectByRules(text: string): DetectResult {
@@ -79,11 +82,11 @@ export function detectByRules(text: string): DetectResult {
   // Check for blocked cues
   result.blockedCue = BLOCKED_CUES.some(pattern => pattern.test(text));
 
-  // Extract question (sentence with ? or the main ask phrase)
+  // The question sentence, found where code can't hold its "?", then taken from the message so its code stays
   if (hasQuestionMark) {
-    const questionMatch = code.match(/[^.!]*\?/);
+    const questionMatch = /[^.!\n]*\?/.exec(code);
     if (questionMatch) {
-      result.question = questionMatch[0].trim();
+      result.question = text.slice(questionMatch.index, questionMatch.index + questionMatch[0].length).trim();
     }
   }
 

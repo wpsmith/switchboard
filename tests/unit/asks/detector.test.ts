@@ -98,6 +98,15 @@ describe('AskDetector: text asks', () => {
     expect(ask).toMatchObject({ kind: 'text', blocked: true });
   });
 
+  it('keeps the inline code in the question and the line breaks in the context', async () => {
+    const text = "Mermaid needs its CLI.\n\n- **Package:** `@mermaid-js/mermaid-cli`\n- **Browser:** a headless Chromium.\n\nShould I go ahead with `brew install mermaid-cli`?";
+    const [ask] = await detector().handle(agent(text));
+    expect(ask).toMatchObject({
+      question: 'Should I go ahead with `brew install mermaid-cli`?',
+      context: 'Mermaid needs its CLI.\n\n- **Package:** `@mermaid-js/mermaid-cli`\n- **Browser:** a headless Chromium.'
+    });
+  });
+
   it('raises nothing for plain status text', async () => {
     expect(await detector().handle(agent('Mail tests pass on 1025. Next is the upload size limit.'))).toEqual([]);
   });

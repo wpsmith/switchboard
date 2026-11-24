@@ -7,6 +7,7 @@ import { renderInline, renderMarkdown, stripMarkdown } from '../markdown';
 import { cantReply, machineOf, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
 import { dotClass, GLOBE, LAPTOP, where } from '../views/sidebar';
 import { todoBtn } from '../views/pins';
+import { askText, isLong } from './body';
 import { groupFeed, openNeeds, type FeedGroups, type FeedRow } from './order';
 import { answer, handle, home, homePrefs, pending } from './state';
 
@@ -120,13 +121,22 @@ export function failParts(context: string): [err: string, step: string] {
   return i < 0 ? [context, ''] : [context.slice(0, i), context.slice(i + 2)];
 }
 
-/** An open ask's card: who, the kind line, the question, the actions, then why it can't or didn't send. */
+/** The message's Markdown, then Show all or Show less when it folds. */
+function folded(a: Ask, text: string): string {
+  const open = home.openLong.has(a.id);
+  return askText(text, open) + (isLong(text) ? `<div class="showall">${btn('long', open ? 'Show less' : 'Show all', { id: a.id }, 'lnk t')}</div>` : '');
+}
+
+/**
+ * An open ask's card: who, the kind line, the question, the actions, then why it can't or didn't send. A question
+ * of several lines is the whole message (a model's ask), so it shows as the message, not as a headline.
+ */
 export function needCard(a: Ask, big = false): string {
   const s = sessionOf(a.sessionId), off = s ? cantReply(s) : null;
   const [icon, words, why] = kindOf(a);
   const tone = a.kind === 'failure' || clockStyle(minsSince(a.since)).tone === 'red' ? 'l' : 'w';
   const end = a.kind === 'failure' ? `<span class="tm">${agoShort(minsSince(a.since))} ago</span>` : clock(a.since);
-  let body = `<div class="q">${renderInline(a.question)}</div>`;
+  let body = a.kind === 'text' && a.question.includes('\n') ? folded(a, a.question) : `<div class="q">${renderInline(a.question)}</div>`;
   if (a.kind === 'failure') {
     const [err, step] = failParts(a.context);
     body += (err ? `<div class="err">${esc(err)}</div>` : '') + (step ? `<div class="ctx">${esc(step)}</div>` : '');
@@ -134,7 +144,7 @@ export function needCard(a: Ask, big = false): string {
   else if (a.kind === 'review') {
     const r = snapshot().reviews.find((x) => x.sessionId === a.sessionId && x.listening);
     if (r || a.context) body += `<div class="ctx">${a.context ? `${renderInline(a.context)} ` : ''}${r ? `<span class="mono">${esc(homePath(r.file))}</span>` : ''}</div>`;
-  } else if (a.context && a.context !== a.question) body += `<div class="ctx">${renderInline(a.context)}</div>`;
+  } else if (a.context && a.context !== a.question) body += folded(a, a.context);
   const held = home.held.get(a.id);
   const reply = home.openReply.has(a.id) && !off
     ? `<div class="reply"><textarea data-for="${esc(a.id)}" rows="1" aria-label="Reply to ${esc(s?.name)}" placeholder="Reply to ${esc(s?.name)}. Enter to send, Shift+Enter for a new line"></textarea>${btn('send', 'Send', { ask: a.id }, 'send')}</div>`
@@ -145,8 +155,7 @@ export function needCard(a: Ask, big = false): string {
     ${off && a.kind !== 'review' ? `<div class="off">${esc(off)}</div>` : ''}${held ? `<div class="held" role="status">Not sent: ${esc(held)}</div>` : ''}${reply}</article>`;
 }
 
-/** Folds at about 8 lines (plan "Values"). */
-export const isLong = (text: string): boolean => stripMarkdown(text).length > 260 || text.split('\n').length > 8;
+export { isLong };
 
 function turnCard(e: FeedEntry): string {
   const { item } = e, text = stripMarkdown(item.text).split('\n')[0]!.trim();

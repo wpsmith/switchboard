@@ -489,6 +489,26 @@ describe('Core', () => {
     expect(reminders()[0]).toMatchObject({ event: 'reminder', askId: 'old-ask-1' });
   });
 
+  test('start re-reads an open text ask stored with its code dropped and its context run together', async () => {
+    await w.core.stop();
+    const text = 'Mermaid needs its CLI.\n\n- **Package:** `@mermaid-js/mermaid-cli`\n- **Browser:** a headless Chromium.\n\nShould I go ahead with `brew install mermaid-cli`?';
+    const itemId = randomUUID();
+    w.repo.addItems([{ id: itemId, sessionId: SID, kind: 'agent', ts: w.clock.t - 1000, text }]);
+    const old = { sessionId: SID, machine: 'local', kind: 'text' as const, itemId, options: [], blocked: true, since: w.clock.t - 1000, state: 'open' as const, answerItemId: null, closedAt: null };
+    // What the earlier detector stored: the code span gone from the question, the context on one line
+    w.repo.upsertAsk({ ...old, id: 'old-text', question: 'Should I go ahead with ?', context: text.replace(/\s+/g, ' ') });
+    // A model ask (the whole message as its question) and a closed one are left as they are
+    w.repo.upsertAsk({ ...old, id: 'old-model', question: 'Anything at all', context: '' });
+    w.repo.upsertAsk({ ...old, id: 'old-closed', question: 'Should I go ahead with ?', context: 'x', state: 'handled', closedAt: w.clock.t });
+    await w.core.start();
+    expect(w.repo.ask('old-text')).toMatchObject({
+      question: 'Should I go ahead with `brew install mermaid-cli`?',
+      context: 'Mermaid needs its CLI.\n\n- **Package:** `@mermaid-js/mermaid-cli`\n- **Browser:** a headless Chromium.'
+    });
+    expect(w.repo.ask('old-model')).toMatchObject({ question: 'Anything at all', context: '' });
+    expect(w.repo.ask('old-closed')).toMatchObject({ question: 'Should I go ahead with ?', context: 'x' });
+  });
+
   test('start prunes sessions inactive longer than retentionDays (spec 6.6), and imports only into an empty store', async () => {
     await w.core.stop();
     w.repo.upsertSession({ ...session()!, lastActivity: w.clock.t - 400 * 86_400_000 });
