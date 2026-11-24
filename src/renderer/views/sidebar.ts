@@ -11,6 +11,7 @@ import { drawSetupCard } from './ask-detection';
 import { agentOrder, removed, swipeRow, trashRows, undoNote } from './trash';
 import { execute } from '../commands';
 import { cliNoteHtml } from './all-settings';
+import { sideResults } from '../search/sidebar-field';
 
 let cliDismissed: string | null = null; // the install note's text the user dismissed: hidden until a new note comes
 
@@ -168,6 +169,12 @@ export function renderSidebar(root: HTMLElement): void {
   const asks = openAsks(snap).filter((a) => !gone.has(a.sessionId ?? '')); // Core closes a removed agent's asks; this covers the gap
   const label = (id: string) => snap.machines.find((m) => m.id === id)?.label ?? id;
   for (const m of snap.machines) if (m.state === 'connected') checked.delete(m.id);
+  if (sideResults(root, snap)) {
+    // The sidebar field is searching: its results stand in for the sections (search spec 5.1)
+    paintSideToggle(snap, asks);
+    drawSetupCard(snap);
+    return;
+  }
 
   // A signed-out machine is an ask (spec 6.4); clicking it, or Sign in to AWS, opens the confirmation.
   const machineAsks = asks.filter((a) => a.kind === 'machine');

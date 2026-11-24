@@ -11,11 +11,12 @@ import { runRendererCommand } from './commands';
 import { paintSwitcher } from './views/home';
 
 import.meta.glob('./views/*.ts', { eager: true });
+import './search/sidebar-field';
 
 const CLOCK_TICK_MS = 30_000;
 
 document.querySelector('.brand')!.insertAdjacentHTML('afterbegin', mark);
-mount(document.getElementById('side')!, document.getElementById('main')!, (root) => {
+mount(document.getElementById('side-list')!, document.getElementById('main')!, (root) => {
   renderSidebar(root);
   paintSwitcher(); // leaving the home pane unpresses the switcher
 });

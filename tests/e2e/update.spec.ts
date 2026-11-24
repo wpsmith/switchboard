@@ -29,7 +29,7 @@ const banner = () => f.window.locator('.side .upd');
 test('the banner says the update is ready, at the top, and its three buttons install now, at quit, or later', async () => {
   await launch({ update: { version: '0.2.0', state: 'ready' } });
   await expect(banner()).toContainText('Switchboard 0.2.0 is ready');
-  expect(await f.window.locator('.side > *').first().evaluate((el) => el.classList.contains('upd'))).toBe(true);
+  expect(await f.window.locator('#side-list > *').first().evaluate((el) => el.classList.contains('upd'))).toBe(true);
   for (const name of ['Restart now', 'Install when I quit', 'Later']) await banner().getByRole('button', { name }).click();
   await expect.poll(calls).toEqual([
     { method: 'installUpdate', args: ['now'] },

@@ -11,7 +11,7 @@ import { currentView, mainView, navigate, registerView, snapshot, type View } fr
 import { where } from '../views/sidebar.js';
 import { markText, openHit } from './find.js';
 import { filterChange, filterClick, filterRow, getMachineLabel, renderResults, replaceFilters } from './results.js';
-import { expandMore, getState, move, onChange, refresh, resume, rows, setOrigin, setQuery, setSel, stop, type SearchState } from './state.js';
+import { expandMore, getState, move, onChange, refresh, resume, rows, setOrigin, setQuery, setSel, type SearchState } from './state.js';
 
 const PLACEHOLDER = 'The match you select shows here with the messages around it.';
 
@@ -53,9 +53,8 @@ export function focusSearchView(query?: string): boolean {
   return true;
 }
 
-/** Esc in the field, or Close: back to what the main pane showed, the search stopped but kept (spec 5.11). */
+/** Esc in the field, or Close: back to what the main pane showed; leaving stops the search but keeps it (router). */
 function close(): void {
-  stop();
   navigate(back ?? { kind: 'home' });
 }
 
@@ -71,7 +70,6 @@ function selected(st: SearchState): { hit: SearchHit; group: SearchGroup } | nul
 function openSelected(): void {
   const st = getState(), f = selected(st);
   if (f) {
-    stop();
     return openHit(f.hit, f.group, queryWords(st.query), 'view');
   }
   if (st.sel?.startsWith('more-')) expandMore(st.sel.slice('more-'.length), 'full');

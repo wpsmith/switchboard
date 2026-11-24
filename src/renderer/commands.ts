@@ -12,7 +12,7 @@ import { runHomeCommand } from './views/home';
 import { openPalette } from './views/palette';
 import { openSearchView } from './search/view';
 import { openSearchOverlay } from './search/overlay';
-import { clearFind, findState, step } from './search/find';
+import { closeFind, findState, step } from './search/find';
 
 /** The agent on screen, if any. */
 export function openAgent(): string | undefined {
@@ -136,5 +136,5 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || !findState()) return;
   const c = context();
-  if (!c.textInputFocus && !c.paletteOpen && !c.dialogOpen) clearFind();
+  if (!c.textInputFocus && !c.paletteOpen && !c.dialogOpen) closeFind();
 });

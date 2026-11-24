@@ -339,7 +339,7 @@ export function filterRow(
   return html;
 }
 
-function isDefaultFilters(filters: SearchFilters): boolean {
+export function isDefaultFilters(filters: SearchFilters): boolean {
   return (
     filters.machine === 'all' &&
     filters.where === 'all' &&

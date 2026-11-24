@@ -115,14 +115,14 @@ The query and the filters are one shared state (`src/renderer/search/state.ts`).
   - ↑ ↓ move the selection and the preview follows. Enter or Open opens the session, and its find bar gets "← Results", which goes back to the same list and selection.
   - Esc in the field, or Close, returns the main pane to what it showed before the Search view.
 - **The sidebar field (decided: docked at the bottom of the sidebar).**
-  - A slim field (`.side-search`, with the placeholder "Search all sessions" and a ⇧⌘F hint) stays in view at the bottom of `#side` while the list scrolls.
+  - A slim field (`.side-search`, with the plain placeholder "Search all sessions" and no ⇧⌘F hint) stays in view at the bottom of `#side` while the list scrolls.
   - While it is focused and empty, a "Recent:" line shows the last searches.
-  - Typing replaces the list above the field with results in a compact form: 2-line snippets, anchored to the field. A few results sit just above it, and more grow upward until they fill the sidebar, which then scrolls. The best match is at the top of the stack, so reading order and ↑ ↓ are the same as everywhere else.
-  - A "Filters" toggle sits just above the field and reads "Filters · on" when a filter is set.
+  - Typing into the resting field switches the sidebar to search: it replaces the list above the field with results in a compact form, 2-line snippets, anchored to the field. A few results sit just above it, and more grow upward until they fill the sidebar, which then scrolls. The best match is at the top of the stack, so reading order and ↑ ↓ are the same as everywhere else.
+  - A "Filters" toggle sits just above the field and reads "Filters · on" when a filter is set. The filters are the shared ones: a filter set here holds in the overlay, the Search view and `%`, and the other way round.
   - The main pane previews the selected match in the real session view as the user arrows. The find bar shows the pill "Preview · Enter to open". Enter moves focus into that session, and ⌘↵ opens the Search view.
   - Esc, emptying the field, or Clear in the find bar brings the sidebar back exactly as it was: the same sections collapsed, the same scroll position, the same session selected. A second Esc moves focus out of the field.
   - With the sidebar hidden (⌘B), the field is hidden too. ⇧⌘F still opens the overlay.
-  - **Implementation constraint:** the field lives outside the redrawn part. `#side` gets two children, `#side-list`, which `renderSidebar` redraws, and `.side-search`, which is built once. That way a Snapshot never touches the field.
+  - **Implementation constraint:** the field lives outside the redrawn part. `#side` gets two children, `#side-list`, which `renderSidebar` redraws, and `.side-search`, which is built once. That way a Snapshot never touches the field. `#side-list` is the part that scrolls, with the field below it: a sticky field in a scrolling `#side` would scroll the list to its end whenever it took focus.
 - **`%` in ⌘P.**
   - In quick open, text starting with `%` searches, the way `>` lists commands.
   - It shows one row per session: its best match on one line, "+N" for the rest, and the match's time.
