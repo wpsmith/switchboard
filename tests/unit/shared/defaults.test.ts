@@ -25,7 +25,8 @@ describe('defaults', () => {
     expect(DEFAULT_SETTINGS.retentionDays).toBe(365);
     expect(DEFAULT_SETTINGS.classifier).toEqual({ provider: 'ollama' }); // spec 6.4.1: local, no model yet
     expect(DEFAULT_SETTINGS.launchAtLogin).toBe(true);
-    expect(Object.keys(CHANNELS).every(k => CHANNELS[k as keyof typeof CHANNELS] === `inbox:${k}`)).toBe(true);
+    // Every channel is inbox:<method>, but the search push, which the search spec names inbox:searchEvent (5.9).
+    expect(Object.keys(CHANNELS).every(k => CHANNELS[k as keyof typeof CHANNELS] === (k === 'onSearchEvent' ? 'inbox:searchEvent' : `inbox:${k}`))).toBe(true);
   });
 
   // Spec 6.4.1 (Task G1): new installs use the local model; an existing install keeps its provider through the move to settings.json.

@@ -84,7 +84,8 @@ export const FEED_SQL = `SELECT i.*, CASE WHEN i.mark = 'update' THEN
   ORDER BY i.ts DESC, i.rowid DESC LIMIT ?`;
 
 export class Repo {
-  private db: DatabaseSync;
+  /** The store's database, for the search index's own queries (search/messages.ts). */
+  readonly db: DatabaseSync;
 
   constructor(db: DatabaseSync) {
     this.db = db;
