@@ -167,10 +167,19 @@ export function renderFocus(root: HTMLElement): void {
   if (ctxs) ctxs.scrollTop = top; // a redraw keeps where the user scrolled the context to
   const box = root.querySelector<HTMLTextAreaElement>('.fcard .composer textarea');
   if (box && !box.value && drafts.has(cur.id)) box.value = drafts.get(cur.id)!;
-  // The slide is put on the drawn card, not in its markup, so a later redraw doesn't replay it.
-  if (home.slide) root.querySelector('.fcard')?.classList.add('in');
+  // The slide is put on the drawn card, not in its markup, so a later redraw doesn't replay it. A redraw while it
+  // still runs (answering changes the Snapshot, and saved answers refresh after it) carries it on where it was.
+  if (home.slide) slid = { id: cur.id, at: performance.now() };
   home.slide = false;
+  const card = root.querySelector<HTMLElement>('.fcard'), t = slid?.id === cur.id ? performance.now() - slid.at : SLIDE_MS;
+  if (card && t < SLIDE_MS) {
+    card.classList.add('in');
+    card.style.animationDelay = `-${Math.round(t)}ms`;
+  }
 }
+
+const SLIDE_MS = 380; // .fcard.in's animation in styles.css
+let slid: { id: string; at: number } | null = null;
 
 // Later and the strip; every other button is cards.ts's.
 document.addEventListener('click', (e) => {
