@@ -37,7 +37,7 @@ import { pruneRetention } from './store/retention';
 import { canType, classifyScreen, type ScreenState } from './send/screen';
 import { dueReminders } from './notify/reminders';
 import { focusCommands } from './notify/focus';
-import { herdrAttachArgv, itermInstalled, openWindowCommand, pickApp, tmuxAttachArgv } from './notify/terminal';
+import { appInstalled, herdrAttachArgv, openWindowCommand, pickApp, tmuxAttachArgv } from './notify/terminal';
 import { launchPreview } from './launch/command';
 import { listFolders } from './launch/folders';
 import { settingsFileNames } from './launch/settings-files';
@@ -97,8 +97,8 @@ export interface CoreDeps {
   claudeDir?: string;
   /** Installing the `switchboard` command (spec 5.5): the running bundle (null outside one), bin folders and shell. */
   cli?: { bundle: string | null; binDirs: string[]; shell: string };
-  /** Whether iTerm is installed, for terminal.app auto; tests pass their own. */
-  itermInstalled?: () => boolean;
+  /** Whether iTerm or Ghostty is installed, for terminal.app auto; tests pass their own. */
+  appInstalled?: (app: 'iterm' | 'ghostty') => boolean;
 }
 
 /** What Core needs of the Updater (src/main/update/updater.ts). */
@@ -532,7 +532,7 @@ export class Core {
 
   /**
    * Brings the session's terminal to the front, as notify.sh's panel click did. tmux runs where the session runs.
-   * A live session no terminal shows gets a new iTerm or Terminal window attached to it instead (spec 6.9).
+   * A live session no terminal shows gets a new iTerm, Ghostty or Terminal window attached to it instead (spec 6.9).
    */
   private async focusTerminal(sessionId: string): Promise<void> {
     const s = this.sessions.get(sessionId);
@@ -540,7 +540,7 @@ export class Core {
     const hook = this.hooks.get(sessionId);
     const attach = s.status === 'ended' ? null : await this.attachArgv(s.target, hook?.env ?? {});
     if (attach) {
-      const app = pickApp(this.settings().terminal.app, this.deps.itermInstalled ?? itermInstalled);
+      const app = pickApp(this.settings().terminal.app, this.deps.appInstalled ?? appInstalled);
       const [cmd, ...args] = openWindowCommand(app, attach);
       const r = await this.deps.runners.get('local')?.run([cmd, ...args], { timeoutMs: CHECK_MS });
       if (r && r.code !== 0) report(new Error(`Opening ${app} failed: ${r.stderr.trim()}`));
