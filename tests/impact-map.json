@@ -20,7 +20,7 @@
       "files": ["src/renderer/main.ts", "src/renderer/router.ts", "src/renderer/index.html", "src/renderer/env.d.ts", "src/renderer/styles.css", "src/renderer/format.ts", "src/shared/clock.ts", "build/logo-*.svg"],
       "e2e": "all", "accept": ["tests/acceptance/harness.accept.spec.ts"]
     },
-    { "files": ["src/renderer/styles.css"], "unit": ["tests/unit/renderer/contrast.test.ts"] },
+    { "files": ["src/renderer/styles.css"], "unit": ["tests/unit/renderer/contrast.test.ts", "tests/unit/renderer/search-css-scope.test.ts"], "e2e": ["tests/e2e/search-overlay.spec.ts"] },
     { "files": ["src/shared/appearance.ts", "src/renderer/colour.ts"], "unit": ["tests/unit/appearance.test.ts", "tests/unit/renderer/contrast.test.ts"] },
     {
       "files": ["src/renderer/home/**", "src/renderer/views/home.ts"],

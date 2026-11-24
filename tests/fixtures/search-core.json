@@ -246,6 +246,34 @@
         "kind": "agent",
         "ts": 1700060200000,
         "text": "I'll create the data ingestion pipeline with proper error handling."
+      },
+      {
+        "id": "ingest-4c-msg-3",
+        "sessionId": "ingest-4c",
+        "kind": "user",
+        "ts": 1700060260000,
+        "text": "Point the ingestion at the kafka topic for orders"
+      },
+      {
+        "id": "ingest-4c-msg-4",
+        "sessionId": "ingest-4c",
+        "kind": "agent",
+        "ts": 1700060320000,
+        "text": "The kafka consumer lags behind by a few seconds"
+      },
+      {
+        "id": "ingest-4c-msg-5",
+        "sessionId": "ingest-4c",
+        "kind": "user",
+        "ts": 1700060380000,
+        "text": "Raise the kafka partition count to twelve"
+      },
+      {
+        "id": "ingest-4c-msg-6",
+        "sessionId": "ingest-4c",
+        "kind": "agent",
+        "ts": 1700060440000,
+        "text": "Kafka offsets are committed after each batch now"
       }
     ],
     "web-b8": [

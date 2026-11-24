@@ -114,9 +114,13 @@ describe('search state pure functions', () => {
       { type: 'hit', key: 'hit-1-0', groupIdx: 1, hitIdx: 0 },
     ];
 
-    it('moves from null to first selectable row', () => {
-      const next = move(null, 1, testRows);
-      expect(next).toBe('see-all');
+    it('null is the See all row: down goes to the first hit, up wraps to the last', () => {
+      expect(move(null, 1, testRows)).toBe('hit-0-0');
+      expect(move(null, -1, testRows)).toBe('hit-1-0');
+    });
+
+    it('landing on the See all row gives null', () => {
+      expect(move('hit-0-0', -1, testRows)).toBe(null);
     });
 
     it('skips header rows when moving down', () => {
@@ -134,9 +138,15 @@ describe('search state pure functions', () => {
       expect(prev).toBe('hit-1-0');
     });
 
-    it('wraps to start when moving down from last', () => {
+    it('wraps to start (See all, null) when moving down from last', () => {
       const next = move('hit-1-0', 1, testRows);
-      expect(next).toBe('see-all');
+      expect(next).toBe(null);
+    });
+
+    it('without a See all row, null goes to the first or last row', () => {
+      const flat = testRows.slice(1);
+      expect(move(null, 1, flat)).toBe('hit-0-0');
+      expect(move(null, -1, flat)).toBe('hit-1-0');
     });
   });
 
@@ -271,5 +281,75 @@ describe('stop', () => {
     const after = st.getState();
     expect(after).toMatchObject({ id: 0, query: '', results: null, sel: null });
     expect(after.filters.machine).toBe('all');
+  });
+
+  it('type, stop before the search runs, reopen: resume() searches the new query', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    expect(inbox.search).toHaveBeenCalledTimes(1);
+
+    st.setQuery('database'); // Esc before the 150 ms debounce
+    st.stop();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(inbox.search).toHaveBeenCalledTimes(1);
+
+    st.resume();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.search).toHaveBeenCalledTimes(2);
+    expect(inbox.search.mock.calls[1][1]).toBe('database');
+    expect(st.getState().results?.id).toBe(inbox.search.mock.calls[1][0]);
+  });
+
+  it('resume() after a finished search does not search again', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    st.stop();
+    st.resume();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('a search after stop() still merges its events', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    st.stop();
+    st.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    const m = inbox.search.mock.calls[1][0] as number;
+    emit({ id: m, machine: 'local', hits: [hit('s2', 'late')], removedHits: 0, status: { state: 'done', n: 1 } });
+    expect(st.getState().results?.groups.map((g) => g.sessionId).sort()).toEqual(['s1', 's2']);
+  });
+
+  it('stop() while the previous search is being cancelled: the new search is never sent', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    let release!: () => void;
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    inbox.cancelSearch.mockImplementationOnce(() => new Promise<void>((r) => { release = r; }));
+    st.setQuery('database');
+    await vi.advanceTimersByTimeAsync(150); // search() is now awaiting cancelSearch(id - 1)
+    st.stop();
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('expandMore shows the whole group and selects its first new hit', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    inbox.search.mockImplementationOnce(async (id: number): Promise<SearchResults> => ({
+      id, groups: [{ sessionId: 's1', machine: 'local', removed: false, best: 1, latest: 1, hits: ['a', 'b', 'c', 'd', 'e'].map((k) => hit('s1', k)) }],
+      removedHits: 0, capped: false, machines: {},
+    }));
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    const more = st.rows(st.getState().results!, st.getState().expanded, 'full').find((r) => r.type === 'more')!;
+    expect(more.key).toBe('more-s1');
+    st.setSel(more.key);
+    st.expandMore('s1', 'full');
+    expect(st.getState().sel).toBe('d');
+    expect(st.rows(st.getState().results!, st.getState().expanded, 'full').some((r) => r.type === 'more')).toBe(false);
   });
 });

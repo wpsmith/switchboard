@@ -114,6 +114,9 @@ test('Machine = build-box leaves only build-box sessions in the results', async 
   await expect(count).toHaveText(/^\d+ matches in 1 session(?!s)/);
   expect(await count.textContent()).not.toBe(countBefore);
   await expect(overlay.locator('.rhead .mlabel')).toHaveText(['build-box']);
+  // The sidebar's own icon (spec 5.5), not a CSS disc
+  await expect(overlay.locator('.rhead .where.remote svg')).toHaveCount(1);
+  await expect(overlay.locator('.rhead .where.remote')).toHaveAttribute('aria-label', 'Remote agent on build-box');
 });
 
 test('removed sessions: count hint, then Removed tag and Restore with Include removed', async () => {
@@ -133,10 +136,118 @@ test('removed sessions: count hint, then Removed tag and Restore with Include re
 
   await restore.click();
   await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'restoreSession').map((c) => c.args[0])).toEqual(['old-3d']);
+  // The search runs again: old-3d is an ordinary session now, so its tag and Restore button go
+  await expect(group).toBeVisible();
+  await expect(group.locator('.tag.rm')).toHaveCount(0);
+  await expect(group.locator('button[data-restore]')).toHaveCount(0);
+});
+
+test('Tab reaches Include removed, Space applies it with focus kept there, Esc from it closes back to the composer', async () => {
+  const w = app!.window;
+  await focusComposer(w);
+  await w.evaluate(() => (document.activeElement as HTMLElement).setAttribute('data-e2e-back', '1'));
+  const overlay = await search(w, 'migration');
+  await expect.poll(() => heads(overlay)).not.toContain('old-3d');
+
+  const removed = overlay.locator('input[data-filter="removed"]');
+  for (let i = 0; i < 12 && !(await removed.evaluate((el) => el === document.activeElement)); i++) await w.keyboard.press('Tab');
+  await expect(removed).toBeFocused();
+  await w.keyboard.press('Space');
+  await expect.poll(() => heads(overlay)).toContain('old-3d');
+  await expect(removed).toBeChecked();
+  await expect(removed).toBeFocused();
+
+  await w.keyboard.press('Escape');
+  await expect(overlay).not.toBeVisible();
+  await expect.poll(() => w.evaluate(() => document.activeElement?.getAttribute('data-e2e-back') ?? null)).toBe('1');
+});
+
+test('Tab and Shift+Tab stay inside the dialog', async () => {
+  const w = app!.window;
+  const overlay = await search(w, 'migration');
+  const inDialog = () => w.evaluate(() => !!document.activeElement?.closest('[role="dialog"][aria-label="Search all sessions"]'));
+  await w.keyboard.press('Shift+Tab');
+  expect(await inDialog()).toBe(true);
+  for (let i = 0; i < 30; i++) {
+    await w.keyboard.press('Tab');
+    expect(await inDialog()).toBe(true);
+  }
+  await expect(overlay).toBeVisible();
+});
+
+test('↓ onto "N more", Enter expands the group and selects its first new hit', async () => {
+  const w = app!.window;
+  const overlay = await search(w, 'kafka');
+  await expect.poll(() => heads(overlay)).toEqual(['ingest-4c']);
+  const more = overlay.locator('button.more');
+  await expect(more).toHaveText('1 more in ingest-4c');
+  const field = overlay.locator('input[type="text"]');
+  for (let i = 0; i < 4; i++) await w.keyboard.press('ArrowDown');
+  await expect(more).toHaveAttribute('aria-selected', 'true');
+  await expect(field).toHaveAttribute('aria-activedescendant', (await more.getAttribute('id'))!);
+
+  await w.keyboard.press('Enter');
+  await expect(more).toHaveCount(0);
+  await expect(overlay.locator('.rrow[data-hit]')).toHaveCount(4);
+  const selected = overlay.locator('[role="option"][aria-selected="true"]');
+  await expect(selected).toHaveAttribute('data-hit', (await overlay.locator('.rrow[data-hit]').nth(3).getAttribute('data-hit'))!);
+  await w.keyboard.press('ArrowDown'); // from the last hit, round to See all
+  await expect(overlay.locator('.rrow.seeall')).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a mousedown opens the filter selects; one on a result keeps the field focused; one on the scrim closes', async () => {
+  const w = app!.window;
+  const overlay = await search(w, 'migration');
+  const prevented = (sel: string) => overlay.locator(sel).first().evaluate((el) => {
+    const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    el.dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  expect(await prevented('select[data-filter="machine"]')).toBe(false);
+  expect(await prevented('select[data-filter="since"]')).toBe(false);
+  expect(await prevented('.rrow[data-hit]')).toBe(true);
+  await w.locator('.pal-wrap.srch').click({ position: { x: 5, y: 300 } });
+  await expect(overlay).not.toBeVisible();
+});
+
+test('the overlay\'s styles stay in the overlay: ⌘P and the sidebar look as they do on main', async () => {
+  const w = app!.window;
+  // The sidebar's local/remote icon: main's .where is a 13 px icon, no disc
+  const where = w.locator('.side .where').first();
+  await expect(where).toBeVisible();
+  const icon = () => where.evaluate((el) => {
+    const c = getComputedStyle(el), r = el.getBoundingClientRect();
+    return { w: Math.round(r.width), bg: c.backgroundColor, radius: c.borderRadius, display: c.display };
+  });
+  const before = await icon();
+  expect(before).toEqual({ w: 13, bg: 'rgba(0, 0, 0, 0)', radius: '0px', display: 'flex' }); // an inline-flex in the flex row computes to flex
+
+  // ⌘P: main's .pal is min(560px, 100% - 32px) wide, over no scrim
+  const pal = async () => {
+    await w.keyboard.press('Meta+P');
+    const box = w.locator('.pal[aria-label="Command palette"]');
+    await expect(box).toBeVisible();
+    const m = await box.evaluate((el) => ({ w: el.getBoundingClientRect().width, parent: el.parentElement!.getBoundingClientRect().width, bg: getComputedStyle(el.parentElement!).backgroundColor }));
+    await w.keyboard.press('Escape');
+    await expect(box).toHaveCount(0);
+    return m;
+  };
+  const p = await pal();
+  expect(Math.round(p.w)).toBe(Math.round(Math.min(560, p.parent - 32)));
+  expect(p.bg).toBe('rgba(0, 0, 0, 0)');
+
+  // The same after the overlay has been open
+  await search(w, 'migration');
+  await w.keyboard.press('Escape');
+  expect(await icon()).toEqual(before);
+  expect(await pal()).toEqual(p);
 });
 
 test('dark theme screenshot is readable', async () => {
-  const w = app!.window;
+  // Times are local and the locale sets their form: pin both so the baseline is the same on any machine
+  await app!.close();
+  app = await launchFake(SEARCH_CORE, ['--lang=en-US'], { TZ: 'UTC' });
+  const w = app.window;
   await w.emulateMedia({ colorScheme: 'dark' }); // styles.css follows prefers-color-scheme
   const overlay = await search(w, 'migration');
   await expect.poll(() => heads(overlay)).toEqual(expect.arrayContaining(['api-7a', 'docs-91', 'eval-12']));

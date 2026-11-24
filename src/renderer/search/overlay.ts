@@ -1,11 +1,13 @@
 // The ⇧⌘F search overlay (spec 5.1)
 import type { SearchState } from './state.js';
-import { getState, onChange, setQuery, setFilters, setSel, toggleExpanded, setOrigin, stop, rows as buildRows, move } from './state.js';
+import { getState, onChange, setQuery, setFilters, setSel, setOrigin, stop, resume, refresh, expandMore, rows as buildRows, move } from './state.js';
 import { renderResults, filterRow } from './results.js';
 import { openHit } from './find.js';
 import { openSearchView } from './view.js';
 import { snapshot } from '../router.js';
 import { queryWords } from '../../shared/search-match.js';
+import { DEFAULT_FILTERS } from '../../shared/search.js';
+import type { Snapshot } from '../../shared/types.js';
 import { keyOf } from '../keys.js';
 
 let overlay: {
@@ -13,8 +15,12 @@ let overlay: {
   input: HTMLInputElement;
   list: HTMLElement;
   back: Element | null;
+  filters: string; // the filter row's last HTML, so it is only rebuilt when it changes
+  trashed: string; // the trashed session ids, to search again after a restore or a removal
   unlisten: () => void;
 } | null = null;
+
+const trashedOf = (s: Snapshot): string => s.sessions.filter((x) => x.trashedAt != null).map((x) => x.id).join(' ');
 
 function close(restore = true): void {
   if (!overlay) return;
@@ -27,30 +33,33 @@ function close(restore = true): void {
   if (restore && back instanceof HTMLElement && back.isConnected) back.focus();
 }
 
+/** A selector that finds the same filter control after the row is rebuilt. */
+function controlOf(el: Element | null): string | null {
+  if (!(el instanceof HTMLElement)) return null;
+  if (el.dataset.filter) return `[data-filter="${el.dataset.filter}"]`;
+  if (el.dataset.where) return `[data-where="${el.dataset.where}"]`;
+  return null;
+}
+
 function paint(): void {
   if (!overlay) return;
   const st = getState();
   const snap = snapshot();
 
-  // Render components
   const machines = snap.machines.map(m => ({ id: m.id, label: m.label }));
   const filterHTML = filterRow(st.filters, machines, { transcripts: false }); // R3: transcripts hidden in Stage 1
-  const resultsHTML = renderResults('full', st, snap);
+  if (filterHTML !== overlay.filters) {
+    const pal = overlay.wrap.querySelector('.pal')!;
+    const old = pal.querySelector('.filters');
+    const focused = old?.contains(document.activeElement) ? controlOf(document.activeElement) : null;
+    old?.remove();
+    pal.querySelector('.field')!.insertAdjacentHTML('afterend', filterHTML);
+    overlay.filters = filterHTML;
+    if (focused) pal.querySelector<HTMLElement>(`.filters ${focused}`)?.focus();
+  }
 
-  const pal = overlay.wrap.querySelector('.pal')!;
-  const field = pal.querySelector('.field')!;
-
-  // Remove old filters
-  const oldFilters = pal.querySelector('.filters');
-  if (oldFilters) oldFilters.remove();
-
-  // Insert filters after field
-  field.insertAdjacentHTML('afterend', filterHTML);
-
-  // Update list content (renderResults returns count + mstrip + rows)
-  overlay.list.innerHTML = resultsHTML;
-
-  // Update selection
+  // renderResults returns count + mstrip + rows
+  overlay.list.innerHTML = renderResults('full', st, snap);
   updateSelection(st);
 }
 
@@ -58,11 +67,9 @@ function updateSelection(st: SearchState): void {
   if (!overlay) return;
   const rows = overlay.list.querySelectorAll<HTMLElement>('[role=option]');
   rows.forEach((r, i) => {
-    // See-all row is selected when sel === null (spec 5.1)
-    const isSeeAll = r.classList.contains('seeall');
-    const key = r.dataset.hit || r.dataset.expand;
-    const isSelected = isSeeAll ? st.sel === null : key === st.sel;
-    r.setAttribute('aria-selected', String(isSelected));
+    // The See all row is selected when sel === null (spec 5.1)
+    const key = r.dataset.key;
+    r.setAttribute('aria-selected', String(key === 'see-all' ? st.sel === null : key === st.sel));
     r.id = `r-${i}`;
   });
 
@@ -75,43 +82,47 @@ function updateSelection(st: SearchState): void {
   }
 }
 
+/** Tab and Shift+Tab go round the dialog's controls and never leave it. */
+function trapTab(e: KeyboardEvent): void {
+  if (!overlay) return;
+  const all = [...overlay.wrap.querySelectorAll<HTMLElement>('.pal input, .pal select, .pal button')]
+    .filter((el) => !(el as HTMLButtonElement).disabled && el.offsetParent !== null);
+  if (all.length === 0) return;
+  const i = all.indexOf(document.activeElement as HTMLElement);
+  const next = e.shiftKey ? (i <= 0 ? all.length - 1 : i - 1) : (i + 1) % all.length;
+  all[next].focus();
+}
+
 function handleKeydown(e: KeyboardEvent): void {
   if (!overlay) return;
   const k = keyOf(e);
+  const inField = e.target === overlay.input;
 
   if (k === 'escape') {
     e.preventDefault();
     close();
-  } else if (k === 'down' || k === 'up') {
+  } else if (k === 'cmd+enter') {
+    e.preventDefault();
+    handleEnter(true);
+  } else if (k === 'tab' || k === 'shift+tab') {
+    e.preventDefault();
+    trapTab(e);
+  } else if (inField && (k === 'down' || k === 'up')) {
     e.preventDefault();
     const st = getState();
     const allRows = buildRows(st.results ?? { id: st.id, groups: [], removedHits: 0, capped: false, machines: {} }, st.expanded, 'full');
-    // The overlay keeps the See all row as sel === null; move() names it 'see-all'
-    const next = move(st.sel ?? 'see-all', k === 'down' ? 1 : -1, allRows);
-    setSel(next === 'see-all' ? null : next);
-  } else if (k === 'enter' || k === 'cmd+enter') {
+    setSel(move(st.sel, k === 'down' ? 1 : -1, allRows));
+  } else if (inField && k === 'enter') {
     e.preventDefault();
-    handleEnter(k === 'cmd+enter');
-  } else if (k === 'tab') {
-    e.preventDefault();
-    // Focus first filter control
-    const firstFilter = overlay.wrap.querySelector<HTMLElement>('.filters select, .filters button');
-    if (firstFilter) firstFilter.focus();
+    handleEnter(false);
   }
 }
 
 function handleEnter(cmdEnter: boolean): void {
   const st = getState();
 
-  // ⌘↵ always opens Search view
-  if (cmdEnter) {
-    close();
-    openSearchView();
-    return;
-  }
-
-  // Enter on see-all row (sel === null means see-all is selected)
-  if (st.sel === null) {
+  // ⌘↵ always opens Search view; Enter on the See all row (sel === null) too
+  if (cmdEnter || st.sel === null) {
     close();
     openSearchView();
     return;
@@ -130,40 +141,26 @@ function handleEnter(cmdEnter: boolean): void {
     }
   }
 
-  // Enter on "N more" row
-  if (st.sel.startsWith('more-')) {
-    const groupIdx = parseInt(st.sel.split('-')[1], 10);
-    if (st.results && st.results.groups[groupIdx]) {
-      toggleExpanded(st.results.groups[groupIdx].sessionId);
-    }
-  }
+  // Enter on an "N more" row
+  if (st.sel.startsWith('more-')) expandMore(st.sel.slice('more-'.length), 'full');
 }
 
 function handleClick(e: MouseEvent): void {
   const target = e.target as HTMLElement;
 
-  // Click on row (hit or see-all)
+  // Click on a row: See all, a hit or "N more"
   const row = target.closest<HTMLElement>('[role=option]');
   if (row) {
-    // See-all row: set sel to null; hits/more: set to their key
-    if (row.classList.contains('seeall')) {
+    if (row.dataset.key === 'see-all') {
       setSel(null);
       handleEnter(false);
-      return;
-    }
-
-    const key = row.dataset.hit;
-    if (key) {
-      setSel(key);
+    } else if (row.dataset.hit) {
+      setSel(row.dataset.hit);
       handleEnter(false);
-      return;
+    } else if (row.dataset.expand) {
+      expandMore(row.dataset.expand, 'full');
     }
-
-    // "N more" button
-    if (row.dataset.expand) {
-      toggleExpanded(row.dataset.expand);
-      return;
-    }
+    return;
   }
 
   // Click on filter controls
@@ -184,54 +181,34 @@ function handleClick(e: MouseEvent): void {
     return;
   }
 
-  // Clear filters
   if (target.dataset.clearFilters !== undefined) {
-    setFilters({
-      machine: 'all',
-      where: 'all',
-      since: 'any',
-      messages: true,
-      transcripts: true,
-      toolOutput: false,
-      removed: false,
-    });
+    setFilters({ ...DEFAULT_FILTERS });
     return;
   }
 
-  // Restore buttons ([data-restore]) are handled by trash.ts's window click listener (agent.restore)
+  // Restore buttons ([data-restore]) are handled by trash.ts's window click listener (agent.restore); the
+  // Snapshot that follows runs the search again.
 
-  // Include removed button
   if (target.dataset.includeRemoved !== undefined) {
     setFilters({ removed: true });
     return;
   }
 
-  // Toggle removed button
   if (target.dataset.toggleRemoved !== undefined) {
-    const st = getState();
-    setFilters({ removed: !st.filters.removed });
-    return;
-  }
-
-  // Click on scrim (background)
-  if (target === overlay?.wrap) {
-    close();
+    setFilters({ removed: !getState().filters.removed });
   }
 }
 
 /**
  * Opens the search overlay with an optional initial query.
- * With the Search view showing, focuses its field instead (spec 5.1).
+ * (Focusing the Search view's field when it shows is Task 7's.)
  */
 export function openSearchOverlay(query?: string): void {
-  // If Search view is showing, focus its field instead
-  // (This will be implemented in Task 7, for now just open overlay)
-
   const back = overlay?.back ?? document.activeElement;
   if (overlay) close(false);
 
   const wrap = document.createElement('div');
-  wrap.className = 'pal-wrap';
+  wrap.className = 'pal-wrap srch';
   wrap.setAttribute('data-act', 'scrim');
 
   wrap.innerHTML = `
@@ -256,29 +233,33 @@ export function openSearchOverlay(query?: string): void {
   const input = wrap.querySelector('input')!;
   const list = wrap.querySelector<HTMLElement>('.pal-list')!;
 
-  const unlisten = onChange(() => paint());
-  overlay = { wrap, input, list, back, unlisten };
+  const offChange = onChange(() => paint());
+  const offSnap = window.inbox.onSnapshot((s) => {
+    if (!overlay) return;
+    const t = trashedOf(s);
+    if (t !== overlay.trashed) {
+      overlay.trashed = t;
+      refresh();
+    }
+  });
+  overlay = { wrap, input, list, back, filters: '', trashed: trashedOf(snapshot()), unlisten: () => { offChange(); offSnap(); } };
 
   setOrigin('overlay');
 
-  // Set initial query if provided, otherwise restore previous state
-  const st = getState();
-  if (query !== undefined) {
-    setQuery(query);
-  }
-  input.value = st.query;
+  // Set initial query if provided, otherwise restore previous state (searching again if it was cut short)
+  if (query !== undefined) setQuery(query);
+  else resume();
+  input.value = getState().query;
 
   input.addEventListener('input', () => {
     setQuery(input.value);
   });
 
-  input.addEventListener('keydown', handleKeydown);
-
+  wrap.addEventListener('keydown', handleKeydown);
+  // The field keeps focus when a result is clicked; a mousedown on the scrim closes
+  list.addEventListener('mousedown', (e) => e.preventDefault());
   wrap.addEventListener('mousedown', (e) => {
-    // Keep focus in input
-    if (e.target !== input) {
-      e.preventDefault();
-    }
+    if (e.target === wrap) close();
   });
 
   wrap.addEventListener('click', handleClick);

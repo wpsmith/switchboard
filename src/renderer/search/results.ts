@@ -1,12 +1,13 @@
 // Renders search results as HTML
 import type { SearchResults, SearchGroup, SearchHit, SearchFilters, MachineSearch } from '../../shared/search.js';
 import type { SearchForm, Row, SearchState } from './state.js';
-import type { MachineId, Snapshot } from '../../shared/types.js';
+import type { MachineId, Session, Snapshot } from '../../shared/types.js';
 import { ROLE_WORDS } from '../../shared/search.js';
 import { esc } from '../format.js';
 import { hhmm } from '../format.js';
 import { rows as buildRows } from './state.js';
 import { restoreAgent } from '../views/trash.js';
+import { where } from '../views/sidebar.js';
 
 const SNIPPET_LENGTHS: Record<SearchForm, number> = {
   full: 160,
@@ -78,7 +79,7 @@ export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot)
 
     if (row.type === 'see-all') {
       const total = st.results.groups.reduce((sum, g) => sum + g.hits.length, 0);
-      html += `<div class="rrow seeall" role="option" id="r-${i}" aria-selected="${isSelected}">`;
+      html += `<div class="rrow seeall" role="option" id="r-${i}" aria-selected="${isSelected}" data-key="see-all">`;
       html += `<span>See all ${total} results in Search view</span>`;
       html += `<kbd>⌘↵</kbd>`;
       html += `</div>`;
@@ -92,7 +93,7 @@ export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot)
       html += renderHitRow(hit, group, snippetLen, isSelected, i);
     } else if (row.type === 'more') {
       const group = st.results.groups[row.groupIdx];
-      html += `<button class="more" role="option" id="r-${i}" aria-selected="${isSelected}" data-expand="${esc(group.sessionId)}">${row.remaining} more in ${esc(getSessionName(group.sessionId, snap))}</button>`;
+      html += `<button class="more" role="option" id="r-${i}" aria-selected="${isSelected}" data-key="${esc(row.key)}" data-expand="${esc(group.sessionId)}">${row.remaining} more in ${esc(getSessionName(group.sessionId, snap))}</button>`;
     }
   }
 
@@ -132,7 +133,7 @@ function renderNoMatches(st: SearchState): string {
   const hasFilters = !isDefaultFilters(st.filters);
 
   let html = `<div class="none">`;
-  html += `<b>No matches for "${esc(st.query)}"</b>`;
+  html += `<b>No matches for “${esc(st.query)}”</b>`;
 
   if (hasFilters) {
     html += `<p>Filters are on.</p>`;
@@ -168,7 +169,7 @@ function renderCount(results: SearchResults): string {
   html += `${totalHits} matches in ${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}`;
 
   if (results.removedHits > 0) {
-    html += ` · <button data-toggle-removed>+${results.removedHits} in removed sessions</button>`;
+    html += ` · <button class="linkbtn" data-toggle-removed>+${results.removedHits} in removed sessions</button>`;
   }
 
   if (results.capped) {
@@ -224,12 +225,8 @@ function renderGroupHead(group: SearchGroup, session: any, snap: Snapshot): stri
 
   let html = `<div class="rhead">`;
 
-  // Icon
-  if (isRemote) {
-    html += `<span class="where remote" role="img" aria-label="Remote"></span>`;
-  } else {
-    html += `<span class="where" role="img" aria-label="Local"></span>`;
-  }
+  // The sidebar's local/remote icon (spec 5.5)
+  html += where(session ?? ({ machine: group.machine } as Session), machineLabel);
 
   html += `<span class="name">${esc(name)}</span>`;
 
@@ -257,7 +254,7 @@ function renderHitRow(hit: SearchHit, group: SearchGroup, snippetLen: number, is
   const roleWord = ROLE_WORDS[hit.role];
   const time = hhmm(hit.ts);
 
-  let html = `<div class="rrow ${isTx ? 'tx' : ''}" role="option" id="r-${idx}" aria-selected="${isSelected}" data-hit="${esc(hit.key)}">`;
+  let html = `<div class="rrow ${isTx ? 'tx' : ''}" role="option" id="r-${idx}" aria-selected="${isSelected}" data-key="${esc(hit.key)}" data-hit="${esc(hit.key)}">`;
 
   html += `<div class="meta">`;
   html += `<span class="kind ${hit.source === 'message' ? 'msg' : 'tx'}">${hit.source === 'message' ? 'message' : 'transcript'}</span>`;
