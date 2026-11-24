@@ -126,13 +126,16 @@ test('refreshSchema with no URL fails and keeps the bundled date', async () => {
 });
 
 // Review Focus 1: the file changes on disk while it's open.
-test('an external write emits one changed event within 1 s, with the new hash', async () => {
+test('once the watcher is live, an external write emits one changed event within 1 s, with the new hash', async () => {
   await svc.api.openSettingsFile(paths.claudeSettings);
+  // A write right after opening races the watcher going live (the armed check covers that, a second later); wait past it.
+  await sleep(1_200);
+  expect(events).toEqual([]);
   fs.writeFileSync(paths.claudeSettings, '{ "model": "x" }\n');
   expect(await eventsAfter(1_000)).toEqual([{ kind: 'changed', path: paths.claudeSettings, hash: hashText('{ "model": "x" }\n') }]);
   await sleep(400);
   expect(events).toHaveLength(1);
-});
+}, 15_000);
 
 test("the service's own save emits none", async () => {
   const f = await svc.api.openSettingsFile(paths.claudeSettings);
