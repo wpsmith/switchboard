@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.27.0] - 2026-11-24
+
+### Added
+
+- **terminal:** Show in terminal opens Ghostty; auto is iTerm, then Ghostty, else Terminal
+
 ## [0.26.0] - 2026-11-24
 
 ### Fixed
