@@ -47,7 +47,7 @@
     },
     {
       "files": ["src/renderer/markdown.ts"],
-      "e2e": ["tests/e2e/markdown.spec.ts", "tests/e2e/panels.spec.ts", "tests/e2e/core-ui.spec.ts", "tests/e2e/thread-paging.spec.ts"],
+      "e2e": ["tests/e2e/markdown.spec.ts", "tests/e2e/home-card-markdown.spec.ts", "tests/e2e/panels.spec.ts", "tests/e2e/core-ui.spec.ts", "tests/e2e/thread-paging.spec.ts"],
       "accept": ["tests/acceptance/stage1.accept.spec.ts"]
     },
     {
