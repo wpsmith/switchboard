@@ -95,6 +95,12 @@ e2e and acceptance harnesses or stubs), or when a changed file matches no rule i
 through the shared gate lock (`/tmp/sb-gate-lock.sh`) when it exists. A new spec, or a new file under `src/`,
 needs a rule in the map: `tests/unit/test-impact.test.ts` fails until it has one.
 
+A failing integration, e2e or acceptance test gets one retry, because a busy Mac fails a few on load alone. Unit
+tests, the typecheck and the build get none. A pass on the retry counts as a pass, but the run ends with a
+`FLAKY:` list of every test that needed it, and a full pass writes that list to
+`.superpowers/last-full-gate-flaky`, beside the record (empty when nothing was flaky). A test that keeps showing
+up there is a real bug to fix, not noise.
+
 The rule for merges to `main`: run `test:impact` for each merge, and a full run (`test:full`, or a
 `test:impact` that escalated) at least every 5th version and whenever `test:impact` escalates. A full run
 that passes is recorded in `.superpowers/last-full-gate` of the main checkout (git-ignored). `npm run ship`
