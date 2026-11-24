@@ -127,8 +127,13 @@ describe('parseTokens', () => {
   });
 
   it('extracts m: token by label case-insensitively', () => {
-    const result = parseTokens('m:build-box test', machines);
-    expect(result.filters.machine).toBe('build-box');
+    const machines = [
+      { id: 'local', label: 'This Mac' },
+      { id: 'bb1', label: 'Build-Box' },
+      { id: 'gpu-box', label: 'GPU Box' },
+    ];
+    const result = parseTokens('m:build-box test', machines); // matches 'Build-Box' label case-insensitively
+    expect(result.filters.machine).toBe('bb1');
   });
 
   it('extracts in: token', () => {

@@ -64,8 +64,16 @@ export function wordScore(q: string, w: string): 0 | 1 | 2 | 3 {
   }
 
   // One-typo: OSA distance ≤ 1
-  if (q.length >= 4 && (osa(q, w) <= 1 || osa(q, w.slice(0, q.length)) <= 1)) {
-    return 2;
+  if (q.length >= 4) {
+    // Skip when length difference > 1 (OSA can't be ≤ 1)
+    const prefix = w.slice(0, q.length);
+    if (Math.abs(q.length - w.length) <= 1 && osa(q, w) <= 1) {
+      return 2;
+    }
+    // Check prefix only if it's different from w (avoid duplicate OSA call)
+    if (prefix !== w && osa(q, prefix) <= 1) {
+      return 2;
+    }
   }
 
   // Dropped letters: subsequence with ratio check

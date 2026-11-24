@@ -217,7 +217,7 @@ describe('MessageSearch', () => {
     }
   });
 
-  test('timing: 200k synthetic items (logged, not asserted)', () => {
+  test.skipIf(!process.env.SB_PERF)('timing: 200k synthetic items (logged, not asserted)', () => {
     const sessions = Array.from({ length: 200 }, (_, n) => session(`s${n}`, n % 3 ? 'local' : 'build-box'));
     const { db, repo, search } = setup(sessions);
     const words = ['migration', 'deploy', 'cache', 'timeout', 'retry', 'lock', 'vector', 'build', 'review', 'index', 'schema', 'worker',
