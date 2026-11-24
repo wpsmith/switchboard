@@ -328,13 +328,15 @@ describe('stop', () => {
     expect(st.getState().results?.id).toBe(inbox.search.mock.calls[1][0]);
   });
 
-  it('resume() after a finished search does not search again', async () => {
+  it('resume() after a finished search does not search again, over two close and reopen cycles', async () => {
     const st = await import('../../../src/renderer/search/state.js');
     st.setQuery('migration');
     await vi.advanceTimersByTimeAsync(150);
-    st.stop();
-    st.resume();
-    await vi.advanceTimersByTimeAsync(0);
+    for (let i = 0; i < 2; i++) {
+      st.stop(); // the previous stop() bumped state.id, so the finished results' id no longer matches it
+      st.resume();
+      await vi.advanceTimersByTimeAsync(0);
+    }
     expect(inbox.search).toHaveBeenCalledTimes(1);
   });
 

@@ -39,6 +39,8 @@ let state: SearchState = {
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 // Set when stop() cut a search short (pending, in flight or still streaming): the results don't match the query
 let stale = false;
+// The id of the search whose results haven't landed yet, or null
+let inflight: number | null = null;
 const listeners: Array<(st: SearchState) => void> = [];
 
 // IPC accessors; outside the window (unit tests) there is no window.inbox
@@ -157,6 +159,7 @@ async function search(): Promise<void> {
   }
 
   stale = false;
+  inflight = id;
   // Cancel previous search
   if (state.id > 1) {
     await ipc.cancelSearch(id - 1).catch(() => {
@@ -167,6 +170,7 @@ async function search(): Promise<void> {
   if (id !== state.id) return;
 
   const results = await ipc.search(id, state.query, state.filters);
+  if (inflight === id) inflight = null;
 
   if (results.id === state.id) {
     state.results = results;
@@ -177,7 +181,7 @@ async function search(): Promise<void> {
 export function stop(): void {
   // Stop the running search without clearing query/filters/results/selection
   const r = state.results;
-  if (debounceTimer || (queryWords(state.query).length > 0 && (!r || r.id !== state.id || Object.values(r.machines).some((m) => m.state === 'searching')))) {
+  if (debounceTimer || (queryWords(state.query).length > 0 && (!r || inflight !== null || Object.values(r.machines).some((m) => m.state === 'searching')))) {
     stale = true;
   }
   if (debounceTimer) {
@@ -216,6 +220,7 @@ export function expandMore(sessionId: string, form: SearchForm): void {
 
 export function cancel(): void {
   stale = false;
+  inflight = null;
   if (debounceTimer) {
     clearTimeout(debounceTimer);
     debounceTimer = null;

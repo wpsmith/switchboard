@@ -5,6 +5,7 @@ import {
   sinceMs,
   groupHits,
   mergeEvent,
+  pageTarget,
   type SearchHit,
   type SearchResults,
   type SearchEvent,
@@ -269,5 +270,41 @@ describe('mergeEvent', () => {
     const merged = mergeEvent(results, event);
 
     expect(merged.capped).toBe(true);
+  });
+});
+
+describe('pageTarget', () => {
+  const items = [{ id: 'a', ts: 10 }, { id: 'b', ts: 20 }, { id: 'c', ts: 30 }];
+
+  it('an id target: here once loaded, older while it could be on the page before', () => {
+    expect(pageTarget({ id: 'b', ts: 20 }, items, true)).toBe('here');
+    expect(pageTarget({ id: 'x', ts: 5 }, items, true)).toBe('older');
+    expect(pageTarget({ id: 'x' }, items, true)).toBe('older'); // a to-do: no time, page until the first item
+  });
+
+  it('a tie with the oldest loaded item pages once more, unless the id is loaded', () => {
+    expect(pageTarget({ id: 'x', ts: 10 }, items, true)).toBe('older');
+    expect(pageTarget({ id: 'a', ts: 10 }, items, true)).toBe('here');
+  });
+
+  it('an id target is gone at the first item, or when its time is inside what is loaded', () => {
+    expect(pageTarget({ id: 'x', ts: 5 }, items, false)).toBe('gone');
+    expect(pageTarget({ id: 'x' }, items, false)).toBe('gone');
+    expect(pageTarget({ id: 'x', ts: 15 }, items, true)).toBe('gone');
+  });
+
+  it('a target newer than the newest loaded item never pages', () => {
+    expect(pageTarget({ id: 'x', ts: 40 }, items, true)).toBe('wait'); // the next newest page brings it
+    expect(pageTarget({ ts: 40 }, items, true)).toBe('here');
+  });
+
+  it('a time target: here once the oldest loaded item is no newer, or at the first', () => {
+    expect(pageTarget({ ts: 10 }, items, true)).toBe('here');
+    expect(pageTarget({ ts: 5 }, items, true)).toBe('older');
+    expect(pageTarget({ ts: 5 }, items, false)).toBe('here');
+  });
+
+  it('nothing loaded yet: wait', () => {
+    expect(pageTarget({ id: 'x', ts: 5 }, [], false)).toBe('wait');
   });
 });
