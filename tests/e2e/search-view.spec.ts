@@ -74,6 +74,9 @@ test('↓ updates the preview: the match with the items around it, marked, and "
   await expect(previewOf(w).locator('.target')).toHaveAttribute('data-item', first);
   await expect(previewOf(w).locator('.target mark').first()).toHaveText(/migration/i);
   await expect.poll(() => previewOf(w).locator('.m').count()).toBeGreaterThan(1); // the item before or after it, too
+  // Again, now the getAround items have replaced the snippet placeholder
+  await expect(previewOf(w).locator('.target')).toHaveAttribute('data-item', first);
+  await expect(previewOf(w).locator('.target mark').first()).toHaveText(/migration/i);
   await expect(previewOf(w).getByRole('button', { name: `Open ${firstName} ↵` })).toBeVisible();
   await expect(fieldOf(w)).toBeFocused();
 
@@ -193,4 +196,36 @@ test('a Snapshot while typing redraws the results in place: the field keeps focu
   expect(await fieldOf(w).evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([2, 2]);
   await w.keyboard.type('X');
   await expect(fieldOf(w)).toHaveValue('miXgr');
+});
+
+test('⌘↵ in the sidebar field opens the view with the query, and the sidebar is back as it was', async () => {
+  const w = app!.window;
+  await expect(w.locator('.main .hpane')).toBeVisible();
+  const side = w.locator('.side-search').getByRole('combobox');
+  await side.focus();
+  await w.keyboard.type('migration');
+  await expect(w.locator('.main .findbar .pill')).toHaveText('Preview · Enter to open');
+  await w.keyboard.press('Meta+Enter');
+
+  await expect(fieldOf(w)).toHaveValue('migration');
+  await expect(fieldOf(w)).toBeFocused();
+  await expect.poll(() => heads(w)).toEqual(expect.arrayContaining(['api-7a', 'docs-91', 'eval-12']));
+  await expect(side).toHaveValue('');
+  await expect(w.locator('#side-list .grp').first()).toBeVisible();
+  // Close goes back to the home pane, not to the session the sidebar previewed
+  await viewOf(w).getByRole('button', { name: 'Close' }).click();
+  await expect(w.locator('.main .hpane')).toBeVisible();
+});
+
+test('leaving the view by a sidebar click stops its search, as Esc and Close do (spec 5.11)', async () => {
+  const w = app!.window;
+  await searchInView(w, 'migration');
+  const cancels = async () => (await fakeCalls(w)).filter((c) => c.method === 'cancelSearch').map((c) => c.args[0] as number);
+  const before = await cancels();
+  await w.locator('#side-list .swipe .item', { hasText: 'docs-91' }).first().click();
+  await expect(viewOf(w)).toHaveCount(0);
+  await expect.poll(async () => (await cancels()).length).toBeGreaterThan(before.length);
+  // The search was only stopped: ⇧⌘F still has the query
+  await w.keyboard.press('Shift+Meta+f');
+  await expect(overlayOf(w).locator('input[type="text"]')).toHaveValue('migration');
 });

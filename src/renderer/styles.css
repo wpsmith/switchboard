@@ -786,23 +786,28 @@ button.fr { font: inherit; font-size: 12.5px; border: 0; background: none; width
 .txcard.srch { font: 11.5px/1.5 var(--mono); background: var(--fill); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
 .txcard.srch .src { font: 11px var(--ui); color: var(--ink-3); display: block; margin-bottom: 3px; }
 
-/* Sidebar search field */
-.srch .sidefield { padding: 8px 8px 0; position: sticky; top: 0; background: var(--side); z-index: 2; }
-.srch .sidefield.bottom { position: sticky; bottom: 0; top: auto; border-top: 1px solid var(--line); padding: 8px; margin-top: auto; }
-.srch .sidefield .field { margin: 0 0 6px; }
-.srch .sidefield.slim .field input { padding: 4px 2px; font-size: 12.5px; }
-.srch .sidefield .filters { padding: 0 0 8px; }
-.side .srch .reslist { padding: 0 4px 10px; }
-.side .srch .reslist.up { margin-top: auto; padding-top: 6px; }
-.srch .reslist.up + .sidefield.bottom { margin-top: 0; }
-.srch .ftoggle { border: 0; background: none; color: var(--ink-3); padding: 2px 4px; border-radius: 4px; font: inherit; font-size: 11px; }
+/* Sidebar search field (spec 5.1). #side holds #side-list, which renderSidebar redraws, then .side-search, built once
+   and docked at the bottom. #side-list scrolls, not #side: a sticky field would be scrolled to its place at the end of
+   the list whenever it took focus. While it searches, #side-list is the results (.srch), anchored to the field. */
+.side:has(> .side-search.srch) { display: flex; flex-direction: column; overflow: hidden; }
+.side:has(> .side-search.srch) > #side-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.side:has(> .side-search.srch) > #side-list:has(.undo) { scroll-padding-bottom: 44px; }
+.side-search.srch { flex: none; position: relative; background: var(--side); border-top: 1px solid var(--line); padding: 8px; }
+#side-list.srch { display: flex; flex-direction: column; padding: 6px 4px 10px; }
+#side-list.srch > .sstack { margin-top: auto; }
+.side-search.srch .field { margin: 0; }
+.side-search.srch .field input { padding: 4px 2px; font-size: 12.5px; }
+.side-search.srch .filters { padding: 0 0 8px; }
+.side-search.srch .ftog { display: flex; justify-content: flex-end; margin: 0 0 4px; }
+.side-search.srch .ftog[hidden] { display: none; }
+.srch .ftoggle { display: inline-flex; gap: 4px; align-items: center; border: 0; background: none; color: var(--ink-3); padding: 2px 4px; border-radius: 4px; font: inherit; font-size: 11px; }
 .srch .ftoggle[aria-pressed="true"] { color: var(--teal); background: var(--teal-soft); }
 
-/* Recent searches drop */
-.srch .recentline { display: none; position: absolute; left: 8px; right: 8px; top: calc(100% - 4px); z-index: 5; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11px; color: var(--ink-3); padding: 6px 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 20px -10px var(--shadow); }
-.srch .sidefield.bottom .recentline { top: auto; bottom: calc(100% + 2px); }
-.srch .sidefield:focus-within .recentline.on { display: flex; }
+/* Recent searches, over the list while the field is focused and empty */
+.srch .recentline { display: none; position: absolute; left: 8px; right: 8px; bottom: calc(100% + 2px); z-index: 5; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11px; color: var(--ink-3); padding: 6px 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 20px -10px var(--shadow); }
+.side-search.srch:focus-within .recentline.on { display: flex; }
 .srch .recentline button { font: inherit; font-size: 11px; border: 1px solid var(--chip-line); background: var(--field); color: var(--ink); border-radius: 999px; padding: 0 7px; }
+.find.srch ~ .msgs:focus { outline: none; } /* Enter in the sidebar field moves focus here */
 
 /* Search view split pane: the view's root is .sview.srch, filling the main pane (spec 5.1) */
 .sview.srch { grid-row: 1 / -1; display: grid; grid-template-rows: auto auto minmax(0,1fr); min-height: 0; }

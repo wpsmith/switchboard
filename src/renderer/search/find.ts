@@ -8,6 +8,7 @@ import { endPreview, mainView, navigate, previewing, refresh } from '../router.j
 import { flashAt } from '../views/thread.js';
 import { openSearchView } from './view.js';
 import { getState, remember } from './state.js';
+import { endSideSearch } from './sidebar-field.js';
 
 export interface FindState {
   sessionId: string;
@@ -25,7 +26,7 @@ const target = (h: SearchHit): void => flashAt({ sessionId: h.sessionId, id: h.s
 export function openHit(hit: SearchHit, group: SearchGroup, words: string[], from: FindState['from']): void {
   const hits = [...group.hits].sort((a, b) => a.ts - b.ts);
   find = { sessionId: group.sessionId, words, hits, cur: Math.max(0, hits.findIndex((h) => h.key === hit.key)), from, preview: from === 'sidebar' };
-  remember(getState().query); // a search that was used: "Recent searches" (spec 5.1)
+  if (from !== 'sidebar') remember(getState().query); // a search that was used: "Recent searches" (spec 5.1); a preview isn't yet
   target(hits[find.cur]);
   navigate({ kind: 'session', id: group.sessionId, tab: 'thread' }, false, find.preview);
 }
@@ -43,6 +44,12 @@ export function clearFind(redraw = true): void {
   if (redraw) refresh();
 }
 
+/** Clear or Esc: the marks and the find bar go, and a search from the sidebar ends there too (spec 5.1). */
+export function closeFind(): void {
+  if (find?.from === 'sidebar') endSideSearch();
+  clearFind();
+}
+
 /** Moves to the next (1) or previous (-1) hit, wrapping, and pages the thread to it. */
 export function step(by: number): void {
   const f = findState();
@@ -54,6 +61,7 @@ export function step(by: number): void {
 
 /** Ends the sidebar's preview: the session counts as opened, so Core is told it's on screen. */
 export function commitPreview(): void {
+  if (find?.preview) remember(getState().query);
   if (find) find.preview = false;
   endPreview();
   refresh();
@@ -142,7 +150,7 @@ document.addEventListener('click', (e) => {
   const b = t.closest<HTMLElement>('.main [data-find]');
   if (b) {
     const act = b.dataset.find!;
-    if (act === 'clear') clearFind();
+    if (act === 'clear') closeFind();
     else if (act === 'back') openSearchView();
     else step(Number(act));
   }
