@@ -14,7 +14,7 @@ import { parseTokens, queryWords } from '../../shared/search-match';
 import { getState, setSearch, onChange } from '../search/state';
 import { openHit } from '../search/find';
 import { openSearchView } from '../search/view';
-import { DEFAULT_FILTERS, ROLE_WORDS, type SearchHit } from '../../shared/search';
+import { ROLE_WORDS, type SearchFilters, type SearchHit } from '../../shared/search';
 
 // --- keybindings ---
 
@@ -98,6 +98,7 @@ let pal: {
   ids?: string[];
   back: Element | null;
   searchUnsubscribe?: () => void;
+  base?: SearchFilters; // the shared filters as "%" mode began; tokens override only the fields they name
 } | null = null;
 
 function close(restore = true): void {
@@ -184,11 +185,16 @@ function snipHtml(sn: SearchHit['snippet'], max: number): string {
 /** True when text starting with "%" searches messages: only with search on (rule R4, the dark launch). */
 const searchMode = (text: string): boolean => !!pal?.cmds.some((c) => c.id === 'search.open') && text.startsWith('%');
 
-/** Hands what follows "%" to the shared search state: the words and, from its tokens, the filters. */
+/**
+ * Hands what follows "%" to the shared search state: the words and, from its tokens, the filters. The filters
+ * carry over from the other surfaces: tokens go over the ones "%" mode began with, so deleting a token undoes it.
+ */
 function typeSearch(): void {
-  if (!pal || !searchMode(pal.input.value)) return;
+  if (!pal) return;
+  if (!searchMode(pal.input.value)) return void (pal.base = undefined);
+  pal.base ??= { ...getState().filters };
   const { query, filters } = parseTokens(pal.input.value.slice(1).trim(), snapshot().machines);
-  const next = { ...DEFAULT_FILTERS, ...filters }, st = getState();
+  const next = { ...pal.base, ...filters }, st = getState();
   if (query === st.query && JSON.stringify(next) === JSON.stringify(st.filters)) return;
   setSearch(query, next);
 }

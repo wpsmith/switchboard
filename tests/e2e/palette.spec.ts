@@ -290,6 +290,21 @@ test('% quick open: ⌘↵ opens the Search view with the words, the tokens beco
   await expect.poll(() => callsOf('executeCommand')).toContainEqual({ method: 'executeCommand', args: ['search.openView', { query: 'rate' }] });
 });
 
+test('% tokens go over the shared filters: they carry over, and deleting a token goes back to them', async () => {
+  const lastFilters = async () => (await callsOf('search')).at(-1)?.args[2];
+  await f.window.keyboard.press('Meta+P');
+  await field().fill('% rate since:7d');
+  await expect.poll(lastFilters).toMatchObject({ since: '7d', machine: 'all' });
+  await f.window.keyboard.press('Escape');
+  await f.window.keyboard.press('Meta+P'); // the shared state now has since 7d
+  await field().fill('% migratoin');
+  await expect.poll(async () => (await callsOf('search')).at(-1)?.args.slice(1)).toEqual(['migratoin', expect.objectContaining({ since: '7d', machine: 'all' })]);
+  await field().fill('% migratoin m:build-box');
+  await expect.poll(lastFilters).toMatchObject({ since: '7d', machine: 'build-box' });
+  await field().fill('% migratoin');
+  await expect.poll(lastFilters).toMatchObject({ since: '7d', machine: 'all' });
+});
+
 test('quick open placeholder mentions % when search is available', async () => {
   await f.window.keyboard.press('Meta+P');
   await expect(field()).toHaveAttribute('placeholder', 'Search agents by name, or start with % to search messages');
