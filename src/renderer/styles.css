@@ -4,7 +4,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 /* Light and dark palettes (spec 6.11): the app follows the macOS appearance, live. Every colour below is a
    variable; the dark palette keeps each colour's meaning. --wait and --late are darkened from the prototype's
-   #B87503 and #AB2C39 so their text meets WCAG AA on --wait-soft and --late-soft (tests/unit/renderer/contrast),
+   #B87503 and #C2410C so their text meets WCAG AA on --wait-soft and --late-soft (tests/unit/renderer/contrast),
    and --ink-3 from #8A929C (3.15:1) so the quietest text meets it on --win, --side and --fill. */
 :root {
   color-scheme: light dark;
