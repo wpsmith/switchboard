@@ -2,6 +2,22 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.40.0] - 2026-11-24
+
+### Added
+
+- **search:** % in quick open searches messages
+- **search:** The ⇧⌘F search overlay
+
+### Fixed
+
+- **search:** % results reach quick open
+- **search:** % tokens go over the shared filters, not the defaults
+- **search:** Review fixes - cancel on close, 1200-item fixture, complete e2e tests, sel===null consistency
+- **search:** Add stop() to prevent late events, complete e2e assertions per review
+- **test:** Search overlay tests round 3
+- **search:** Scope search styles, overlay keyboard, stale and restore re-search, N more selection
+
 ## [0.39.0] - 2026-11-24
 
 ### Fixed
