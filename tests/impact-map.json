@@ -13,7 +13,7 @@
     { "files": ["src/main/transcript/parse.ts"], "why": "the transcript parser everything reads through" },
     { "files": ["package.json", "package-lock.json"], "why": "dependencies or scripts" },
     { "files": ["electron.vite.config.ts", "electron-builder.yml", "tsconfig.json", "tsconfig.node.json", "playwright.config.ts", "vitest.config.ts", "vitest.int.config.ts"], "why": "a build or test config" },
-    { "files": ["tests/e2e/app.ts", "tests/acceptance/harness.ts", "tests/stubs/**"], "why": "a test harness or stub" }
+    { "files": ["tests/e2e/app.ts", "tests/acceptance/harness.ts", "tests/tmux-sweep.ts", "tests/stubs/**"], "why": "a test harness or stub" }
   ],
   "rules": [
     {

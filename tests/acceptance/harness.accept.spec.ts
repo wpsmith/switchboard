@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { launchAccept, type Accept } from './harness';
+import { launchAccept, STUB, type Accept } from './harness';
 
 const run = promisify(execFile);
 let acc: Accept;
@@ -14,6 +14,15 @@ test.beforeEach(async () => { acc = await launchAccept(); });
 test.afterEach(async () => { await acc?.close(); });
 
 test.describe('harness', () => {
+  // A real Claude Code with permissions bypassed must never start in a test: every `claude` resolves to the stub.
+  test('claude resolves to the stub, in new panes and in the app', async () => {
+    expect((await acc.tmux('run-shell', 'command -v claude')).trim()).toBe(STUB);
+    expect((await acc.tmux('show-options', '-gv', 'default-shell')).trim()).toBe('/bin/sh');
+    const appPath = await acc.electronApp().evaluate(() => process.env.PATH ?? '');
+    const found = appPath.split(':').map((d) => path.join(d, 'claude')).find((f) => fs.existsSync(f));
+    expect(found).toBe(STUB);
+  });
+
   test('addSession makes a tmux pane on the private server running the stub', async () => {
     const s = await acc.addSession('selftest');
     expect(await s.received()).toEqual([]);

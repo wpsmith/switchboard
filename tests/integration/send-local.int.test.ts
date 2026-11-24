@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { TMUX_DIR } from '../tmux-sweep';
 import { LocalRunner } from '../../src/main/exec/runner';
 import { Sender } from '../../src/main/send/sender';
 import type { Session } from '../../src/shared/types';
@@ -41,6 +42,7 @@ describe('Sender into a local tmux pane', () => {
 
   afterAll(() => {
     try { tmux('kill-server'); } catch { /* already gone */ }
+    fs.rmSync(path.join(TMUX_DIR, SOCK), { force: true });   // tmux leaves the socket behind
     fs.rmSync(state, { recursive: true, force: true });
   });
 

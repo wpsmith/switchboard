@@ -10,6 +10,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { TMUX_DIR } from '../tmux-sweep';
 import { Core } from '../../src/main/core';
 import { LocalRunner } from '../../src/main/exec/runner';
 import { Sender } from '../../src/main/send/sender';
@@ -98,6 +99,7 @@ describe('Core with real local tmux', () => {
   afterAll(async () => {
     await core?.stop();
     try { tmux('kill-server'); } catch { /* already gone */ }
+    fs.rmSync(path.join(TMUX_DIR, SOCK), { force: true });   // tmux leaves the socket behind
     fs.rmSync(root, { recursive: true, force: true });
   });
 
