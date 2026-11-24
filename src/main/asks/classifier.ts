@@ -84,7 +84,7 @@ export function modelUnavailable(e: unknown): boolean {
  */
 export function createClassifier(
   cfg: Settings['classifier'] | (() => Settings['classifier']),
-  deps?: { client?: MessagesClient; now?: () => number; log?: (msg: string) => void; secrets?: { get(name: SecretName): string | undefined } }
+  deps?: { client?: MessagesClient; now?: () => number; log?: (msg: string) => void; secrets?: { get(name: SecretName): string | undefined }; timeoutMs?: number }
 ): ClassifierResult {
   const now = deps?.now ?? Date.now;
   const log = deps?.log ?? ((msg: string) => console.log(msg));
@@ -126,7 +126,7 @@ export function createClassifier(
           output_config: { ...(model.includes('haiku-4-5') ? {} : { effort: 'low' }), format: { type: 'json_schema', schema: SCHEMA } },
         };
         if (local) params.thinking = { type: 'disabled' }; // qwen3 and other thinking models: fast, and no prose first
-        return withTimeout((signal) => clientFor(c).messages.create(params, { signal }));
+        return withTimeout((signal) => clientFor(c).messages.create(params, { signal }), deps?.timeoutMs);
       };
 
       let model: string, response: any;
@@ -212,14 +212,14 @@ function objectEnd(t: string, start: number): number {
 }
 
 /** Our own timer rather than the SDK's `timeout`, which is retried and so can run several times as long. */
-async function withTimeout<T>(call: (signal: AbortSignal) => Promise<T>): Promise<T> {
+async function withTimeout<T>(call: (signal: AbortSignal) => Promise<T>, ms = CLASSIFY_MS): Promise<T> {
   const ac = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       ac.abort();
-      reject(new Error(`classifier request timed out after ${CLASSIFY_MS} ms`));
-    }, CLASSIFY_MS);
+      reject(new Error(`classifier request timed out after ${ms} ms`));
+    }, ms);
   });
   try {
     return await Promise.race([call(ac.signal), timedOut]);

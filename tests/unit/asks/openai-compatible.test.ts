@@ -35,7 +35,7 @@ const SCHEMA = { type: 'object', properties: { is_ask: { type: 'boolean' } }, re
 const params = { model: 'm1', max_tokens: 256, system: 'Classify.', messages: [{ role: 'user', content: 'Ship it?' }], output_config: { format: { type: 'json_schema', schema: SCHEMA } } };
 
 describe('openAiCompatible', () => {
-  it('posts a chat completion with the system prompt, the key and a JSON schema, and answers like the Messages API', async () => {
+  it('posts a chat completion with the system prompt, the key, a JSON schema and no reasoning, and answers like the Messages API', async () => {
     answer = () => reply('{"is_ask":true}');
     const r = await openAiCompatible(base, 'sk-1').messages.create(params);
     expect(r).toEqual({ content: [{ type: 'text', text: '{"is_ask":true}' }], stop_reason: 'end_turn' });
@@ -46,6 +46,7 @@ describe('openAiCompatible', () => {
       model: 'm1',
       max_tokens: 256,
       messages: [{ role: 'system', content: 'Classify.' }, { role: 'user', content: 'Ship it?' }],
+      reasoning_effort: 'none',
       response_format: { type: 'json_schema', json_schema: { name: 'verdict', strict: true, schema: SCHEMA } }
     });
   });
@@ -56,12 +57,12 @@ describe('openAiCompatible', () => {
     expect(seen[0]!.auth).toBeUndefined();
   });
 
-  it('a server that refuses response_format gets the call again without it, and from then on', async () => {
-    answer = (body) => (body.response_format ? { status: 400, json: { error: { message: 'response_format is not supported' } } } : reply('{"is_ask":false}'));
+  it.each(['response_format', 'reasoning_effort'])('a server that refuses %s gets the call again without the extras, and from then on', async (refused) => {
+    answer = (body) => (body[refused] ? { status: 400, json: { error: { message: `${refused} is not supported` } } } : reply('{"is_ask":false}'));
     const client = openAiCompatible(base, 'k');
     expect((await client.messages.create(params)).content[0].text).toBe('{"is_ask":false}');
     await client.messages.create(params);
-    expect(seen.map((s) => !!s.body.response_format)).toEqual([true, false, false]);
+    expect(seen.map((s) => [!!s.body.response_format, !!s.body.reasoning_effort])).toEqual([[true, true], [false, false], [false, false]]);
   });
 
   it('a content filter is a refusal; other failures throw with the status, never the key', async () => {
