@@ -7,6 +7,7 @@ import { esc } from '../format.js';
 import { endPreview, mainView, navigate, previewing, refresh } from '../router.js';
 import { flashAt } from '../views/thread.js';
 import { openSearchView } from './view.js';
+import { getState, remember } from './state.js';
 
 export interface FindState {
   sessionId: string;
@@ -24,6 +25,7 @@ const target = (h: SearchHit): void => flashAt({ sessionId: h.sessionId, id: h.s
 export function openHit(hit: SearchHit, group: SearchGroup, words: string[], from: FindState['from']): void {
   const hits = [...group.hits].sort((a, b) => a.ts - b.ts);
   find = { sessionId: group.sessionId, words, hits, cur: Math.max(0, hits.findIndex((h) => h.key === hit.key)), from, preview: from === 'sidebar' };
+  remember(getState().query); // a search that was used: "Recent searches" (spec 5.1)
   target(hits[find.cur]);
   navigate({ kind: 'session', id: group.sessionId, tab: 'thread' }, false, find.preview);
 }
@@ -107,7 +109,7 @@ export function markCurrent(box: HTMLElement): void {
 }
 
 /** Each query word on its own: the item matched as a whole, so a word may sit in any of its text nodes. */
-function markText(n: Text, words: string[]): void {
+export function markText(n: Text, words: string[]): void {
   const text = n.data;
   const ranges: [number, number][] = [];
   for (const [s, e] of words.flatMap((w) => matchText([w], text)?.ranges ?? []).sort((a, b) => a[0] - b[0])) {

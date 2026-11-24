@@ -5,7 +5,8 @@ import type { MachineId, Session, Snapshot } from '../../shared/types.js';
 import { ROLE_WORDS } from '../../shared/search.js';
 import { esc } from '../format.js';
 import { hhmm } from '../format.js';
-import { rows as buildRows } from './state.js';
+import { rows as buildRows, recent, getState, setFilters } from './state.js';
+import { DEFAULT_FILTERS } from '../../shared/search.js';
 import { restoreAgent } from '../views/trash.js';
 import { where } from '../views/sidebar.js';
 
@@ -52,12 +53,13 @@ function renderSnippet(hit: SearchHit, maxLen: number): string {
 }
 
 // Renders search results as count + mstrip + rows. Caller must provide role="listbox" container.
-export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot): string {
+// `seeAll`: the overlay's "See all" row (full form); the Search view passes false.
+export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot, seeAll = form === 'full'): string {
   if (!st.results) {
-    return renderEmpty(st);
+    return renderEmpty(st, form);
   }
 
-  const allRows = buildRows(st.results, st.expanded, form);
+  const allRows = buildRows(st.results, st.expanded, form, seeAll);
   const snippetLen = SNIPPET_LENGTHS[form];
 
   let html = '';
@@ -100,21 +102,19 @@ export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot)
   return html;
 }
 
-function renderEmpty(st: SearchState): string {
+function renderEmpty(st: SearchState, form: SearchForm): string {
   if (!st.query.trim()) {
-    // Show recent searches and tips
-    const recentList = st.origin === 'sidebar' ? [] : []; // Will be populated from state.recent()
+    // Recent searches (the overlay and the Search view; the sidebar has its own "Recent:" line), then the tips
+    const recentList = form === 'full' ? recent() : [];
     let html = `<div class="empty">`;
 
     if (recentList.length > 0) {
       html += `<h4>Recent searches</h4>`;
       html += `<div class="recent">`;
       for (const q of recentList) {
-        html += `<button data-recent="${esc(q)}">${esc(q)}</button>`;
+        html += `<button type="button" data-recent="${esc(q)}">${esc(q)}</button>`;
       }
       html += `</div>`;
-    } else {
-      html += `<h4>Recent:</h4>`;
     }
 
     html += `<ul>`;
@@ -351,7 +351,7 @@ function isDefaultFilters(filters: SearchFilters): boolean {
   );
 }
 
-function getMachineLabel(id: MachineId, snap: Snapshot): string {
+export function getMachineLabel(id: MachineId, snap: Snapshot): string {
   if (id === 'local') return 'This Mac';
   const machine = snap.machines.find(m => m.id === id);
   return machine?.label ?? id;
@@ -365,4 +365,44 @@ function getSessionName(id: string, snap: Snapshot): string {
 export function handleRestore(target: HTMLElement): void {
   const id = target.getAttribute('data-restore');
   if (id) restoreAgent(id);
+}
+
+/** A selector that finds the same filter control after the row is rebuilt. */
+function controlOf(el: Element | null): string | null {
+  if (!(el instanceof HTMLElement)) return null;
+  if (el.dataset.filter) return `[data-filter="${el.dataset.filter}"]`;
+  if (el.dataset.where) return `[data-where="${el.dataset.where}"]`;
+  return null;
+}
+
+/** Puts the filter row `html` right after `anchor`, in place of the one there, keeping focus on the same control. */
+export function replaceFilters(anchor: Element, html: string): void {
+  const old = anchor.nextElementSibling?.classList.contains('filters') ? anchor.nextElementSibling : null;
+  const focused = old?.contains(document.activeElement) ? controlOf(document.activeElement) : null;
+  old?.remove();
+  anchor.insertAdjacentHTML('afterend', html);
+  if (focused) anchor.parentElement?.querySelector<HTMLElement>(`.filters ${focused}`)?.focus();
+}
+
+/** A click on the filter row or on the results' filter buttons (Clear filters, include removed): applies it. */
+export function filterClick(target: HTMLElement): void {
+  const whereBtn = target.closest<HTMLElement>('[data-where]');
+  if (whereBtn) return setFilters({ where: whereBtn.dataset.where as SearchFilters['where'] });
+  if (target instanceof HTMLInputElement && target.type === 'checkbox') {
+    if (target.dataset.filter === 'messages') setFilters({ messages: target.checked });
+    else if (target.dataset.filter === 'removed') setFilters({ removed: target.checked });
+    return;
+  }
+  if (target.dataset.clearFilters !== undefined) return setFilters({ ...DEFAULT_FILTERS });
+  // Restore buttons ([data-restore]) are trash.ts's window click listener's (agent.restore); the Snapshot that
+  // follows runs the search again.
+  if (target.dataset.includeRemoved !== undefined) return setFilters({ removed: true });
+  if (target.dataset.toggleRemoved !== undefined) setFilters({ removed: !getState().filters.removed });
+}
+
+/** The filter row's selects report their new value on change, not click. */
+export function filterChange(target: HTMLElement): void {
+  if (!(target instanceof HTMLSelectElement)) return;
+  if (target.dataset.filter === 'machine') setFilters({ machine: target.value });
+  else if (target.dataset.filter === 'since') setFilters({ since: target.value as SearchFilters['since'] });
 }

@@ -290,12 +290,12 @@ const HITS_PER_GROUP: Record<SearchForm, number> = {
   flat: 1,
 };
 
-export function rows(results: SearchResults, expanded: Set<string>, form: SearchForm): Row[] {
+/** `seeAll`: the overlay's "See all" row first; the Search view, which is full form too, has none. */
+export function rows(results: SearchResults, expanded: Set<string>, form: SearchForm, seeAll = form === 'full'): Row[] {
   const allRows: Row[] = [];
   const perGroup = HITS_PER_GROUP[form];
 
-  // See all row for overlay/full form
-  if (form === 'full') {
+  if (seeAll) {
     allRows.push({ type: 'see-all', key: 'see-all' });
   }
 
