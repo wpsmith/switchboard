@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURE, launchFake, openAgent, type FakeApp } from './app';
+import { FIXTURE, launchFake, openAgent, openSettings, type FakeApp } from './app';
 
 const ORIGINAL = fs.readFileSync(path.resolve(import.meta.dirname, '../fixtures/settings-hooks.json'), 'utf8');
 type Call = { method: string; args: unknown[] };
@@ -41,6 +41,18 @@ test.afterEach(async () => {
   fs.rmSync(fixture, { force: true });
 });
 
+// The offer at launch is the main pane's, not the Settings modal's: the rest of the window stays usable.
+test('a launch that offers the hook leaves the app clickable', async () => {
+  f = await launch();
+  await expect(f.window.locator('.main .hooks pre')).toContainText('notify.sh');
+  await expect(f.window.locator('dialog.smodal[open]')).toHaveCount(0);
+  await openAgent(f.window, 'claymore-b8'); // a click in the sidebar goes through
+  await expect(f.window.locator('.main .head .name')).toHaveText('claymore-b8');
+  await f.window.locator('.bar .gear').click(); // an explicit open still uses the modal, with the hook screen in it
+  await f.window.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Claude Code hook' }).click();
+  await expect(f.window.locator('dialog.smodal .hooks pre')).toContainText('notify.sh');
+});
+
 test('first run shows the planned change, and Replace notify.sh makes it with a backup', async () => {
   f = await launch();
   await expect(setup(f).locator('pre')).toContainText('notify.sh');
@@ -69,7 +81,7 @@ test('first run shows the planned change, and Replace notify.sh makes it with a 
   expect(fs.readdirSync(dir)).toEqual(['settings.json']); // nothing written again
 });
 
-test('Not now sets the flag, leaves settings.json alone, and Notification settings can reopen it', async () => {
+test('Not now sets the flag, leaves settings.json alone, and Settings → Claude Code hook can reopen it', async () => {
   f = await launch();
   await expect(setup(f).locator('pre')).toContainText('notify.sh');
   await setup(f).getByRole('button', { name: 'Not now' }).click();
@@ -79,9 +91,17 @@ test('Not now sets the flag, leaves settings.json alone, and Notification settin
   expect(fs.readFileSync(settings, 'utf8')).toBe(ORIGINAL);
   expect(fs.readdirSync(dir)).toEqual(['settings.json']);
 
-  await f.window.locator('.side [data-notif]').click();
-  await f.window.locator('.nset').getByRole('button', { name: 'Replace notify.sh…' }).click();
-  await expect(setup(f).locator('pre')).toContainText('notify.sh');
+  await openSettings(f.window, 'Claude Code hook');
+  await expect(f.window.locator('dialog.smodal .hooks pre')).toContainText('notify.sh');
+  await setup(f).getByRole('button', { name: 'Not now' }).click(); // in the modal, Not now closes it
+  await expect(f.window.locator('dialog.smodal[open]')).toHaveCount(0);
+  // The hook lives on its own screen only: not on Notifications, not on Claude settings.
+  for (const screen of ['Notifications', 'Claude settings']) {
+    await openSettings(f.window, screen);
+    await expect(f.window.locator('dialog.smodal .spane .head')).toBeVisible();
+    await expect(f.window.locator('dialog.smodal .spane').getByRole('button', { name: /notify\.sh/ })).toHaveCount(0);
+    await expect(f.window.locator('dialog.smodal .spane')).not.toContainText('Claude Code hook');
+  }
 });
 
 test('at any start, a Switchboard hook from an older app path is offered as an update, and applying it repoints it', async () => {
@@ -93,7 +113,7 @@ test('at any start, a Switchboard hook from an older app path is offered as an u
   fs.writeFileSync(fixture, fs.readFileSync(FIXTURE, 'utf8')); // hooksOffered is already set
   f = await launch();
   await expect(setup(f).locator('pre')).toContainText('/Users/me/old/');
-  await expect(f.window.locator('dialog.smodal .head .name')).toHaveText("Update Switchboard's hook"); // in the Settings modal
+  await expect(f.window.locator('.main .head .name')).toHaveText("Update Switchboard's hook"); // in the main pane, as at first run
   await setup(f).getByRole('button', { name: 'Update the hook' }).click();
   await expect(setup(f).getByRole('status')).toContainText(path.join(f.dataDir, 'backups', 'claude-user'));
   expect(backupsOf(f)).toHaveLength(1);

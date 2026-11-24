@@ -5,7 +5,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launchFake, type FakeApp } from './app';
+import { launchFake, type FakeApp, openSettings } from './app';
 import type { NotifyRequest } from '../../src/main/core';
 
 const CLAYMORE = '5e550001-0000-4000-8000-000000000001';
@@ -239,7 +239,7 @@ test('the renderer tells Core which session is on screen, and null when the wind
 });
 
 test('notification settings list the 7 event types with the spec defaults, and a change is saved', async () => {
-  await f.window.getByRole('button', { name: 'Notification settings' }).click();
+  await openSettings(f.window, 'Notifications');
   const v = f.window.locator('.nset');
   const expected: [string, string][] = [
     ['An agent is blocked on you', 'panel+sound'],

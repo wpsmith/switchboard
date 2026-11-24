@@ -228,11 +228,8 @@ export function renderSidebar(root: HTMLElement): void {
   const nSaved = savedAnswers().length;
   h += section('saved', `<span>Saved answers</span>`,
     `<button class="item compact ${v?.kind === 'saved' ? 'sel' : ''}" data-saved="1"><span class="top"><span class="name dim">${nSaved} saved answer${nSaved === 1 ? '' : 's'}</span></span></button>`, nSaved);
-  h += section('settings', `<span>Settings</span>`,
-    `<button class="item compact ${v?.kind === 'notif' ? 'sel' : ''}" data-notif="1"><span class="top"><span class="name dim">Notification settings</span></span></button>` +
-    `<button class="item compact ${v?.kind === 'asks' ? 'sel' : ''}" data-asks="1"><span class="top"><span class="name dim">Model settings</span></span></button>` +
-    `<button class="item compact ${v?.kind === 'all' ? 'sel' : ''}" data-allset="1"><span class="top"><span class="name dim">All settings</span></span></button>` +
-    (snap.updateProblem ? `<div class="none updprob">${esc(snap.updateProblem)}</div>` : '')); // why the last update check failed (spec 6.12)
+  // Settings has no links here: the gear, ⌘,, the File and app menus and the palette open it.
+  if (snap.updateProblem) h += `<div class="none updprob">${esc(snap.updateProblem)}</div>`; // why the last update check failed (spec 6.12)
   // Spec 6.11: removed agents, collapsed at first; Restore brings one back.
   const nTrash = snap.sessions.filter(removed).length;
   if (nTrash) h += section('trash', `<span>Trash (${nTrash})</span>`, trashRows(snap, where), null);
@@ -262,9 +259,7 @@ document.addEventListener('click', (e) => {
   }
   if (b.dataset.upd) return void execute('app.installUpdate', { when: b.dataset.upd });
   if (b.dataset.cfg) return void openConfig(b.dataset.cfg);
-  if (b.dataset.allset) return void execute('settings.openAll');
   if (b.dataset.new) return void execute('agent.newSession');
-  if (b.dataset.notif) return navigate({ kind: 'notif' });
   if (b.dataset.asks) return navigate({ kind: 'asks' });
   if (b.dataset.saved) return navigate({ kind: 'saved' });
   if (b.dataset.orv) return navigate({ kind: 'review', id: b.dataset.orv });

@@ -42,13 +42,13 @@ export function registerModal(m: (v: View | null) => HTMLElement | null): void {
 }
 
 /**
- * A settings screen opens the modal on it; any other view goes to the main pane and closes the modal, unless
- * `keepSettings` (the first view, under a settings screen opened at launch).
+ * A settings screen opens the modal on it, unless `inMain`: the hook offer at launch shows in the main pane, so the
+ * window stays usable. Any other view goes to the main pane and closes the modal.
  */
-export function navigate(v: View, keepSettings = false): void {
-  if (isSettings(v.kind)) settings = v;
+export function navigate(v: View, inMain = false): void {
+  if (isSettings(v.kind) && !inMain) settings = v;
   else {
-    if (!keepSettings) settings = null;
+    settings = null;
     view = v;
   }
   refresh();
@@ -122,7 +122,48 @@ export function refresh(): void {
     pane.replaceChildren();
     shownSettings = key;
   }
+  const restore = keepPlace(pane);
   views.get(settings.kind)?.(pane, settings);
+  restore();
+}
+
+/** Where `el` sits under `root`, as child indexes. A redraw of the same screen rebuilds the same shape. */
+const pathOf = (root: Element, el: Element): number[] | null => {
+  const p: number[] = [];
+  for (let e: Element | null = el; e && e !== root; e = e.parentElement) {
+    if (!e.parentElement) return null;
+    p.unshift([...e.parentElement.children].indexOf(e));
+  }
+  return p;
+};
+const atPath = (root: Element, p: number[]): Element | null => p.reduce<Element | null>((e, i) => e?.children[i] ?? null, root);
+
+/**
+ * Settings screens redraw from each Snapshot, often by rewriting their HTML, which would put every scrolled list back
+ * at the top and drop focus from the control just changed. This keeps both, for every screen in the modal: the scroll
+ * of whatever scrolled, and focus on the control in the same place, when the redraw took it away.
+ */
+function keepPlace(root: HTMLElement): () => void {
+  const scrolled = [...root.querySelectorAll<HTMLElement>('*')].filter((e) => e.scrollTop > 0).map((e) => [pathOf(root, e), e.scrollTop] as const);
+  const active = document.activeElement;
+  const had = active && active !== root && root.contains(active) ? { sel: selectorOf(active), path: pathOf(root, active) } : null;
+  return () => {
+    for (const [p, top] of scrolled) {
+      const e = p && atPath(root, p);
+      if (e && e.scrollTop !== top) e.scrollTop = top;
+    }
+    if (!had || root.contains(document.activeElement)) return; // still focused: the screen kept it itself
+    // The same control: by what names it (a row can gain a Reset button before it), else by where it was.
+    const same = had.sel ? root.querySelectorAll(had.sel) : [];
+    const el = same.length === 1 ? same[0] : had.path && atPath(root, had.path);
+    (el as HTMLElement | null)?.focus({ preventScroll: true });
+  };
+}
+
+/** A selector from the attributes that name a control (aria-label, name, id, data-*), or null when it has none. */
+function selectorOf(el: Element): string | null {
+  const attrs = [...el.attributes].filter((a) => /^(aria-label|name|id|data-.+)$/.test(a.name));
+  return attrs.length ? el.localName + attrs.map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('') : null;
 }
 
 export const STATE_WORD: Record<MachineState, string> = {
