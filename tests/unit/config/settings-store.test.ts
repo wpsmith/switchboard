@@ -229,6 +229,7 @@ describe('movePreferences', () => {
       },
       retentionDays: 30,
       classifier: { provider: 'bedrock', region: 'eu-west-1', profile: 'work', baseUrl: 'http://localhost:9999', model: 'qwen3:8b', setupDismissed: true },
+      claude: { insights: { model: 'gemma3:4b' } },
       hosts: { devbox: false, buildbox: true },
       launchAtLogin: false,
       cli: { installed: true, shortName: 'sb', aliases: { w: 'waiting' }, allowSend: true },

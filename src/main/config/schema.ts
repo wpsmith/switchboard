@@ -54,6 +54,7 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('classifier.profile', 'string', 'Ask detection', 'The AWS profile, for Bedrock.'),
   spec('classifier.baseUrl', 'string', 'Ask detection', 'The base URL, for a gateway or Ollama somewhere else.'),
   spec('classifier.model', 'string', 'Ask detection', 'The Ollama model, as Ollama names it.'),
+  spec('claude.insights.model', 'string', 'Claude settings', "The local Ollama model that groups permission insights. Empty: the ask-detection model if it's local, else qwen3."),
   spec('hosts', 'map', 'Machines', 'Remote machines from ~/.ssh/config: host -> whether it is on.'),
   spec('launchAtLogin', 'boolean', 'General', 'Open Switchboard when you log in.'),
   spec('launch.settingsFile', 'string', 'New session', "The ~/.claude settings file new sessions on this Mac add with --settings; empty for settings.json alone."),
@@ -109,6 +110,11 @@ export function fromFlat(flat: Record<string, unknown>, specs: SettingSpec[]): {
     }
     v ??= structuredClone(s.default);
     if (v !== undefined) setAt(settings, s.id, v);
+    else {
+      // An unset setting still gets the objects the defaults keep it in (`claude.insights`), so Settings' shape holds.
+      const parent = s.id.split('.').slice(0, -1).join('.');
+      if (parent && valueAt(DEFAULT_SETTINGS, parent) !== undefined) setAt(settings, parent, valueAt(settings, parent) ?? {});
+    }
   }
   return { settings: settings as unknown as Settings, warnings };
 }
