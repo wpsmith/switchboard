@@ -8,18 +8,23 @@ import { renderComposer } from './composer';
 import { renderPins, todoBtn } from './pins';
 import { paint, reviewCard, reviewFrame, reviewTabs } from './review';
 import { savedAnswers } from './saved';
-import { headTrash } from './trash';
+import { headTrash, removed } from './trash';
 import { execute } from '../commands';
+import { clearFind, findBar, findState, markThread } from '../search/find';
 
 // The thread shown: its newest page, refetched whenever a new Snapshot arrives (the store changed), after any earlier
 // pages the user loaded. more: the oldest loaded item isn't the session's first.
 let thread: { id: string; snap: Snapshot | null; items: ThreadItem[]; html: string; more: boolean; loading: boolean } =
   { id: '', snap: null, items: [], html: '', more: false, loading: false };
-let flash: string | null = null;
+let flash: { id?: string; ts?: number } | null = null;
+let bar: string | null = null; // the find bar last drawn in the .find slot
 
-/** Scrolls to this message and highlights it once the thread shows it (a to-do row's click, prototype marker 6). */
-export const flashMsg = (itemId: string): void => {
-  flash = itemId;
+/**
+ * Scrolls to this message and highlights it once the thread shows it (a to-do row's click, prototype marker 6; a
+ * search hit). Pages back until the id is loaded, or the oldest loaded item is no newer than `ts`, or the first is.
+ */
+export const flashAt = (t: { id?: string; ts?: number }): void => {
+  flash = t;
 };
 
 const BELL = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2.2a3.6 3.6 0 0 0-3.6 3.6v2.3l-1.2 2.3h9.6l-1.2-2.3V5.8A3.6 3.6 0 0 0 8 2.2zM6.6 12.2a1.4 1.4 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
@@ -53,7 +58,7 @@ function itemHtml(i: ThreadItem, snap: Snapshot): string {
       // Prototype marker 13: "Save answer" above any reply sent to an ask.
       const saved = i.askId && savedAnswers().some((x) => x.askId === i.askId);
       const save = !i.askId ? '' : saved ? `<span class="tag done">Saved</span>` : `<button class="linkbtn" data-save="${esc(i.askId)}">Save answer</button>`;
-      return `<div class="m me"><div class="meta">${save}<span>You, ${hhmm(i.ts)}</span></div><div class="txt md">${renderMarkdown(i.text)}</div></div>`;
+      return `<div class="m me" id="msg-${esc(i.id)}"><div class="meta">${save}<span>You, ${hhmm(i.ts)}</span></div><div class="txt md">${renderMarkdown(i.text)}</div></div>`;
     }
     case 'agent': {
       const a = snap.asks.find((x) => x.itemId === i.id);
@@ -83,14 +88,32 @@ function paintThread(root: HTMLElement, prepended = false): void {
     if (prepended) box.scrollTop = box.scrollHeight - fromBottom;
     else if (atEnd) box.scrollTop = box.scrollHeight;
   }
-  const el = flash ? box.querySelector(`#msg-${CSS.escape(flash)}`) : null;
+  paintFind(root, box);
+  if (!flash) return;
+  const el = flash.id ? box.querySelector(`#msg-${CSS.escape(flash.id)}`) : null;
   if (!el) {
-    if (flash && thread.more) loadEarlier(root); // a to-do's message older than what's loaded: page back to it
+    // Older than what's loaded: page back to it. Its time inside what's loaded, but no such item: it's gone.
+    const first = thread.items[0], last = thread.items.at(-1);
+    if (flash.ts !== undefined && first && last && first.ts <= flash.ts && flash.ts <= last.ts) flash = null;
+    else if (thread.more) loadEarlier(root);
     return;
   }
   flash = null;
   el.classList.add('flash');
-  el.scrollIntoView({ block: 'nearest' });
+  el.scrollIntoView({ block: 'center' });
+}
+
+/** The find bar in the .find slot (between the pins and the messages), and the marks. */
+function paintFind(root: HTMLElement, box: HTMLElement): void {
+  const slot = root.querySelector<HTMLElement>('.find'), s = snapshot().sessions.find((x) => x.id === thread.id);
+  const html = s ? findBar(s) : '';
+  if (slot && html !== bar) {
+    const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.find [data-find]')?.dataset.find;
+    bar = html;
+    slot.innerHTML = html;
+    if (focused) slot.querySelector<HTMLElement>(`[data-find="${focused}"]`)?.focus(); // ‹ › keep focus as the count changes
+  }
+  markThread(box);
 }
 
 /** Puts the page just older than the oldest loaded item on top. */
@@ -117,7 +140,9 @@ registerView('session', (root, v) => {
     root.innerHTML = `<div class="head"><div class="ttl"><span class="name">This session is gone</span></div></div>`;
     return;
   }
-  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${bell(s)}${headTrash(s)}`;
+  // A removed session (opened from search) says so, with Restore in place of Remove (search spec 5.6)
+  const gone = `<span class="srch"><span class="tag rm">Removed</span> <button class="restore" data-restore="${esc(s.id)}">Restore</button></span>`;
+  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${bell(s)}${removed(s) ? gone : headTrash(s)}`;
   if (v.tab !== 'thread') {
     // A review tab (prototype marker 18); a review that's gone or moved off this session goes where it is now.
     const r = snap.reviews.find((x) => x.id === v.tab);
@@ -125,8 +150,10 @@ registerView('session', (root, v) => {
     else paint(root, `<div class="head">${head}</div><div class="tabs">${reviewTabs(s, v.tab)}</div>${reviewFrame(r)}`);
     return;
   }
+  if (!findState()) clearFind(false); // moved here other than by openHit: the find state was another session's
   if (!root.querySelector('.msgs')) {
-    root.innerHTML = `<div class="head"></div><div class="tabs"></div><div class="pins"></div><div class="msgs" id="msgs"></div><div class="compose"></div>`;
+    root.innerHTML = `<div class="head"></div><div class="tabs"></div><div class="pins"></div><div class="find srch"></div><div class="msgs" id="msgs"></div><div class="compose"></div>`;
+    bar = null;
     const same = thread.id === s.id;
     thread = { id: s.id, snap: null, items: same ? thread.items : [], html: '', more: same && thread.more, loading: false };
   }

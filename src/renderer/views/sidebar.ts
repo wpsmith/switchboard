@@ -5,7 +5,7 @@ import { stripMarkdown } from '../markdown';
 import { currentView, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
 import { flashAsk } from './pins';
 import { savedAnswers } from './saved';
-import { flashMsg } from './thread';
+import { flashAt } from './thread';
 import { todoGroup } from './todos';
 import { drawSetupCard } from './ask-detection';
 import { agentOrder, removed, swipeRow, trashRows, undoNote } from './trash';
@@ -270,7 +270,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.orv) return navigate({ kind: 'review', id: b.dataset.orv });
   if (b.dataset.go) {
     if (b.dataset.ask) flashAsk(b.dataset.ask);
-    if (b.dataset.msg) flashMsg(b.dataset.msg);
+    if (b.dataset.msg) flashAt({ id: b.dataset.msg });
     navigate({ kind: 'session', id: b.dataset.go, tab: b.dataset.rv ?? 'thread' });
   }
 });

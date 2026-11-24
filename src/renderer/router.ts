@@ -43,13 +43,15 @@ export function registerModal(m: (v: View | null) => HTMLElement | null): void {
 
 /**
  * A settings screen opens the modal on it; any other view goes to the main pane and closes the modal, unless
- * `keepSettings` (the first view, under a settings screen opened at launch).
+ * `keepSettings` (the first view, under a settings screen opened at launch). `preview`: the search sidebar's preview
+ * of a session, which doesn't mark it seen (ruling R1) until endPreview(); any other move to a view opens it.
  */
-export function navigate(v: View, keepSettings = false): void {
+export function navigate(v: View, keepSettings = false, preview = false): void {
   if (isSettings(v.kind)) settings = v;
   else {
     if (!keepSettings) settings = null;
     view = v;
+    previewed = preview && v.kind === 'session' ? v.id : null;
   }
   refresh();
   tellViewing();
@@ -66,10 +68,20 @@ export function closeSettings(): void {
 // Core needs to know whose thread is on screen: an update you're looking at gets no panel (Ruling 26).
 let focused = document.hasFocus();
 let told: string | null | undefined;
+let previewed: string | null = null;
+
+/** The session the main pane previews (search sidebar), or null. */
+export const previewing = (): string | null => previewed;
+
+/** The previewed session is opened now: Core hears it's on screen. */
+export function endPreview(): void {
+  previewed = null;
+  tellViewing();
+}
 
 function tellViewing(): void {
   const looking = focused && document.visibilityState === 'visible' && !settings && view?.kind === 'session' && view.tab === 'thread';
-  const id = looking && view?.kind === 'session' ? view.id : null;
+  const id = looking && view?.kind === 'session' && view.id !== previewed ? view.id : null;
   if (id === told) return;
   told = id;
   void window.inbox.setViewing(id).catch(console.error);
