@@ -132,6 +132,51 @@
   .ntf .top { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--ink-3); }
   .ntf .tt { font-weight: 700; } .ntf .bd { color: var(--ink-2); }
 
+
+  /* Overview and Focus (docs/designs/home-feed.html) */
+  .main.overview { grid-template-rows: auto auto minmax(0,1fr); }
+  .main.focus { grid-template-rows: auto minmax(0,1fr) auto; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; padding: 14px 22px 4px; }
+  .tile { font: inherit; text-align: left; color: inherit; border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 10px 12px; display: grid; gap: 5px; align-content: start; min-width: 0; height: 132px; overflow: hidden; }
+  .tile .tl { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+  .tile .big { font-size: 28px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; }
+  .tile.hot .big { color: var(--late); }
+  .tile .ls { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 11.5px; color: var(--ink-2); min-width: 0; }
+  .tile .ls li { display: flex; gap: 6px; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
+  .tile .ls b { color: var(--ink); }
+  .wbar { display: flex; gap: 2px; height: 6px; border-radius: 3px; overflow: hidden; background: var(--fill); }
+  .wbar i { display: block; } .wbar .l { background: var(--late); } .wbar .w { background: var(--wait); }
+  .fwrap { overflow: hidden; padding: 14px 22px; min-height: 0; display: flex; flex-direction: column; }
+  .fcard { max-width: 840px; margin: 0 auto; border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 14px 34px -24px var(--shadow); overflow: hidden; width: 100%; flex: 1; min-height: 0; display: grid; grid-template-rows: auto minmax(0,1fr) auto; }
+  .fh { padding: 13px 18px 12px; display: grid; gap: 6px; background: var(--late-soft); border-bottom: 1px solid var(--late-line); }
+  .fh .r1 { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .fh .r1 b { font-size: 16px; }
+  .fh .r1 .path { font: 11.5px var(--mono); color: var(--ink-2); }
+  .fh .r1 .end { margin-left: auto; }
+  .fh .st { font-size: 12.5px; font-weight: 700; color: var(--late); display: flex; gap: 8px; align-items: baseline; }
+  .fh .st span { font-weight: 500; color: var(--ink-2); }
+  .ctxs { padding: 12px 18px 14px; display: grid; gap: 10px; align-content: start; overflow-y: auto; min-height: 0; }
+  .cm { display: grid; gap: 2px; max-width: 92%; }
+  .cm .meta { font-size: 11px; color: var(--ink-3); }
+  .cm.ask .txt { border-left: 3px solid var(--late); padding: 2px 0 2px 10px; font-size: 14px; font-weight: 500; }
+  .cm.me { justify-self: end; text-align: right; }
+  .cm.me .txt { background: var(--ink); color: var(--on-ink); border-radius: 12px 12px 4px 12px; padding: 6px 11px; text-align: left; display: inline-block; }
+  .since { font-size: 11px; font-weight: 600; color: var(--ink-3); display: flex; gap: 8px; align-items: center; }
+  .since::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .fans { padding: 12px 18px 14px; border-top: 1px solid var(--line); display: grid; gap: 9px; background: var(--win); }
+  .fans .big { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fans .big .chip { font-size: 13.5px; padding: 6px 16px; border-radius: 8px; }
+  .fans .big .chip small { display: block; font-size: 11.5px; opacity: .8; font-weight: 400; }
+  .composer { display: flex; gap: 8px; align-items: flex-end; }
+  .composer textarea { flex: 1; min-width: 0; font: inherit; line-height: 20px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--field-line); background: var(--field); color: var(--ink); resize: none; height: 34px; }
+  .queue { border-top: 1px solid var(--line); padding: 9px 22px 12px; background: var(--bar-2); min-width: 0; }
+  .qhd { font-size: 11.5px; font-weight: 600; color: var(--ink-3); margin-bottom: 6px; }
+  .qs { display: flex; gap: 8px; overflow-x: auto; }
+  .qc { font: inherit; text-align: left; color: inherit; flex: 0 0 214px; border: 1px solid var(--line); border-left: 3px solid var(--wait); border-radius: 9px; background: var(--card); padding: 6px 9px 7px; display: grid; gap: 2px; min-width: 0; }
+  .qc .top { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+  .qc .top .clock { margin-left: auto; }
+  .qc .s { font-size: 11.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seg button svg { vertical-align: -3px; margin-right: 4px; }
   /* ---- The page around the mockups ---- */
   .page { max-width: 1320px; margin: 0 auto; padding: 16px 28px 80px; }
   h1 { font-size: 22px; line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 3px; }
@@ -244,6 +289,79 @@
   .srow { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
   .srow .hint { margin: 2px 0 0; }
   .sfoot { border-top: 1px solid var(--line); padding: 9px 18px; font-size: 11.5px; color: var(--ink-3); background: var(--bar-2); }
+
+  /* Appearance: duplicate buttons, your palettes */
+  .pcw { display: grid; gap: 4px; min-width: 0; align-content: start; }
+  .dup { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--teal); padding: 2px 4px; border-radius: 5px; justify-self: start; }
+  .dup:hover { background: var(--tint-2); }
+  .pcard.newp { place-content: center; justify-items: center; text-align: center; min-height: 150px; border-style: dashed; border-color: var(--dash); color: var(--ink-2); background: var(--field); }
+  .pcard.newp b { font-size: 22px; line-height: 1; color: var(--teal); }
+  .snav button.subnav { padding-left: 26px; font-size: 12.5px; }
+  /* the palette editor */
+  .modal.wide { max-width: none; grid-template-columns: 160px minmax(0,1fr); }
+  .shead .back { font: inherit; font-size: 12.5px; border: 0; background: none; color: var(--teal); padding: 3px 6px; border-radius: 6px; }
+  .shead .back:hover { background: var(--tint-2); }
+  .shead .crumb { color: var(--ink-3); font-size: 12.5px; }
+  .ebody { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(0, 1.15fr); min-height: 0; }
+  .ecol { padding: 12px 16px 16px; overflow-y: auto; max-height: 760px; display: grid; gap: 12px; align-content: start; border-right: 1px solid var(--line); min-width: 0; }
+  .etop { display: grid; gap: 8px; }
+  .etop .r { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .etop input[type=text] { font: inherit; font-size: 13px; border: 1px solid var(--field-line); border-radius: 7px; padding: 5px 9px; background: var(--field); color: var(--ink); width: 220px; }
+  .etop .hint, .eg .hint { font-size: 12px; color: var(--ink-2); margin: 0; }
+  .esum { display: grid; gap: 6px; font-size: 12.5px; }
+  .esum .ok { color: var(--teal); font-weight: 600; }
+  .warn { display: flex; gap: 8px; align-items: flex-start; padding: 7px 10px; border-radius: 8px; background: var(--wait-soft); border: 1px solid var(--wait-line); color: var(--ink); font-size: 12.5px; }
+  .warn.bad { background: var(--late-soft); border-color: var(--late-line); }
+  .warn b { white-space: nowrap; }
+  .eg { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 9px 11px 10px; display: grid; gap: 6px; min-width: 0; }
+  .eg h4 { margin: 0; font-size: 13px; }
+  .trow { display: grid; grid-template-columns: 30px 82px minmax(0,1fr); gap: 4px 8px; align-items: center; min-width: 0; }
+  .trow input[type=color] { width: 30px; height: 26px; padding: 0; border: 1px solid var(--field-line); border-radius: 6px; background: var(--field); cursor: pointer; }
+  .trow input[type=color]::-webkit-color-swatch-wrapper { padding: 2px; } .trow input[type=color]::-webkit-color-swatch { border: 0; border-radius: 4px; }
+  .trow .hexin { font: 12px var(--mono); width: 82px; border: 1px solid var(--field-line); border-radius: 6px; padding: 4px 6px; background: var(--field); color: var(--ink); }
+  .trow .hexin.wide { grid-column: 2 / 4; width: 100%; }
+  .trow .hexin[aria-invalid="true"] { border-color: var(--late); box-shadow: 0 0 0 1px var(--late); }
+  .trow .tn { display: flex; gap: 6px; align-items: baseline; min-width: 0; flex-wrap: wrap; font-size: 12.5px; }
+  .trow .tn code { font: 11px var(--mono); color: var(--ink-3); }
+  .trow .ccs { grid-column: 2 / -1; display: flex; gap: 4px; flex-wrap: wrap; }
+  .trow .ccs:empty { display: none; }
+  .cc { font-size: 11px; border-radius: 5px; padding: 1px 6px; background: var(--tint); color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .cc b { font-weight: 700; } .cc.ok b { color: var(--teal); } .cc.no { background: var(--late-soft); color: var(--late); }
+  .subs { display: grid; gap: 3px; margin-top: 2px; padding-top: 6px; border-top: 1px dashed var(--line); }
+  .subs .lab { font-size: 11px; font-weight: 600; color: var(--ink-3); }
+  .srw { display: grid; grid-template-columns: 18px minmax(0,1fr) auto auto; gap: 6px; align-items: center; font-size: 12px; min-width: 0; }
+  .srw .sw { width: 18px; height: 18px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--chip-line); }
+  .srw code { font: 11px var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srw .hexv { font: 11px var(--mono); color: var(--ink-3); }
+  .autob { font-size: 10px; font-weight: 700; color: var(--teal); background: var(--teal-soft); border-radius: 4px; padding: 0 5px; }
+  .mini-act { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--teal); padding: 1px 4px; border-radius: 5px; white-space: nowrap; }
+  .mini-act:hover { background: var(--tint-2); }
+  .ovr { display: grid; grid-template-columns: 30px 82px minmax(0,1fr) auto; gap: 8px; align-items: center; font-size: 12px; }
+  .ovr code { font: 11px var(--mono); color: var(--ink-2); }
+  .adv summary { font-size: 13px; }
+  .adv .list { display: grid; gap: 4px; margin-top: 6px; }
+  .eprev { padding: 12px 16px; display: grid; gap: 10px; align-content: start; position: sticky; top: 0; min-width: 0; }
+  .eprev .r { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); }
+  .pwrap { width: 100%; overflow: hidden; border-radius: 10px; }
+  .pwin { width: 780px; zoom: var(--z, .6); }
+  .pwin .body { height: 560px; grid-template-columns: 260px minmax(0,1fr); } .pwin .main { height: 560px; }
+  .eminis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .eminis .cap { font-size: 11px; color: var(--ink-3); font-weight: 600; margin-bottom: 3px; }
+  .efoot { grid-column: 1 / -1; border-top: 1px solid var(--line); padding: 10px 16px; display: grid; gap: 8px; background: var(--bar-2); }
+  .efoot .r { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn { font: inherit; font-size: 12.5px; border: 1px solid var(--chip-line); background: var(--field); color: var(--ink); border-radius: 7px; padding: 5px 12px; }
+  .btn:hover:not(:disabled) { border-color: var(--teal); }
+  .btn.pri { background: var(--teal); color: var(--on-teal); border-color: var(--teal); font-weight: 600; }
+  .btn.danger { color: var(--late); }
+  .btn.danger.solid { background: var(--late); color: var(--on-teal); border-color: var(--late); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .efoot .msg { font-size: 12.5px; color: var(--ink-2); }
+  .efoot .msg.err { color: var(--late); }
+  .efoot .sp { flex: 1; }
+  .io { display: grid; gap: 6px; }
+  .io textarea { width: 100%; height: 180px; font: 11px/1.45 var(--mono); background: var(--code-bg); color: var(--code-ink); border: 0; border-radius: 8px; padding: 8px 10px; resize: vertical; }
+  .io .hint { font-size: 12px; color: var(--ink-2); margin: 0; }
+  .io .hint code { font: 11px var(--mono); }
   /* notes */
   .notes { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; margin-top: 10px; }
   .notes > div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; font-size: 14px; }
@@ -255,7 +373,7 @@
   .qs .def { display: block; font-size: 12.5px; color: var(--ink-3); }
   textarea.css { width: 100%; height: 260px; font: 11.5px/1.5 var(--mono); background: var(--code-bg); color: var(--code-ink); border: 0; border-radius: 8px; padding: 10px 12px; resize: vertical; }
   details summary { cursor: pointer; font-weight: 600; font-size: 13.5px; margin: 6px 0; }
-  @media (max-width: 1100px) { .stage { grid-template-columns: minmax(0,1fr); } .stage .rail { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; } .grid { grid-template-columns: minmax(0,1fr); } .cards { grid-template-columns: repeat(3, minmax(0,1fr)); } .notes { grid-template-columns: minmax(0,1fr); } }
+  @media (max-width: 1100px) { .modal.wide { grid-template-columns: 130px minmax(0,1fr); } .ebody { grid-template-columns: minmax(330px, 1fr) minmax(0, 1fr); } .stage { grid-template-columns: minmax(0,1fr); } .stage .rail { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; } .grid { grid-template-columns: minmax(0,1fr); } .cards { grid-template-columns: repeat(3, minmax(0,1fr)); } .notes { grid-template-columns: minmax(0,1fr); } }
 </style>
 </head>
 <body>
@@ -271,10 +389,8 @@
         <button type="button" data-mode="light">Light</button><button type="button" data-mode="dark">Dark</button><button type="button" data-mode="system">Match system</button>
       </span>
       <span class="note" id="sysnote"></span>
-      <span class="seg" role="group" aria-label="Screen" id="viewseg" style="margin-left:18px">
-        <button type="button" data-v="home">Home feed</button><button type="button" data-v="thread">Open thread</button>
-      </span>
-      <label class="tog" style="margin-left:18px"><input type="checkbox" id="follow"> Logo mark follows the accent</label>
+      <span class="seg" role="group" aria-label="Screen" id="viewseg" style="margin-left:18px"></span>
+      <label class="tog" style="margin-left:18px"><input type="checkbox" id="follow" checked> Logo mark follows the accent</label>
     </div>
   </div>
 
@@ -284,8 +400,8 @@
       <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand"><button class="title" type="button" data-go="home">Switchboard</button><span class="ver">0.22.0</span></span>
         <div class="views" role="group" aria-label="View">
           <button type="button" data-go="home" aria-label="Home" title="Home (⌘1)"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 7.3L8 2.8l5.5 4.5V13a.7.7 0 0 1-.7.7H9.6V10H6.4v3.7H3.2a.7.7 0 0 1-.7-.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
-          <button type="button" data-go="home" aria-label="Overview" title="Overview (⌘2)"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.3" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2.3" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
-          <button type="button" data-go="home" aria-label="Focus" title="Focus (⌘3)"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 5.5v-2a1 1 0 0 1 1-1h2M10.5 2.5h2a1 1 0 0 1 1 1v2M13.5 10.5v2a1 1 0 0 1-1 1h-2M5.5 13.5h-2a1 1 0 0 1-1-1v-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="2.1" fill="currentColor"/></svg></button>
+          <button type="button" data-go="overview" aria-label="Overview" title="Overview (⌘2)"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.3" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2.3" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+          <button type="button" data-go="focus" aria-label="Focus" title="Focus (⌘3)"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 5.5v-2a1 1 0 0 1 1-1h2M10.5 2.5h2a1 1 0 0 1 1 1v2M13.5 10.5v2a1 1 0 0 1-1 1h-2M5.5 13.5h-2a1 1 0 0 1-1-1v-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="2.1" fill="currentColor"/></svg></button>
         </div>
         <button type="button" class="gear" data-go="settings" aria-label="Settings" title="Settings (⌘,): opens Appearance below"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.6v2M8 12.4v2M1.6 8h2M12.4 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4M3.5 12.5l1.4-1.4M11.1 4.9l1.4-1.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
       </div>
@@ -306,43 +422,9 @@
   <div class="grid" id="grid"></div>
 
   <h2 id="appearance">The picker: Settings, Appearance</h2>
-  <p class="sub">A new screen in the settings modal that is being built, next to All settings, Model settings, Notifications, Keybindings and Claude settings. It works: choosing here changes everything on the page. Palette cards show their mini preview in the mode you are in.</p>
+  <p class="sub">A new screen in the settings modal that is being built, next to All settings, Model settings, Notifications, Keybindings and Claude settings. It works: choosing here changes everything on the page. Palette cards show their mini preview in the mode you are in. <b>Duplicate and edit</b> under any card, or <b>New palette</b>, opens the palette editor: its own screen under Appearance, with a live preview beside it.</p>
   <div class="modal-stage">
-    <div class="modal" role="dialog" aria-label="Settings">
-      <nav class="snav" aria-label="Settings sections">
-        <div class="sh">Settings</div>
-        <button type="button">All settings</button>
-        <button type="button">Model settings</button>
-        <button type="button">Notifications</button>
-        <button type="button">Keybindings</button>
-        <button type="button">Claude settings</button>
-        <button type="button" aria-current="page">Appearance <span class="new">NEW</span></button>
-      </nav>
-      <div class="scont">
-        <div class="shead"><h3>Appearance</h3><button type="button" class="x" aria-label="Close">×</button></div>
-        <div class="sbody">
-          <div>
-            <h4>Mode</h4>
-            <p class="hint">Match system follows the macOS appearance, live, as the app does today.</p>
-            <span class="seg" role="group" aria-label="Mode" id="modeseg2">
-              <button type="button" data-mode="light">Light</button><button type="button" data-mode="dark">Dark</button><button type="button" data-mode="system">Match system</button>
-            </span>
-          </div>
-          <div>
-            <h4>Palette</h4>
-            <p class="hint">Every palette has a light and a dark version, and keeps waiting (amber) and over an hour (red) apart from the accent.</p>
-            <div class="cards" id="cards" role="radiogroup" aria-label="Palette"></div>
-          </div>
-          <div class="srow">
-            <div><h4>Logo mark follows the accent</h4>
-              <p class="hint">On: the patch-cable mark in the title bar, the Dock icon's badge tile and the notification panel's tile take the palette's accent. Off: they stay Switchboard teal in every palette.</p>
-              <div class="markcmp"></div></div>
-            <span class="switch"><input type="checkbox" id="follow2" role="switch" aria-label="Logo mark follows the accent"></span>
-          </div>
-        </div>
-        <div class="sfoot" id="sfoot"></div>
-      </div>
-    </div>
+    <div class="modal" id="modal" role="dialog" aria-label="Settings"></div>
   </div>
 
   <h2>The palette data</h2>
@@ -359,6 +441,7 @@
         <li><b>Colour-blind check.</b> Accent, waiting and late are simulated for protanopia, deuteranopia and tritanopia (Machado 2009) and must stay at least 0.06 apart in OKLab (0.04 for tritanopia, which is rare). Waiting and late are also always told apart by their label and clock, not colour alone.</li>
         <li><b>Palette 1 is today's colours with three fixes.</b> Light <code>--late</code> #BA3E0C becomes <b>#AB2C39</b> (and <code>--late-line</code> #F6C9B0 becomes #F6C9C2): today's light waiting and late are the same colour to someone with deuteranopia (0.002 apart). Light <code>--teal-soft</code> #E1F2F0 becomes <b>#E6F7F5</b>: teal text on it (the Done tag, the Home banner) is 4.37:1 today, now 4.6:1. Dark is unchanged.</li>
         <li><b>Compromises.</b> Forest's late leans crimson and Rose's accent sits darker than its late, because green next to red and pink next to red collapse for red-green colour blindness otherwise. Graphite's accent is grey, so selection and running dots rely on lightness, not hue. High contrast keeps the traffic lights and shadows as they are.</li>
+        <li><b>The palette editor.</b> Six groups by meaning, each with its base colours (native colour input and hex field) and live AA checks beside them; the soft, line and fill variants below are worked out from the base (marked <i>auto</i>) until you override one. Advanced lists every token. Close colours for accent, waiting and late are a warning, never a block. Saved palettes here last until the page reloads; in the app they go to settings.json.</li>
         <li><b>Not palette-specific.</b> The traffic lights, <code>--scrim</code>/<code>--on-scrim</code> (over images), shadows and the black/white alpha overlays (<code>--hover</code>, <code>--tint</code>…) are shared by all palettes; <code>--folder</code> (remote machine icons) stays blue.</li>
       </ul>
     </div>
@@ -366,10 +449,13 @@
       <h3>Questions for you</h3>
       <ol class="qs">
         <li><b>Should the floating notification panels follow the palette?</b> <span class="def">Default if you don't say: yes, palette and mode both, since they are the app speaking. Shown next to the window.</span></li>
-        <li><b>Should the logo mark follow the accent by default?</b> <span class="def">Default: off, so Switchboard stays recognisable in the Dock and title bar; the switch turns it on.</span></li>
-        <li><b>Custom palettes later via settings.json?</b> e.g. <code>"appearance.custom": { "light": { "--teal": "#…" } }</code> layered over a chosen palette. <span class="def">Default: not now; the 10 cover it, and a custom set means validating contrast at load time.</span></li>
+        <li><b>Logo mark follows the accent: on by default</b> (your call in review). The switch turns it off, keeping Switchboard teal everywhere. <span class="def">Settled.</span></li>
+        <li><b>Where do custom palettes live?</b> Proposed: settings.json, <code>"appearance.customPalettes": [ { "id": "custom:…", "name": …, "basedOn": …, "light": {…}, "dark": {…}, "overrides": {…} } ]</code>, the same token names as the built-ins, chosen with <code>"appearance.palette": "custom:…"</code>. <span class="def">Default: settings.json; Export/Import JSON is for sharing. A separate file per palette would be easier to share but is one more place to look.</span></li>
         <li><b>Is ten the right number?</b> Some pairs are close in feel (Slate and Ocean are both blue). <span class="def">Default: keep all ten; dropping one is cheap.</span></li>
         <li><b>Accept the palette 1 fixes?</b> The late red and the lighter selection tint above change today's light mode slightly. <span class="def">Default: yes; they fix a real contrast miss and a colour-blind collision.</span></li>
+        <li><b>Can a custom palette be saved when it fails AA, or when waiting, late and the accent are too close?</b> <span class="def">Default: yes, with the warnings showing (warn, don't block, as asked). The app could also show a small "below AA" note on its card.</span></li>
+        <li><b>Offer a "Fix contrast" button in the editor</b> that darkens or lightens a failing text colour until it passes, the way the built-in palettes were tuned? <span class="def">Default: not in the first version.</span></li>
+        <li><b>Duplicated palettes keep their tuned soft and line colours</b> until you change the base colour they come from; then they follow the editor's formulas. <span class="def">Default: as described. The alternative, re-deriving everything on duplicate, changes the copy before you touch it.</span></li>
         <li><b>Should a palette be choosable per machine or per window?</b> <span class="def">Default: no, one app-wide choice in settings.json (<code>appearance.palette</code>, <code>appearance.mode</code>, <code>appearance.markFollowsAccent</code>).</span></li>
       </ol>
     </div>
@@ -446,10 +532,10 @@ const worst = (p, m) => Math.min(...ALL_PAIRS.map(([a, b]) => ratio(p[m][a], p[m
 const worstCvd = v => Math.min(...['Protanopia', 'Deuteranopia'].map(k => sep(v, CVD[k])));
 
 /* ---- state (no storage: Lavish's sandbox throws on it) ---- */
-const S = { pal: 'switchboard', mode: 'system', follow: false, view: 'home' };
+const S = { pal: 'switchboard', mode: 'system', follow: true, view: 'home', screen: 'appearance' };
 const mq = window.matchMedia('(prefers-color-scheme: dark)');
 const eff = () => (S.mode === 'system' ? (mq.matches ? 'dark' : 'light') : S.mode);
-const pal = () => PALETTES.find(p => p.id === S.pal);
+const pal = () => allPals().find(p => p.id === S.pal) ?? PALETTES[0];
 const vars = (v, m) => Object.entries(v).map(([k, x]) => `--${k}:${x}`).join(';') + ';' + markVars(m);
 function markVars(m) {
   return S.follow ? '--mark-accent:var(--teal);--mark-dot:var(--mark-wait);--brand-tile:var(--brand)'
@@ -462,9 +548,34 @@ const MAC = '<span class="where" title="This Mac"><svg viewBox="0 0 16 16" width
 const REMOTE = '<span class="where remote" title="build-box"><svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2 4.5h4l1.3 1.5H14v6.5H2z" fill="currentColor"/></svg></span>';
 
 /* ---- the app window ---- */
-function side() {
+const VIEWS = [['home', 'Home'], ['overview', 'Overview'], ['focus', 'Focus'], ['thread', 'Open thread']];
+const viewIcon = k => document.querySelector(`#win .views [data-go="${k}"] svg`)?.outerHTML ?? '';
+const viewSeg = (cur, attr) => VIEWS.map(([k, l]) => `<button type="button" ${attr}="${k}" aria-pressed="${cur === k}">${viewIcon(k)}${l}</button>`).join('');
+const screenFor = v => (v === 'home' ? home() : v === 'overview' ? overview() : v === 'focus' ? focus() : thread());
+function overview() {
+  return `<div class="head"><div class="ttl"><span class="name">Overview</span><span class="sum"><b>2 waiting</b> · <span class="lt">1 over an hour</span> · 2 running · 2 machines</span></div></div>
+  <div class="tiles">
+    <button type="button" class="tile hot"><span class="tl">Over an hour</span><span class="big">1</span><ul class="ls"><li><span class="clock l" style="--p:100">1h 12m</span><b>docs-91</b></li></ul></button>
+    <button type="button" class="tile"><span class="tl">Waiting on you</span><span class="big">2</span><div class="wbar"><i class="l" style="flex:1"></i><i class="w" style="flex:1"></i></div><ul class="ls"><li><b>api-7a</b> 4m</li><li><b>docs-91</b> 1h 12m</li></ul></button>
+    <button type="button" class="tile"><span class="tl">Running</span><span class="big">2</span><ul class="ls"><li><span class="dot busy"></span><b>api-7a</b> tests</li><li><span class="dot busy"></span><b>build-box</b> release</li></ul></button>
+    <button type="button" class="tile"><span class="tl">Machines</span><span class="big">2</span><ul class="ls"><li>${MAC}<b>This Mac</b> 3</li><li>${REMOTE}<b>build-box</b> 1</li></ul></button>
+  </div>
+  <div class="feed">${home().split('<div class="fgrp">Since you looked</div>')[0].split('<div class="feed">')[1]}</div>`;
+}
+function focus() {
+  return `<div class="head"><div class="ttl"><span class="name">Focus</span><span class="sum">1 of 2 · oldest first</span></div></div>
+  <div class="fwrap"><article class="fcard"><div class="fh"><div class="r1"><b>docs-91</b><span class="path">~/code/docs</span><span class="end"><span class="clock l" style="--p:100">1h 12m</span></span></div><div class="st">Over an hour <span>asked at 9:02</span></div></div>
+    <div class="ctxs"><div class="cm me"><span class="meta">You · 8:55</span><span class="txt">Write a migration guide for the v2 API.</span></div>
+      <div class="cm"><span class="meta">docs-91 · 9:01</span><div class="txt">The guide is drafted: 6 sections, with examples for every endpoint that changed.</div></div>
+      <div class="since">Since then</div>
+      <div class="cm ask"><span class="meta">docs-91 · 9:02</span><div class="txt">Publish the migration guide to the public site, or keep it internal for now?</div></div></div>
+    <div class="fans"><div class="big"><button type="button" class="chip pri">Keep internal<small>it names staging hosts</small></button><button type="button" class="chip">Publish<small>to the public site</small></button></div>
+      <div class="composer"><textarea rows="1" placeholder="Or answer in your own words…" aria-label="Answer"></textarea><button type="button" class="send">Send</button></div><div class="chint">⌘↩ sends · → skips to the next</div></div></article></div>
+  <div class="queue"><div class="qhd">Next up</div><div class="qs"><button type="button" class="qc"><div class="top"><b>api-7a</b><span class="clock w" style="--p:28">4m</span></div><div class="s">Run the database migration on staging now?</div></button></div></div>`;
+}
+function side(view = S.view) {
   const it = (name, end, snip, sel, where = MAC, compact) => `<button type="button" class="item ${compact ? 'compact' : ''} ${sel ? 'sel' : ''}" data-go="thread"><div class="top">${where}<span class="name">${name}</span><span class="end">${end}</span></div>${snip ? `<div class="snip">${snip}</div>` : ''}</button>`;
-  const thr = S.view === 'thread';
+  const thr = view === 'thread';
   return `<button type="button" class="grp"><span>Waiting on you <span class="cnt">2</span></span></button>`
     + it('docs-91', '<span class="clock l" style="--p:100">1h 12m</span>', 'Publish the migration guide to the public site, or keep it internal?', false)
     + it('api-7a', '<span class="clock w" style="--p:28">4m</span>', 'Run the database migration on staging now?', thr)
@@ -549,13 +660,289 @@ function grid() {
     <div class="rt">min ${worst(p, 'light').toFixed(1)} / ${worst(p, 'dark').toFixed(1)} · cvd ${worstCvd(p.light).toFixed(2)} / ${worstCvd(p.dark).toFixed(2)}</div></div>
     ${['light', 'dark'].map(m => `<button type="button" class="mini-btn" data-pick="${p.id}" data-pmode="${m}" aria-pressed="${p.id === S.pal && eff() === m}" aria-label="${esc(p.name)}, ${m}">${mini(p, m)}<span class="mm" style="color:${p[m]['ink-3']}">${m}</span></button>`).join('')}</div>`).join('');
 }
-function cards() {
-  const m = eff();
-  return PALETTES.map(p => `<button type="button" class="pcard" role="radio" data-pick="${p.id}" aria-checked="${p.id === S.pal}">${mini(p, m)}<span class="pn">${esc(p.name)}<span class="ck">✓</span></span><span class="sws">${['win', 'side', 'ink', 'teal', 'wait', 'late'].map(t => `<i style="background:${p[m][t]}" title="--${t} ${p[m][t]}"></i>`).join('')}</span><span class="pd">${esc(p.character)}</span></button>`).join('');
-}
 function css(p) {
   const decl = v => Object.entries(v).map(([k, x]) => `  --${k}: ${x};`).join('\n');
   return `/* ${p.name}: ${p.character} */\n:root[data-palette="${p.id}"] {\n${decl(p.light)}\n}\n@media (prefers-color-scheme: dark) {\n  :root[data-palette="${p.id}"] {\n${decl(p.dark).replace(/^/gm, '  ')}\n  }\n}\n/* Light or Dark chosen explicitly: the same sets on :root[data-palette="${p.id}"][data-mode="light"|"dark"]. */`;
+}
+
+
+/* ---- custom palettes and the palette editor ---- */
+// Saved custom palettes. In the app they live in settings.json as "appearance.customPalettes"; here, this page only.
+const CUSTOM = [];
+const allPals = () => [...PALETTES, ...CUSTOM];
+const isHex = v => /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v);
+const norm = v => { v = v.trim().toUpperCase(); return v.length === 4 ? '#' + [...v.slice(1)].map(c => c + c).join('') : v; };
+const hexTok = t => isHex(SB.light[t]); // the rgba overlays, shadows and scrim take any CSS colour
+function labHex([L, a, b]) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return hex([4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s].map(c => gam(Math.min(1, Math.max(0, c)))));
+}
+const mix = (x, y, t) => { const p = oklab(rgb(x)), q = oklab(rgb(y)); return labHex(p.map((v, i) => v + (q[i] - v) * t)); };
+const rgba = (h, a) => `rgba(${rgb(h).map(c => Math.round(c * 255)).join(',')},${a})`;
+// The soft and line variants, worked out from a base colour (d = dark). Order matters: later ones read earlier ones.
+const DERIVE = {
+  'bar-2': [['win', 'side'], v => mix(v.win, v.side, .3)],
+  fill: [['win', 'ink'], (v, d) => mix(v.win, v.ink, d ? .09 : .05)],
+  'fill-2': [['win', 'ink'], (v, d) => mix(v.win, v.ink, d ? .16 : .14)],
+  'fill-3': [['win', 'ink'], (v, d) => mix(v.win, v.ink, d ? .12 : .09)],
+  'rv-page': [['win', 'side'], v => mix(v.win, v.side, .6)],
+  col: [['win', 'side'], v => mix(v.win, v.side, .5)],
+  conn: [['win', 'ink'], v => mix(v.win, v.ink, .08)],
+  'todo-bg': [['side', 'ink'], v => mix(v.side, v.ink, .05)],
+  'field-off': [['field', 'side'], v => mix(v.field, v.side, .6)],
+  'mark-jack': [['win', 'ink', 'page'], (v, d) => (d ? mix(v.page, '#000000', .4) : mix(v.win, v.ink, .07))],
+  panel: [['win', 'side', 'ink', 'card'], (v, d) => rgba(d ? mix(v.card, v.fill, .5) : v['bar-2'], .97)],
+  'on-ink': [['win'], v => v.win],
+  'code-bg': [['ink', 'page'], (v, d) => (d ? mix(v.page, '#000000', .2) : v.ink)],
+  'code-ink': [['ink', 'win'], (v, d) => (d ? v.ink : mix(v.win, v.ink, .1))],
+  idle: [['win', 'ink'], (v, d) => mix(v.win, v.ink, d ? .35 : .28)],
+  'off-ring': [['win', 'ink'], (v, d) => mix(v.win, v.ink, d ? .42 : .36)],
+  'send-off': [['win', 'ink'], (v, d) => mix(v.win, v.ink, d ? .28 : .33)],
+  'teal-soft': [['teal', 'win'], (v, d) => mix(v.teal, v.win, d ? .9 : .93)],
+  'col-now': [['teal', 'win'], (v, d) => mix(v.teal, v.win, d ? .82 : .92)],
+  brand: [['teal'], v => v.teal],
+  'wait-soft': [['wait', 'win'], (v, d) => mix(v.wait, v.win, d ? .84 : .95)],
+  'wait-line': [['wait', 'win'], (v, d) => mix(v.wait, v.win, d ? .65 : .72)],
+  'mark-wait': [['wait'], (v, d) => (d ? v.wait : mix(v.wait, '#FFC24D', .45))],
+  'late-soft': [['late', 'win'], (v, d) => mix(v.late, v.win, d ? .82 : .9)],
+  'late-line': [['late', 'win'], (v, d) => mix(v.late, v.win, d ? .62 : .72)],
+  'failed-bg': [['late', 'win'], (v, d) => mix(v.late, v.win, d ? .86 : .96)],
+  divider: [['side', 'ink'], (v, d) => mix(v.side, v.ink, d ? .16 : .17)],
+  'field-line': [['win', 'ink'], (v, d) => mix(v.win, v.ink, d ? .2 : .16)],
+  dash: [['win', 'ink'], (v, d) => mix(v.win, v.ink, d ? .25 : .27)],
+  focus: [['teal', 'win'], (v, d) => mix(v.teal, v.win, d ? .15 : .45)],
+};
+const GROUPS = [
+  { name: 'Background & surfaces', hint: 'The page, window, sidebar, cards and fields. Fills and tints follow them.', base: ['page', 'win', 'side', 'card', 'field'], derived: ['bar-2', 'fill', 'fill-2', 'fill-3', 'rv-page', 'col', 'conn', 'todo-bg', 'field-off', 'mark-jack', 'panel'] },
+  { name: 'Text', hint: 'Three strengths of text. Code blocks and idle dots follow.', base: ['ink', 'ink-2', 'ink-3'], derived: ['on-ink', 'code-bg', 'code-ink', 'idle', 'off-ring', 'send-off'] },
+  { name: 'Accent', hint: 'Buttons, links, the selection, running dots.', base: ['teal', 'on-teal'], derived: ['teal-soft', 'col-now', 'brand'] },
+  { name: 'Waiting', hint: 'Waiting on you: amber-ish, and clearly apart from the accent.', base: ['wait'], derived: ['wait-soft', 'wait-line', 'mark-wait'] },
+  { name: 'Over an hour', hint: 'An ask waiting more than an hour, and failures: red-ish, apart from waiting.', base: ['late'], derived: ['late-soft', 'late-line', 'failed-bg'] },
+  { name: 'Focus & lines', hint: 'Dividers, field borders and the keyboard focus ring.', base: ['line'], derived: ['divider', 'field-line', 'dash', 'focus'] },
+];
+const LABELS = { page: 'Page', win: 'Window', side: 'Sidebar & title bar', card: 'Cards', field: 'Fields & chips', ink: 'Text', 'ink-2': 'Secondary text', 'ink-3': 'Quiet text', teal: 'Accent', 'on-teal': 'Text on accent', wait: 'Waiting', late: 'Over an hour', line: 'Lines' };
+// the contrast checks shown next to each base colour: [text, background]
+const ROWPAIRS = {
+  page: [['ink', 'page']], win: [['ink', 'win'], ['ink-3', 'win']], side: [['ink-2', 'side'], ['ink-3', 'side']], card: [['ink-3', 'card']], field: [['ink', 'field']],
+  ink: [['ink', 'win'], ['ink', 'page']], 'ink-2': [['ink-2', 'win'], ['ink-2', 'side']], 'ink-3': [['ink-3', 'win'], ['ink-3', 'side'], ['ink-3', 'fill']],
+  teal: [['teal', 'win'], ['teal', 'teal-soft']], 'on-teal': [['on-teal', 'teal'], ['on-teal', 'wait'], ['on-teal', 'late']],
+  wait: [['wait', 'wait-soft'], ['on-teal', 'wait']], late: [['late', 'late-soft'], ['on-teal', 'late']],
+};
+const NAMES = { teal: 'the accent', wait: 'waiting', late: 'over an hour' };
+
+let E = null; // the palette being edited
+const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'palette';
+const exportObj = () => ({ id: E.id ?? 'custom:' + slug(E.name), name: E.name.trim(), basedOn: E.basedOn, light: { ...E.sets.light }, dark: { ...E.sets.dark }, overrides: { light: [...E.over.light], dark: [...E.over.dark] } });
+const snap = () => JSON.stringify(exportObj());
+function openEditor(from, copy) {
+  const p = allPals().find(x => x.id === from) ?? SB, mine = !copy && CUSTOM.includes(p);
+  E = { id: mine ? p.id : null, name: mine ? p.name : `${p.name} copy`, basedOn: p.basedOn ?? p.id, sets: { light: { ...p.light }, dark: { ...p.dark } },
+    over: { light: new Set(p.overrides?.light ?? []), dark: new Set(p.overrides?.dark ?? []) }, mode: eff(), view: 'home', io: null, msg: '', confirm: false };
+  E.start = snap(); E.saved = mine ? E.start : null;
+  S.screen = 'editor';
+}
+function load(o) { E.sets = { light: { ...o.light }, dark: { ...o.dark } }; E.over = { light: new Set(o.overrides.light), dark: new Set(o.overrides.dark) }; E.name = o.name; }
+// Set a token, then re-derive every automatic token that depends on it (and on those, in order).
+function setTok(m, t, val) {
+  const v = E.sets[m], changed = new Set([t]);
+  v[t] = val;
+  if (DERIVE[t]) E.over[m].add(t);
+  for (const [k, [deps, fn]] of Object.entries(DERIVE)) {
+    if (E.over[m].has(k) || k === t || !deps.some(x => changed.has(x))) continue;
+    v[k] = fn(v, m === 'dark'); changed.add(k);
+  }
+}
+const ccChip = (v, a, b) => { const r = ratio(v[a], v[b]), ok = r >= 4.5; return `<span class="cc ${ok ? 'ok' : 'no'}" title="--${a} on --${b}">${a === 'on-teal' ? 'on-teal' : a} on ${b} <b>${r.toFixed(2)} ${ok ? '✓ AA' : '✗ below AA'}</b></span>`; };
+function summary() {
+  const out = [];
+  const fails = m => ALL_PAIRS.filter(([a, b]) => ratio(E.sets[m][a], E.sets[m][b]) < 4.5);
+  const fm = fails(E.mode), fo = fails(E.mode === 'light' ? 'dark' : 'light');
+  out.push(fm.length ? `<div class="warn bad"><b>${fm.length} text pair${fm.length > 1 ? 's' : ''} below AA</b><span>${fm.map(([a, b]) => `${a} on ${b} (${ratio(E.sets[E.mode][a], E.sets[E.mode][b]).toFixed(2)})`).join(', ')}. You can still save.</span></div>`
+    : `<div class="ok">✓ All ${ALL_PAIRS.length} text pairs pass AA (4.5:1) in ${E.mode}.</div>`);
+  if (fo.length) out.push(`<div class="warn bad"><b>${E.mode === 'light' ? 'Dark' : 'Light'} has ${fo.length} below AA</b><span>Switch to it to see where.</span></div>`);
+  const v = E.sets[E.mode];
+  for (const [a, b] of [['teal', 'wait'], ['teal', 'late'], ['wait', 'late']]) {
+    const close = [['typical vision', null, .06], ['protanopia', CVD.Protanopia, .06], ['deuteranopia', CVD.Deuteranopia, .06], ['tritanopia', CVD.Tritanopia, .04]].filter(([, M, min]) => dE(v[a], v[b], M) < min).map(([n]) => n);
+    if (close.length) out.push(`<div class="warn"><b>Too close</b><span>${NAMES[a][0].toUpperCase() + NAMES[a].slice(1)} and ${NAMES[b]} may look alike with ${close.join(', ')}. Waiting and late still differ by label and clock, and you can still save.</span></div>`);
+  }
+  return out.join('');
+}
+function inputs(t, wide) {
+  const v = E.sets[E.mode][t];
+  return hexTok(t) ? `<input type="color" data-tok="${t}" value="${v}" aria-label="--${t}"><input class="hexin" data-tok="${t}" value="${v}" spellcheck="false" aria-label="--${t} hex">`
+    : `<input class="hexin wide" data-tok="${t}" value="${v}" spellcheck="false" aria-label="--${t}">`;
+}
+function subRow(t) {
+  const v = E.sets[E.mode][t];
+  if (DERIVE[t] && !E.over[E.mode].has(t)) return `<div class="srw"><i class="sw" data-sw="${t}" style="background:${v}"></i><code>--${t} <span class="hexv" data-hexv="${t}">${v}</span></code><span class="autob" title="Worked out from ${DERIVE[t][0].join(' and ')}">auto</span><button type="button" class="mini-act" data-act="override" data-t="${t}">Override</button></div>`;
+  return `<div class="ovr">${inputs(t)}<code>--${t}</code>${DERIVE[t] ? `<button type="button" class="mini-act" data-act="auto" data-t="${t}">Back to auto</button>` : '<span></span>'}</div>`;
+}
+const baseRow = t => `<div class="trow">${inputs(t)}<span class="tn"><b>${LABELS[t]}</b><code>--${t}</code></span><span class="ccs" data-cc="${t}"></span></div>`;
+function previewWin() {
+  const bar = document.querySelector('#win .bar').outerHTML.replace(/data-go=/g, 'data-ego=').replace(/aria-pressed="[a-z]+"/g, '').replace(/(data-ego="(\w+)")/g, (x, a, k) => `${a} aria-pressed="${k === E.view}"`);
+  const body = `<div class="body"><nav class="side">${side(E.view)}</nav><section class="main ${E.view}">${screenFor(E.view)}</section></div>`;
+  return `<div class="win pwin" id="pwin" style="${vars(E.sets[E.mode], E.mode)}">${bar}${body.replace(/data-go=/g, 'data-ego=')}</div>`;
+}
+function editorHTML() {
+  const based = allPals().find(p => p.id === E.basedOn)?.name ?? E.basedOn;
+  const dirty = snap() !== (E.saved ?? E.start);
+  const io = E.io === 'export' ? `<div class="io"><p class="hint">The palette as JSON, with the same token names as the built-in palettes. Paste it into settings.json under <code>"appearance.customPalettes": [ … ]</code>, or share it. <a id="dl" download="${slug(E.name)}.json" href="#">Download ${esc(slug(E.name))}.json</a></p><textarea readonly spellcheck="false" aria-label="Exported JSON">${esc(JSON.stringify(exportObj(), null, 2))}</textarea></div>`
+    : E.io === 'import' ? `<div class="io"><p class="hint">Paste a palette's JSON (one exported here, or an entry from <code>appearance.customPalettes</code>), or choose a file. Tokens it leaves out come from the palette it is based on; unknown ones are ignored.</p><textarea id="imtext" spellcheck="false" aria-label="JSON to import" placeholder='{ "name": "…", "light": { "teal": "#…" }, "dark": { … } }'></textarea><div class="r"><input type="file" id="imfile" accept=".json,application/json" aria-label="JSON file"><button type="button" class="btn pri" data-act="import-do">Import</button><button type="button" class="btn" data-act="io-close">Cancel</button></div></div>` : '';
+  return `<div class="shead"><button type="button" class="back" data-act="back">‹ Appearance</button><span class="crumb">/</span><h3>${E.id ? 'Edit palette' : 'New palette'}</h3><button type="button" class="x" aria-label="Close" data-act="back">×</button></div>
+  <div class="ebody">
+    <div class="ecol">
+      <div class="etop">
+        <div class="r"><label for="ename" style="font-weight:600;font-size:12.5px">Name</label><input type="text" id="ename" value="${esc(E.name)}" maxlength="40"><span class="hint">Based on ${esc(based)}</span></div>
+        <div class="r"><span style="font-weight:600;font-size:12.5px">Editing</span><span class="seg" role="group" aria-label="Edit which mode">${['light', 'dark'].map(m => `<button type="button" data-act="emode" data-m="${m}" aria-pressed="${E.mode === m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</span><span class="hint">Light and dark are separate sets; edit each.</span></div>
+      </div>
+      <div class="esum" id="esum"></div>
+      ${GROUPS.map(g => `<section class="eg"><h4>${g.name}</h4><p class="hint">${g.hint}</p>${g.base.map(baseRow).join('')}
+        <div class="subs"><span class="lab">Worked out from these (auto unless you override)</span>${g.derived.map(subRow).join('')}</div></section>`).join('')}
+      <details class="adv"${E.adv ? ' open' : ''}><summary>Advanced: every token (${Object.keys(SB.light).length})</summary><p class="hint" style="font-size:12px;color:var(--ink-2)">Everything the app declares, including the shared overlays and shadows. Rows marked auto follow their base colour.</p>
+        <div class="list">${Object.keys(SB.light).map(t => GROUPS.some(g => g.base.includes(t)) ? `<div class="ovr">${inputs(t)}<code>--${t}</code><span></span></div>` : subRow(t)).join('')}</div></details>
+    </div>
+    <div class="eprev">
+      <div class="r"><b style="color:var(--ink)">Live preview, ${E.mode}</b><span class="seg" role="group" aria-label="Preview screen">${VIEWS.map(([k, l]) => `<button type="button" data-act="eview" data-ev="${k}" aria-pressed="${E.view === k}">${viewIcon(k)}${l}</button>`).join('')}</span></div>
+      <div class="pwrap" id="pwrap">${previewWin()}</div>
+      <div class="eminis" id="eminis"></div>
+    </div>
+    <div class="efoot">${io}
+      <div class="r">
+        <button type="button" class="btn pri" data-act="save" ${E.name.trim() ? '' : 'disabled'}>Save${E.saved ? '' : ' and use'}</button>
+        <button type="button" class="btn" data-act="revert" ${dirty ? '' : 'disabled'}>Revert</button>
+        ${E.id ? (E.confirm ? `<span class="msg">Delete “${esc(E.name)}”?</span><button type="button" class="btn danger solid" data-act="delete-yes">Delete</button><button type="button" class="btn" data-act="delete-no">Keep</button>` : `<button type="button" class="btn danger" data-act="delete">Delete</button>`) : ''}
+        <span class="msg ${E.msgErr ? 'err' : ''}" id="emsg">${esc(E.msg)}</span><span class="sp"></span>
+        <button type="button" class="btn" data-act="export">Export JSON</button><button type="button" class="btn" data-act="import">Import JSON</button>
+      </div>
+    </div>
+  </div>`;
+}
+// Update the parts that follow the colours, without rebuilding the inputs (a native colour picker would close).
+function updEditor() {
+  const v = E.sets[E.mode];
+  document.querySelectorAll('#modal [data-tok]').forEach(el => { if (el !== document.activeElement && el.value !== v[el.dataset.tok]) { el.value = v[el.dataset.tok]; el.removeAttribute('aria-invalid'); } });
+  document.querySelectorAll('#modal [data-sw]').forEach(el => { el.style.background = v[el.dataset.sw]; });
+  document.querySelectorAll('#modal [data-hexv]').forEach(el => { el.textContent = v[el.dataset.hexv]; });
+  document.querySelectorAll('#modal [data-cc]').forEach(el => { el.innerHTML = (ROWPAIRS[el.dataset.cc] ?? []).map(([a, b]) => ccChip(v, a, b)).join(''); });
+  document.getElementById('esum').innerHTML = summary();
+  document.getElementById('pwin').setAttribute('style', vars(v, E.mode));
+  document.getElementById('eminis').innerHTML = ['light', 'dark'].map(m => `<div><div class="cap">${m === 'light' ? 'Light' : 'Dark'}${m === E.mode ? ' (editing)' : ''}</div>${mini({ light: E.sets.light, dark: E.sets.dark }, m)}</div>`).join('');
+  const dirty = snap() !== (E.saved ?? E.start);
+  const rv = document.querySelector('#modal [data-act="revert"]'); if (rv) rv.disabled = !dirty;
+  const sv = document.querySelector('#modal [data-act="save"]'); if (sv) sv.disabled = !E.name.trim();
+  fitPreview();
+}
+function fitPreview() { const w = document.getElementById('pwrap'); if (w) w.style.setProperty('--z', (w.clientWidth / 780).toFixed(3)); }
+window.addEventListener('resize', fitPreview);
+
+function importText(text) {
+  let o;
+  try { o = JSON.parse(text); } catch (err) { return `That isn't valid JSON: ${err.message}`; }
+  if (o && o['appearance.customPalettes']) o = o['appearance.customPalettes'];
+  if (Array.isArray(o)) o = o[0];
+  if (!o || typeof o !== 'object' || (!o.light && !o.dark)) return 'No palette found: expected an object with "light" and/or "dark" token sets.';
+  const base = allPals().find(p => p.id === o.basedOn) ?? SB, ignored = [], bad = [];
+  const sets = { light: { ...base.light }, dark: { ...base.dark } };
+  for (const m of ['light', 'dark']) for (const [k0, val] of Object.entries(o[m] ?? {})) {
+    const k = k0.replace(/^--/, '');
+    if (!(k in SB.light)) { ignored.push(k0); continue; }
+    if (typeof val !== 'string' || !(isHex(val) || (!hexTok(k) && /^rgba?\([^)]*\)$/.test(val.trim())))) { bad.push(`${m} ${k0}`); continue; }
+    sets[m][k] = isHex(val) ? norm(val) : val.trim();
+  }
+  const existing = CUSTOM.find(p => p.id === o.id);
+  E.id = existing ? existing.id : null; E.saved = existing ? E.saved : null;
+  E.basedOn = base.id; E.name = String(o.name ?? 'Imported palette').slice(0, 40);
+  E.sets = sets;
+  E.over = { light: new Set((o.overrides?.light ?? []).filter(t => DERIVE[t])), dark: new Set((o.overrides?.dark ?? []).filter(t => DERIVE[t])) };
+  E.io = null;
+  E.msg = `Imported “${E.name}”.` + (ignored.length ? ` Ignored ${ignored.length} unknown: ${ignored.join(', ')}.` : '') + (bad.length ? ` Skipped ${bad.length} invalid: ${bad.join(', ')}.` : '') + ' Save to keep it.';
+  return null;
+}
+function editorAct(t) {
+  const a = t.dataset.act;
+  if (a === 'dup') openEditor(t.dataset.from, true);
+  else if (a === 'edit') openEditor(t.dataset.from, false);
+  else if (a === 'new') openEditor(S.pal, true);
+  else if (a === 'new-import') { openEditor('switchboard', true); E.name = 'Imported palette'; E.io = 'import'; }
+  else if (a === 'back') { S.screen = 'appearance'; E = null; }
+  else if (a === 'delete-card') { const i = CUSTOM.findIndex(x => x.id === t.dataset.from); if (i >= 0) { const [gone] = CUSTOM.splice(i, 1); if (S.pal === gone.id) S.pal = allPals().some(p => p.id === gone.basedOn) ? gone.basedOn : 'switchboard'; } }
+  else if (!E) return;
+  else if (a === 'emode') E.mode = t.dataset.m;
+  else if (a === 'eview') E.view = t.dataset.ev;
+  else if (a === 'override') E.over[E.mode].add(t.dataset.t);
+  else if (a === 'auto') { const m = E.mode, k = t.dataset.t; E.over[m].delete(k); E.sets[m][k] = DERIVE[k][1](E.sets[m], m === 'dark'); }
+  else if (a === 'revert') { load(JSON.parse(E.saved ?? E.start)); E.msg = E.saved ? 'Back to the saved version.' : 'Back to where you started.'; E.msgErr = false; }
+  else if (a === 'save') {
+    if (!E.name.trim()) return;
+    let id = E.id;
+    if (!id) { id = 'custom:' + slug(E.name); for (let i = 2; allPals().some(p => p.id === id); i++) id = `custom:${slug(E.name)}-${i}`; E.id = id; }
+    const based = allPals().find(p => p.id === E.basedOn)?.name ?? E.basedOn;
+    const p = { ...exportObj(), id, character: `Your palette, based on ${based}.` };
+    const i = CUSTOM.findIndex(x => x.id === id);
+    i < 0 ? CUSTOM.push(p) : (CUSTOM[i] = p);
+    S.pal = id; E.saved = snap(); E.msg = 'Saved. It is the palette in use now.'; E.msgErr = false;
+  }
+  else if (a === 'delete') E.confirm = true;
+  else if (a === 'delete-no') E.confirm = false;
+  else if (a === 'delete-yes') { const i = CUSTOM.findIndex(x => x.id === E.id); if (i >= 0) CUSTOM.splice(i, 1); if (S.pal === E.id) S.pal = allPals().some(p => p.id === E.basedOn) ? E.basedOn : 'switchboard'; S.screen = 'appearance'; E = null; }
+  else if (a === 'export') E.io = E.io === 'export' ? null : 'export';
+  else if (a === 'import') E.io = E.io === 'import' ? null : 'import';
+  else if (a === 'io-close') E.io = null;
+  else if (a === 'import-do') { const err = importText(document.getElementById('imtext').value); if (err) { E.msg = err; E.msgErr = true; } else E.msgErr = false; }
+  render();
+}
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'ename' && E) { E.name = t.value; updEditor(); return; }
+  if (!E || !t.dataset.tok) return;
+  const k = t.dataset.tok, val = t.value.trim();
+  const ok = t.type === 'color' || (hexTok(k) ? isHex(val) : (isHex(val) || /^rgba?\([^)]*\)$/.test(val)));
+  t.setAttribute('aria-invalid', String(!ok));
+  if (!ok) return;
+  setTok(E.mode, k, isHex(val) ? norm(val) : val);
+  updEditor();
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'follow' || e.target.id === 'follow2') { S.follow = e.target.checked; render(); }
+  if (e.target.id === 'imfile' && e.target.files[0]) e.target.files[0].text().then(x => { document.getElementById('imtext').value = x; });
+});
+document.addEventListener('toggle', e => { if (E && e.target.classList?.contains('adv')) E.adv = e.target.open; }, true);
+document.addEventListener('click', e => {
+  if (e.target.id !== 'dl' || !E) return;
+  // a download link; if the sandbox blocks downloads, the JSON is in the box to copy
+  try { e.target.href = URL.createObjectURL(new Blob([JSON.stringify(exportObj(), null, 2)], { type: 'application/json' })); } catch { e.preventDefault(); }
+}, true);
+
+/* ---- the settings modal: Appearance, or the palette editor ---- */
+function appearanceHTML() {
+  const p = pal(), m = eff();
+  const card = q => `<button type="button" class="pcard" role="radio" data-pick="${q.id}" aria-checked="${q.id === S.pal}">${mini(q, m)}<span class="pn">${esc(q.name)}<span class="ck">✓</span></span><span class="sws">${['win', 'side', 'ink', 'teal', 'wait', 'late'].map(t => `<i style="background:${q[m][t]}" title="--${t} ${q[m][t]}"></i>`).join('')}</span><span class="pd">${esc(q.character)}</span></button>`;
+  return `<div class="shead"><h3>Appearance</h3><button type="button" class="x" aria-label="Close">×</button></div>
+  <div class="sbody">
+    <div><h4>Mode</h4><p class="hint">Match system follows the macOS appearance, live, as the app does today.</p>
+      <span class="seg" role="group" aria-label="Mode">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Match system']].map(([k, l]) => `<button type="button" data-mode="${k}" aria-pressed="${S.mode === k}">${l}</button>`).join('')}</span></div>
+    <div><h4>Palette</h4><p class="hint">Every palette has a light and a dark version, and keeps waiting (amber) and over an hour (red) apart from the accent.</p>
+      <div class="cards" role="radiogroup" aria-label="Palette">${PALETTES.map(q => `<div class="pcw">${card(q)}<button type="button" class="dup" data-act="dup" data-from="${q.id}">Duplicate and edit</button></div>`).join('')}</div></div>
+    <div><h4>Your palettes</h4><p class="hint">Palettes you make or import; add as many as you like. Yours can be edited and deleted; the ten built-in ones can only be duplicated.</p>
+      <div class="cards">${CUSTOM.map(q => `<div class="pcw">${card(q)}<span><button type="button" class="dup" data-act="edit" data-from="${q.id}">Edit</button><button type="button" class="dup" data-act="delete-card" data-from="${q.id}" style="color:var(--late)">Delete</button></span></div>`).join('')}
+        <div class="pcw"><button type="button" class="pcard newp" data-act="new"><b>+</b><span class="pn">New palette</span><span class="pd">Starts as a copy of ${esc(p.name)}</span></button><button type="button" class="dup" data-act="new-import">Import JSON…</button></div></div></div>
+    <div class="srow"><div><h4>Logo mark follows the accent</h4>
+        <p class="hint">On: the patch-cable mark in the title bar, the Dock icon's badge tile and the notification panel's tile take the palette's accent. Off: they stay Switchboard teal in every palette.</p>
+        <div class="markcmp"><span>${MARK('mark', '--mark-accent:var(--teal);--mark-dot:var(--mark-wait)')} On</span><span>${MARK('mark', `--mark-accent:${SB[m].teal};--mark-dot:${SB[m]['mark-wait']}`)} Off</span></div></div>
+      <span class="switch"><input type="checkbox" id="follow2" role="switch" aria-label="Logo mark follows the accent" ${S.follow ? 'checked' : ''}></span></div>
+  </div>
+  <div class="sfoot">Saved to settings.json: <code>"appearance.palette": "${esc(p.id)}"</code> · <code>"appearance.mode": "${S.mode}"</code> · <code>"appearance.markFollowsAccent": ${S.follow}</code>${CUSTOM.length ? ` · <code>"appearance.customPalettes": [${CUSTOM.length}]</code>` : ''}</div>`;
+}
+function renderModal() {
+  const ed = S.screen === 'editor' && E;
+  const modal = document.getElementById('modal');
+  modal.className = 'modal' + (ed ? ' wide' : '');
+  modal.innerHTML = `<nav class="snav" aria-label="Settings sections"><div class="sh">Settings</div>
+      ${['All settings', 'Model settings', 'Notifications', 'Keybindings', 'Claude settings'].map(n => `<button type="button">${n}</button>`).join('')}
+      <button type="button" ${ed ? 'data-act="back"' : 'aria-current="page"'}>Appearance <span class="new">NEW</span></button>
+      ${ed ? `<button type="button" class="subnav" aria-current="page">${E.id ? 'Edit palette' : 'New palette'}</button>` : ''}</nav>
+    <div class="scont">${ed ? editorHTML() : appearanceHTML()}</div>`;
+  if (ed) updEditor();
 }
 
 /* ---- render ---- */
@@ -563,31 +950,32 @@ function render() {
   const p = pal(), m = eff();
   document.documentElement.setAttribute('style', vars(p[m], m));
   document.documentElement.style.colorScheme = m;
-  document.getElementById('pchips').innerHTML = PALETTES.map(q => `<button type="button" class="pchip" data-pick="${q.id}" aria-pressed="${q.id === S.pal}"><span class="sw"><i style="background:${q[m].win}"></i><i style="background:${q[m].teal}"></i></span>${esc(q.name)}</button>`).join('');
-  for (const id of ['modeseg', 'modeseg2']) document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === S.mode));
-  document.querySelectorAll('#viewseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.view));
+  document.getElementById('pchips').innerHTML = allPals().map((q, i) => (i === PALETTES.length ? '<span class="note">Yours:</span>' : '') + `<button type="button" class="pchip" data-pick="${q.id}" aria-pressed="${q.id === S.pal}"><span class="sw"><i style="background:${q[m].win}"></i><i style="background:${q[m].teal}"></i></span>${esc(q.name)}</button>`).join('');
+  document.querySelectorAll('#modeseg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === S.mode));
+  document.getElementById('viewseg').innerHTML = viewSeg(S.view, 'data-v');
   document.getElementById('sysnote').textContent = S.mode === 'system' ? `(your system is ${mq.matches ? 'dark' : 'light'} right now)` : '';
-  document.getElementById('follow').checked = document.getElementById('follow2').checked = S.follow;
+  document.getElementById('follow').checked = S.follow;
   document.getElementById('now').innerHTML = `Showing <b>${esc(p.name)}</b>, <b>${m}</b>${S.mode === 'system' ? ' (matching the system)' : ''}. ${esc(p.character)}`;
   document.querySelectorAll('.brand').forEach(b => { b.querySelector('svg')?.remove(); b.insertAdjacentHTML('afterbegin', MARK()); });
-  document.querySelectorAll('.views button').forEach((b, i) => b.setAttribute('aria-pressed', i === 0 && S.view === 'home'));
+  document.querySelectorAll('#win .views button').forEach(b => b.setAttribute('aria-pressed', b.dataset.go === S.view));
   document.getElementById('side').innerHTML = side();
   const main = document.getElementById('main');
   main.className = 'main ' + S.view;
-  main.innerHTML = S.view === 'home' ? home() : thread();
+  main.innerHTML = screenFor(S.view);
   document.getElementById('ratios').innerHTML = ratiosPanel(p);
   document.getElementById('cvd').innerHTML = cvdPanel(p, m);
   document.getElementById('ntf').innerHTML = ntf();
   document.getElementById('grid').innerHTML = grid();
-  document.getElementById('cards').innerHTML = cards();
-  document.getElementById('sfoot').innerHTML = `Saved to settings.json: <code>"appearance.palette": "${p.id}"</code> · <code>"appearance.mode": "${S.mode}"</code> · <code>"appearance.markFollowsAccent": ${S.follow}</code>`;
   document.getElementById('csssum').textContent = `CSS for ${p.name} (${Object.keys(p.light).length} variables per mode)`;
   document.getElementById('css').value = css(p);
-  const mc = document.querySelector('.markcmp');
-  mc.innerHTML = `<span>${MARK('mark', '--mark-accent:var(--teal);--mark-dot:var(--mark-wait)')} On</span><span>${MARK('mark', `--mark-accent:${SB[m].teal};--mark-dot:${SB[m]['mark-wait']}`)} Off</span>`;
+  renderModal();
 }
 
 document.addEventListener('click', e => {
+  const act = e.target.closest('[data-act]');
+  if (act) { editorAct(act); return; }
+  const eg = e.target.closest('[data-ego]');
+  if (eg && E) { E.view = eg.dataset.ego === 'settings' ? E.view : eg.dataset.ego; render(); return; }
   const t = e.target.closest('[data-pick],[data-mode],[data-v],[data-go]');
   if (!t) return;
   if (t.dataset.pick) { S.pal = t.dataset.pick; if (t.dataset.pmode) S.mode = t.dataset.pmode; }
@@ -597,7 +985,6 @@ document.addEventListener('click', e => {
   else if (t.dataset.go) S.view = t.dataset.go;
   render();
 });
-for (const id of ['follow', 'follow2']) document.getElementById(id).addEventListener('change', e => { S.follow = e.target.checked; render(); });
 mq.addEventListener('change', render);
 try { if (window.top !== window) document.getElementById('lavish-hint').hidden = false; } catch { document.getElementById('lavish-hint').hidden = false; }
 render();
