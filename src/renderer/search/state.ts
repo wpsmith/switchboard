@@ -39,13 +39,10 @@ let state: SearchState = {
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 const listeners: Array<(st: SearchState) => void> = [];
 
-// IPC accessors (Task 3 will add the real implementations)
-// These narrow accessors allow typecheck to pass before Task 3 is merged
+// IPC accessors; outside the window (unit tests) there is no window.inbox
 const ipc = {
   search: async (id: number, query: string, filters: SearchFilters): Promise<SearchResults> => {
-    // @ts-expect-error: Task 3 adds window.inbox.search
     if (typeof window !== 'undefined' && window.inbox?.search) {
-      // @ts-expect-error: Task 3 adds window.inbox.search
       return window.inbox.search(id, query, filters);
     }
     // Stub: returns empty results
@@ -58,16 +55,12 @@ const ipc = {
     };
   },
   cancelSearch: async (id: number): Promise<void> => {
-    // @ts-expect-error: Task 3 adds window.inbox.cancelSearch
     if (typeof window !== 'undefined' && window.inbox?.cancelSearch) {
-      // @ts-expect-error: Task 3 adds window.inbox.cancelSearch
       return window.inbox.cancelSearch(id);
     }
   },
   onSearchEvent: (cb: (e: SearchEvent) => void): void => {
-    // @ts-expect-error: Task 3 adds window.inbox.onSearchEvent
     if (typeof window !== 'undefined' && window.inbox?.onSearchEvent) {
-      // @ts-expect-error: Task 3 adds window.inbox.onSearchEvent
       window.inbox.onSearchEvent(cb);
     }
   },

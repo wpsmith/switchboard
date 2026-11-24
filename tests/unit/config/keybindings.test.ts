@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from '../../../src/main/config/keybindings';
+import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings, SEARCH_KEYBINDINGS } from '../../../src/main/config/keybindings';
 import { CLAUDE_KEYBINDINGS } from '../../../src/main/commands/claude';
 import { HOME_KEYBINDINGS } from '../../../src/main/commands/home';
 
@@ -12,7 +12,10 @@ beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-keys-'));
   file = path.join(dir, 'User', 'keybindings.json');
 });
-afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+  vi.unstubAllEnvs();
+});
 const write = (text: string): void => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
@@ -25,6 +28,21 @@ describe('keybindings.json', () => {
       'cmd+z agent.undoRemove', 'backspace agent.remove', 'cmd+shift+m agent.toggleMute', 'cmd+up asks.previous', 'cmd+down asks.next'])
       expect(keys).toContain(k);
     for (const b of [...HOME_KEYBINDINGS, ...CLAUDE_KEYBINDINGS]) expect(DEFAULT_KEYBINDINGS).toContainEqual(b);
+  });
+
+  test('the search keys (search spec 5.10), in the defaults only with the dark-launch switch on', async () => {
+    expect(SEARCH_KEYBINDINGS).toEqual([
+      { key: 'cmd+shift+f', command: 'search.open' },
+      { key: 'cmd+g', command: 'search.nextMatch', when: 'searchMarks' },
+      { key: 'cmd+shift+g', command: 'search.previousMatch', when: 'searchMarks' }
+    ]);
+    const defaults = async (on: string) => {
+      vi.stubEnv('SWITCHBOARD_SEARCH', on);
+      vi.resetModules();
+      return (await import('../../../src/main/config/keybindings')).DEFAULT_KEYBINDINGS;
+    };
+    for (const b of SEARCH_KEYBINDINGS) expect(await defaults('1')).toContainEqual(b);
+    expect((await defaults('')).filter((b) => b.command.startsWith('search.'))).toEqual([]);
   });
 
   test('no file: the defaults, with no problem', () => {

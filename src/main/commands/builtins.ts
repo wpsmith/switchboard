@@ -6,6 +6,7 @@ import type { CoreApi } from '../../shared/ipc';
 import type { LaunchForm, SendResult } from '../../shared/types';
 import { finalSlug } from '../exec/quote';
 import type { Command, CommandRegistry } from './registry';
+import { searchEnabled } from '../search';
 
 export interface BuiltinDeps {
   /** Opens the main window if it's closed, and brings it forward. */
@@ -148,4 +149,12 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
   cmd({ id: 'settings.open', title: 'Settings: Open Settings', category: 'Settings' });
   cmd({ id: 'settings.openAll', title: 'Settings: Open All Settings', category: 'Settings' });
   cmd({ id: 'keybindings.open', title: 'Settings: Open Keyboard Shortcuts', category: 'Settings' });
+
+  // --- Search (search spec 5.10): all in the window; the titles are the spec's, with no category prefix ---
+  if (!searchEnabled()) return; // dark launch (search/index.ts)
+  const QUERY: ArgSpec = { name: 'query', type: 'string', description: 'What to search for' };
+  cmd({ id: 'search.open', title: 'Search All Sessions', category: 'Search', args: [QUERY] });
+  cmd({ id: 'search.openView', title: 'Open Search View', category: 'Search', args: [QUERY] });
+  cmd({ id: 'search.nextMatch', title: 'Next Match', category: 'Search' });
+  cmd({ id: 'search.previousMatch', title: 'Previous Match', category: 'Search' });
 }

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { CHANNELS, CLAUDE_CHANNELS, CLAUDE_EVENT_CHANNEL, NAVIGATE_CHANNEL, REVIEW_CHANNELS, RUN_COMMAND_CHANNEL, type ClaudeEvent, type InboxApi, type NavigateTo } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
 import type { Snapshot } from '../shared/types';
+import type { SearchEvent } from '../shared/search';
 
 const api: Record<string, unknown> = {};
 for (const [k, ch] of Object.entries({ ...CHANNELS, ...REVIEW_CHANNELS, ...CLAUDE_CHANNELS })) api[k] = (...args: unknown[]) => ipcRenderer.invoke(ch, ...args);
@@ -9,6 +10,11 @@ api.onSnapshot = (cb: (s: Snapshot) => void) => {
   const h = (_e: IpcRendererEvent, s: Snapshot) => cb(s);
   ipcRenderer.on(CHANNELS.onSnapshot, h);
   return () => ipcRenderer.off(CHANNELS.onSnapshot, h);
+};
+api.onSearchEvent = (cb: (e: SearchEvent) => void) => {
+  const h = (_e: IpcRendererEvent, e: SearchEvent) => cb(e);
+  ipcRenderer.on(CHANNELS.onSearchEvent, h);
+  return () => ipcRenderer.off(CHANNELS.onSearchEvent, h);
 };
 api.onNavigate = (cb: (v: NavigateTo) => void) => {
   const h = (_e: IpcRendererEvent, v: NavigateTo) => cb(v);
