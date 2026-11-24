@@ -3,15 +3,18 @@ import { CHANNELS, CLAUDE_CHANNELS, CLAUDE_EVENT_CHANNEL, NAVIGATE_CHANNEL, RUN_
 import type { RunCommand } from '../shared/commands';
 import type { ClaudeSettingsService } from './claude-settings/service';
 
-/** Answers every InboxApi channel from `api`, and pushes each new Snapshot to every window. */
+/** Answers every InboxApi channel from `api`, and pushes each new Snapshot and search event to every window. */
 export function registerIpc(api: CoreApi): void {
   for (const k of Object.keys(CHANNELS) as (keyof CoreApi)[]) {
-    if (k === 'onSnapshot') continue;
+    if (k === 'onSnapshot' || k === 'onSearchEvent') continue;
     const f = api[k] as (...a: unknown[]) => unknown;
     ipcMain.handle(CHANNELS[k], (_e, ...args: unknown[]) => f(...args));
   }
   api.onSnapshot((s) => {
     for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send(CHANNELS.onSnapshot, s);
+  });
+  api.onSearchEvent((e) => {
+    for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send(CHANNELS.onSearchEvent, e);
   });
 }
 

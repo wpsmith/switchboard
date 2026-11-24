@@ -13,6 +13,9 @@ import type { SchemaCache } from './schema-cache';
 import { hashText, listBackups, readBackup, writeSettingsFile } from './write';
 
 const DEBOUNCE_MS = 200;
+/** fs.watch on a folder (FSEvents) goes live a moment after it returns, longer on a busy Mac; a change in that gap,
+ * or between the open's read and the watch, is never reported. One check this long after arming catches it. */
+const ARMED_CHECK_MS = 1_000;
 const CLAUDE_SCHEMA = new Set<SettingsFileRef['kind']>(['managed', 'claude-user', 'claude-project', 'claude-local']);
 const OTHER_SCHEMA = { 'claude-desktop': 'desktop-config', 'project-mcp': 'project-mcp', 'desktop-mcp': 'desktop-mcp' } as const;
 
@@ -137,6 +140,7 @@ export class ClaudeSettingsService {
     }
     fw.on('error', (e) => console.warn('claude-settings: watching', p, code(e)));
     w.armed = true;
+    timer = setTimeout(check, ARMED_CHECK_MS); // a watcher event before then replaces it with the debounced check
     w.stop = () => {
       clearTimeout(timer);
       fw.close();

@@ -10,7 +10,9 @@ import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
 import { settingsFileNames } from './launch/settings-files';
-import { deepMerge, FEED_MAX } from './store/repo';
+import { deepMerge, FEED_MAX, Repo } from './store/repo';
+import { openDb } from './store/db';
+import { Search } from './search';
 import { INSTALLED } from './cli/install';
 
 export interface FakeCall {
@@ -41,6 +43,9 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * Tests push Snapshot changes in with `patch`.
  * The terminal command (Task 8): app.installCommand notes the install with Undo, app.uninstallCommand clears the note;
  * a cli.shortName found in the optional `cliConflicts` (name -> what it is) notes the conflict, as Core's shell check does.
+ * Search (search spec 5.9) is the real Search and MessageSearch over an in-memory Repo, seeded with the Snapshot's
+ * sessions and the `threads` items; removed sessions and offline machines come from the live Snapshot.
+ * The fixture's optional `search.transcripts` is read but not yet served (Task 12).
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -80,6 +85,10 @@ export class FakeCore {
     };
     const raiseSeen = (id: string, ts: number): void =>
       this.patch({ sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, seenAt: Math.max(s.seenAt ?? s.lastActivity, ts) } : s)) });
+    const repo = new Repo(openDb(':memory:'));
+    for (const s of snap.sessions) repo.upsertSession(s);
+    repo.addItems(Object.values(threads).flat());
+    const search = new Search({ db: repo.db, repo, sessions: () => this.snap.sessions, machines: () => this.snap.machines, runners: new Map(), projectsDir: '' });
     const impl: CoreApi = {
       getSnapshot: async () => this.snap,
       getThread: async (id, beforeId) => {
@@ -197,11 +206,15 @@ export class FakeCore {
       onSnapshot: (cb) => {
         this.emitter.on('snapshot', cb);
         return () => this.emitter.off('snapshot', cb);
-      }
+      },
+      search: async (id, q, f) => search.run(id, q, f),
+      cancelSearch: async (id) => search.cancel(id),
+      getAround: async (sid, itemId) => search.around(sid, itemId),
+      onSearchEvent: (cb) => search.on('event', cb)
     };
     const recorded = { ...impl };
     for (const k of Object.keys(impl) as (keyof CoreApi)[]) {
-      if (k === 'onSnapshot') continue;
+      if (k === 'onSnapshot' || k === 'onSearchEvent') continue;
       const f = impl[k] as (...a: unknown[]) => unknown;
       (recorded as Record<string, unknown>)[k] = (...args: unknown[]) => {
         this.calls.push({ method: k, args });
@@ -251,8 +264,10 @@ export class FakeCore {
       feed?: FeedEntry[];
       closeOnAnswer?: boolean;
       cliConflicts?: Record<string, string>;
+      /** Served from Task 12: machine -> transcript lines, emitted as events after delayMs. */
+      search?: { transcripts?: Record<MachineId, { delayMs?: number; lines: { file: string; line: number; json: string }[] }> };
     };
-    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, cliConflicts, ...snap } = JSON.parse(json) as Fixture;
+    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, cliConflicts, search: _search, ...snap } = JSON.parse(json) as Fixture;
     return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer }, cliConflicts);
   }
 }

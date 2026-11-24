@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { formatKey, keyOf, normalizeKey, resolveKey } from '../../../src/renderer/keys';
-import { DEFAULT_KEYBINDINGS } from '../../../src/main/config/keybindings';
+import { DEFAULT_KEYBINDINGS, SEARCH_KEYBINDINGS } from '../../../src/main/config/keybindings';
 import type { Keybinding } from '../../../src/shared/types';
 
 const none: Record<string, boolean> = {};
@@ -49,6 +49,12 @@ describe('resolveKey', () => {
     expect(resolveKey(['cmd+down'], DEFAULT_KEYBINDINGS, none)).toEqual({ command: 'asks.next' });
     expect(resolveKey(['cmd+up'], DEFAULT_KEYBINDINGS, { textInputFocus: true })).toBeNull();
     expect(resolveKey(['cmd+down'], DEFAULT_KEYBINDINGS, { textInputFocus: true })).toBeNull();
+    // ⌘⇧F opens search even while typing; ⌘G and ⇧⌘G only while a find state is on screen (the defaults with search on).
+    const on = [...DEFAULT_KEYBINDINGS, ...SEARCH_KEYBINDINGS];
+    expect(resolveKey(['cmd+shift+f'], on, { textInputFocus: true })).toEqual({ command: 'search.open' });
+    expect(resolveKey(['cmd+g'], on, {})).toBeNull();
+    expect(resolveKey(['cmd+g'], on, { searchMarks: true })).toEqual({ command: 'search.nextMatch' });
+    expect(resolveKey(['cmd+shift+g'], on, { searchMarks: true })).toEqual({ command: 'search.previousMatch' });
   });
 
   test('cmd+s saves only in the JSON editor', () => {

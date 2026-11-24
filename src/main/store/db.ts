@@ -148,4 +148,28 @@ function migrate(db: DatabaseSync) {
       throw e;
     }
   }
+
+  if (current < 6) {
+    // Search (search spec 5.9): a full-text index of the agent and user items, kept by triggers. Item text is never
+    // updated (addItems is ON CONFLICT DO NOTHING), so there is no update trigger. One transaction, like step 5.
+    // The index keys on items.rowid, which VACUUM may renumber. Anything that ever runs VACUUM must refill items_fts
+    // afterwards: INSERT INTO items_fts(items_fts) VALUES ('delete-all'), then the INSERT ... SELECT below.
+    db.exec('BEGIN');
+    try {
+      db.exec(`
+        CREATE VIRTUAL TABLE items_fts USING fts5(text, content='items', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2');
+        CREATE VIRTUAL TABLE items_vocab USING fts5vocab(items_fts, 'row');
+        CREATE TRIGGER items_fts_ai AFTER INSERT ON items WHEN new.kind IN ('agent', 'user')
+          BEGIN INSERT INTO items_fts(rowid, text) VALUES (new.rowid, new.text); END;
+        CREATE TRIGGER items_fts_ad AFTER DELETE ON items WHEN old.kind IN ('agent', 'user')
+          BEGIN INSERT INTO items_fts(items_fts, rowid, text) VALUES ('delete', old.rowid, old.text); END;
+        INSERT INTO items_fts(rowid, text) SELECT rowid, text FROM items WHERE kind IN ('agent', 'user');
+        PRAGMA user_version = 6;
+      `);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
 }
