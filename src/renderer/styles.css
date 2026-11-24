@@ -144,6 +144,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .ask .ctx { color: var(--ink-2); }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .chip { font: inherit; font-size: 12px; border: 1px solid var(--chip-line); background: var(--field); border-radius: 6px; padding: 3px 9px; color: var(--ink); }
+.chip:hover:not(:disabled) { border-color: var(--teal); }
 .chip.pri { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
 .chip.ghost { background: transparent; color: var(--ink-2); }
 .chip:disabled { opacity: .45; cursor: not-allowed; }
@@ -176,7 +177,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .md .code .lang { font: 10.5px var(--mono); padding: 5px 10px 0; opacity: .65; }
 .md pre { margin: 0; padding: 6px 10px 8px; overflow-x: auto; font: 11.5px/1.5 var(--mono); }
 .md pre code { background: none; padding: 0; font: inherit; color: inherit; }
-.md code, .ask code, .ntf .bd code { font: .92em var(--mono); background: var(--tint-2); padding: 1px 4px; border-radius: 4px; }
+.md code, .ask code, .ntf .bd code, .fc code, .fcard code { font: .92em var(--mono); background: var(--tint-2); padding: 1px 4px; border-radius: 4px; }
 .md a, .ask a, .ntf .bd a { color: var(--teal); }
 /* the same in your own bubble, whose colours are the other way round */
 .m.me .md code, .m.me .md th { background: color-mix(in srgb, var(--on-ink) 14%, transparent); }
@@ -187,6 +188,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .tag { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 5px; }
 .tag.open { color: var(--wait); background: var(--wait-soft); }
 .tag.done { color: var(--teal); background: var(--teal-soft); }
+.tag.fail { color: var(--late); background: var(--late-soft); }
 .tools { font-size: 11.5px; color: var(--ink-3); border-left: 2px solid var(--line); padding-left: 9px; }
 .receipt { font-size: 11.5px; color: var(--teal); text-align: right; }
 .linkbtn { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--teal); padding: 0; text-decoration: underline; }
@@ -503,6 +505,7 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .hpane .hnone p { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--ink); }
 
 /* The Home feed (home feed spec 5.3 to 5.6, the mockup's .fc, .who, .kind, .fr, .fgrp, .fsub, .calm, .sortseg). */
+.hpane .hhead { padding: 12px 22px; }
 .hpane .hhead .name { font-size: 15px; }
 .hpane .hhead .sum { color: var(--ink-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hpane .hhead .sum b { color: var(--ink); }
@@ -510,6 +513,7 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .hpane .hhead .end { margin-left: auto; display: flex; gap: 6px; align-items: center; flex: none; }
 .hpane .lnk { font: inherit; font-size: 12px; border: 0; background: none; color: var(--ink-2); padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
 .hpane .lnk:hover { background: var(--tint-2); color: var(--ink); }
+.hpane .lnk.t { color: var(--teal); }
 .sortseg { display: inline-flex; padding: 2px; gap: 1px; border-radius: 7px; background: var(--fill); margin-right: 4px; }
 .sortseg button { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--ink-2); border-radius: 5px; padding: 2px 8px 2px 6px; display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
 .sortseg button:hover { color: var(--ink); }
@@ -535,6 +539,7 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .hpane .kind .why { font-weight: 500; color: var(--ink-3); }
 .fc .q { font-weight: 600; font-size: 13.5px; }
 .fc .ctx { color: var(--ink-2); }
+.fc .ctx .mono { color: var(--ink-3); }
 .fc .asked { font-size: 12px; color: var(--ink-3); margin: 0 0 4px; }
 .fc .md { margin-top: 4px; }
 .fc .off { margin-top: 6px; font-size: 12px; color: var(--ink-3); }
@@ -583,7 +588,7 @@ button.fr { font: inherit; font-size: 12.5px; border: 0; background: none; width
 .wbar i { display: block; }
 .wbar .l { background: var(--late); }
 .wbar .w { background: var(--wait); }
-.filt { padding: 8px 22px 0; font-size: 12px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; flex: none; }
+.filt { padding: 8px 22px 0; font-size: 12px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; flex: none; min-height: 8px; }
 .filt:empty { padding: 0; }
 .filt b { color: var(--ink); }
 
@@ -605,6 +610,7 @@ button.fr { font: inherit; font-size: 12.5px; border: 0; background: none; width
 .fh .r1 .end { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; }
 .fh .r1 .via { margin-left: 0; }
 .fh .clock { font-size: 13px; padding: 3px 10px 3px 5px; }
+.fh .clock::before { width: 14px; height: 14px; }
 .fh .st { font-size: 12.5px; font-weight: 700; color: var(--wait); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .fh.l .st { color: var(--late); }
 .fh .st span { font-weight: 500; color: var(--ink-2); }
@@ -615,6 +621,8 @@ button.fr { font: inherit; font-size: 12.5px; border: 0; background: none; width
 .cm.cq .txt { border-left: 3px solid var(--wait); padding: 2px 0 2px 10px; font-size: 14px; font-weight: 500; }
 .fcard.lt .cm.cq .txt { border-left-color: var(--late); }
 .cm.cq .ctx { color: var(--ink-2); font-size: 13px; margin-top: 4px; }
+.cm.cq .bad { color: var(--late); }
+.cm .txt.ctx { color: var(--ink-2); }
 .cm.me { justify-self: end; text-align: right; }
 .cm.me .txt { background: var(--ink); color: var(--on-ink); border-radius: 12px 12px 4px 12px; padding: 6px 11px; text-align: left; display: inline-block; }
 .cm .long::after { background: linear-gradient(transparent, var(--card)); }

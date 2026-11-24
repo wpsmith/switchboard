@@ -7,7 +7,7 @@ import { stripMarkdown } from '../markdown';
 import { refresh, snapshot, STATE_WORD } from '../router';
 import { paint, showHome } from '../views/home';
 import { busy, count, feedGroups, feedHtml, homeHead, I, sinceWord, sortToggle } from './cards';
-import { focusQueue, openNeeds, type FeedRow } from './order';
+import { openNeeds, type FeedRow } from './order';
 import { home } from './state';
 
 type Filter = NonNullable<typeof home.filter>;
@@ -30,7 +30,7 @@ function waitingTile(): string {
     <span class="tl">Waiting on you<span class="go">Open in Focus →</span></span>
     ${big(String(open.length), open.length ? `<small>oldest</small>${clock(oldest)}` : '<small>nothing waiting</small>')}
     ${open.length ? bar : ''}
-    <ul class="ls">${open.length ? split : ''}${focusQueue(open).slice(0, 2).map((a) => li('', label(a), line(a.question))).join('')}</ul></button>`;
+    <ul class="ls">${open.length ? split : ''}${[...open].sort((x, y) => x.since - y.since).slice(0, 2).map((a) => li('', label(a), line(a.question))).join('')}</ul></button>`;
 }
 
 function runningTile(): string {
@@ -53,10 +53,12 @@ function finishedRow(r: FeedRow): string {
 
 function finishedTile(fresh: FeedRow[], title: string): string {
   const updates = fresh.filter((r) => r.kind === 'update').length;
+  const ts = (r: FeedRow): number => (r.kind === 'turns' ? Math.max(...r.entries.map((e) => e.item.ts)) : 'entry' in r ? r.entry.item.ts : 0);
+  const newest = [...fresh].sort((x, y) => ts(y) - ts(x)); // the latest first, whatever the sort toggle says
   return `<button type="button" class="tile" data-tile="finished" aria-pressed="${home.filter === 'finished'}">
     <span class="tl">${title}${go('finished')}</span>
     ${big(String(count(fresh)), `<small>${updates} updates you asked for</small>`)}
-    <ul class="ls">${fresh.slice(0, 3).map(finishedRow).join('')}</ul></button>`;
+    <ul class="ls">${newest.slice(0, 3).map(finishedRow).join('')}</ul></button>`;
 }
 
 function machinesTile(): string {
@@ -77,7 +79,7 @@ export function renderOverview(root: HTMLElement): void {
   const finished = `Finished since ${sinceWord(snapshot().settings.homeSeenAt)}`;
   const names: Record<Filter, string> = { running: 'Running now', finished, machines: 'Machines' };
   const tiles = `<div class="tiles">${waitingTile()}${runningTile()}${finishedTile(g.fresh, finished)}${machinesTile()}</div>`;
-  const filt = f ? `<div class="filt">Showing <b>${names[f]}</b><button type="button" class="lnk" data-tile="${f}">Show everything</button></div>` : '<div class="filt"></div>';
+  const filt = f ? `<div class="filt">Showing <b>${names[f]}</b><button type="button" class="lnk t" data-tile="${f}">Show everything</button></div>` : '<div class="filt"></div>';
   const head = homeHead('Overview', f === 'running' || f === 'machines' ? '' : sortToggle());
   paint(root, `<div class="hpane">${head}${tiles}${filt}<div class="feed">${feedHtml(g, f ?? undefined)}</div></div>`);
 }

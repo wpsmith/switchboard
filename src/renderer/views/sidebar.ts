@@ -49,6 +49,8 @@ async function checkMachine(id: MachineId): Promise<void> {
   refresh();
 }
 
+/** A waiting row's end: the clock, or "failed" for a failed turn (the home mockup's sidebar). */
+const askEnd = (a: Ask): string => (a.kind === 'failure' ? '<span class="tag fail">failed</span>' : clock(a.since));
 const still = (id: MachineId): string => (checked.has(id) ? `<span class="still" role="status">${esc(checked.get(id))}</span>` : '');
 const signInButtons = (id: MachineId): string =>
   `<span class="macts"><button class="chip" data-signin="${esc(id)}">Sign in to AWS</button><button class="chip ghost" data-check="${esc(id)}">I've signed in</button></span>`;
@@ -190,7 +192,7 @@ export function renderSidebar(root: HTMLElement): void {
           // Clicking a review ask opens its review tab directly (prototype marker 3).
           const rv = a.kind === 'review' ? snap.reviews.find((r) => r.sessionId === s.id && r.listening) : undefined;
           return `<button class="item" data-go="${esc(s.id)}" data-ask="${esc(a.id)}"${rv ? ` data-rv="${esc(rv.id)}"` : ''}>
-      <span class="top"><span class="dot ${dotClass(s)}"></span>${where(s, label(s.machine))}<span class="name">${esc(s.name)}</span>${s.machine !== 'local' ? `<span class="mlabel">${esc(label(s.machine))}</span>` : ''}<span class="end">${clock(a.since)}</span></span>
+      <span class="top"><span class="dot ${dotClass(s)}"></span>${where(s, label(s.machine))}<span class="name">${esc(s.name)}</span>${s.machine !== 'local' ? `<span class="mlabel">${esc(label(s.machine))}</span>` : ''}<span class="end">${askEnd(a)}</span></span>
       <span class="snip">${esc(stripMarkdown(a.question))}</span>
     </button>`;
         })
@@ -215,7 +217,7 @@ export function renderSidebar(root: HTMLElement): void {
         const sel = v?.kind === 'session' && v.id === s.id;
         const oldest = asks.find((a) => a.sessionId === s.id);
         const n = unreadCount(s, sel && v.tab === 'thread');
-        const end = oldest ? clock(oldest.since) : n ? `<span class="unread">${n}</span>` : `<span class="when">${agoShort(minsSince(s.lastActivity))}</span>`;
+        const end = oldest ? askEnd(oldest) : n ? `<span class="unread">${n}</span>` : `<span class="when">${agoShort(minsSince(s.lastActivity))}</span>`;
         return swipeRow(s, `<button class="item compact ${sel ? 'sel' : ''}" data-go="${esc(s.id)}">
         <span class="top"><span class="dot ${dotClass(s)}"></span>${where(s, M.label)}<span class="name ${n || oldest ? '' : 'dim'}">${esc(s.name)}</span><span class="end">${end}</span></span>
       </button>`);
