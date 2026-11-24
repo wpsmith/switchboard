@@ -6,6 +6,7 @@ import { ROLE_WORDS } from '../../shared/search.js';
 import { esc } from '../format.js';
 import { hhmm } from '../format.js';
 import { rows as buildRows } from './state.js';
+import { restoreAgent } from '../views/trash.js';
 
 const SNIPPET_LENGTHS: Record<SearchForm, number> = {
   full: 160,
@@ -92,7 +93,7 @@ export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot)
       html += renderHitRow(hit, group, snippetLen, isSelected, i);
     } else if (row.type === 'more') {
       const group = st.results.groups[row.groupIdx];
-      html += `<button class="more" data-expand="${esc(group.sessionId)}">${row.remaining} more in ${esc(getSessionName(group.sessionId, snap))}</button>`;
+      html += `<button class="more" role="option" id="r-${i}" aria-selected="${isSelected}" data-expand="${esc(group.sessionId)}">${row.remaining} more in ${esc(getSessionName(group.sessionId, snap))}</button>`;
     }
   }
 
@@ -237,6 +238,7 @@ function renderGroupHead(group: SearchGroup, session: any, snap: Snapshot): stri
 
   if (isRemoved) {
     html += `<span class="tag rm">Removed</span>`;
+    html += `<button class="restore" data-restore="${esc(group.sessionId)}">Restore</button>`;
   }
 
   if (isRemote) {
@@ -364,4 +366,9 @@ function getMachineLabel(id: MachineId, snap: Snapshot): string {
 function getSessionName(id: string, snap: Snapshot): string {
   const session = snap.sessions.find(s => s.id === id);
   return session?.name ?? 'Unknown';
+}
+
+export function handleRestore(target: HTMLElement): void {
+  const id = target.getAttribute('data-restore');
+  if (id) restoreAgent(id);
 }

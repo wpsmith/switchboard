@@ -167,4 +167,44 @@ describe('search state pure functions', () => {
       expect(recent).toEqual(['test']);
     });
   });
+
+  describe('rows with more', () => {
+    it('includes more row when hits exceed limit', () => {
+      const mockGroup: SearchGroup = {
+        sessionId: 'session1',
+        machine: 'local',
+        removed: false,
+        best: 10,
+        latest: Date.now(),
+        hits: Array.from({ length: 5 }, (_, i) => ({
+          key: `hit-${i}`,
+          sessionId: 'session1',
+          machine: 'local',
+          source: 'message' as const,
+          role: 'you' as const,
+          ts: Date.now(),
+          score: 10,
+          snippet: { text: 'test', ranges: [], before: false, after: false },
+          itemId: `item-${i}`,
+        })),
+      };
+
+      const results: SearchResults = {
+        id: 1,
+        groups: [mockGroup],
+        removedHits: 0,
+        capped: false,
+        machines: {},
+      };
+
+      const r = rows(results, new Set(), 'full');
+      const moreRow = r.find(row => row.type === 'more');
+
+      expect(moreRow).toBeDefined();
+      expect(moreRow?.type).toBe('more');
+      if (moreRow?.type === 'more') {
+        expect(moreRow.remaining).toBe(2); // 5 total, showing 3
+      }
+    });
+  });
 });
