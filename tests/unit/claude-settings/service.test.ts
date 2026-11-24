@@ -11,6 +11,21 @@ import { hashText } from '../../../src/main/claude-settings/write';
 import type { ClaudeEvent } from '../../../src/shared/ipc';
 import type { Session } from '../../../src/shared/types';
 
+// The service's own save can return later than the watcher's debounce (a slow read-back or prune); `slow` holds the
+// return back by that much, around the real write.
+const slow = vi.hoisted(() => ({ ms: 0 }));
+vi.mock('../../../src/main/claude-settings/write', async (importOriginal) => {
+  const m = await importOriginal<typeof import('../../../src/main/claude-settings/write')>();
+  return {
+    ...m,
+    writeSettingsFile: async (...a: Parameters<typeof m.writeSettingsFile>) => {
+      const r = await m.writeSettingsFile(...a);
+      await new Promise((res) => setTimeout(res, slow.ms));
+      return r;
+    }
+  };
+});
+
 const BUNDLED = path.resolve(import.meta.dirname, '../../../resources/schemas');
 
 let tmp: string, paths: AppPaths, project: string, events: ClaudeEvent[], svc: ClaudeSettingsService;
@@ -38,6 +53,7 @@ beforeEach(() => {
   svc = new ClaudeSettingsService({ paths, sessions: async () => [session(project)], schemas, emit: (e) => events.push(e) });
 });
 afterEach(() => {
+  slow.ms = 0;
   svc.stop();
   vi.unstubAllEnvs();
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -81,6 +97,15 @@ test('untrusted paths: a save outside the list writes nothing, and the reads rej
   await expect(svc.api.readBackup(outside, outside)).rejects.toThrow();
   await expect(svc.api.readBackup(paths.claudeSettings, '../../x')).rejects.toThrow();
   await expect(svc.api.readBackup(paths.claudeSettings, outside)).rejects.toThrow();
+  // Only the listed string itself: not a `..` spelling, another case (APFS ignores it), or a symlink to a listed file.
+  const link = path.join(tmp, 'link.json');
+  fs.symlinkSync(paths.claudeSettings, link);
+  for (const p of [`${project}/x/../.mcp.json`, paths.claudeSettings.replace('/.claude/', '/.CLAUDE/'), link]) {
+    await expect(svc.api.saveSettingsFile(p, '{}', null, false)).resolves.toMatchObject({ ok: false, reason: 'not-listed' });
+    await expect(svc.api.openSettingsFile(p)).rejects.toThrow();
+    await expect(svc.api.listBackups(p)).rejects.toThrow();
+  }
+  expect(fs.readFileSync(path.join(project, '.mcp.json'), 'utf8')).toBe('{ "mcpServers": {} }\n');
 });
 
 test('a save backs the file up, and listBackups and readBackup find it', async () => {
@@ -113,6 +138,32 @@ test("the service's own save emits none", async () => {
   expect(await svc.api.saveSettingsFile(paths.claudeSettings, '{}\n', f.hash, false)).toMatchObject({ ok: true });
   await sleep(600);
   expect(events).toEqual([]);
+});
+
+test("the service's own save emits none, even when it returns after the debounce", async () => {
+  slow.ms = 500;
+  const f = await svc.api.openSettingsFile(paths.claudeSettings);
+  expect(await svc.api.saveSettingsFile(paths.claudeSettings, '{}\n', f.hash, false)).toMatchObject({ ok: true });
+  await sleep(400);
+  expect(events).toEqual([]);
+});
+
+test('a save whose text is not a string is refused and writes nothing', async () => {
+  const f = await svc.api.openSettingsFile(paths.claudeSettings);
+  const before = fs.readFileSync(paths.claudeSettings, 'utf8');
+  for (const bad of [['{}'], new Uint8Array([123, 125]), { a: 1 }, null]) {
+    await expect(svc.api.saveSettingsFile(paths.claudeSettings, bad as unknown as string, f.hash, false)).resolves.toMatchObject({ ok: false });
+  }
+  expect(fs.readFileSync(paths.claudeSettings, 'utf8')).toBe(before);
+});
+
+test('an older backup beside the user file that is a symlink is neither listed nor read', async () => {
+  const secret = path.join(tmp, 'secret');
+  write(secret, 'private');
+  const link = `${paths.claudeSettings}.switchboard-backup-1`;
+  fs.symlinkSync(secret, link);
+  expect(await svc.api.listBackups(paths.claudeSettings)).toEqual([]);
+  await expect(svc.api.readBackup(paths.claudeSettings, link)).rejects.toThrow();
 });
 
 test('an atomic replace (temp file, then rename over it) emits one', async () => {

@@ -43,7 +43,8 @@ function watchTarget(p: string): { dir: string; name: string } | null {
 
 export class ClaudeSettingsService {
   readonly api: Omit<ClaudeFilesApi, 'onClaudeEvent'>;
-  private watched: { path: string; hash: string | null; armed: boolean; stop: () => void } | null = null;
+  /** `saving`: the hash a save in flight writes, which the watcher's check takes as known. */
+  private watched: { path: string; hash: string | null; saving: string | null; armed: boolean; stop: () => void } | null = null;
 
   constructor(private readonly o: { paths: AppPaths; sessions: () => Promise<Session[]>; schemas: SchemaCache; emit: (e: ClaudeEvent) => void; now?: () => Date }) {
     const providers = [claudeCodeProvider({ paths: o.paths, sessions: o.sessions }), claudeDesktopProvider({ paths: o.paths })];
@@ -80,10 +81,15 @@ export class ClaudeSettingsService {
       saveSettingsFile: async (p, text, baseHash, saveAnyway) => {
         const ref = await listed(p);
         if (!ref) return { ok: false, reason: 'not-listed', message: `${path.basename(p)} isn't one of the listed settings files.` };
+        // The renderer is untrusted: fs.writeFile also takes an array or bytes, which checkText would see joined differently.
+        if (typeof text !== 'string') return { ok: false, reason: 'write', message: 'The text to save must be a string.' };
+        // The app's own save isn't a change on disk, even when the watcher's check runs before the save returns.
+        const w = this.watched?.path === ref.path ? this.watched : null;
+        if (w) w.saving = hashText(text);
         const r = await writeSettingsFile(ref, text, baseHash, { saveAnyway, backupsDir: paths.backupsDir, rulePattern: schemas.rulePattern(), now: o.now });
-        // The app's own save isn't a change on disk. A file the save just created in a new folder gets its watcher now.
-        const w = this.watched;
-        if (r.ok && w?.path === ref.path) {
+        if (w) w.saving = null;
+        // A file the save just created in a new folder gets its watcher now.
+        if (r.ok && w && this.watched === w) {
           if (w.armed) w.hash = r.hash;
           else this.watch(ref.path, r.hash);
         }
@@ -101,7 +107,7 @@ export class ClaudeSettingsService {
   /** fs.watch on the real folder, filtered to the file's name and debounced; emits when the hash moves off the known one. */
   private watch(p: string, hash: string | null): void {
     this.unwatch();
-    const w = { path: p, hash, armed: false, stop: () => {} };
+    const w = { path: p, hash, saving: null as string | null, armed: false, stop: () => {} };
     this.watched = w;
     const target = watchTarget(p);
     if (!target) return; // ponytail: a file whose folder is missing isn't watched until a save creates it
@@ -112,6 +118,7 @@ export class ClaudeSettingsService {
           const h = text === null ? null : hashText(text);
           if (this.watched !== w || h === w.hash) return;
           w.hash = h;
+          if (h === w.saving) return;
           this.o.emit({ kind: 'changed', path: p, hash: h });
         },
         (e) => console.warn('claude-settings: reading', p, code(e))
