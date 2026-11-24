@@ -109,9 +109,16 @@ function summarize(m) {
   return `${m.size} file${m.size === 1 ? '' : 's'}: ${[...changed, ...related, ...globs].join('; ')}`;
 }
 
+// The order steps run in, whatever order they're added in: the build before int, because cli.int.test.ts runs the
+// built out/cli; a model-only int step right after int.
+export const ORDER = ['typecheck', 'unit', 'build', 'int', 'int-model', 'e2e', 'accept'];
+// Integration files that run what `npm run build` makes, so selecting one adds the build.
+export const INT_NEEDS_BUILD = ['tests/integration/cli.int.test.ts'];
+const ordered = (list) => list.sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]));
+
 export function steps(p) {
   const files = (s) => [...p[s].keys()].filter((f) => fs.existsSync(path.join(ROOT, f)));
-  if (p.full) return [
+  if (p.full) return ordered([
     ['typecheck', ['npm', 'run', 'typecheck']],
     ['unit', ['npm', 'test'], true],
     ['int', ['npx', 'vitest', 'run', '--config', 'vitest.int.config.ts', ...VITEST_RETRY], true],
@@ -119,17 +126,17 @@ export function steps(p) {
     ['build', ['npm', 'run', 'build'], true],
     ['e2e', ['npx', 'playwright', 'test', '--project=e2e', ...PW_RETRY], true],
     ['accept', ['npx', 'playwright', 'test', '--project=accept', ...PW_RETRY], true],
-  ];
+  ]);
   const out = [['typecheck', ['npm', 'run', 'typecheck']]];
   // ponytail: a small unit selection skips the gate lock; only the whole unit suite counts as heavy.
   if (files('unit').length) out.push(['unit', ['npx', 'vitest', 'run', ...files('unit')]]);
   const int = files('int').filter((f) => !MODEL_INT.includes(f));
   if (int.length) out.push(['int', ['npx', 'vitest', 'run', '--config', 'vitest.int.config.ts', ...VITEST_RETRY, ...int], true]);
   if (files('int').some((f) => MODEL_INT.includes(f))) out.push(['int-model', INT_MODEL, true]);
-  if (p.build) out.push(['build', ['npm', 'run', 'build'], true]);
+  if (p.build || files('int').some((f) => INT_NEEDS_BUILD.includes(f))) out.push(['build', ['npm', 'run', 'build'], true]);
   if (files('e2e').length) out.push(['e2e', ['npx', 'playwright', 'test', '--project=e2e', ...PW_RETRY, ...files('e2e')], true]);
   if (files('accept').length) out.push(['accept', ['npx', 'playwright', 'test', '--project=accept', ...PW_RETRY, ...files('accept')], true]);
-  return out;
+  return ordered(out);
 }
 
 // The FLAKY: lines for what the flaky reporter wrote: each test once, in the order it passed on a retry.
