@@ -1,10 +1,10 @@
 # Switchboard: colour palettes, light and dark, and custom palettes — design
 
-Date: 2026-11-23. The ten palettes and the Appearance screen were approved by the first user 2026-11-23 in Lavish ("design approved"). The custom palette editor (section 5.9) is **pending the user's review of the editor screen**. Builds on the main design (`2026-11-19-agent-inbox-design.md`, "the main spec", section 6.11 light and dark) and the settings modal being built on branch `settings-modal`.
+Date: 2026-11-23. The ten palettes and the Appearance screen were approved by the first user 2026-11-23 in Lavish ("design approved"), and the palette editor with them ("Consider palette designer approved when the latest design completes"). Builds on the main design (`2026-11-19-agent-inbox-design.md`, "the main spec", section 6.11 light and dark) and the settings modal being built on branch `settings-modal`.
 
-Mockup: `docs/designs/color-palettes.html` on branch `palette-design` (commit `39bc30e`). Its `PALETTES` constant is the palette data, token for token. Where this document and the mockup disagree, this document wins.
+Mockup: `docs/designs/color-palettes.html` on branch `palette-design` (commit `2dc637a`). Its `PALETTES` constant is the palette data, token for token; its editor code (`DERIVE`, `GROUPS`, `LABELS`, `ROWPAIRS`, `editorHTML`, `importText`, `editorAct`) is the editor's behaviour and copy. Where this document and the mockup disagree, this document wins.
 
-The user's words: "New feature: create 10 different design palettes for a user to choose between, all with a light and dark experience." "Show lavish design screens for the color palettes." "Also, add a settings screen for someone to create their own palette." On the mockup: "design approved".
+The user's words: "New feature: create 10 different design palettes for a user to choose between, all with a light and dark experience." "Show lavish design screens for the color palettes." "Also, add a settings screen for someone to create their own palette." On the mockup: "design approved". Then: "Consider palette designer approved when the latest design completes."
 
 ## 1. Why
 
@@ -26,6 +26,7 @@ Switchboard has one palette, in a light and a dark version that follow macOS (ma
 - A palette per machine, per window or per agent (mockup question 9: one app-wide choice).
 - A "Fix contrast" button in the editor (question 7: not in the first version).
 - Recolouring Monaco (the Claude settings editor keeps its own light and dark themes; it follows the mode) or the review web view (a Lavish page with its own styles).
+- A "Below AA" note on palette cards (question 6 offers it as optional; the approved cards don't have it).
 - Recolouring the app's bundle icon in Finder and Launchpad. The Dock icon follows only while the app runs (5.7).
 
 **Anti-goals: failure even if it works**
@@ -38,12 +39,12 @@ Switchboard has one palette, in a light and a dark version that follow macOS (ma
 ## 3. Constraints and facts found
 
 - **Colour today** (`src/renderer/styles.css` lines 9–48): every colour is a custom property on `:root`, 59 colour tokens plus `--ui` and `--mono`; a `@media (prefers-color-scheme: dark)` block overrides 53 of them. `tests/unit/renderer/contrast.test.ts` reads the file, checks 13 text pairs at 4.5:1 in both modes, and fails on any literal colour outside the variable definitions.
-- **The mockup's `PALETTES`** holds all 59 tokens for light and dark in each palette. Palette 1 is today's values with three light-mode fixes (5.1). Checked while writing this spec: every palette passes the 13 pairs plus `--teal` on `--teal-soft` at its bar, both modes.
+- **The mockup's `PALETTES`** (the same in `39bc30e` and `2dc637a`) holds all 59 tokens for light and dark in each palette. Palette 1 is today's values with three light-mode fixes (5.1). Checked while writing this spec: every palette passes the 13 pairs plus `--teal` on `--teal-soft` at its bar, both modes.
 - **Mode today**: `nativeTheme.themeSource` stays `'system'` (`src/main/index.ts:67`). `windowBackground()` picks `#181B20` or `#FFFFFF` before the page paints. Monaco reads `prefers-color-scheme` (`src/renderer/claude/monaco.ts:45`). `tests/e2e/theme.spec.ts` stands in for a system change by setting `nativeTheme.themeSource` from the test.
 - **The main window shows at once** (`show: !BACKGROUND`, no `ready-to-show` wait), so the palette must be in the page before its first paint, not after the first Snapshot.
 - **Panels** are their own `BrowserWindow`s with their own sandboxed preload (`src/preload/panel.ts`); a sandboxed preload can't share a chunk with the other preload, so the two can't import a common module (comment in `panel.ts`).
 - **Both pages' CSP** allow `style-src 'self' 'unsafe-inline'`.
-- **Settings**: `settings.json` at `~/Library/Application Support/Switchboard/User/settings.json`, flat dotted keys declared in `BUILTIN_SETTINGS` (`src/main/config/schema.ts`), with types `boolean | string | number | enum | map`. A value of the wrong type is a warning and the default is used. `SettingsStore.update` writes only changed keys and removes a key equal to its default. Core and FakeCore apply a patch with `deepMerge`, where a `null` inside a map is kept as `null`.
+- **Settings**: `settings.json` at `~/Library/Application Support/Switchboard/User/settings.json`, flat dotted keys declared in `BUILTIN_SETTINGS` (`src/main/config/schema.ts`), with types `boolean | string | number | enum | map`; there's no list type yet. A value of the wrong type is a warning and the default is used. `SettingsStore.update` writes only changed keys and removes a key equal to its default. Core and FakeCore apply a patch with `deepMerge`, which replaces an array whole. All settings (`src/renderer/views/all-settings.ts`) shows a `map` as read-only JSON with no Reset.
 - **The settings modal** (branch `settings-modal`, not merged yet): `SCREENS` and `SCREEN_ARG` in `src/renderer/views/settings-modal.ts`, `SETTINGS_KINDS` in `src/renderer/router.ts`. A screen is an ordinary registered view drawn in the modal's pane, redrawn on every Snapshot.
 - `src/renderer/views/palette.ts` is the **command palette**. Colour palette code uses the word "appearance" in file names to stay clear of it.
 
@@ -78,7 +79,7 @@ Switchboard has one palette, in a light and a dark version that follow macOS (ma
 - **Data**: each palette's `light` and `dark` token maps are copied verbatim from the mockup's `PALETTES` (commit `39bc30e`), 59 tokens each, token names without the `--`.
 - **Palette 1 fixes** (question 5, accepted): light `--late` `#BA3E0C` → `#AB2C39`, light `--late-line` `#F6C9B0` → `#F6C9C2` (today's light waiting and late are 0.002 apart in OKLab for deuteranopia), light `--teal-soft` `#E1F2F0` → `#E6F7F5` (teal on it is 4.37:1 today, 4.6:1 after). Dark is unchanged. These land in `styles.css` too.
 - **Shared by all palettes** as the mockup has them: traffic lights, `--scrim`/`--on-scrim`, shadows, the black/white alpha overlays; `--folder` stays blue.
-- **Bars**: 4.5:1 for every palette's text pairs; 7:1 for `contrast`. Colour-blind separation between `teal`, `wait` and `late` (Machado 2009, severity 1, OKLab distance): at least 0.06 for protanopia and deuteranopia, 0.04 for tritanopia.
+- **Bars**: 4.5:1 for every palette's text pairs; 7:1 for `contrast`. Colour-blind separation between `teal`, `wait` and `late` (Machado 2009, severity 1, OKLab distance): at least 0.06 for typical vision, protanopia and deuteranopia, 0.04 for tritanopia.
 - Keep all ten (question 4).
 
 ### 5.2 Settings
@@ -87,10 +88,10 @@ Switchboard has one palette, in a light and a dark version that follow macOS (ma
 |---|---|---|---|
 | `appearance.palette` | string | a built-in id, or a custom palette's id | `"switchboard"` |
 | `appearance.mode` | enum | `"system"`, `"light"`, `"dark"` | `"system"` |
-| `appearance.markFollowsAccent` | boolean | | `false` (question 2) |
-| `appearance.customPalettes` | map | id → custom palette (5.10) | `{}` |
+| `appearance.markFollowsAccent` | boolean | | `true` (question 2, the user's call in review) |
+| `appearance.customPalettes` | list | custom palettes (5.10) | `[]` |
 
-- Category `Appearance`, so All settings lists them too.
+- Category `Appearance`, so All settings lists them too. `list` is a new setting type: it fits any array, and All settings shows it as read-only JSON with no Reset, as it does a `map`.
 - An unknown or deleted palette id falls back to `switchboard`. It isn't a warning: a hand-typed id that matches nothing just shows Switchboard selected.
 - One app-wide choice (question 9).
 
@@ -120,8 +121,8 @@ They follow the palette and the mode (question 1, accepted), by the same preload
 ### 5.7 Logo mark follows the accent
 
 - New tokens in `styles.css` `:root`: `--mark-accent: var(--teal); --mark-dot: var(--mark-wait); --brand-tile: var(--brand)`. `.mark .cable` and `.mark .plug` use `--mark-accent`, `.mark .wait` uses `--mark-dot`, `.ntf .ic` uses `--brand-tile`.
-- Main's CSS sets them per mode: **on** → `var(--teal)`, `var(--mark-wait)`, `var(--brand)`; **off** → palette 1's `teal`, `mark-wait` and `brand` for that mode, so the mark stays Switchboard teal in every palette.
-- **The Dock icon** while the app runs: with the switch on, the renderer draws `build/icon.svg` with its two cable teals (`#3DBDB0`, `#0E7C74`) replaced by the palette's dark and light `teal`, and hands main a PNG for `app.dock.setIcon`. Turning the switch off draws it with palette 1's teals, which is the bundle icon. With the switch off from launch, nothing is drawn. Not in test runs (no Dock).
+- Main's CSS sets them per mode: **on** (the default) → `var(--teal)`, `var(--mark-wait)`, `var(--brand)`; **off** → palette 1's `teal`, `mark-wait` and `brand` for that mode, so the mark stays Switchboard teal in every palette.
+- **The Dock icon** while the app runs: with the switch on, the renderer draws `build/icon.svg` with its two cable teals (`#3DBDB0`, `#0E7C74`) replaced by the palette's dark and light `teal`, and hands main a PNG for `app.dock.setIcon`. Turning the switch off draws it with palette 1's teals, which is the bundle icon. Nothing is drawn while the icon would still look like the bundle icon (Switchboard in use, or the switch off, since launch). Not in test runs (no Dock).
 
 ### 5.8 The Appearance screen
 
@@ -130,99 +131,136 @@ A screen in the settings modal, listed after Notifications: `{ kind: 'appearance
 - Heading "Appearance".
 - **Mode**, hint "Match system follows the macOS appearance, live, as the app does today." Three buttons: "Light", "Dark", "Match system".
 - **Palette**, hint "Every palette has a light and a dark version, and keeps waiting (amber) and over an hour (red) apart from the accent." Ten cards in a radio group labelled "Palette": a mini window in the palette and the mode in effect, the name with a check when chosen, six swatches (`win`, `side`, `ink`, `teal`, `wait`, `late`). Under each, "Duplicate and edit" (5.9).
-- **Your palettes**, hint "Palettes you make. They are saved in settings.json, and can be exported and imported as JSON." Custom cards (in the same radio group) with "Edit" under each, and "Below AA" on a card whose palette fails a text pair in either mode (question 6). Then a "New palette" card, "Starts as a copy of {current palette's name}", with "Import JSON…" under it.
+- **Your palettes**, hint "Palettes you make or import; add as many as you like. Yours can be edited and deleted; the ten built-in ones can only be duplicated." Custom cards (radios in the same group) with "Edit" and "Delete" under each. Then a "New palette" card, "Starts as a copy of {current palette's name}", with "Import JSON…" under it.
 - **Logo mark follows the accent**, a switch, hint "On: the patch-cable mark in the title bar, the Dock icon's badge tile and the notification panel's tile take the palette's accent. Off: they stay Switchboard teal in every palette." Beside it, the mark drawn both ways, labelled "On" and "Off".
 - Each choice writes at once through `updateSettings({ appearance: { … } })`; there's no Save on this screen.
 - The cards are native radio inputs, so arrow keys move the choice.
 
-### 5.9 The palette editor — pending the user's review of the editor screen
+### 5.9 The palette editor
 
-The editor is its own screen under Appearance: `{ kind: 'appearance', edit: id, from?: id }`. The mockup's editor (being added to `docs/designs/color-palettes.html` by another agent) gives the layout and copy; until the user has reviewed it, this section is the direction, not a contract.
+Its own screen under Appearance: `{ kind: 'appearance', edit: … }`, with a live preview beside the controls. Layout and copy from the mockup's `editorHTML` (commit `2dc637a`).
 
-- **Open**: "Duplicate and edit" on a built-in (a copy named "{name} copy"), "New palette" (a copy of the current palette), "Edit" on a custom one. Heading "New palette" or "Edit palette", with "‹ Appearance" to go back.
-- **Name** (required, at most 40 characters), "Based on {name}".
-- **Light and dark separately**: an "Editing" switch, Light | Dark, hint "Light and dark are separate sets; edit each."
-- **Grouped by meaning**: six groups, each with its base colours (a native colour input and a hex field) and the AA checks for the pairs each base takes part in, shown beside it:
-  - Background & surfaces: `page`, `win`, `side`, `card`, `field`.
-  - Text: `ink`, `ink-2`, `ink-3`.
-  - Accent: `teal`, `on-teal`.
-  - Waiting: `wait`.
-  - Over an hour: `late`.
-  - Focus & lines: `line`.
-- **Derived tokens** are listed under their group, marked "auto". Changing a base recomputes the auto tokens it feeds, using the mockup's `DERIVE` formulas (OKLab mixes). Overriding one pins it, and "auto" puts it back. A duplicate keeps the original's tuned values until a base they come from changes (question 8).
-- **Advanced**: "Advanced: every token (59)", every token, including the shared overlays and shadows.
-- **Checks warn, never block** (question 6): a summary of text pairs below AA (4.5:1) in the mode being edited, a note when the other mode has any, and "Too close" when accent, waiting and late fall under the colour-blind bars of 5.1. Saving is always allowed.
-- **Live preview**: a scaled window in the draft palette and the mode being edited, with Home feed and Open thread views. Only the preview changes while editing; the app changes on save.
-- **Save** ("Save and use" for a new palette): writes the palette to `appearance.customPalettes`; a new one also becomes `appearance.palette`. **Revert** goes back to the saved version, or to where editing started. **Delete** (custom only) asks inline, "Delete “{name}”?" with Delete and Keep. Deleting the chosen palette chooses the one it was based on, or Switchboard.
-- **Drafts survive redraws.** Each Snapshot redraws the screen; the draft lives in the view's module state, and only the parts that follow the colours are updated, never the inputs (a native colour picker would close). Leaving the editor keeps the draft in memory until it's saved or reverted, or the app quits; opening the same palette again resumes it.
-- **Export JSON** shows the palette as JSON in a read-only box with a "Copy" button. **Import JSON** takes pasted text or a chosen `.json` file (at most 256 KB) in the export format. Tokens it leaves out come from the palette it's based on, unknown tokens are ignored, invalid values are skipped, and the message says how many of each. An import opens in the editor as unsaved.
+**Opening it**
+- "Duplicate and edit" under a built-in card, and "New palette" (a copy of the palette in use), open a **new** palette: named "{name} copy", based on the palette copied (a copy of a custom palette is based on what that one was based on), with the copy's tokens and overrides.
+- "Edit" under a custom card opens that palette as it was saved.
+- "Import JSON…" opens a new palette with the Import box open, named "Imported palette".
+- The header: "‹ Appearance" (back), "/", then "New palette" or "Edit palette", and a close button. Back and close discard unsaved changes, as the mockup does.
+
+**The top**
+- "Name", a text field (at most 40 characters), then "Based on {name}". Save is disabled while the name is blank.
+- "Editing", a Light | Dark switch, hint "Light and dark are separate sets; edit each." It starts on the mode in effect.
+
+**The colours, grouped by meaning** (the mockup's `GROUPS`, `LABELS`):
+
+| Group | Hint | Base colours | Worked out from them |
+|---|---|---|---|
+| Background & surfaces | The page, window, sidebar, cards and fields. Fills and tints follow them. | page, win, side, card, field | bar-2, fill, fill-2, fill-3, rv-page, col, conn, todo-bg, field-off, mark-jack, panel |
+| Text | Three strengths of text. Code blocks and idle dots follow. | ink, ink-2, ink-3 | on-ink, code-bg, code-ink, idle, off-ring, send-off |
+| Accent | Buttons, links, the selection, running dots. | teal, on-teal | teal-soft, col-now, brand |
+| Waiting | Waiting on you: amber-ish, and clearly apart from the accent. | wait | wait-soft, wait-line, mark-wait |
+| Over an hour | An ask waiting more than an hour, and failures: red-ish, apart from waiting. | late | late-soft, late-line, failed-bg |
+| Focus & lines | Dividers, field borders and the keyboard focus ring. | line | divider, field-line, dash, focus |
+
+- Each base row: a native colour input, a hex field, the label (Page, Window, Sidebar & title bar, Cards, Fields & chips, Text, Secondary text, Quiet text, Accent, Text on accent, Waiting, Over an hour, Lines) with its `--token`, and an AA chip for each pair the base takes part in (the mockup's `ROWPAIRS`): "{fg} on {bg} {ratio} ✓ AA" or "✗ below AA".
+- Under the base rows, "Worked out from these (auto unless you override)": each derived token with its swatch, value, "auto" (titled "Worked out from {from}"), and "Override". An overridden one has inputs and "Back to auto", which recomputes it.
+- **Re-deriving**: setting a token recomputes every derived token that isn't overridden and depends on it, directly or through another recomputed one, in `DERIVE` order (the mockup's `setTok`). Setting a derived token's value overrides it. A duplicate keeps the original's tuned values until a base they come from changes (question 8).
+- Hex tokens take `#rgb` or `#rrggbb` (normalised to `#RRGGBB`); the overlay tokens (palette 1 value not hex) also take `rgb(…)`/`rgba(…)` and have a wide text field and no colour input. A value that doesn't fit is marked invalid and changes nothing.
+- **Advanced**: a `<details>`, "Advanced: every token (59)", hint "Everything the app declares, including the shared overlays and shadows. Rows marked auto follow their base colour." Every token in `TOKENS` order: base tokens with inputs, the rest as their auto/override rows.
+
+**Checks: warn, never block** (question 6), above the groups:
+- "✓ All 14 text pairs pass AA (4.5:1) in {mode}." or "{n} text pair(s) below AA" with each pair and ratio, then "You can still save."
+- "{Dark|Light} has {n} below AA", "Switch to it to see where.", when the other mode fails any.
+- "Too close": "{A} and {B} may look alike with {typical vision, protanopia, …}. Waiting and late still differ by label and clock, and you can still save." for any of accent/waiting, accent/late, waiting/late under 0.06 (0.04 for tritanopia) for typical vision or a kind of colour blindness. Names: "the accent", "waiting", "over an hour".
+- No "Fix contrast" button (question 7).
+
+**Live preview**: "Live preview, {mode}", with a "Home feed" | "Open thread" switch. A scaled mock window (title bar, sidebar, and the home feed or a thread, with the mockup's sample content) drawn in the draft's tokens for the mode being edited. Only the preview follows the draft; the app changes on save.
+
+**The footer**
+- "Save and use" until the palette is saved, then "Save". Saving writes it to `appearance.customPalettes` and makes it `appearance.palette`; the message reads "Saved. It is the palette in use now."
+- "Revert", enabled when there are unsaved changes: back to the saved version ("Back to the saved version.") or, never saved, to where editing started ("Back to where you started.").
+- "Delete" (saved custom palettes only) asks inline: "Delete “{name}”?", "Delete", "Keep". Deleting returns to Appearance; if it was the palette in use, the one it was based on is chosen, or Switchboard.
+- "Export JSON" toggles a box: hint "The palette as JSON, with the same token names as the built-in palettes. Paste it into settings.json under "appearance.customPalettes": [ … ], or share it.", a "Download {slug}.json" link, and the JSON read-only.
+- "Import JSON" toggles a box: hint "Paste a palette's JSON (one exported here, or an entry from appearance.customPalettes), or choose a file. Tokens it leaves out come from the palette it is based on; unknown ones are ignored.", a text area, a file chooser (`.json`), "Import" and "Cancel".
+
+**Import rules** (the mockup's `importText`)
+- Accepts a palette object, an array of them (the first is taken), or an object holding `"appearance.customPalettes"` (likewise). Token names may carry a leading `--`. Files are read up to 256 KB.
+- Errors: "That isn't valid JSON: {parser message}" and "No palette found: expected an object with "light" and/or "dark" token sets."
+- Tokens left out come from `basedOn` (Switchboard if that isn't a built-in palette); unknown tokens are ignored; values that don't fit (as above) are skipped. Overrides naming a non-derived token are dropped. The name is cut to 40 characters, "Imported palette" if missing.
+- The message: "Imported “{name}”." then " Ignored {n} unknown: {list}." and " Skipped {n} invalid: {mode} {token}, …." when there are any, then " Save to keep it."
+- An import whose `id` matches a saved custom palette replaces that one on save; otherwise it's a new palette. Nothing is written until Save.
+
+**Redraws**: each Snapshot redraws the settings screen. The editor's draft lives in the view's module state, and a redraw only updates what follows the colours (swatches, values, chips, checks, preview), never the inputs, so typing and an open colour picker survive (the mockup's `updEditor`).
+
+**Deleting from a card**: "Delete" under a custom card on the Appearance screen removes it the same way, after the same inline "Delete “{name}”?" (section 8, call 2).
 
 ### 5.10 Custom palettes in settings.json
 
 ```jsonc
 "appearance.palette": "custom:night-shift",
-"appearance.customPalettes": {
-  "custom:night-shift": {
+"appearance.customPalettes": [
+  {
+    "id": "custom:night-shift",
     "name": "Night shift",
     "basedOn": "slate",
     "light": { "page": "#D4DDEA", "teal": "#39718F", … },
     "dark":  { "page": "#18202D", "teal": "#69B2CE", … },
     "overrides": { "light": ["teal-soft"], "dark": [] }
   }
-}
+]
 ```
 
-- **Ids**: `custom:` plus a slug of the name (`a-z`, `0-9`, `-`, at most 40 characters, `palette` if empty), with `-2`, `-3`… on a clash. An entry whose key doesn't match `^custom:[a-z0-9-]{1,40}$` is ignored.
-- **The same token names** as the built-ins, without `--`. The editor saves all 59 per mode; a hand-written entry may leave tokens out, and they come from `basedOn` (or Switchboard if that isn't a built-in).
-- **Validation, where values enter CSS** (`customToPalette`, used by main for the CSS and by the renderer for cards): a token whose palette 1 value is a hex colour accepts only `#rgb` or `#rrggbb`; the overlay tokens also accept `rgb(…)`/`rgba(…)` made of numbers only. Anything else falls back to the base palette's value. Unknown tokens are dropped. The name is at most 40 characters and is always escaped where it's drawn. An entry that isn't an object is ignored.
-- **Deleting** writes the entry as `null`; `SettingsStore.update` drops `null` entries from a map before writing, so `settings.json` never keeps them.
-- The editor's export is this entry plus its `id`.
+- **Ids**: `custom:` plus a slug of the name (lowercase; runs of other characters become `-`; at most 40 characters; `palette` if empty), with `-2`, `-3`… on a clash. An entry whose `id` doesn't match `^custom:[a-z0-9-]{1,40}$`, or repeats an earlier entry's id, is ignored.
+- **The same token names** as the built-ins, without `--`. The editor saves all 59 per mode and its overrides; a hand-written entry may leave tokens out, and they come from `basedOn` (or Switchboard if that isn't a built-in).
+- **Validation, where values enter CSS** (`customToPalette`, used by main for the CSS and by the renderer for the cards): a token whose palette 1 value is a hex colour accepts only `#rgb` or `#rrggbb`; the overlay tokens also accept `rgb(…)`/`rgba(…)` made of numbers only. Anything else falls back to the base palette's value. Unknown tokens are dropped. The name is at most 40 characters and always escaped where it's drawn. An entry that isn't an object is ignored.
+- **Saving and deleting** write the whole list (`updateSettings({ appearance: { customPalettes: [...] } })`); `deepMerge` replaces arrays, so a deleted entry is gone.
+- The export is the entry exactly as stored.
 
 ### 5.11 Code layout
 
 | File | What it holds |
 |---|---|
 | `src/shared/appearance.ts` | `TOKENS`, `PALETTES`, `appearanceOf`, `isColour`, `customToPalette`, `resolvePalette`, `paletteCss`, `customId`. Imported by main and the renderer, never by a preload. |
+| `src/main/config/schema.ts`, `src/renderer/views/all-settings.ts` | The `list` setting type. |
 | `src/main/appearance.ts` | Main's side: the `appearance:css` channel, `applyAppearance`, `windowBackground`. |
 | `src/preload/index.ts`, `src/preload/panel.ts` | The same five lines each: insert at load, swap on push. |
 | `src/renderer/views/appearance.ts` | The Appearance screen and its mini window. |
 | `src/renderer/colour.ts` | WCAG contrast, OKLab mix, `DERIVE`, colour-blind separation. Editor and card checks. |
+| `src/renderer/palette-json.ts` | Export and import (`exportJson`, `importJson`): pure, no DOM. |
 | `src/renderer/views/appearance-editor.ts` | The editor, drawn by the appearance view when `edit` is set. |
 | `src/renderer/dock-icon.ts` | Draws the Dock icon in the accent. |
 
 ### 5.12 Order of work
 
-1. Palette data and `styles.css` (the palette 1 fixes, mark tokens), contrast tests over every palette.
-2. Settings keys, resolve, CSS, validation.
-3. Main and preloads: launch without flash, live switching, panels.
-4. Dock icon.
-5. The Appearance screen (needs `settings-modal` merged).
-6. Colour maths.
-7. The editor, then import and export (after the user reviews the editor screen).
+The plan runs in waves; tasks in a wave touch different files and run in parallel.
+1. Palette data, `styles.css` (palette 1 fixes, mark tokens), contrast tests over every palette.
+2. Settings keys and the `list` type, resolve, CSS, validation · colour maths.
+3. Main and preloads (no flash, live, panels) · import and export functions.
+4. Dock icon · the Appearance screen (needs the `settings-modal` branch merged).
+5. The palette editor.
 
 ## 6. Testing
 
 - **Unit (Vitest)**:
   - `contrast.test.ts` extended: every palette, both modes, the 13 existing pairs plus `teal` on `teal-soft`, at 4.5:1 (7:1 for `contrast`); colour-blind separation at the bars in 5.1; `styles.css` `:root` and dark block equal `PALETTES[0]`; light deuteranopia separation of today's old `wait`/`late` is under 0.06 (why the fix).
   - `appearance.test.ts`: resolving, fallbacks, validation (every injection shape in 5.10), CSS shape, mark tokens on and off, ids.
-  - `settings-store.test.ts`: `null` map entries dropped on write.
-  - `colour.test.ts`: contrast, mix endpoints, derive, the editor's checks.
-- **E2E (Playwright, FakeCore)**, `tests/e2e/appearance.spec.ts`: launch with a fixture palette and dark mode, and the window background and first computed colours are that palette's; switch palette and mode live with no reload; a panel opened after a switch is in the new palette and mode; the Appearance screen's controls write the settings; the mark follows the accent when on and stays teal when off. The editor's e2e lands with the editor.
+  - Schema: the four keys, and the `list` type (an array fits; an object doesn't).
+  - `colour.test.ts`: mix endpoints, derive and re-derive, the editor's checks.
+  - `palette-json.test.ts`: the import rules of 5.9, export round trip.
+- **E2E (Playwright, FakeCore)**, `tests/e2e/appearance.spec.ts`: launch with a fixture palette and dark mode, and the window background and first computed colours are that palette's; switch palette and mode live with no reload; a panel opened after a switch is in the new palette and mode; the Appearance screen's controls write the settings; the mark follows the accent when on and stays teal when off. `tests/e2e/appearance-editor.spec.ts`: duplicate, edit light and dark separately, warnings that don't block, save and use, revert, delete, export and import, and a draft surviving a Snapshot redraw.
 - `theme.spec.ts` keeps passing unchanged.
 
 ## 7. Decided by the first user
 
 - Ten palettes, each light and dark, chosen in a new Appearance screen; the mockup approved as shown.
-- The mockup's recommended answers, accepted with the approval: panels follow palette and mode; logo mark follows the accent off by default; keep all ten; palette 1's three fixes; one app-wide choice in `settings.json`.
-- A settings screen to create your own palette (asked for; its screen is pending review).
+- The mockup's recommended answers, accepted with the approval: panels follow palette and mode; keep all ten; palette 1's three fixes; one app-wide choice in `settings.json`; custom palettes in `settings.json` as `appearance.customPalettes`, a list; saving allowed with warnings; no Fix contrast button; duplicates keep their tuned colours until a base changes.
+- The logo mark follows the accent **on** by default (the user's call in review).
+- The palette editor as designed (approved with the latest design, 2026-11-23).
 
 ## 8. The builder's calls (for the first user to review)
 
-1. **`appearance.customPalettes` is a map keyed by id**, not the array the editor mockup proposes. The settings schema already has maps (`hosts`, `cli.aliases`), ids can't clash, and save and delete are one-key patches. The JSON per palette is otherwise the mockup's.
-2. **Export is Copy, not a file download.** A download link in an Electron window needs a save dialog wired up in main; the JSON in `settings.json` and on the clipboard covers sharing.
-3. **Unsaved editor drafts are kept in memory** when you leave the editor, rather than lost or prompted about.
-4. **The Dock icon follows only while the app runs**; Finder, Launchpad and the Dock before launch show the bundle icon.
-5. The mockup's "Saved to settings.json: …" footer under the Appearance screen is left out; it explained the mockup.
+1. **The Dock icon follows only while the app runs**; Finder, Launchpad and the Dock before launch show the bundle icon.
+2. **"Delete" under a custom card asks first** ("Delete “{name}”?", Delete, Keep), as the editor's Delete does. The mockup deletes from the card at once, and there's no undo.
+3. The mockup's "Saved to settings.json: …" footer under the Appearance screen is left out; it explained the mockup.
 
 ## 9. Left to the builder
 
