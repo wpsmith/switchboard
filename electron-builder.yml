@@ -1,5 +1,5 @@
 # Unsigned macOS build for this Mac: `npm run pack` (--mac dir) makes dist/mac*/Switchboard.app.
-# Releases (`npm run release`, scripts/release.sh) build the dmg and zip targets instead (spec 6.12).
+# Every ship (`npm run ship`, scripts/ship.sh) builds the dmg and zip targets instead, for its release (spec 6.12).
 # The updater accepts only a bundle with this appId (src/main/update/check.ts BUNDLE_ID).
 appId: com.switchboard.app
 productName: Switchboard

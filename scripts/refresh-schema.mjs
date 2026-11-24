@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Refreshes the bundled Claude Code settings schema (spec 5.4, plan Task 4): node scripts/refresh-schema.mjs
-// scripts/release.sh runs it before each build. It follows the 301 to www.schemastore.org, and fails (exit 1) unless
+// scripts/ship.sh runs it before each version bump. It follows the 301 to www.schemastore.org, and fails (exit 1) unless
 // the body is JSON with properties.permissions and $defs.permissionRule.pattern. A schema identical to the bundled one
-// is left alone, fetchedAt included, so the release commits it only when it changed.
+// is left alone, fetchedAt included, so a ship commits it only when it changed.
 import fs from 'node:fs';
 import path from 'node:path';
 

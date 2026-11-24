@@ -73,48 +73,41 @@ npm run build && npm run test:e2e
 npm run pack         # an unsigned dist/mac-arm64/Switchboard.app for this Mac
 ```
 
-## Shipping a local build
+## Shipping and releasing
 
-Every merge into `main` is a new minor version. Right after a merge, run this from a clean `main`:
-
-```sh
-npm run ship                # 0.1.0 -> 0.2.0, then build and install in /Applications
-npm run ship -- --no-bump   # build and install the current version
-npm run ship -- --dry-run   # print every step without running any
-```
-
-It bumps the minor version in a plain `chore: version <x.y.z>` commit (no tag; `npm run release` owns
-the `v*` tags), builds `dist/mac-arm64/Switchboard.app`, quits the installed app, moves it to
-`~/Library/Application Support/Switchboard/app-backups/`, installs the new build in `/Applications` and
-reopens it. The newest 3 backups are kept; older ones go to the Trash. If the install fails, the old app
-is put back. Only one ship runs at a time.
-
-## Making a release
-
-Releases are made from a clean `main`:
+Every merge into `main` is a new minor version, and every version is a tag and a GitHub release. Right after a
+merge, run this from a clean `main` (`npm run release` is the same command):
 
 ```sh
-npm run release            # patch: 0.1.0 -> 0.1.1
-npm run release minor      # or major
-npm run release -- --dry-run   # print every command without running any
+npm run ship                     # 0.1.0 -> 0.2.0: tag, build, install in /Applications, release
+npm run ship -- --no-bump        # build, install and release the current version
+npm run ship -- --release-only   # push and release the current version from the DMG and zip already in dist/
+npm run ship -- --dry-run        # print every step without running any
 ```
 
 The script:
 
-1. refuses unless the working tree is clean and on `main`;
-2. runs `npm run typecheck` and `npm test`;
-3. bumps the version with `npm version` (a commit and a `v<version>` tag);
-4. builds the app, then `Switchboard-<version>-arm64.dmg` (the app and an Applications link) and
+1. refuses unless the working tree is clean (changes under `docs/` are allowed) and on `main`;
+2. refreshes the bundled Claude Code settings schema, in a commit of its own when it changed;
+3. bumps the minor version in a `chore: version <x.y.z>` commit that also adds the version's
+   [CHANGELOG.md](CHANGELOG.md) entry, made from the commits since the last tag (`feat` is Added, `perf` and
+   `refactor` are Changed, `fix` is Fixed; `chore`, `test` and merges are left out), and tags it `v<x.y.z>`;
+4. builds the app, `Switchboard-<version>-arm64.dmg` (the app and an Applications link) and
    `Switchboard-<version>-arm64.zip` (what the updater downloads) in `dist/`;
-5. pushes `main` and the tag;
-6. creates the GitHub release with both files and release notes that explain the first open.
+5. quits the installed app, moves it to `~/Library/Application Support/Switchboard/app-backups/`, installs
+   the new build in `/Applications` and reopens it. The newest 3 backups are kept; older ones go to the
+   Trash. If the install fails, the old app is put back;
+6. pushes `main` and the tag, and creates the GitHub release with both files; its notes are the changelog
+   entry and how to install. A release that already exists is left alone.
 
-It needs `gh` signed in with permission to push to and create releases in this repo.
+If the push or the release fails, the installed app stays, and `npm run ship -- --release-only` publishes
+that version later without making a new one. Only one ship runs at a time. It needs `gh` signed in with
+permission to push to and create releases in this repo.
 
 ### Signing and notarization
 
 Without a Developer ID the release is unsigned, as above. When there is one, set both of these before
-`npm run release`, and the script signs the app with that identity and notarizes it with Apple:
+`npm run ship`, and the script signs the app with that identity and notarizes it with Apple:
 
 - `SWITCHBOARD_SIGN_IDENTITY`: the Developer ID Application identity in your keychain, for example
   `Developer ID Application: Your Name (TEAMID1234)` (see `security find-identity -v -p codesigning`);

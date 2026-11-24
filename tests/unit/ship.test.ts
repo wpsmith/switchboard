@@ -97,32 +97,69 @@ describe('ship.sh --dry-run', () => {
     const dir = repo();
     const r = ship(dir, ['--dry-run']);
     expect(r.code).toBe(0);
-    const cmds = r.out.split('\n').filter((l) => /^(npm|npx|git|osascript|ditto|xattr|open) /.test(l));
+    const cmds = r.out.split('\n').filter((l) => /^(node|npm|npx|git|osascript|ditto|xattr|open|env) /.test(l));
     expect(cmds).toEqual([
+      'node scripts/refresh-schema.mjs',
       'npm version minor --no-git-tag-version',
-      'git add package.json package-lock.json',
-      "git commit -q -m 'chore: version 0.2.0' -- package.json package-lock.json",
+      'git add package.json package-lock.json CHANGELOG.md',
+      "git commit -q -m 'chore: version 0.2.0' -- package.json package-lock.json CHANGELOG.md",
+      "git tag -a v0.2.0 -m 'Switchboard 0.2.0'",
       'npm run build',
-      'npx electron-builder --mac dir',
+      'npx electron-builder --mac dmg zip --arm64 -c.mac.notarize=false',
       `osascript -e 'tell application "/Applications/Switchboard.app" to quit'`,
       'ditto dist/mac-arm64/Switchboard.app /Applications/Switchboard.app',
       'xattr -dr com.apple.quarantine /Applications/Switchboard.app',
-      'open /Applications/Switchboard.app'
+      'open /Applications/Switchboard.app',
+      "env -u GITHUB_TOKEN git -c http.postBuffer=524288000 -c credential.helper= -c 'credential.helper=!env -u GITHUB_TOKEN gh auth git-credential' push -q https://github.com/wpsmith/switchboard.git main v0.2.0",
+      expect.stringMatching(/^env -u GITHUB_TOKEN gh release create v0\.2\.0 dist\/Switchboard-0\.2\.0-arm64\.dmg dist\/Switchboard-0\.2\.0-arm64\.zip -R wpsmith\/switchboard --title 'Switchboard 0\.2\.0' --notes-file \S+ --latest$/)
     ]);
     expect(r.out).toMatch(/^mv \/Applications\/Switchboard\.app '.*\/Library\/Application Support\/Switchboard\/app-backups\/Switchboard \S+ \d{4}-\d\d-\d\d \d{4}\.app'$/m);
     expect(r.out).toContain('/tmp/switchboard-ship.lock');
-    expect(r.out).toMatch(/Shipped Switchboard 0\.2\.0 \(\w+\) to \/Applications/);
-    expect(r.out).not.toMatch(/git tag|kill/);
+    expect(r.out).toMatch(/Shipped Switchboard 0\.2\.0 \(\w+\): installed and released/);
+    expect(r.out).not.toMatch(/kill|--force/);
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version).toBe('0.1.0');
+    expect(fs.existsSync(path.join(dir, 'CHANGELOG.md'))).toBe(false);
     expect(git(dir, 'rev-list', '--count', 'HEAD').stdout.trim()).toBe('1');
+    expect(git(dir, 'tag').stdout).toBe('');
   });
 
-  test('--no-bump skips the bump and ships the current version', () => {
-    const r = ship(repo(), ['--dry-run', '--no-bump']);
+  test('the changelog entry covers the commits since the last tag, grouped by type', () => {
+    const dir = repo();
+    git(dir, 'tag', '-a', 'v0.1.0', '-m', 'Switchboard 0.1.0');
+    for (const m of ['feat(home): a Focus view', 'fix: a stuck ask closes', 'refactor(core): one sender', 'chore: bump a dependency', 'test: steadier e2e', 'docs: a spec', 'not conventional', 'feat: built with Brand kit']) {
+      git(dir, 'commit', '-q', '--allow-empty', '-m', m);
+    }
+    const r = ship(dir, ['--dry-run']);
     expect(r.code).toBe(0);
-    expect(r.out).not.toMatch(/npm version|git commit/);
-    expect(r.out).toContain('npx electron-builder --mac dir');
+    expect(r.out).toContain('the commits since v0.1.0');
+    const entry = r.out.slice(r.out.indexOf('## [0.2.0] - '), r.out.indexOf('npm version'));
+    expect(entry).toMatch(/^## \[0\.2\.0\] - \d{4}-\d\d-\d\d\n\n### Added\n\n- \*\*home:\*\* A Focus view\n\n### Changed\n\n- \*\*core:\*\* One sender\n\n### Fixed\n\n- A stuck ask closes\n$/);
+  });
+
+  test('docs make the entry only when nothing else changed; with neither, it says so', () => {
+    const docs = repo();
+    git(docs, 'tag', '-a', 'v0.1.0', '-m', 'x');
+    git(docs, 'commit', '-q', '--allow-empty', '-m', 'docs(readme): how to install');
+    git(docs, 'commit', '-q', '--allow-empty', '-m', 'test: more');
+    expect(ship(docs, ['--dry-run']).out).toContain('### Changed\n\n- **readme:** How to install\n');
+    const none = repo();
+    git(none, 'tag', '-a', 'v0.1.0', '-m', 'x');
+    git(none, 'commit', '-q', '--allow-empty', '-m', 'chore: tidy');
+    expect(ship(none, ['--dry-run']).out).toContain('Maintenance only: no changes to the app.');
+  });
+
+  test('--no-bump skips the bump and ships the current version, tagging it when it has no tag', () => {
+    const dir = repo();
+    let r = ship(dir, ['--dry-run', '--no-bump']);
+    expect(r.code).toBe(0);
+    expect(r.out).not.toMatch(/npm version|git commit|refresh-schema/);
+    expect(r.out).toContain("git tag -a v0.1.0 -m 'Switchboard 0.1.0'");
+    expect(r.out).toContain('npx electron-builder --mac dmg zip --arm64');
+    expect(r.out).toMatch(/gh release create v0\.1\.0 /);
     expect(r.out).toMatch(/Shipped Switchboard 0\.1\.0 /);
+    git(dir, 'tag', '-a', 'v0.1.0', '-m', 'x');
+    r = ship(dir, ['--dry-run', '--no-bump']);
+    expect(r.out).not.toContain('git tag');
   });
 
   test('rejects an unknown argument', () => {
