@@ -21,7 +21,8 @@
       "e2e": "all", "accept": ["tests/acceptance/harness.accept.spec.ts"]
     },
     { "files": ["src/renderer/styles.css"], "unit": ["tests/unit/renderer/contrast.test.ts"] },
-    { "files": ["src/shared/appearance.ts", "src/renderer/colour.ts"], "unit": ["tests/unit/appearance.test.ts", "tests/unit/renderer/contrast.test.ts"] },
+    { "files": ["src/renderer/colour.ts"], "unit": ["tests/unit/renderer/colour.test.ts", "tests/unit/renderer/contrast.test.ts"] },
+    { "files": ["src/shared/appearance.ts"], "unit": ["tests/unit/appearance.test.ts", "tests/unit/renderer/contrast.test.ts"] },
     {
       "files": ["src/renderer/home/**", "src/renderer/views/home.ts"],
       "e2e": ["tests/e2e/home-*.spec.ts"], "accept": ["tests/acceptance/home-feed.accept.spec.ts"]
