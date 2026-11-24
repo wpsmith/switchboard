@@ -488,9 +488,10 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .hpane .hnone { padding: 48px 18px; text-align: center; color: var(--ink-2); }
 .hpane .hnone p { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--ink); }
 
-/* The command palette and quick open (spec 5.2): one overlay at the top of the main pane. */
+/* The command palette and quick open (spec 5.2): one overlay at the top of the main pane. grid-column 2 makes
+   the main pane its containing block, so it follows the sidebar's width. */
 .body { position: relative; }
-.pal-wrap { position: absolute; inset: 0 0 0 300px; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding-top: 10px; }
+.pal-wrap { position: absolute; grid-column: 2; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding-top: 10px; }
 .pal { width: min(560px, calc(100% - 32px)); background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 16px 40px -12px var(--shadow); overflow: hidden; }
 .pal input { display: block; width: calc(100% - 16px); margin: 8px; font: inherit; font-size: 13.5px; color: var(--ink); background: var(--field); border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 10px; }
 .pal input:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }

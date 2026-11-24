@@ -35,6 +35,9 @@ test('⌘⇧P opens the palette; "remove" lists Remove This Agent with its key, 
   await expect(palette()).toBeVisible();
   await expect(field()).toBeFocused();
   await expect(field()).toHaveAttribute('aria-label', 'Type a command');
+  // over the main pane, centred in it, not over the sidebar
+  const [pal, main] = await Promise.all([palette().boundingBox(), f.window.locator('.main').boundingBox()]);
+  expect(Math.abs(pal!.x + pal!.width / 2 - (main!.x + main!.width / 2))).toBeLessThan(2);
   await f.window.keyboard.type('remove');
   await expect(rows().first()).toContainText('Agent: Remove This Agent');
   await expect(rows().first().locator('kbd')).toHaveText('⌫');

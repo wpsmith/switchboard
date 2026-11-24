@@ -185,8 +185,8 @@ export class Core {
   private modelCheck: Promise<void> = Promise.resolve();
   private launched = new Map<string, { machine: MachineId; name: string; until: number }>(); // recently launched sessions for auto-open
   private kicks = new Map<MachineId, () => Promise<void>>(); // runs a remote machine's loop now
-  private gaps = new Map<string, { n: number; ts: number }>();
-  private keys: ReturnType<typeof loadKeybindings> = { bindings: DEFAULT_KEYBINDINGS, problems: [] }; // session -> messages read so far in a catch-up after an outage
+  private gaps = new Map<string, { n: number; ts: number }>(); // session -> messages read so far in a catch-up after an outage
+  private keys: ReturnType<typeof loadKeybindings> = { bindings: DEFAULT_KEYBINDINGS, problems: [] };
 
   constructor(private readonly deps: CoreDeps) {
     registerClaudeCommands(this.commands);
