@@ -3,18 +3,61 @@
 import type { Snapshot } from '../../shared/types';
 import { currentView, navigate, refresh, registerView, snapshot } from '../router';
 import { home, homePrefs, resetVisit, type Mode } from '../home/state';
+import { feedGroups, feedHtml, grow, homeHead, sortToggle } from '../home/cards';
+import { dayStarts } from '../home/order';
+import { renderOverview } from '../home/overview';
 import { removed } from './trash';
+import { renderFocus } from '../home/focus';
 
 const NAME: Record<Mode, string> = { home: 'Home', overview: 'Overview', focus: 'Focus' };
 const COMMAND_MODE: Record<string, Mode> = { 'view.home': 'home', 'view.overview': 'overview', 'view.focus': 'focus' };
 
 const head = (mode: Mode): string => `<div class="head hhead"><span class="name">${NAME[mode]}</span></div>`;
 
-/** Each view's renderer; the feed, Overview and Focus tasks replace these. */
+let painted = '';
+/**
+ * Writes `html` into the pane unless it's what is already there (Review Focus 1). A rewrite keeps every
+ * reply box's text, selection and focus, and the feed's scroll.
+ */
+export function paint(root: HTMLElement, html: string): void {
+  if (html === painted && root.firstElementChild) return;
+  painted = html;
+  const drafts = [...root.querySelectorAll<HTMLTextAreaElement>('textarea[data-for]')].map((t) => ({
+    id: t.dataset.for!, value: t.value, start: t.selectionStart, end: t.selectionEnd, focused: t === document.activeElement
+  }));
+  const top = root.querySelector('.feed')?.scrollTop ?? 0;
+  root.innerHTML = html;
+  for (const d of drafts) {
+    const t = root.querySelector<HTMLTextAreaElement>(`textarea[data-for="${CSS.escape(d.id)}"]`);
+    if (!t) continue;
+    t.value = d.value;
+    t.setSelectionRange(d.start, d.end);
+    grow(t);
+    if (d.focused) t.focus();
+  }
+  const feed = root.querySelector('.feed');
+  if (feed) feed.scrollTop = top;
+}
+
+/** Fetches today's and yesterday's feed, then redraws. A fetch for an older bound is dropped. */
+export function fetchFeed(): void {
+  const since = dayStarts(Date.now()).yesterday;
+  home.fetchedSince = since;
+  window.inbox.getFeed(since).then((entries) => {
+    if (since !== home.fetchedSince) return;
+    home.entries = entries;
+    refresh();
+  }, console.error);
+}
+
+const feedView = (mode: Mode) => (root: HTMLElement): void =>
+  paint(root, `<div class="hpane">${homeHead(NAME[mode], sortToggle())}<div class="feed">${feedHtml(feedGroups())}</div></div>`);
+
+/** Each view's renderer: Home is the feed, Overview adds the tiles, Focus shows one waiting item at a time. */
 export const renderers: Record<Mode, (root: HTMLElement) => void> = {
-  home: (root) => void (root.innerHTML = `<div class="hpane">${head('home')}</div>`),
-  overview: (root) => void (root.innerHTML = `<div class="hpane">${head('overview')}</div>`),
-  focus: (root) => void (root.innerHTML = `<div class="hpane">${head('focus')}</div>`)
+  home: feedView('home'),
+  overview: renderOverview,
+  focus: renderFocus
 };
 
 // Launch opens the remembered view (spec 5.2); read once, from the first Snapshot.
@@ -29,6 +72,7 @@ function launch(): void {
 /** Shows the home pane in `mode`. Home and Overview are remembered; Focus isn't. */
 export function showHome(mode: Mode): void {
   launch();
+  launched = true; // chosen before the first Snapshot: the choice beats the remembered view
   home.mode = mode;
   if (mode !== 'focus') {
     home.lastFeedMode = mode;
@@ -60,12 +104,27 @@ export function runHomeCommand(id: string): boolean {
 const noAgents = (snap: Snapshot): boolean =>
   snap.sessions.every(removed) && !snap.asks.some((a) => a.kind === 'machine' && a.state === 'open');
 
+// The feed is fetched on entering the pane, after each Snapshot while it shows (at most once a second),
+// and when midnight moves the bound (Review Focus 4: the clock tick redraws with no Snapshot).
+let fedSnap: Snapshot | null = null;
+let feedTimer: ReturnType<typeof setTimeout> | undefined;
+
 registerView('home', (root) => {
   launch();
-  if (!root.querySelector('.hpane')) resetVisit(); // the router emptied the pane: a new visit
   const snap = snapshot();
+  if (!root.querySelector('.hpane')) {
+    resetVisit(); // the router emptied the pane: a new visit
+    fetchFeed();
+  } else if (dayStarts(Date.now()).yesterday !== home.fetchedSince) fetchFeed();
+  else if (snap !== fedSnap && !feedTimer) {
+    feedTimer = setTimeout(() => {
+      feedTimer = undefined;
+      if (currentView()?.kind === 'home') fetchFeed();
+    }, 1000);
+  }
+  fedSnap = snap;
   if (noAgents(snap)) {
-    root.innerHTML = `<div class="hpane">${head(home.mode)}<div class="hnone"><p>No agents yet</p><button type="button" class="chip pri" data-hnew>New session</button></div></div>`;
+    paint(root, `<div class="hpane">${head(home.mode)}<div class="hnone"><p>No agents yet</p><button type="button" class="chip pri" data-hnew>New session</button></div></div>`);
   } else renderers[home.mode](root);
   paintSwitcher();
 });
