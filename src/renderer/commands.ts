@@ -4,10 +4,11 @@ import type { CommandResult } from '../shared/commands';
 import { currentView, navigate, snapshot } from './router';
 import { openAsks, toggleSidebar } from './views/sidebar';
 import { flashAsk } from './views/pins';
-import { removed, removeAgent, restoreAgent, undoAvailable, undoRemove } from './views/trash';
+import { confirmRemove, removed, removeAgent, restoreAgent, undoAvailable, undoRemove } from './views/trash';
 import { openNewSession } from './views/new-session';
 import { jsonEditorFocus, runClaudeCommand } from './views/claude-settings';
 import { runHomeCommand } from './views/home';
+import { openPalette } from './views/palette';
 
 /** The agent on screen, if any. */
 export function openAgent(): string | undefined {
@@ -17,8 +18,9 @@ export function openAgent(): string | undefined {
   return s && !removed(s) ? s.id : undefined;
 }
 
+/** A field has focus. Monaco types through an EditContext on a plain div with role=textbox, so that counts too (Review Focus 3). */
 const typing = (el: Element | null): boolean =>
-  el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable);
+  el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && (el.isContentEditable || el.getAttribute('role') === 'textbox'));
 
 // The ask asks.next/previous last went to; askSelected while it's still open and on screen.
 let selected: string | null = null;
@@ -31,7 +33,7 @@ export function context(): Record<string, boolean> {
     agentRemote: !!open && open.machine !== 'local',
     askSelected: !!ask && ask.sessionId === id,
     textInputFocus: typing(document.activeElement),
-    paletteOpen: !!document.querySelector('[role=dialog][aria-label="Command palette"]'), // plan Task 5's overlay
+    paletteOpen: !!document.querySelector('[role=dialog][aria-label="Command palette"]'),
     dialogOpen: !!document.querySelector('dialog[open]'),
     undoRemoveAvailable: undoAvailable(),
     trashNotEmpty: snap.sessions.some(removed),
@@ -81,9 +83,13 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
     }
     case 'agent.newSession':
       return openNewSession(args);
-    case 'agent.remove':
-      if (agent) void removeAgent(agent).catch(console.error);
+    case 'agent.remove': {
+      // ⌫ passes confirm (spec 5.4: "with confirm"); the palette and the confirm itself remove at once.
+      const s = args.confirm === true ? snapshot().sessions.find((x) => x.id === agent) : undefined;
+      if (s) confirmRemove(s);
+      else if (agent) void removeAgent(agent).catch(console.error);
       return;
+    }
     case 'agent.restore':
       if (agent) restoreAgent(agent);
       return;
@@ -100,8 +106,13 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
     case 'view.toggleSidebar':
       return toggleSidebar();
     case 'app.showCommands':
-    case 'app.quickOpen': // args.ids: only those agents (spec 5.6)
+      return void openPalette('>').catch(console.error);
+    case 'app.quickOpen': {
+      // args.ids: only those agents (agents.openFolder, spec 5.6)
+      const ids = Array.isArray(args.ids) ? args.ids.filter((x): x is string => typeof x === 'string') : undefined;
+      return void openPalette('', ids).catch(console.error);
+    }
     case 'keybindings.open':
-      return; // the palette, quick open and the shortcuts list come with plan Task 5
+      return navigate({ kind: 'keys' });
   }
 }

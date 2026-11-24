@@ -137,12 +137,3 @@ document.addEventListener('click', (e) => {
   if ((e.target as Element).closest('.hpane [data-hnew]')) navigate({ kind: 'new' });
 });
 
-// ⌘1 to ⌘3 from anywhere, typing included: ⌘ and a digit types nothing.
-// until keybindings.json (commands plan Task 5)
-document.addEventListener('keydown', (e) => {
-  const mode = ({ '1': 'home', '2': 'overview', '3': 'focus' } as const)[e.key as '1' | '2' | '3'];
-  if (!mode || !e.metaKey || e.altKey || e.shiftKey || e.ctrlKey) return;
-  e.preventDefault();
-  showHome(mode);
-});
-

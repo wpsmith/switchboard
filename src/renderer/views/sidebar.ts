@@ -158,14 +158,7 @@ export function toggleSidebar(): void {
 }
 
 document.querySelector('.bar .sidetog')?.addEventListener('click', () => void execute('view.toggleSidebar'));
-// ⌘B, but not while typing in a field or Monaco.
-// until Task 5 keybindings: HOME_KEYBINDINGS has cmd+b with !textInputFocus
-document.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() !== 'b' || !e.metaKey || e.altKey || e.shiftKey || e.ctrlKey) return;
-  if (document.activeElement?.closest('input, textarea, select, [contenteditable], [role=textbox]')) return; // Monaco types into a role=textbox div
-  e.preventDefault();
-  toggleSidebar();
-});
+// ⌘B is keybindings.json's (HOME_KEYBINDINGS: cmd+b when !textInputFocus).
 
 export function renderSidebar(root: HTMLElement): void {
   const snap = snapshot(), v = currentView();

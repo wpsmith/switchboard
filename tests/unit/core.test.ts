@@ -141,6 +141,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
     projectsDir,
     attachmentsDir: path.join(tmp, 'attachments'),
     claudeDir: path.join(tmp, 'claude'),
+    keybindingsFile: path.join(tmp, 'User', 'keybindings.json'),
     pageTitle: async () => null,
     itermInstalled: () => iterm.installed
   });
@@ -524,6 +525,21 @@ describe('Core', () => {
     expect(w.repo.settings().imported).toBe(true);
     expect(w.core.snapshot().settings.notify.soundsOn).toBe(false);
     expect(w.core.snapshot().configProblems[0].message).toMatch(/^settings\.json has an error on line 1/);
+  });
+
+  // Spec 5.4: keybindings.json is layered over the defaults; a broken file keeps the last good list, with a notice.
+  test('addKeybinding writes keybindings.json, getKeybindings serves it, and a broken file keeps the last good list', async () => {
+    const file = path.join(tmp, 'User', 'keybindings.json');
+    await w.core.api.addKeybinding({ key: 'cmd+shift+l', command: 'app.focus', when: 'evil' } as never);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual([{ key: 'cmd+shift+l', command: 'app.focus' }]);
+    expect((await w.core.api.getKeybindings()).at(-1)).toEqual({ key: 'cmd+shift+l', command: 'app.focus' });
+    await expect(w.core.api.addKeybinding({ key: 3 } as never)).rejects.toThrow('needs a key and a command');
+
+    fs.writeFileSync(file, '[ { "key": "cmd+j" "command": "x" } ]');
+    w.core.keybindingsChanged();
+    expect((await w.core.api.getKeybindings()).at(-1)).toEqual({ key: 'cmd+shift+l', command: 'app.focus' });
+    expect(w.core.snapshot().configProblems.map((p) => p.message)).toEqual([expect.stringMatching(/^keybindings\.json has an error on line 1/)]);
+    await expect(w.core.api.addKeybinding({ key: 'cmd+k', command: 'app.focus' })).rejects.toThrow(/line 1/);
   });
 
   test('snapshot classifierStatus follows classifier.status()', () => {

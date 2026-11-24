@@ -47,7 +47,7 @@
   | cmd+z | `agent.undoRemove` | `!textInputFocus && undoRemoveAvailable` |
   | backspace | `agent.remove` | `agentOpen && !textInputFocus && !dialogOpen` |
   | cmd+shift+m | `agent.toggleMute` | `agentOpen` |
-  | cmd+up / cmd+down | `asks.previous` / `asks.next` | |
+  | cmd+up / cmd+down | `asks.previous` / `asks.next` | `!textInputFocus` |
 
 - Context keys:
   - renderer: `agentOpen`, `agentRemote`, `askSelected`, `textInputFocus`, `paletteOpen`, `dialogOpen`, `undoRemoveAvailable`;

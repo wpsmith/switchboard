@@ -26,6 +26,7 @@ import { registerHomeCommands } from './commands/home';
 import { ensureInstalled, INSTALLED, uninstall } from './cli/install';
 import { deepMerge, type Repo } from './store/repo';
 import type { SettingsStore } from './config/settings-store';
+import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from './config/keybindings';
 import type { Sender } from './send/sender';
 import type { AskDetector, DetectorEvent } from './asks/detector';
 import { answerFromApp, closeFailures, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
@@ -90,6 +91,8 @@ export interface CoreDeps {
   updates?: Updates;
   /** The local model's setup (spec 6.4.1); main passes it, tests may leave it out (no setup card). */
   models?: LocalModels;
+  /** keybindings.json (spec 5.4); left out, only the defaults apply and none can be added. */
+  keybindingsFile?: string;
   /** ~/.claude, whose settings*.json names the New session form offers (spec 6.10); left out, it offers none. */
   claudeDir?: string;
   /** Installing the `switchboard` command (spec 5.5): the running bundle (null outside one), bin folders and shell. */
@@ -189,12 +192,14 @@ export class Core {
   private launched = new Map<string, { machine: MachineId; name: string; until: number }>(); // recently launched sessions for auto-open
   private kicks = new Map<MachineId, () => Promise<void>>(); // runs a remote machine's loop now
   private gaps = new Map<string, { n: number; ts: number }>(); // session -> messages read so far in a catch-up after an outage
+  private keys: ReturnType<typeof loadKeybindings> = { bindings: DEFAULT_KEYBINDINGS, problems: [] };
   private cliNote: Snapshot['cliNote'];
   private cliShort: string | undefined; // the short name the last install check saw
   private cliRun: Promise<unknown> = Promise.resolve(); // one install check at a time
 
   constructor(private readonly deps: CoreDeps) {
     registerClaudeCommands(this.commands);
+    this.loadKeys();
     const { repo } = deps;
     registerHomeCommands(this.commands);
     this.commands.register({
@@ -300,6 +305,13 @@ export class Core {
       setViewing: async (id) => this.setViewing(id),
       listCommands: async () => this.commands.list(),
       executeCommand: (id, args) => this.commands.execute(id, argsOf(args), { kind: 'ui' }, this.settings()),
+      getKeybindings: async () => this.keys.bindings,
+      addKeybinding: async (b) => {
+        const { key, command } = argsOf(b);
+        if (!deps.keybindingsFile || typeof key !== 'string' || typeof command !== 'string' || !key.trim() || !command) throw new Error('A keybinding needs a key and a command.');
+        addBinding(deps.keybindingsFile, { key, command }); // IPC args are untrusted: only these two are written
+        this.keybindingsChanged();
+      },
       ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply') })
     };
     deps.updates?.onChange(() => this.changed());
@@ -405,6 +417,18 @@ export class Core {
     this.changed();
   }
 
+  /** keybindings.json changed (on disk, or by addKeybinding): reload it. A broken file keeps the last good list. */
+  keybindingsChanged(): void {
+    this.loadKeys();
+    this.changed(); // the window refetches getKeybindings with each Snapshot
+  }
+
+  private loadKeys(): void {
+    if (!this.deps.keybindingsFile) return;
+    const next = loadKeybindings(this.deps.keybindingsFile, DEFAULT_KEYBINDINGS);
+    this.keys = next.broken ? { bindings: this.keys.bindings, problems: next.problems } : next;
+  }
+
   /**
    * Installs or repairs the `switchboard` command and its short name (spec 5.5); main runs it once the window is up,
    * and a short name change runs it again. Its note goes into the Snapshot; the returned text is the note.
@@ -459,7 +483,7 @@ export class Core {
       todos: repo.todos(),
       reviews: repo.reviews(),
       settings: this.settings(),
-      configProblems: this.deps.settings.problems(),
+      configProblems: [...this.deps.settings.problems(), ...this.keys.problems],
       ...(this.cliNote && { cliNote: this.cliNote }),
       classifierStatus: this.modelReady() ? 'model' : 'rules-only',
       ...(classifierModel && { classifierModel }),

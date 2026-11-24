@@ -63,7 +63,6 @@ const toMarker = (m: monaco.editor.IMarker): Marker => ({
 export async function createJsonEditor(host: HTMLElement, o: { onSave(): void }): Promise<JsonEditor> {
   const opts = { automaticLayout: true, fontFamily: getComputedStyle(host).getPropertyValue('--mono').trim(), fontSize: 12, minimap: { enabled: false }, scrollBeyondLastLine: false };
   const ed = monaco.editor.create(host, { ...opts, model: null });
-  ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => o.onSave()); // until keybindings.json (commands plan Task 5)
   let model: monaco.editor.ITextModel | null = null;
   let diff: { ed: monaco.editor.IStandaloneDiffEditor; host: HTMLElement; models: monaco.editor.ITextModel[] } | null = null;
   const changes: (() => void)[] = [];

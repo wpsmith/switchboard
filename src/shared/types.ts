@@ -202,6 +202,14 @@ export interface Snapshot {
   cliNote?: { text: string; undo: boolean };
 }
 
+/** One entry of keybindings.json (spec 5.4). `command: "-id"` removes the earlier bindings of `id` (of `key` only, if given). */
+export interface Keybinding {
+  key: string;
+  command: string;
+  when?: string;
+  args?: unknown;
+}
+
 export interface ConfigProblem {
   file: string;
   line?: number;
