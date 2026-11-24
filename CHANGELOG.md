@@ -2,6 +2,16 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.30.0] - 2026-11-24
+
+### Added
+
+- **ship:** --release-pending releases every unreleased tag; the upload queue runs the newest version first
+
+### Fixed
+
+- **ship:** Queue release uploads one at a time, upload each file separately and retry with backoff
+
 ## [0.29.0] - 2026-11-24
 
 ### Added
