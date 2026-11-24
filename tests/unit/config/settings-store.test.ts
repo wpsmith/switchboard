@@ -234,6 +234,7 @@ describe('movePreferences', () => {
       cli: { installed: true, shortName: 'sb', aliases: { w: 'waiting' }, allowSend: true },
       launch: { settingsFile: '/x/.claude/settings.og.json' },
       home: { view: 'home', sortOrder: 'newest' },
+      view: { default: 'focus' },
       sidebar: { visible: false },
       terminal: { app: 'terminal' },
       appearance: { palette: 'paper', mode: 'dark', markFollowsAccent: false, customPalettes: [{ id: 'custom:test', name: 'Test', basedOn: 'slate', light: {}, dark: {}, overrides: { light: [], dark: [] } }] },

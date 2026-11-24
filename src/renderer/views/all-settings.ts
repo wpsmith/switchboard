@@ -110,11 +110,13 @@ registerView('all', (root, v) => {
 let ed: JsonEditor | null = null;
 let jfile: ConfigFile | null = null;
 let base = ''; // the file's text as last loaded or saved: the editor is dirty when its text differs
+let baseHash: string | null = null; // its hash, which a save must match (main refuses a file changed since)
+let conflict = false; // the last save found the file changed on disk: "Replace it" saves over it
 let status = '';
 let confirming = false; // "Save anyway?" is showing
 let syncing = false;
 /** Unsaved text per file, kept when you switch files or go back to the form, while the file stays as it was. */
-const drafts = new Map<ConfigFile, { text: string; base: string }>();
+const drafts = new Map<ConfigFile, { text: string; base: string; hash: string | null }>();
 
 const NAMES: Record<ConfigFile, string> = { settings: 'settings.json', keybindings: 'keybindings.json' };
 const ipcMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -134,19 +136,20 @@ function drawJson(root: HTMLElement, file: ConfigFile): void {
   leaveJson();
   jfile = file;
   status = '';
-  confirming = false;
+  confirming = conflict = false;
   const name = NAMES[file], other: ConfigFile = file === 'settings' ? 'keybindings' : 'settings';
   root.innerHTML = `<div class="head"><div class="ttl"><span class="name">All settings</span><span class="path">${name}, as JSON with comments. Completions, hovers and checks come from Switchboard's schema.</span></div>
       <div class="ajtabs" role="group" aria-label="File"><button class="chip" aria-pressed="true">${name}</button><button class="chip ghost" data-json="${other}" aria-pressed="false">${NAMES[other]}</button></div>
       <button class="chip pri" data-jsave="1">Save</button><button class="chip ghost ajtoggle" data-form="1">Show form</button></div>
     <div class="ajson" data-file="${file}"><div class="ajstatus" role="status"></div><div class="ajprobs" aria-label="Problems"></div><div class="aj-ed" aria-label="${name}"></div></div>`;
   const host = root.querySelector<HTMLElement>('.aj-ed')!;
-  void Promise.all([import('../claude/monaco'), window.inbox.readConfigFile(file)]).then(async ([{ createJsonEditor }, { text, schema }]) => {
+  void Promise.all([import('../claude/monaco'), window.inbox.readConfigFile(file)]).then(async ([{ createJsonEditor }, { text, hash, schema }]) => {
     if (!host.isConnected || jfile !== file) return; // navigated away meanwhile
     const e = await createJsonEditor(host, { onSave: () => void saveJson(false) });
     const draft = drafts.get(file);
     drafts.delete(file);
     base = text;
+    baseHash = hash;
     e.open({ uri: `file:///switchboard/${name}`, text: draft?.base === text ? draft.text : text, schema, schemaUri: SCHEMA_URL[file], strict: false, readOnly: false });
     if (draft && draft.base !== text) status = `${name} changed since your unsaved edit, so it shows the file as it is now.`;
     ed = e;
@@ -164,7 +167,7 @@ function drawJson(root: HTMLElement, file: ConfigFile): void {
 
 /** Keeps unsaved text as a draft, and drops the editor. */
 function leaveJson(): void {
-  if (ed && jfile && ed.text() !== base) drafts.set(jfile, { text: ed.text(), base });
+  if (ed && jfile && ed.text() !== base) drafts.set(jfile, { text: ed.text(), base, hash: baseHash });
   ed?.dispose();
   ed = null;
   jfile = null;
@@ -176,11 +179,12 @@ async function sync(): Promise<void> {
   syncing = true;
   const file = jfile;
   try {
-    const { text } = await window.inbox.readConfigFile(file);
+    const { text, hash } = await window.inbox.readConfigFile(file);
     if (!ed || jfile !== file || text === base) return;
     if (ed.text() === base) {
       ed.applyText(text); // one undoable edit
       base = text;
+      baseHash = hash;
     } else {
       status = `${NAMES[file]} changed outside this editor. Saving replaces it with your text.`;
       paintJson();
@@ -205,13 +209,14 @@ async function saveJson(anyway: boolean): Promise<void> {
     confirming = true;
     return paintJson();
   }
-  confirming = false;
+  confirming = conflict = false;
   try {
-    await window.inbox.writeConfigFile(file, text);
-    if (jfile === file) base = text;
+    const hash = await window.inbox.writeConfigFile(file, text, baseHash);
+    if (jfile === file) [base, baseHash] = [text, hash];
     status = 'Saved.';
   } catch (e) {
     status = ipcMessage(e);
+    conflict = /changed on disk/.test(status);
   }
   paintJson();
 }
@@ -229,7 +234,7 @@ function paintJson(): void {
   const n = markers.length;
   box.querySelector('.ajstatus')!.innerHTML = confirming
     ? `<span>Switchboard's schema reports ${n} problem${n === 1 ? '' : 's'}. Switchboard ignores settings it can't use.</span><button class="chip pri" data-janyway="1">Save anyway</button><button class="chip ghost" data-jcancel="1">Cancel</button>`
-    : esc(status || (dirty ? 'Unsaved changes.' : ''));
+    : esc(status || (dirty ? 'Unsaved changes.' : '')) + (conflict ? ' <button class="chip" data-jreplace="1">Replace it with my text</button>' : '');
   box.querySelector('.ajprobs')!.innerHTML = markers
     .map((m, i) => `<button class="ajprob ${m.severity}" data-jline="${i}">Line ${m.line}: ${esc(m.message)}</button>`)
     .join('');
@@ -237,7 +242,7 @@ function paintJson(): void {
 
 document.addEventListener('click', (e) => {
   const t = e.target as Element;
-  const b = t.closest<HTMLElement>('[data-json], [data-form], [data-jsave], [data-janyway], [data-jcancel], [data-jline]');
+  const b = t.closest<HTMLElement>('[data-json], [data-form], [data-jsave], [data-janyway], [data-jcancel], [data-jreplace], [data-jline]');
   if (!b || !b.closest('.spane, .main')) return;
   if (b.dataset.json) return navigate({ kind: 'all', json: b.dataset.json as ConfigFile });
   if (b.dataset.form) {
@@ -246,6 +251,14 @@ document.addEventListener('click', (e) => {
   }
   if (b.dataset.jsave) return void saveJson(false);
   if (b.dataset.janyway) return void saveJson(true);
+  if (b.dataset.jreplace && jfile) {
+    const file = jfile; // the file as it is now becomes the base, so the save goes over it
+    return void window.inbox.readConfigFile(file).then(({ hash }) => {
+      if (jfile !== file) return;
+      baseHash = hash;
+      return saveJson(true);
+    }).catch(console.error);
+  }
   if (b.dataset.jcancel) {
     confirming = false;
     return paintJson();

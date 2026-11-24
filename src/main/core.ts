@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import type {
   Ask,
   AskKind,
@@ -26,8 +26,9 @@ import { registerHomeCommands } from './commands/home';
 import { ensureInstalled, INSTALLED, uninstall } from './cli/install';
 import { deepMerge, type Repo } from './store/repo';
 import type { SettingsStore } from './config/settings-store';
-import { addBinding, DEFAULT_KEYBINDINGS, keybindingsText, loadKeybindings, writeKeybindings } from './config/keybindings';
-import { keybindingsJsonSchema, settingsJsonSchema } from './config/schema';
+import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from './config/keybindings';
+import { configTextError, keybindingsJsonSchema, settingsJsonSchema } from './config/schema';
+import { hashText, writeSettingsFile } from './claude-settings/write';
 import type { Sender } from './send/sender';
 import type { AskDetector, DetectorEvent } from './asks/detector';
 import { answerFromApp, closeFailures, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
@@ -98,6 +99,8 @@ export interface CoreDeps {
   models?: LocalModels;
   /** keybindings.json (spec 5.4); left out, only the defaults apply and none can be added. */
   keybindingsFile?: string;
+  /** Where All settings' JSON saves back the files up (<backups>/switchboard/); left out, beside the files. */
+  backupsDir?: string;
   /** ~/.claude, whose settings*.json names the New session form offers (spec 6.10); left out, it offers none. */
   claudeDir?: string;
   /** Installing the `switchboard` command (spec 5.5): the running bundle (null outside one), bin folders and shell. */
@@ -335,20 +338,28 @@ export class Core {
         addBinding(deps.keybindingsFile, { key, command }); // IPC args are untrusted: only these two are written
         this.keybindingsChanged();
       },
-      readConfigFile: async (which) =>
-        which === 'keybindings'
-          ? { text: deps.keybindingsFile ? keybindingsText(deps.keybindingsFile) : '[\n]\n', schema: keybindingsJsonSchema(this.commands.list()) }
-          : { text: deps.settings.fileText(), schema: settingsJsonSchema(deps.settings.specs) },
-      writeConfigFile: async (which, text) => {
-        if (typeof text !== 'string') throw new Error('Nothing to save.'); // IPC args are untrusted
-        if (which === 'keybindings') {
-          if (!deps.keybindingsFile) throw new Error("There's no keybindings.json here.");
-          writeKeybindings(deps.keybindingsFile, text);
-          return this.keybindingsChanged();
+      readConfigFile: async (which) => {
+        const keys = which === 'keybindings', file = keys ? deps.keybindingsFile : deps.settings.file;
+        const raw = file ? await readFile(file, 'utf8').catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? null : Promise.reject(e))) : null;
+        const schema = keys ? keybindingsJsonSchema(this.commands.list()) : settingsJsonSchema(deps.settings.specs);
+        return { text: raw ?? (keys ? '[\n]\n' : '{\n}\n'), hash: raw === null ? null : hashText(raw), schema };
+      },
+      writeConfigFile: async (which, text, baseHash) => {
+        // IPC args are untrusted: only the two files, and text.
+        const file = which === 'keybindings' ? deps.keybindingsFile : which === 'settings' ? deps.settings.file : undefined;
+        if (!file || typeof text !== 'string') throw new Error("That file can't be saved here.");
+        const err = configTextError(which, text);
+        if (err) throw new Error(err);
+        // Schema problems save (the window asked first); syntax and shape were checked just above.
+        const r = await writeSettingsFile({ path: file, kind: 'switchboard', readOnly: false, format: 'jsonc' }, text, typeof baseHash === 'string' ? baseHash : null,
+          { saveAnyway: true, backupsDir: deps.backupsDir ?? join(dirname(file), 'backups'), rulePattern: null });
+        if (!r.ok) throw new Error(r.reason === 'conflict' ? `${which}.json changed on disk since it was opened.` : r.message);
+        if (which === 'keybindings') this.keybindingsChanged();
+        else {
+          deps.settings.load();
+          this.settingsChanged();
         }
-        if (which !== 'settings') throw new Error(`There's no ${String(which)} file.`);
-        deps.settings.write(text);
-        this.settingsChanged();
+        return r.hash;
       },
       ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply') })
     };

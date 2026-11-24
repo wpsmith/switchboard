@@ -96,7 +96,8 @@ The mockup showed three directions. The user kept all three as views of one desi
   - The buttons are `no-drag`, as every `.bar` button is. The group sits well clear of the title and the version label.
 - **Shortcuts:** ⌘1 Home, ⌘2 Overview, ⌘3 Focus. They work from anywhere in the window, including while an agent is open, which they leave. They also work while typing, because ⌘ and a digit types nothing.
 - **Clicking "Switchboard" in the title bar** goes to whichever of Home or Overview was used last, never to Focus. That makes the title "back to the overview", and Focus is something you step into.
-- **The remembered view** is the last of Home or Overview (`home.view`, 5.7). Launch opens it. Focus is not restored at launch; the builder's call, because opening the app on one large ask hides everything else.
+- **The default view** (`view.default`, in All settings under General, 2026-11-24): `last` (the default) opens the remembered view. `home`, `overview` or `focus` always opens that one. Coming back to the pane later, such as after removing the last agent, keeps the view it was in.
+- **The remembered view** is the last of Home or Overview (`home.view`, 5.7). Launch opens it when `view.default` is `last`. Focus is not restored at launch; the builder's call, because opening the app on one large ask hides everything else.
 - **The default on first run is Overview.** It answers both "what needs me?" and "is everything OK?" before the user reads a card. Its Waiting tile leads straight into Focus, and its feed is the same as Home's. The builder's call, recommended in the mockup's notes; the user can switch once and the choice is kept.
 
 ### 5.3 The feed (Home, and Overview below its tiles)

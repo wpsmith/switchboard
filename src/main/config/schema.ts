@@ -69,6 +69,7 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('cli.allowSend', 'boolean', 'Terminal command', 'Let the switchboard command send text to agents.'),
   spec('home.view', 'enum', 'Home', 'Which view the home pane opens in: Home, or Overview with its four tiles.', ['home', 'overview']),
   spec('home.sortOrder', 'enum', 'Home', 'Time order within each group of the home feed. Blocked asks always lead Needs you.', ['oldest', 'newest']),
+  spec('view.default', 'enum', 'General', 'The view the app opens on: last (Home or Overview, whichever you used last), home, overview or focus.', ['last', 'home', 'overview', 'focus']),
   spec('sidebar.visible', 'boolean', 'View', 'Show the sidebar. ⌘B shows or hides it.'),
   spec('terminal.app', 'enum', 'General', 'Where Show in terminal opens a live session no window shows: auto is iTerm when installed, then Ghostty, else Terminal.', ['auto', 'iterm', 'ghostty', 'terminal']),
   spec('appearance.palette', 'string', 'Appearance', 'The colour palette: switchboard, paper, slate, contrast, solar, forest, dusk, graphite, rose, ocean, or a custom palette\'s id.'),

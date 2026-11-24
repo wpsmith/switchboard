@@ -193,9 +193,9 @@ export class FakeCore {
       executeCommand: (id, args) => this.commands.execute(id, argsOf(args), { kind: 'ui' }, this.snap.settings),
       getKeybindings: async () => this.keybindings,
       readConfigFile: async (which) => {
-        if (which === 'keybindings') return { text: JSON.stringify(this.keybindings.slice(DEFAULT_KEYBINDINGS.length), null, 2) + '\n', schema: keybindingsJsonSchema(this.commands.list()) };
+        if (which === 'keybindings') return { text: JSON.stringify(this.keybindings.slice(DEFAULT_KEYBINDINGS.length), null, 2) + '\n', hash: null, schema: keybindingsJsonSchema(this.commands.list()) };
         const changed = Object.fromEntries(Object.entries(toFlat(this.snap.settings)).filter(([id, v]) => !isDeepStrictEqual(v, BUILTIN_SETTINGS.find((s) => s.id === id)?.default)));
-        return { text: this.settingsText ?? JSON.stringify(changed, null, 2) + '\n', schema: settingsJsonSchema(BUILTIN_SETTINGS) };
+        return { text: this.settingsText ?? JSON.stringify(changed, null, 2) + '\n', hash: null, schema: settingsJsonSchema(BUILTIN_SETTINGS) }; // never a conflict here
       },
       writeConfigFile: async (which, text) => {
         const err = configTextError(which, text);
@@ -207,6 +207,7 @@ export class FakeCore {
           this.snap = { ...this.snap, settings: deepMerge(fromFlat(value as Record<string, unknown>, BUILTIN_SETTINGS).settings, appState(this.snap.settings)) };
         }
         this.emitter.emit('snapshot', this.snap);
+        return 'fake';
       },
       addKeybinding: async (b) => {
         this.keybindings = [...this.keybindings, b];

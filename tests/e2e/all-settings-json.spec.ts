@@ -90,7 +90,7 @@ test('invalid JSON is shown and never saved; a schema problem saves only after S
   expect(await writes()).toEqual([]);
   await status().getByRole('button', { name: 'Save anyway' }).click();
   await expect(status()).toHaveText('Saved.');
-  expect(await writes()).toEqual([['settings', '{ "notify.soundsOn": "loud" }']]);
+  expect(await writes()).toEqual([['settings', '{ "notify.soundsOn": "loud" }', null]]);
 });
 
 test('the form and the JSON stay in sync both ways, and ⌘S saves', async () => {
@@ -107,7 +107,7 @@ test('the form and the JSON stay in sync both ways, and ⌘S saves', async () =>
   await setText('{ /* mine */ "home.sortOrder": "newest" }'); // one line: Monaco indents after a typed newline
   await f.window.keyboard.press('Meta+S');
   await expect(status()).toHaveText('Saved.');
-  expect(await writes()).toEqual([['settings', '{ /* mine */ "home.sortOrder": "newest" }']]);
+  expect(await writes()).toEqual([['settings', '{ /* mine */ "home.sortOrder": "newest" }', null]]);
   await f.window.getByRole('button', { name: 'Show form' }).click();
   await expect(f.window.locator('.aset [data-id="home.sortOrder"] select')).toHaveValue('newest');
   await expect(f.window.locator('.aset [data-id="notify.soundsOn"]').getByRole('checkbox')).toBeChecked();

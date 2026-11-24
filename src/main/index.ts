@@ -383,6 +383,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     projectsDir: paths.projectsDir,
     claudeDir: dirname(paths.claudeSettings),
     keybindingsFile: paths.keybindingsFile,
+    backupsDir: paths.backupsDir,
     attachmentsDir: join(paths.dataDir, 'attachments'),
     hookSetup: settingsHooks,
     version: app.getVersion() + (app.isPackaged ? '' : '-dev'),

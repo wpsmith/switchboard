@@ -218,6 +218,17 @@
       ],
       "default": "oldest"
     },
+    "view.default": {
+      "type": "string",
+      "description": "The view the app opens on: last (Home or Overview, whichever you used last), home, overview or focus.",
+      "enum": [
+        "last",
+        "home",
+        "overview",
+        "focus"
+      ],
+      "default": "last"
+    },
     "sidebar.visible": {
       "type": "boolean",
       "description": "Show the sidebar. ⌘B shows or hides it.",

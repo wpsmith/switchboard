@@ -7,7 +7,6 @@ import { CLAUDE_KEYBINDINGS } from '../commands/claude';
 import { HOME_KEYBINDINGS } from '../commands/home';
 import { searchEnabled } from '../search';
 import { appendToArray, parseJsonc } from './jsonc';
-import { configTextError } from './schema';
 
 /** Search (search spec 5.10): ⌘⇧F even while typing; ⌘G and ⇧⌘G only while a find state is on screen. ⌘F stays free. */
 export const SEARCH_KEYBINDINGS: Keybinding[] = [
@@ -71,17 +70,6 @@ export function loadKeybindings(file: string, defaults: Keybinding[]): { binding
   const skipped = value.length - user.length;
   const problems = skipped ? [{ file, message: `${name}: ${skipped === 1 ? 'an entry has' : `${skipped} entries have`} no "key" or "command" text and ${skipped === 1 ? 'is' : 'are'} ignored.` }] : [];
   return { bindings: [...defaults, ...user], problems };
-}
-
-/** The file's text; `[]` when there's none. */
-export const keybindingsText = (file: string): string => read(file) || '[\n]\n';
-
-/** Writes `text` as the whole file. Throws, writing nothing, when it isn't JSONC holding a list. */
-export function writeKeybindings(file: string, text: string): void {
-  const err = configTextError('keybindings', text);
-  if (err) throw new Error(err);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text);
 }
 
 /** Appends `b` to the file, keeping every other byte; makes the file if there's none. Throws on a broken file. */

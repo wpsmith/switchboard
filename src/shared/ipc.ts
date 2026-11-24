@@ -97,10 +97,17 @@ export interface InboxApi {
   getKeybindings(): Promise<Keybinding[]>;
   /** Appends a binding to keybindings.json, keeping its comments. Rejects when the file doesn't parse. */
   addKeybinding(b: Keybinding): Promise<void>;
-  /** settings.json's or keybindings.json's text (`{}` or `[]` when there's none), and the JSON Schema it's edited with. */
-  readConfigFile(which: ConfigFile): Promise<{ text: string; schema: object }>;
-  /** Writes the whole file. Rejects, writing nothing, when it isn't JSONC holding an object (settings) or a list (keybindings). */
-  writeConfigFile(which: ConfigFile, text: string): Promise<void>;
+  /**
+   * settings.json's or keybindings.json's text (`{}` or `[]` when there's none), its hash (null when there's none),
+   * and the JSON Schema it's edited with.
+   */
+  readConfigFile(which: ConfigFile): Promise<{ text: string; hash: string | null; schema: object }>;
+  /**
+   * Writes the whole file, after a backup (writeSettingsFile, kind 'switchboard'), and returns its new hash. Rejects,
+   * writing nothing, when it isn't JSONC holding an object (settings) or a list (keybindings), or when the file's hash
+   * isn't `baseHash` any more ("changed on disk").
+   */
+  writeConfigFile(which: ConfigFile, text: string, baseHash: string | null): Promise<string>;
   /**
    * Search across sessions (search spec 5.9): the stored-message results at once; transcript hits follow as
    * onSearchEvent events. It cancels any earlier id; events for an older id are dropped on both sides.

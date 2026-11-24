@@ -9,7 +9,7 @@ import type { ConfigProblem, DeepPartial, Settings } from '../../shared/types';
 import { DEFAULT_SETTINGS } from '../../shared/defaults';
 import { appState, deepMerge, type Repo } from '../store/repo';
 import { parseJsonc, setTopLevelKey } from './jsonc';
-import { configTextError, fits, fromFlat, valueAt, type SettingSpec } from './schema';
+import { fits, fromFlat, valueAt, type SettingSpec } from './schema';
 
 const DEBOUNCE_MS = 200;
 const KEPT = 'Your last saved settings are still in use.';
@@ -26,7 +26,7 @@ export class SettingsStore {
   private readGood = false;
 
   constructor(
-    private readonly file: string,
+    readonly file: string,
     readonly specs: SettingSpec[],
     private readonly onChange: () => void
   ) {
@@ -84,23 +84,6 @@ export class SettingsStore {
       fs.writeFileSync(this.file, out); // in place, not a rename: a symlinked settings.json stays a symlink
     }
     this.apply(out, this.parse(out));
-  }
-
-  /** The file's text as it is now; `{}` when there's none. */
-  fileText(): string {
-    return this.read() || '{\n}\n';
-  }
-
-  /**
-   * Writes `text` as the whole file (All settings' JSON view), comments and all. Throws, writing nothing, when it
-   * isn't JSONC holding an object; wrong types and unknown keys are written, and problems() warns about them.
-   */
-  write(text: string): void {
-    const err = configTextError('settings', text);
-    if (err) throw new Error(err);
-    fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file, text); // in place, as update does
-    this.apply(text, this.parse(text));
   }
 
   /** Reloads on outside changes and calls onChange; the app's own writes don't count. Returns a stop function. */
