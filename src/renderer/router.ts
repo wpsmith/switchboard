@@ -14,7 +14,8 @@ export type View =
   | { kind: 'signin'; machine: string }
   | { kind: 'claude'; path?: string; project?: string }
   | { kind: 'keys' }
-  | { kind: 'home' }; // the home pane: Home, Overview or Focus (home feed spec 5.1)
+  | { kind: 'home' } // the home pane: Home, Overview or Focus (home feed spec 5.1)
+  | { kind: 'search' }; // the Search view (search spec 5.1)
 
 type Render = (root: HTMLElement, v: View) => void;
 

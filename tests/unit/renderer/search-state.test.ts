@@ -44,6 +44,14 @@ describe('search state pure functions', () => {
       expect(r[5].type).toBe('more');
     });
 
+    it('the Search view\'s full form has no See all row: null is no selection, and ↓ goes to the first hit', () => {
+      const results: SearchResults = { id: 1, groups: [mockGroup('session1', 2)], removedHits: 0, capped: false, machines: {} };
+      const r = rows(results, new Set(), 'full', false);
+      expect(r.map((x) => x.type)).toEqual(['head', 'hit', 'hit']);
+      expect(move(null, 1, r)).toBe('session1-hit-0');
+      expect(move('session1-hit-1', 1, r)).toBe('session1-hit-0');
+    });
+
     it('shows more row when hits exceed per-group limit', () => {
       const results: SearchResults = {
         id: 1,

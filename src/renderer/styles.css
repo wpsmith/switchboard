@@ -804,17 +804,18 @@ button.fr { font: inherit; font-size: 12.5px; border: 0; background: none; width
 .srch .sidefield:focus-within .recentline.on { display: flex; }
 .srch .recentline button { font: inherit; font-size: 11px; border: 1px solid var(--chip-line); background: var(--field); color: var(--ink); border-radius: 999px; padding: 0 7px; }
 
-/* Search view split pane */
-.srch .spane { display: grid; grid-template-rows: auto auto minmax(0,1fr); min-height: 0; flex: 1; }
-.srch .spane .shead { padding: 12px 18px 4px; display: flex; gap: 10px; align-items: center; }
-.srch .spane .shead .field { flex: 1; margin: 0; }
-.srch .spane .filters { padding: 6px 18px 8px; border-bottom: 1px solid var(--line); }
+/* Search view split pane: the view's root is .sview.srch, filling the main pane (spec 5.1) */
+.sview.srch { grid-row: 1 / -1; display: grid; grid-template-rows: auto auto minmax(0,1fr); min-height: 0; }
+.sview.srch .shead { padding: 12px 18px 4px; display: flex; gap: 10px; align-items: center; }
+.sview.srch .shead .field { flex: 1; margin: 0; }
+.sview.srch .filters { padding: 6px 18px 8px; border-bottom: 1px solid var(--line); }
 .srch .split { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); min-height: 0; }
 .srch .split > div { overflow-y: auto; min-height: 0; padding: 8px 6px; }
 .srch .split .prev { border-left: 1px solid var(--line); padding: 12px 16px; background: var(--card); display: flex; flex-direction: column; gap: 10px; }
-.srch .prev .ph { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--ink-3); }
+.srch .prev .ph { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--ink-3); margin: 0; }
 .srch .prev .ph b { color: var(--ink); font-size: 13px; }
 .srch .prev .m { max-width: 100%; }
+.srch .prev .m.target { border-radius: 8px; box-shadow: 0 0 0 2px var(--teal); }
 /* end search */
 /* Settings: the gear at the far right of the title bar, and the Settings modal over the window. The gear sits in a
    pill of its own, like the view switcher, and shows pressed while the modal is open. */
