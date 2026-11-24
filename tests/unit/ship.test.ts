@@ -111,11 +111,12 @@ describe('ship.sh --dry-run', () => {
       'xattr -dr com.apple.quarantine /Applications/Switchboard.app',
       'open /Applications/Switchboard.app',
       "env -u GITHUB_TOKEN git -c http.postBuffer=524288000 -c credential.helper= -c 'credential.helper=!env -u GITHUB_TOKEN gh auth git-credential' push -q https://github.com/wpsmith/switchboard.git main v0.2.0",
-      expect.stringMatching(/^env -u GITHUB_TOKEN gh release create v0\.2\.0 dist\/Switchboard-0\.2\.0-arm64\.dmg dist\/Switchboard-0\.2\.0-arm64\.zip -R wpsmith\/switchboard --title 'Switchboard 0\.2\.0' --notes-file \S+ --latest$/)
+      expect.stringMatching(/^env -u GITHUB_TOKEN gh release create v0\.2\.0 dist\/Switchboard-0\.2\.0-arm64\.dmg dist\/Switchboard-0\.2\.0-arm64\.zip -R wpsmith\/switchboard --title 'Switchboard 0\.2\.0' --notes-file \S+\/Library\/Logs\/Switchboard\/release-0\.2\.0\.notes\.md --latest=false$/)
     ]);
     expect(r.out).toMatch(/^mv \/Applications\/Switchboard\.app '.*\/Library\/Application Support\/Switchboard\/app-backups\/Switchboard \S+ \d{4}-\d\d-\d\d \d{4}\.app'$/m);
     expect(r.out).toContain('/tmp/switchboard-ship.lock');
-    expect(r.out).toMatch(/Shipped Switchboard 0\.2\.0 \(\w+\): installed and released/);
+    expect(r.out).toMatch(/would upload in the background \(log: \S+\/Library\/Logs\/Switchboard\/release-0\.2\.0\.log\)/);
+    expect(r.out).toMatch(/Shipped Switchboard 0\.2\.0 \(\w+\): installed and pushed; its release is uploading in the background/);
     expect(r.out).not.toMatch(/kill|--force/);
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version).toBe('0.1.0');
     expect(fs.existsSync(path.join(dir, 'CHANGELOG.md'))).toBe(false);
