@@ -1,0 +1,242 @@
+{
+  "version": "0.28.0",
+  "machines": [
+    {
+      "id": "local",
+      "label": "This Mac",
+      "state": "connected",
+      "since": 1700000000000,
+      "enabled": true
+    },
+    {
+      "id": "build-box",
+      "label": "build-box",
+      "state": "connected",
+      "since": 1700000000000,
+      "enabled": true
+    },
+    {
+      "id": "gpu-box",
+      "label": "gpu-box",
+      "state": "signed-out",
+      "since": 1700000000000,
+      "enabled": true
+    }
+  ],
+  "sessions": [
+    {
+      "id": "api-7a",
+      "machine": "local",
+      "name": "api-7a",
+      "cwd": "/Users/me/Projects/demo/api",
+      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects-demo-api/api-7a.jsonl",
+      "pid": 10001,
+      "status": "idle",
+      "target": {
+        "kind": "tmux",
+        "machine": "local",
+        "pane": "%1",
+        "label": "api:0"
+      },
+      "muted": false,
+      "lastActivity": 1700010000000
+    },
+    {
+      "id": "docs-91",
+      "machine": "local",
+      "name": "docs-91",
+      "cwd": "/Users/me/Projects/demo/docs",
+      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects-demo-docs/docs-91.jsonl",
+      "pid": 10002,
+      "status": "idle",
+      "target": {
+        "kind": "tmux",
+        "machine": "local",
+        "pane": "%2",
+        "label": "docs:0"
+      },
+      "muted": false,
+      "lastActivity": 1700030000000
+    },
+    {
+      "id": "eval-12",
+      "machine": "build-box",
+      "name": "eval-12",
+      "cwd": "/Users/me/Projects/demo/eval",
+      "transcriptPath": "/home/me/.claude/projects/-home-me-Projects-demo-eval/eval-12.jsonl",
+      "pid": 20001,
+      "status": "idle",
+      "target": {
+        "kind": "tmux",
+        "machine": "build-box",
+        "pane": "%1",
+        "label": "eval:0"
+      },
+      "muted": false,
+      "lastActivity": 1700050000000
+    },
+    {
+      "id": "ingest-4c",
+      "machine": "build-box",
+      "name": "ingest-4c",
+      "cwd": "/Users/me/Projects/demo/ingest",
+      "transcriptPath": "/home/me/.claude/projects/-home-me-Projects-demo-ingest/ingest-4c.jsonl",
+      "pid": 20002,
+      "status": "idle",
+      "target": {
+        "kind": "tmux",
+        "machine": "build-box",
+        "pane": "%2",
+        "label": "ingest:0"
+      },
+      "muted": false,
+      "lastActivity": 1700070000000
+    },
+    {
+      "id": "web-b8",
+      "machine": "gpu-box",
+      "name": "web-b8",
+      "cwd": "/Users/me/Projects/demo/web",
+      "transcriptPath": "/home/me/.claude/projects/-home-me-Projects-demo-web/web-b8.jsonl",
+      "pid": 30001,
+      "status": "idle",
+      "target": {
+        "kind": "tmux",
+        "machine": "gpu-box",
+        "pane": "%1",
+        "label": "web:0"
+      },
+      "muted": false,
+      "lastActivity": 1700090000000
+    },
+    {
+      "id": "old-3d",
+      "machine": "local",
+      "name": "old-3d",
+      "cwd": "/Users/me/Projects/demo/old",
+      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects-demo-old/old-3d.jsonl",
+      "pid": 10003,
+      "status": "idle",
+      "target": {
+        "kind": "tmux",
+        "machine": "local",
+        "pane": "%3",
+        "label": "old:0"
+      },
+      "muted": false,
+      "lastActivity": 1700110000000,
+      "trashedAt": 1700115000000
+    }
+  ],
+  "asks": [],
+  "settings": {
+    "classifier": {
+      "provider": "rules-only"
+    }
+  },
+  "classifierStatus": "rules-only",
+  "threads": {
+    "api-7a": [
+      {
+        "id": "api-7a-msg-1",
+        "kind": "user",
+        "ts": 1700000100000,
+        "text": "Let's work on the database migration script"
+      },
+      {
+        "id": "api-7a-msg-2",
+        "kind": "agent",
+        "ts": 1700000200000,
+        "text": "I'll help you with the database migration. What specific changes do you need?"
+      },
+      {
+        "id": "api-7a-msg-3",
+        "kind": "user",
+        "ts": 1700000300000,
+        "text": "We need to handle the rate limit for API calls"
+      },
+      {
+        "id": "api-7a-msg-4",
+        "kind": "agent",
+        "ts": 1700000400000,
+        "text": "I'll add rate limiting to the API. Let me implement that with a token bucket algorithm."
+      }
+    ],
+    "docs-91": [
+      {
+        "id": "docs-91-msg-1",
+        "kind": "user",
+        "ts": 1700020100000,
+        "text": "Update the docs for the new migration feature"
+      },
+      {
+        "id": "docs-91-msg-2",
+        "kind": "agent",
+        "ts": 1700020200000,
+        "text": "I'll document the migration steps and best practices."
+      }
+    ],
+    "eval-12": [
+      {
+        "id": "eval-12-msg-1",
+        "kind": "user",
+        "ts": 1700040100000,
+        "text": "The test suite has a flaky test"
+      },
+      {
+        "id": "eval-12-msg-2",
+        "kind": "agent",
+        "ts": 1700040200000,
+        "text": "Let me investigate the flaky test. Can you show me which one?"
+      },
+      {
+        "id": "eval-12-msg-3",
+        "kind": "user",
+        "ts": 1700040300000,
+        "text": "It's the integration test for database migrations"
+      }
+    ],
+    "ingest-4c": [
+      {
+        "id": "ingest-4c-msg-1",
+        "kind": "user",
+        "ts": 1700060100000,
+        "text": "Setup data ingestion pipeline"
+      },
+      {
+        "id": "ingest-4c-msg-2",
+        "kind": "agent",
+        "ts": 1700060200000,
+        "text": "I'll create the data ingestion pipeline with proper error handling."
+      }
+    ],
+    "web-b8": [
+      {
+        "id": "web-b8-msg-1",
+        "kind": "user",
+        "ts": 1700080100000,
+        "text": "Build the frontend for the dashboard"
+      },
+      {
+        "id": "web-b8-msg-2",
+        "kind": "agent",
+        "ts": 1700080200000,
+        "text": "I'll create a responsive dashboard with React."
+      }
+    ],
+    "old-3d": [
+      {
+        "id": "old-3d-msg-1",
+        "kind": "user",
+        "ts": 1700100100000,
+        "text": "Start working on the old migratoin system"
+      },
+      {
+        "id": "old-3d-msg-2",
+        "kind": "agent",
+        "ts": 1700100200000,
+        "text": "I see there's a typo in 'migratoin', but I understand you want to work on the old migration system. Let me help with that."
+      }
+    ]
+  }
+}

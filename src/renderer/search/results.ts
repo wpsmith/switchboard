@@ -70,9 +70,7 @@ export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot)
     html += renderMachineStrip(st.results.machines, snap);
   }
 
-  // Results list
-  html += `<div class="pal-list" role="listbox" aria-label="Search results">`;
-
+  // Results rows (no wrapper div, caller provides the container)
   for (let i = 0; i < allRows.length; i++) {
     const row = allRows[i];
     const isSelected = row.key === st.sel;
@@ -96,8 +94,6 @@ export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot)
       html += `<button class="more" role="option" id="r-${i}" aria-selected="${isSelected}" data-expand="${esc(group.sessionId)}">${row.remaining} more in ${esc(getSessionName(group.sessionId, snap))}</button>`;
     }
   }
-
-  html += `</div>`;
 
   return html;
 }

@@ -170,6 +170,7 @@
     { "files": ["tests/helpers/**", "tests/unit/**", "tests/integration/*.ts"], "_note": "test helpers: vitest related finds the tests that import them" },
     { "files": ["tests/fixtures/**"], "unit": "all", "_note": "unit tests read fixtures by name, so vitest related can't see them" },
     { "files": ["tests/fixtures/snapshot-core.json"], "int": ["tests/integration/cli.int.test.ts"], "e2e": "all" },
+    { "files": ["tests/fixtures/search-core.json"], "e2e": ["tests/e2e/search-overlay.spec.ts"] },
     { "files": ["tests/fixtures/settings-hooks.json"], "e2e": ["tests/e2e/hook-setup.spec.ts"] },
     { "files": ["tests/fixtures/transcript-permissions.jsonl"], "int": ["tests/integration/scan-worker.int.test.ts"] },
     {
@@ -184,6 +185,7 @@
     {
       "files": ["src/shared/search-match.ts", "src/shared/search.ts", "src/main/search/**", "src/renderer/search/**"],
       "unit": ["tests/unit/shared/search-match.test.ts", "tests/unit/shared/search.test.ts", "tests/unit/search/messages.test.ts", "tests/unit/search/service.test.ts", "tests/unit/renderer/search-state.test.ts"],
+      "e2e": ["tests/e2e/search-overlay.spec.ts"],
       "accept": ["tests/acceptance/search.accept.spec.ts"]
     }
   ]
