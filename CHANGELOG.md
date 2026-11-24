@@ -1,0 +1,223 @@
+# Changelog
+
+All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.21.0] - 2026-11-23
+
+A command palette and quick open for agents, with keyboard shortcuts you can rebind.
+
+### Added
+
+- **commands:** The command palette (⌘⇧P), quick open for agents (⌘P), and `keybindings.json` for your own shortcuts.
+
+### Fixed
+
+- **commands:** ⌘↑ and ⌘↓ step through asks only when you aren't typing.
+- **commands:** The palette lines up with the window's layout instead of a fixed position.
+- **sidebar:** ⌘B comes from the default keybindings, and one press toggles the sidebar once.
+
+## [0.20.0] - 2026-11-23
+
+Show in terminal now works for a session that no terminal is showing.
+
+### Added
+
+- Show in terminal opens a new terminal window attached to a live session when no open terminal shows it.
+
+## [0.19.0] - 2026-11-23
+
+The home feed matches its approved design.
+
+### Fixed
+
+- **home:** Details of the Home, Overview and Focus views now match the approved mockup.
+
+## [0.18.0] - 2026-11-23
+
+The Claude settings editor gets its settings service: files are read, saved and watched through the app, with path checks.
+
+### Added
+
+- **claude-settings:** A settings service behind the Claude settings editor, with path checks and a watcher that notices when a file changes on disk.
+
+### Fixed
+
+- **claude-settings:** A save in progress is never mistaken for a change on disk; non-text content and symlinked older backups are refused.
+
+## [0.17.0] - 2026-11-23
+
+Two fixes: the Focus card's slide-in no longer stalls, and the terminal command's install check gives a slow login shell more time.
+
+### Fixed
+
+- **home:** A redraw while the Focus card slides in keeps the slide going.
+- **cli:** The install check's login shell gets 15 seconds, so a slow shell isn't mistaken for a broken one.
+
+## [0.16.0] - 2026-11-23
+
+You can now hide the whole sidebar.
+
+### Added
+
+- **sidebar:** Hide the whole sidebar with a toggle in the title bar or ⌘B.
+
+## [0.15.0] - 2026-11-23
+
+The `switchboard` terminal command now installs and repairs itself.
+
+### Added
+
+- **cli:** The terminal command installs itself, repairs a broken link and offers a short name, after checking nothing else already uses it.
+- **cli:** The sidebar's install note has a dismiss button.
+
+### Fixed
+
+- **cli:** Only Switchboard's own links are repaired or removed, and a shell that fails to start never counts as a free name.
+
+## [0.14.0] - 2026-11-22
+
+The home pane gains Overview and Focus, its other two views.
+
+### Added
+
+- **home:** Overview: summary tiles and filters above the feed.
+- **home:** Focus: one waiting item at a time, large, with its context and the answer controls.
+
+## [0.13.0] - 2026-11-22
+
+The Home feed arrives: everything that needs you, across all agents, in one place.
+
+### Added
+
+- **home:** The Home feed, with cards, quick answers, sorting and "seen" tracking. Held quick answers and "Tell it to continue" show their reason on the card.
+
+## [0.12.0] - 2026-11-22
+
+A small fix to the Claude settings editor's insights.
+
+### Fixed
+
+- **claude-settings:** Permission insights work again after a merge left part of them unconnected.
+
+## [0.11.0] - 2026-11-22
+
+The `switchboard` terminal command, the All settings screen, and the groundwork for permission insights.
+
+### Added
+
+- **cli:** The `switchboard` command, which talks to the running app over a local socket.
+- **config:** The All settings screen, and notices when a settings file has a problem.
+- **claude-settings:** Saving a Claude settings file first keeps a private backup in Switchboard's data folder; the hook setup saves the same way.
+- **claude-settings:** Permission insights: rules grouped by command prefix, with a floor on how risky a suggestion can be.
+- **claude-settings:** Transcripts are scanned in the background to feed the insights.
+- **claude-settings:** A bundled copy of the Claude Code settings schema, kept fresh from the web.
+
+### Fixed
+
+- **claude-settings:** A file is checked again just before it's replaced, so a write by Claude Code during a save is reported as a conflict instead of being lost.
+- **config:** A setting with the wrong type of value is ignored instead of being written to settings.json.
+- **cli:** The command's socket is private to you, and connections that never send a request are dropped.
+
+## [0.10.0] - 2026-11-22
+
+The home pane appears: with no agent open, Switchboard now opens on Home, with a view switcher and shortcuts.
+
+### Added
+
+- **home:** The home pane, its view switcher and keyboard shortcuts; Switchboard opens on it at launch.
+
+### Fixed
+
+- **home:** Each home command runs once.
+- **asks:** An API error read after its session went idle still raises a failure ask.
+
+## [0.9.0] - 2026-11-22
+
+The data behind the home feed: grouping, ordering, update marks and failure asks.
+
+### Added
+
+- **asks:** A session that stops on an API error raises a "failed" ask, with a notification.
+- **feed:** Updates and finished turns are marked, with recent activity and what you've seen per agent.
+- **home:** Feed items are grouped, ordered and folded.
+
+## [0.8.0] - 2026-11-22
+
+The first pieces of the Claude settings editor: a real JSON editor and a permission rule matcher, plus built-in commands.
+
+### Added
+
+- **claude-settings:** The settings editor's screen, with the Monaco JSON editor.
+- **claude-settings:** The list of Claude settings files Switchboard can find.
+- **claude-settings:** A permission rule matcher that reads which uses were rejected and which permission modes ran.
+- **commands:** Built-in commands; every UI action goes through the command registry.
+
+### Fixed
+
+- **claude-settings:** No suggested allow rule can let through a use you rejected.
+
+## [0.7.0] - 2026-11-22
+
+Groundwork for the home feed: items now remember when you've seen them.
+
+### Added
+
+- **feed:** Item marks and "seen" times, stored for the home feed.
+
+### Fixed
+
+- **feed:** The feed's database migration runs in one transaction.
+
+## [0.6.0] - 2026-11-21
+
+Long threads open faster.
+
+### Changed
+
+- A thread shows its newest 500 items, with "Earlier messages" to page back.
+
+## [0.5.0] - 2026-11-21
+
+Choose which Claude settings file a new local session starts with.
+
+### Added
+
+- **launch:** Pick a `~/.claude` settings file when starting a new local session; the choice is remembered.
+
+## [0.4.0] - 2026-11-21
+
+A rebuild of 0.3.0 with no changes to the app.
+
+## [0.3.0] - 2026-11-21
+
+Switchboard gets its logo.
+
+### Changed
+
+- The title bar shows the Switchboard logo.
+
+## [0.2.0] - 2026-11-21
+
+The first version built and installed by `npm run ship`. No changes to the app since 0.1.0.
+
+## [0.1.0] - 2026-11-21
+
+The first version of Switchboard: one macOS app that collects your Claude Code sessions, on this Mac and on remote machines over SSH, shows what each one is waiting on you for, and lets you answer without finding its terminal.
+
+### Added
+
+- Finds local Claude Code sessions in tmux and herdr, and remote ones over shared SSH connections, and keeps each one's conversation as a thread, with messages shown as Markdown.
+- Detects when a session asks you something or is blocked on a permission prompt, and lists it in "Waiting on you", oldest first.
+- Answer from the app: replies, quick answers to menus, and images pasted into a reply, with checks before anything is typed into a session.
+- Floating notification panels and a menu bar item with the waiting count; panels pause while you hover and shrink to one line.
+- Start new local and remote sessions from the app.
+- To-dos, saved answers, and a one-time import of your history with a retention setting.
+- Lavish reviews open in a tab next to the session that made them, on remote machines too.
+- Machine status, sign-in prompts and host toggles for remote machines.
+- Ask detection with Claude Haiku, falling back to rules, or a local model through Ollama, with a Hugging Face model picker.
+- Settings in `settings.json` (JSON with comments), read live, and a command registry.
+- Removing agents: swipe left or use the header's trash button, a Trash section, and ⌘Z to undo.
+- Collapsible sidebar sections that show how many items they hold.
+- Light and dark mode, following the system.
+- Updates from GitHub releases, with a banner in the sidebar and menu bar items.
+- The app version next to the title, and the Patch panel app icon.
