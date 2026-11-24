@@ -3,6 +3,8 @@ import { PALETTES, TOKENS, isColour, normColour } from '../shared/appearance';
 import { DERIVE } from './colour';
 
 export const IMPORT_MAX = 256 * 1024;
+/** What an import over IMPORT_MAX says, pasted or chosen as a file. */
+export const tooLarge = (n: number): string => `The file is too large (${n} bytes, max ${IMPORT_MAX}).`;
 
 export interface Imported {
   id: string | null;
@@ -21,7 +23,7 @@ export function exportJson(c: CustomPalette): string {
 
 export function importJson(text: string, saved: readonly CustomPalette[]): Imported | { error: string } {
   if (text.length > IMPORT_MAX) {
-    return { error: `The file is too large (${text.length} bytes, max ${IMPORT_MAX}).` };
+    return { error: tooLarge(text.length) };
   }
 
   let parsed: unknown;

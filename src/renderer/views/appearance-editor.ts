@@ -6,7 +6,7 @@ import { PALETTES, TOKENS, appearanceOf, customId, customPalettes, customToPalet
 import type { CustomPalette, Settings } from '../../shared/types';
 import { DERIVE, closeColours, contrast, failingPairs, setToken, TEXT_PAIRS } from '../colour';
 import { esc } from '../format';
-import { IMPORT_MAX, exportJson, importJson, importMessage } from '../palette-json';
+import { IMPORT_MAX, exportJson, importJson, importMessage, tooLarge } from '../palette-json';
 import { navigate, snapshot } from '../router';
 import { MARK, deletePatch, markVars } from './appearance';
 
@@ -49,6 +49,7 @@ interface Draft {
   msg: string;
   err: boolean;
   confirm: boolean;
+  busy: boolean; // a Save or Delete write is in flight
 }
 let D: Draft | null = null;
 let root: HTMLElement | null = null;
@@ -85,11 +86,11 @@ function open(v: { edit: string; from?: string }): Draft | null {
   const d: Draft = {
     id: copy ? null : p.id,
     name: v.edit === 'import' ? 'Imported palette' : copy ? `${p.name} copy`.slice(0, 40) : p.name,
-    basedOn: raw ? (typeof raw.basedOn === 'string' ? raw.basedOn : SB.id) : p.id, // a copy of a custom palette: what that one was based on
+    basedOn: raw ? (PALETTES.some((q) => q.id === raw.basedOn) ? raw.basedOn! : SB.id) : p.id, // a custom palette's: a built-in, else Switchboard (spec 5.10)
     sets: { light: { ...p.light }, dark: { ...p.dark } },
     pinned: { light: pins('light'), dark: pins('dark') },
     mode: dark ? 'dark' : 'light', view: 'home', start: '', saved: null,
-    io: v.edit === 'import' ? 'import' : null, msg: '', err: false, confirm: false
+    io: v.edit === 'import' ? 'import' : null, msg: '', err: false, confirm: false, busy: false
   };
   d.start = snap(d);
   d.saved = copy ? null : d.start;
@@ -188,17 +189,14 @@ UPDATE orders SET region = ship_region(address_id);</code></pre></div><p>See <u>
   </div>
   <div class="compose"><div class="crow"><textarea rows="1" placeholder="Message api-7a…"></textarea><span class="send">Send</span></div><div class="chint">Enter sends · Shift+Enter for a new line</div></div>`;
 
-/** The app's own title bar, copied, with nothing in it that the app's code finds or that drags the window. */
-function bar(view: Draft['view']): string {
-  const b = document.querySelector('.win > .bar')?.cloneNode(true) as HTMLElement | undefined;
-  if (!b) return '';
-  for (const x of b.querySelectorAll<HTMLElement>('[data-mode]')) {
-    x.setAttribute('aria-pressed', String(view === 'home' && x.dataset.mode === 'home'));
-    x.removeAttribute('data-mode');
-  }
-  b.querySelector('.lights')?.replaceChildren(...[0, 1, 2].map(() => document.createElement('i')));
-  return b.outerHTML;
-}
+const ICON = (d: string) => `<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+/** A title bar like the app's (the mockup's), drawn here so nothing in it follows the live window. */
+const bar = (view: Draft['view']) =>
+  `<div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand">${MARK('')}<span class="title">Switchboard</span></span><div class="views">${[
+    'M2.5 7.3L8 2.8l5.5 4.5V13a.7.7 0 0 1-.7.7H9.6V10H6.4v3.7H3.2a.7.7 0 0 1-.7-.7z',
+    'M2.3 2.3h4.9v4.9H2.3zM8.8 2.3h4.9v4.9H8.8zM2.3 8.8h4.9v4.9H2.3zM8.8 8.8h4.9v4.9H8.8z',
+    'M2.5 5.5v-2a1 1 0 0 1 1-1h2M10.5 2.5h2a1 1 0 0 1 1 1v2M13.5 10.5v2a1 1 0 0 1-1 1h-2M5.5 13.5h-2a1 1 0 0 1-1-1v-2'
+  ].map((d, i) => `<button type="button" aria-pressed="${view === 'home' && i === 0}">${ICON(d)}</button>`).join('')}</div></div>`;
 
 /** A scaled window in the draft's colours; inert, so nothing in it can be focused or clicked. */
 const previewWin = (d: Draft) =>
@@ -268,7 +266,9 @@ function upd(): void {
   $('[data-prev]')!.textContent = `Live preview, ${d.mode}`;
   for (const b of $$('[data-act="emode"]')) b.setAttribute('aria-pressed', String(b.dataset.m === d.mode));
   for (const b of $$('[data-act="eview"]')) b.setAttribute('aria-pressed', String(b.dataset.ev === d.view));
-  $<HTMLButtonElement>('[data-act="save"]')!.disabled = !d.name.trim();
+  $<HTMLButtonElement>('[data-act="save"]')!.disabled = !d.name.trim() || d.busy;
+  const yes = $<HTMLButtonElement>('[data-act="delete-yes"]');
+  if (yes) yes.disabled = d.busy;
   $<HTMLButtonElement>('[data-act="revert"]')!.disabled = snap(d) === (d.saved ?? d.start);
   const out = $<HTMLTextAreaElement>('.io textarea[readonly]');
   if (out) {
@@ -324,18 +324,33 @@ export function renderEditor(r: HTMLElement, v: { edit: string; from?: string })
 
 const write = (appearance: Partial<Settings['appearance']>) => window.inbox.updateSettings({ appearance });
 
+/** Whether `d` is still the draft on screen: a write that settles after Back or close changes nothing. */
+const mounted = (d: Draft) => D === d && !!root?.querySelector('.ped');
+
+/** Writes with Save and Delete disabled until it settles, so a second click can't write it twice. */
+function busyWrite(d: Draft, appearance: Partial<Settings['appearance']>, done: () => void): void {
+  d.busy = true;
+  upd();
+  write(appearance).then(() => {
+    d.busy = false;
+    if (mounted(d)) done();
+  }, (e: unknown) => {
+    console.error(e);
+    d.busy = false;
+    if (!mounted(d)) return;
+    setMsg(e instanceof Error ? e.message : String(e), true);
+    upd();
+  });
+}
+
 function save(d: Draft): void {
-  if (!d.name.trim()) return;
+  if (!d.name.trim() || d.busy) return;
   const a = settingsA(), c = entry(d), mine = { ...body(d), id: c.id };
   const list = a.customPalettes.some((x) => idOfEntry(x) === c.id) ? a.customPalettes.map((x) => (idOfEntry(x) === c.id ? c : x)) : [...a.customPalettes, c];
-  write({ customPalettes: list, palette: c.id }).then(() => {
-    if (D !== d) return;
+  busyWrite(d, { customPalettes: list, palette: c.id }, () => {
     Object.assign(d, { id: c.id, saved: JSON.stringify(mine), msg: 'Saved. It is the palette in use now.', err: false, confirm: false });
     refoot('save');
     upd();
-  }, (e: unknown) => {
-    console.error(e);
-    if (D === d) setMsg(e instanceof Error ? e.message : String(e), true);
   });
 }
 
@@ -344,7 +359,7 @@ function importNow(d: Draft): void {
   const r = importJson($<HTMLTextAreaElement>('.imtext')!.value, a.customPalettes.filter((c) => customToPalette(c) !== null));
   if ('error' in r) return setMsg(r.error, true);
   Object.assign(d, { id: r.id, basedOn: r.basedOn, name: r.name, sets: { light: r.light, dark: r.dark }, io: null, msg: importMessage(r), err: false, confirm: false });
-  if (!r.id) d.saved = null; // a new palette; an id that matches a saved one replaces it on Save
+  d.saved = r.id ? (open({ edit: r.id })?.start ?? null) : null; // an id that matches a saved palette edits that one
   d.pinned = { light: new Set(r.overrides.light), dark: new Set(r.overrides.dark) };
   $<HTMLInputElement>('#ped-name')!.value = d.name;
   redrawRows();
@@ -400,13 +415,10 @@ document.addEventListener('click', (e) => {
       refoot(d.confirm ? 'delete-no' : 'delete');
       return upd();
     case 'delete-yes':
-      return void write(deletePatch(settingsA(), d.id!)).then(() => {
-        if (D !== d) return;
+      if (d.busy) return;
+      return busyWrite(d, deletePatch(settingsA(), d.id!), () => {
         D = null;
         navigate({ kind: 'appearance' });
-      }, (err: unknown) => {
-        console.error(err);
-        if (D === d) setMsg(err instanceof Error ? err.message : String(err), true);
       });
     case 'export':
     case 'import':
@@ -445,7 +457,7 @@ document.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement;
   const file = el.type === 'file' && el.closest('.ped') ? el.files?.[0] : undefined;
   if (!file || !D) return;
-  if (file.size > IMPORT_MAX) return setMsg(`The file is too large (${file.size} bytes, max ${IMPORT_MAX}).`, true);
+  if (file.size > IMPORT_MAX) return setMsg(tooLarge(file.size), true);
   void file.text().then((x) => {
     const box = root?.querySelector<HTMLTextAreaElement>('.imtext');
     if (box) box.value = x;

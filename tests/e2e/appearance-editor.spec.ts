@@ -257,3 +257,36 @@ test('a custom name is drawn as text, never as markup', async () => {
   await expect(pane(w).locator('.efoot')).toContainText(`Delete “${name}”?`);
   await expect(pane(w).locator('img')).toHaveCount(0);
 });
+
+test('an import whose id matches a saved palette edits that one: Save, and Revert goes to its saved version', async () => {
+  const w = await open({ customPalettes: [NIGHT] });
+  await pane(w).locator('.pcw', { has: w.locator('input[value="paper"]') }).getByRole('button', { name: 'Duplicate and edit' }).click();
+  await btn(w, 'Import JSON').click();
+  await pane(w).getByRole('textbox', { name: 'JSON to import' }).fill('{"id":"custom:night-shift","name":"Night shift","basedOn":"slate","light":{"teal":"#123456"}}');
+  await btn(w, 'Import').click();
+  await expect(heading(w)).toHaveText('Edit palette');
+  await expect(btn(w, 'Save')).toBeVisible();
+  await expect(btn(w, 'Delete')).toBeVisible();
+  await expect(btn(w, 'Revert')).toBeEnabled();
+  await btn(w, 'Revert').click();
+  await expect(msg(w)).toHaveText('Back to the saved version.');
+  await expect(hex(w, 'teal')).toHaveValue('#39718F'); // Night shift as saved: Slate's accent
+  await expect(btn(w, 'Revert')).toBeDisabled();
+});
+
+test('Save and use writes once, however fast it is clicked', async () => {
+  const w = await paperCopy();
+  await btn(w, 'Save and use').dblclick();
+  await expect(msg(w)).toHaveText('Saved. It is the palette in use now.');
+  const all = await writes(w);
+  expect(all).toHaveLength(1);
+  expect(all[0].appearance.customPalettes!.map((c) => c.id)).toEqual(['custom:paper-copy']);
+});
+
+test('a custom palette based on no built-in is based on Switchboard', async () => {
+  const w = await open({ customPalettes: [{ ...NIGHT, basedOn: 'nonsense' }] });
+  await pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') }).getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(pane(w)).toContainText('Based on Switchboard');
+  await btn(w, 'Export JSON').click();
+  expect((JSON.parse(await pane(w).getByRole('textbox', { name: 'Exported JSON' }).inputValue()) as CustomPalette).basedOn).toBe('switchboard');
+});
