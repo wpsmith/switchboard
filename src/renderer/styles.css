@@ -553,7 +553,8 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .flist .none { padding: 14px 12px; color: var(--ink-3); font-size: 12px; }
 /* the editor column */
 .edcol { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.cs-ed, .cs-diff { flex: 1; min-height: 0; }
+.cs-ed, .cs-alt { flex: 1; min-height: 0; }
+.cs-ed:has(+ .cs-alt) { display: none; } /* a backup or the disk text shown instead (claude/monaco.ts) */
 .tb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); min-width: 0; }
 .tb:empty, .pb:empty, .bn:empty { display: none; }
 .tbl { display: grid; min-width: 0; line-height: 1.3; flex: 1 1 200px; }
@@ -576,9 +577,9 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .prow:hover { background: var(--tint-2); }
 .prow .pl { color: var(--ink-3); font: 11.5px var(--mono); white-space: nowrap; }
 .prow .pm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bnr { display: flex; gap: 9px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.bnr { display: flex; flex-wrap: wrap; gap: 9px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
 .bnr > svg { flex: none; margin-top: 2px; }
-.bnr .bt { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.bnr .bt { flex: 1 1 160px; min-width: 0; display: grid; gap: 3px; }
 .bnr.ok { background: var(--teal-soft); }
 .bnr.ok > svg { color: var(--teal); }
 .bnr.warn { background: var(--wait-soft); border-bottom-color: var(--wait-line); }
@@ -589,6 +590,23 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .cs-empty { flex: 1; display: grid; place-content: center; justify-items: start; gap: 10px; padding: 30px; color: var(--ink-2); max-width: 520px; margin: 0 auto; font-size: 13px; }
 .cs-empty h3 { margin: 0; color: var(--ink); font-size: 15px; }
 .cs-empty .btns { display: flex; gap: 8px; }
+/* Previous versions: the right column; a viewed or compared backup is Monaco's own (.cs-alt) */
+.cs .tag.w { color: var(--wait); background: var(--wait-soft); }
+.bnr > .chip, .bnr > .lnk { flex: none; }
+.vh { padding: 12px 14px; display: flex; gap: 8px; align-items: flex-start; border-bottom: 1px solid var(--line); background: var(--win); }
+.vh .vt { display: grid; min-width: 0; }
+.vh b { font-size: 14px; }
+.vh .mono { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vrow { margin: 8px 12px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); display: grid; gap: 5px; }
+.vrow .vr1 { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.vrow .vr1 b { font-size: 13px; }
+.vrow .vr1 .sz { color: var(--ink-3); font-size: 12px; }
+.vrow .vn { font: 11px var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+.vrow .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.vrow.on { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+.vnone { padding: 12px 14px 0; color: var(--ink-3); font-size: 12px; }
+.vfoot { margin: 12px 14px; font-size: 11.5px; color: var(--ink-3); }
+.vfoot .mono { word-break: break-all; }
 /* its dialogs: Save anyway and unsaved changes, over the Settings modal */
 dialog.dlg { width: 560px; max-width: 92vw; border: 0; border-radius: 12px; box-shadow: 0 24px 60px -18px var(--shadow), 0 0 0 .5px var(--edge); padding: 16px 18px 14px; font-size: 13px; color: var(--ink); background: var(--win); }
 dialog.dlg[open] { display: grid; gap: 10px; }

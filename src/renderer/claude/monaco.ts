@@ -47,7 +47,9 @@ export interface JsonEditor {
   /** Returns the listener's remover. */
   onMarkers(cb: (m: Marker[]) => void): () => void;
   reveal(line: number, column: number): void;
+  /** Hides the editor behind a read-only diff (or, with showText, a read-only second model) until closeDiff or open. */
   showDiff(left: { text: string; label: string }, right: { text: string; label: string }): void;
+  showText(t: { text: string; label: string }): void;
   closeDiff(): void;
   focused(): boolean;
   dispose(): void;
@@ -101,7 +103,7 @@ export async function createJsonEditor(host: HTMLElement, o: { onSave(): void })
   const opts = { automaticLayout: true, fontFamily: getComputedStyle(host).getPropertyValue('--mono').trim(), fontSize: 12, minimap: { enabled: false }, scrollBeyondLastLine: false };
   const ed = monaco.editor.create(host, { ...opts, model: null });
   let model: monaco.editor.ITextModel | null = null;
-  let diff: { ed: monaco.editor.IStandaloneDiffEditor; host: HTMLElement; models: monaco.editor.ITextModel[] } | null = null;
+  let diff: { ed: { dispose(): void }; host: HTMLElement; models: monaco.editor.ITextModel[] } | null = null;
   const changes: (() => void)[] = [];
   const markerCbs: ((m: Marker[]) => void)[] = [];
   const markers = (): Marker[] => (model ? monaco.editor.getModelMarkers({ resource: model.uri }).map(toMarker) : []);
@@ -122,8 +124,19 @@ export async function createJsonEditor(host: HTMLElement, o: { onSave(): void })
     });
   };
 
+  /** Closes any alt view, then hides the editor behind a new box for one. */
+  const altBox = (label: string): HTMLElement => {
+    api.closeDiff();
+    const box = document.createElement('div');
+    box.className = 'cs-alt';
+    box.setAttribute('aria-label', label);
+    host.after(box); // the editor hides while it's there (styles.css)
+    return box;
+  };
+
   const api: JsonEditor = {
     open({ uri, text, schema, schemaUri, strict, readOnly, rulePattern }) {
+      api.closeDiff();
       opened = { uri, strict, schemaUri };
       diagnostics(schema);
       const old = model;
@@ -185,16 +198,16 @@ export async function createJsonEditor(host: HTMLElement, o: { onSave(): void })
       ed.focus();
     },
     showDiff(left, right) {
-      api.closeDiff();
-      const box = document.createElement('div');
-      box.className = 'cs-diff';
-      host.after(box);
-      host.hidden = true;
+      const box = altBox(`${left.label} compared with ${right.label}`);
       const d = monaco.editor.createDiffEditor(box, { ...opts, readOnly: true, originalEditable: false });
       const models = [monaco.editor.createModel(left.text, 'json'), monaco.editor.createModel(right.text, 'json')];
       d.setModel({ original: models[0], modified: models[1] });
-      box.setAttribute('aria-label', `${left.label} compared with ${right.label}`);
       diff = { ed: d, host: box, models };
+    },
+    showText(t) {
+      const box = altBox(t.label);
+      const m = monaco.editor.createModel(t.text, 'json');
+      diff = { ed: monaco.editor.create(box, { ...opts, readOnly: true, model: m }), host: box, models: [m] };
     },
     closeDiff() {
       if (!diff) return;
@@ -202,7 +215,6 @@ export async function createJsonEditor(host: HTMLElement, o: { onSave(): void })
       for (const m of diff.models) m.dispose();
       diff.host.remove();
       diff = null;
-      host.hidden = false;
     },
     focused: () => ed.hasTextFocus(),
     dispose() {

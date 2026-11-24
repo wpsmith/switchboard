@@ -10,6 +10,8 @@ import { lineOfString } from '../../main/config/jsonc';
 import type { SettingsFileRef, WriteResult } from '../../shared/claude-settings';
 import type { OpenedFile } from '../../shared/ipc';
 import { esc, hhmm, home } from '../format';
+import { versionsBanner, versionsPanel } from '../claude/versions';
+import { diskBanner, onDiskChange } from '../claude/disk';
 
 export interface OpenFile {
   ref: SettingsFileRef;
@@ -18,10 +20,12 @@ export interface OpenFile {
   baseHash: string | null;
   /** The text on disk as last read or written; null for a new file. */
   diskText: string | null;
+  /** The backup's time while the buffer holds a restored backup, until it's saved or undone (Task 9). */
   restoredFrom?: number;
   /** The last save: shown until another file opens or it's dismissed. `anyway`: the schema problems it was saved with. */
   receipt?: { at: number; result: Extract<WriteResult, { ok: true }>; anyway: number };
-  banner?: string;
+  /** 'changed': the file changed on disk under a changed buffer (Task 9's bar). */
+  banner?: 'changed';
 }
 /** The file in the editor, or null (the list, or a project with no files). */
 export let current: OpenFile | null = null;
@@ -30,11 +34,14 @@ export let current: OpenFile | null = null;
  * (Previous versions, insights). `banners`: each adds its HTML under the save receipt.
  */
 export const panels: { right: ((root: HTMLElement, f: OpenFile) => string | null)[]; banners: ((f: OpenFile) => string)[] } = { right: [], banners: [] };
+panels.right.push(versionsPanel);
+panels.banners.push(diskBanner, versionsBanner);
+window.inbox.onClaudeEvent(onDiskChange);
 
 const IDS = new Set(['claude.editUserSettings', 'claude.editProjectSettings', 'claude.openSettingsFiles', 'jsonEditor.save']);
 
 const ic = (d: string, w = 13) => `<svg viewBox="0 0 16 16" width="${w}" height="${w}" aria-hidden="true">${d}</svg>`;
-const I = {
+export const I = {
   lock: ic('<rect x="3" y="7" width="10" height="6.5" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.3 7V5a2.7 2.7 0 0 1 5.4 0v2" fill="none" stroke="currentColor" stroke-width="1.4"/>'),
   check: ic('<path d="M3.5 8.4l3 3 6-6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'),
   err: ic('<circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>'),
@@ -66,6 +73,7 @@ let problemsOpen = false;
 export let versionsOpen = false;
 let message: string | null = null; // why the last save wrote nothing
 let saving = false;
+let saveSeq = 0; // which save owns `saving`: a teardown's reset mustn't let an older save clear a newer one's
 let bypass = false; // Don't save: the next navigation goes through
 let seq = 0; // each open: its model URI, and which open is the latest
 
@@ -171,7 +179,7 @@ function bannersHtml(f: OpenFile): string {
     const saved = `Saved ${name} at ${hhmm(r.at)}${r.anyway ? `, with ${plural(r.anyway, 'schema problem')}, as you chose` : ''}.`;
     b += r.result.created
       ? `<div class="bnr ok" role="status">${I.check}<div class="bt"><b>${saved}</b><span>Created it with mode ${mode(r.result.mode)}${r.result.createdDir ? ', and the .claude folder' : ''}. There was nothing there to back up.</span></div><button class="x" data-act="dismiss" aria-label="Dismiss">×</button></div>`
-      : `<div class="bnr ok" role="status">${I.check}<div class="bt"><b>${saved}</b><span>The version that was there was backed up first (mode 0600):</span><span class="bpath">${esc(home(r.result.backup ?? ''))}</span></div><button class="lnk t" data-act="versions">Previous versions</button><button class="x" data-act="dismiss" aria-label="Dismiss">×</button></div>`;
+      : `<div class="bnr ok" role="status">${I.check}<div class="bt"><b>${saved}</b><span>The version that was there was backed up first (mode 0600):</span><span class="bpath">${esc(home(r.result.backup ?? ''))}</span></div><button class="lnk t" data-act="versionsopen">Previous versions</button><button class="x" data-act="dismiss" aria-label="Dismiss">×</button></div>`;
     if (DESKTOP.has(f.ref.kind)) b += `<div class="bnr warn" role="status">${I.info}<div class="bt"><b>Restart Claude Desktop for changes to apply.</b></div></div>`;
   }
   for (const fn of panels.banners) b += fn(f);
@@ -236,6 +244,7 @@ async function openPath(p: string): Promise<void> {
 function openNothing(cwd: string | null): void {
   seq++; // an open still in flight no longer shows
   if (current) void window.inbox.closeSettingsFile().catch(console.error);
+  editor?.closeDiff();
   current = null;
   project = cwd;
   message = null;
@@ -271,18 +280,18 @@ export function openClaude(t: { path?: string; project?: string }): void {
 async function save(): Promise<boolean> {
   if (!shown() || !current || current.ref.readOnly || saving || !editor || root?.querySelector('dialog.dlg[open]')) return false;
   const f = current, ed = editor, text = ed.text(); // what's checked is what's written
+  const mine = ++saveSeq;
   saving = true; // a second ⌘S or click while the worker checks does nothing
   draw();
-  let markers: Marker[];
-  try {
-    markers = await ed.check(); // the shown markers can be the last edit's predecessor's
-  } catch {
-    markers = ed.markers(); // the worker didn't answer: the shown ones are the best there is
-  } finally {
-    saving = false;
+  // The shown markers can be the last edit's predecessor's, and are empty just after an open or a schema change.
+  const markers = await ed.check().catch(() => null);
+  if (saveSeq === mine) saving = false;
+  if (current !== f || editor !== ed) return draw(), false;
+  if (!markers) {
+    message = "The JSON check didn't answer, so nothing was saved. Try again.";
+    return draw(), false;
   }
   draw();
-  if (current !== f || editor !== ed) return false;
   const a = state(markers, text);
   if (a.save === 'off') return false;
   if (a.save === 'anyway') return anywayDialog(a.errors.map((m) => ({ line: m.line, message: m.message })), false, text);
@@ -291,7 +300,7 @@ async function save(): Promise<boolean> {
 }
 
 async function write(anyway: boolean, problems: number, text = editor!.text()): Promise<boolean> {
-  const f = current!;
+  const f = current!, mine = ++saveSeq;
   saving = true;
   draw();
   let r: WriteResult;
@@ -300,19 +309,21 @@ async function write(anyway: boolean, problems: number, text = editor!.text()): 
   } catch (e) {
     r = { ok: false, reason: 'write', message: String(e) };
   } finally {
-    saving = false;
+    if (saveSeq === mine) saving = false;
   }
   if (current !== f) return r.ok;
   if (r.ok) {
     f.baseHash = r.hash;
     f.diskText = text;
     f.receipt = { at: r.at, result: r, anyway: problems };
+    f.restoredFrom = f.banner = undefined;
     message = null;
     if (r.created) await loadList().catch(console.error); // it's in the list now, not "Missing"
   } else if (r.reason === 'rule' && !anyway) {
     draw();
     return anywayDialog((r.rules ?? []).map((rule) => ({ line: ruleLine(text, rule), message: `"${rule}" doesn't match the permission rule pattern.` })), true, text);
-  } else message = r.message; // `conflict` too, until Task 9's changed-on-disk bar
+  } else if (r.reason === 'conflict') f.banner = 'changed';
+  else message = r.message;
   draw();
   return r.ok;
 }
@@ -360,7 +371,10 @@ function anywayDialog(errs: { line: number; message: string }[], fromRules = fal
       } else if (a === 'refresh') {
         refreshing = true;
         d.innerHTML = html();
-        void refreshSchema().then((r) => {
+        void refreshSchema().catch((e) => {
+          console.error(e);
+          return { ok: false, date: current?.opened.schemaDate ?? 0, errs: null };
+        }).then((r) => {
           refreshing = false;
           if (!d.open) return;
           // Monaco's markers re-check the schema's problems; main's rule refusal is only re-checked by saving.
@@ -384,14 +398,18 @@ function anywayDialog(errs: { line: number; message: string }[], fromRules = fal
 async function refreshSchema(): Promise<{ ok: boolean; date: number; errs: { line: number; message: string }[] | null }> {
   const f = current, r = await window.inbox.refreshSchema().catch(() => ({ ok: false, schemaDate: f?.opened.schemaDate ?? 0 }));
   if (!f || current !== f || !editor) return { ok: r.ok, date: r.schemaDate, errs: null };
-  const o = await window.inbox.openSettingsFile(f.ref.path); // re-arms the same watch; only the schema is taken
+  const o = await window.inbox.openSettingsFile(f.ref.path); // re-arms the watch; only the schema is taken
+  if (current !== f || !editor) return { ok: r.ok, date: r.schemaDate, errs: null };
+  // The new watch starts from this hash, so a change the old one was still debouncing is reported here.
+  if (o.hash !== f.baseHash) onDiskChange({ kind: 'changed', path: f.ref.path, hash: o.hash });
   f.opened = { ...f.opened, schema: o.schema, schemaDate: o.schemaDate, rulePattern: o.rulePattern };
   const ed = editor;
   ed.setSchema(o.schema);
-  // Not markers(): the new options clear them at once and the restarted worker reports later.
-  const markers = await ed.check().catch(() => ed.markers());
+  // Not markers(): the new options clear them at once and the restarted worker reports later. null: no answer,
+  // so the dialog keeps the list it has.
+  const markers = await ed.check().catch(() => null);
   draw();
-  return { ok: r.ok, date: r.schemaDate, errs: current === f ? state(markers).errors.map((m) => ({ line: m.line, message: m.message })) : null };
+  return { ok: r.ok, date: r.schemaDate, errs: current === f && markers ? state(markers).errors.map((m) => ({ line: m.line, message: m.message })) : null };
 }
 
 /** "Save changes to <name>?": Save (by the usual rules) or Don't save runs `then`; Cancel stays. */
@@ -439,6 +457,7 @@ function teardown(): void {
   if (current) void window.inbox.closeSettingsFile().catch(console.error);
   editor?.dispose();
   [editor, ready, current, root, project] = [null, null, null, null, null];
+  saveSeq++;
   saving = false;
 }
 
@@ -521,7 +540,10 @@ function onClick(e: Event): void {
     case 'save':
       return void save().catch(console.error);
     case 'revert':
-      if (current?.diskText != null) editor?.load(current.diskText);
+      if (current?.diskText != null) {
+        editor?.load(current.diskText);
+        current.restoredFrom = undefined;
+      }
       return draw();
     case 'problems':
       problemsOpen = !problemsOpen;
@@ -529,7 +551,8 @@ function onClick(e: Event): void {
     case 'jump':
       return editor?.reveal(Number(b.dataset.line), Number(b.dataset.col));
     case 'versions':
-      versionsOpen = !versionsOpen;
+    case 'versionsopen':
+      versionsOpen = b.dataset.act === 'versions' ? !versionsOpen : true;
       return draw();
     case 'dismiss':
       if (current) current.receipt = undefined;
