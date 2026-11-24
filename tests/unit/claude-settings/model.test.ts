@@ -308,6 +308,38 @@ describe('InsightsRefiner', () => {
     expect(out.proposals!.map((p) => p.what)).not.toContain('x');
   });
 
+  it('re-checks the cached summary, not just the rules', async () => {
+    const s = scan(times(3, 'npm test'));
+    const key = cacheKey('qwen3', s.files);
+    db.setCached(P, key, { model: 'qwen3', rules: [{ rule: 'Bash(npm test:*)', list: 'allow', risk: 'low', what: 'x' }], summary: 'y'.repeat(500) });
+    expect((await make(stub(REPLY).client).proposals(P, s, checks)).summary).toBe('y'.repeat(140));
+    db.setCached(P, key, { model: 'qwen3', rules: [], summary: 42 as unknown as string });
+    expect(await make(stub(REPLY).client).proposals(P, s, checks)).not.toHaveProperty('summary');
+  });
+
+  it('asks Ollama for its models once, not on every recompute', async () => {
+    let asked = 0;
+    const r = new InsightsRefiner({ db, client: () => stub(REPLY).client, available: async () => (asked++, ['qwen3:latest']), settings: () => settings(), onRefined: () => {} });
+    await Promise.all([r.proposals(P, scan([]), checks), r.proposals(P, scan([]), checks)]);
+    await r.proposals(P, scan([]), checks);
+    expect(asked).toBe(1);
+  });
+
+  it('a throwing onRefined is not an unhandled rejection', async () => {
+    const seen: unknown[] = [];
+    const on = (e: unknown) => seen.push(e);
+    process.on('unhandledRejection', on);
+    try {
+      const r = make(stub(REPLY).client, { onRefined: () => { throw new Error('window gone'); } });
+      await r.proposals(P, scan(times(2, 'npm test')), checks);
+      await new Promise((res) => setTimeout(res, 20));
+      expect(seen).toEqual([]);
+      expect(db.cached(P)).not.toBeNull();
+    } finally {
+      process.off('unhandledRejection', on);
+    }
+  });
+
   it('a stale key refines again', async () => {
     const { client, seen } = stub(REPLY);
     const r = make(client);

@@ -215,6 +215,8 @@ export class InsightsRefiner {
   private running = new Map<string, Promise<void>>();
   /** The last failed key per project, so a dead or slow Ollama isn't asked again on every keystroke. */
   private failed = new Map<string, { key: string; at: number }>();
+  /** Ollama's model list, asked for at most once a minute and refreshed behind the last answer, so a slow Ollama costs one wait, not one per recompute. */
+  private models: { list: string[] | null; at: number; asking: Promise<string[]> | null } = { list: null, at: 0, asking: null };
 
   constructor(
     private readonly o: {
@@ -228,8 +230,7 @@ export class InsightsRefiner {
 
   /** Cached and fresh: the checked proposals. Stale or missing: starts one background refine for the project (never two at once) and returns null. */
   async proposals(project: string, scan: ScanResult, c: Checks): Promise<{ model: string | null; refining: boolean; proposals: Proposal[] | null; summary?: string }> {
-    const available = await this.o.available().catch(() => [] as string[]);
-    const model = pickInsightsModel(this.o.settings(), available);
+    const model = pickInsightsModel(this.o.settings(), await this.available());
     if (!model) return { model: null, refining: false, proposals: null };
     const key = cacheKey(model, scan.files);
     const distinct = distinctUses(scan.uses, c.ctx);
@@ -237,17 +238,34 @@ export class InsightsRefiner {
     if (hit?.key === key) {
       // Never trusted: each cached rule claims every use and keeps only what it matches today.
       const all = distinct.map((_, i) => i);
-      const raw = hit.value.rules.map((r) => ({ rule: r.rule, covers: all, risk: r.risk, what: r.what }));
+      const rules: unknown[] = Array.isArray(hit.value?.rules) ? hit.value.rules : [];
+      const raw = rules.map((r) => {
+        const o = (r ?? {}) as Partial<RawProposal>;
+        return { rule: o.rule, covers: all, risk: o.risk, what: o.what };
+      });
       const proposals = checkProposals(raw, { ...c, distinct, uses: scan.uses });
-      return { model, refining: this.running.has(project), proposals, ...(hit.value.summary ? { summary: hit.value.summary } : {}) };
+      const s = hit.value?.summary;
+      return { model, refining: this.running.has(project), proposals, ...(typeof s === 'string' && s.trim() ? { summary: cut(s.trim()) } : {}) };
     }
     const f = this.failed.get(project);
     if (f?.key === key && Date.now() - f.at < INSIGHTS_TIMEOUT_MS) return { model, refining: false, proposals: null };
     if (!this.running.has(project)) {
-      const job = this.run(project, key, model, distinct, scan, c).finally(() => this.running.delete(project));
+      // Never rejects: nothing awaits it, so a throwing onRefined mustn't become an unhandled rejection.
+      const job = this.run(project, key, model, distinct, scan, c).catch(() => {}).finally(() => this.running.delete(project));
       this.running.set(project, job);
     }
     return { model, refining: true, proposals: null };
+  }
+
+  private available(): Promise<string[]> {
+    const m = this.models;
+    if (!m.asking && Date.now() - m.at >= INSIGHTS_TIMEOUT_MS) {
+      m.asking = this.o.available().catch(() => [] as string[]).then((list) => {
+        Object.assign(m, { list, at: Date.now(), asking: null });
+        return list;
+      });
+    }
+    return m.list ? Promise.resolve(m.list) : m.asking!;
   }
 
   private async run(project: string, key: string, model: string, distinct: DistinctUse[], scan: ScanResult, c: Checks): Promise<void> {
