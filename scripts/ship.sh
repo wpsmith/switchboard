@@ -7,23 +7,23 @@
 # SWITCHBOARD_NOTARY_PROFILE are both set.
 # --dry-run prints each step instead of running it. --no-bump ships the current version (tagging it if it has no tag).
 # --release-only pushes and releases the current version from the DMG and zip already in dist/, building nothing.
-# --require-full-every N refuses to ship when the last full test run is more than N versions back (else it warns at 5).
+# Refuses to ship when the last full test run (npm run test:full) is more than 5 versions back; --require-full-every N
+# changes the 5.
 set -euo pipefail
 
 dry=0
 bump=1
 release_only=0
 full_every=5
-require_full=0
 next=''
 for a in "$@"; do
-  if [ "$next" = every ]; then full_every=$a; require_full=1; next=''; continue; fi
+  if [ "$next" = every ]; then full_every=$a; next=''; continue; fi
   case "$a" in
     --dry-run) dry=1 ;;
     --no-bump) bump=0 ;;
     --release-only) bump=0; release_only=1 ;;
     --require-full-every) next=every ;;
-    --require-full-every=*) full_every=${a#*=}; require_full=1 ;;
+    --require-full-every=*) full_every=${a#*=} ;;
     *) echo "usage: npm run ship [-- --dry-run] [-- --no-bump] [-- --release-only] [-- --require-full-every N]" >&2; exit 2 ;;
   esac
 done
@@ -78,7 +78,7 @@ wait_for() {
 
 # The full test gate: npm run test:impact runs part of the suites per merge; a full run (npm run test:full, or an
 # escalated test:impact) records "<version> <sha> <time>" in .superpowers/last-full-gate of the main checkout.
-# Warns, or with --require-full-every refuses, when $1 is more than $full_every minor versions past that record.
+# Refuses when $1 is more than $full_every minor versions past that record, or there is none.
 full_gate_check() {
   local file last msg
   file="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.superpowers/last-full-gate"
@@ -95,8 +95,7 @@ full_gate_check() {
     fi
     msg="the last full test run was at $last, more than $full_every versions before $1"
   fi
-  [ "$require_full" = 1 ] && die "$msg. Run npm run test:full first."
-  echo "ship: warning: $msg. Run npm run test:full soon." >&2
+  die "$msg. Run npm run test:full first."
 }
 
 # 1. Lock: one ship at a time. A lock whose pid is gone is stale.

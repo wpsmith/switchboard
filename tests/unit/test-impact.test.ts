@@ -75,7 +75,7 @@ describe('map rules', () => {
   });
 
   test('a script a unit test reads (not imports) picks that test', () => {
-    expect(names(run('scripts/ship.sh').unit)).toEqual(['ship.test.ts']);
+    expect(names(run('scripts/ship.sh').unit)).toEqual(['release.test.ts', 'ship.test.ts']);
     expect(run('scripts/ship.sh').build).toBe(false);
   });
 

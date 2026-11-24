@@ -98,8 +98,8 @@ needs a rule in the map: `tests/unit/test-impact.test.ts` fails until it has one
 The rule for merges to `main`: run `test:impact` for each merge, and a full run (`test:full`, or a
 `test:impact` that escalated) at least every 5th version and whenever `test:impact` escalates. A full run
 that passes is recorded in `.superpowers/last-full-gate` of the main checkout (git-ignored). `npm run ship`
-warns when that record is more than 5 versions behind the version it ships; `npm run ship --
---require-full-every 5` refuses instead.
+refuses, before it bumps anything, when there is no record or it is more than 5 versions behind the version it
+ships; run `npm run test:full`, then ship again. `--require-full-every N` changes the 5.
 
 ## Shipping and releasing
 
