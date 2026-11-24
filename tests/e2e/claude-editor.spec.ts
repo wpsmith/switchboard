@@ -254,6 +254,25 @@ test('a valid edit to a valid file saves at once on ⌘S, and two saves at once 
   expect(fs.readFileSync(fx.paths.user, 'utf8')).toBe('{"permissions": {"allow": ["Bash(pwd)"]}}');
 });
 
+test('a check the JSON worker never answers (it was stopped mid-save) gives up, and Save works again', async () => {
+  const w = await launch();
+  await openUser(w);
+  await setText(w, '{"permissions": {"allow": ["Bash(ls)"]}}');
+  // Keep the JSON worker busy, so Save's check is still waiting when opening another file stops the worker.
+  const json = w.workers().find((x) => /json\.worker/.test(x.url()))!;
+  void json.evaluate(() => { for (const end = Date.now() + 2000; Date.now() < end; ); }).catch(() => {});
+  await w.keyboard.press('Meta+S');
+  await fileBtn(w, local('api-7a')).click();
+  await w.getByRole('dialog', { name: 'Save changes to settings.json?' }).getByRole('button', { name: "Don't save" }).click();
+  await expect(tpath(w)).toHaveAttribute('title', local('api-7a'));
+  await setText(w, '{"permissions": {"allow": ["Bash(git log)"]}}');
+  await expect(saveBtn(w)).toBeEnabled({ timeout: 4500 });
+  await saveBtn(w).click();
+  await expect(cs(w).locator('.bnr.ok b')).toHaveText(/^Saved settings\.local\.json at /, { timeout: 4500 });
+  expect(fs.readFileSync(local('api-7a'), 'utf8')).toBe('{"permissions": {"allow": ["Bash(git log)"]}}');
+  expect(fs.readFileSync(fx.paths.user, 'utf8')).toContain('npm test'); // Don't save: untouched
+});
+
 test('Create: settings.local.json for a project with none, with mode 0600 and its .claude folder', async () => {
   const w = await launch();
   expect(await run(w, 'claude.openSettingsFiles')).toEqual({ ok: true });

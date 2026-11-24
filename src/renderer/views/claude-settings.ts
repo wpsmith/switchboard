@@ -73,8 +73,8 @@ let seq = 0; // each open: its model URI, and which open is the latest
 export const jsonEditor = (): JsonEditor | null => editor;
 
 const dirty = (): boolean => !!current && !current.ref.readOnly && !!editor && (current.diskText === null || editor.text() !== current.diskText);
-const state = (markers = editor?.markers() ?? []): ProblemState =>
-  problemState({ strict: current!.ref.format === 'json', jsonc: current!.ref.format === 'jsonc', text: editor?.text() ?? '', markers });
+const state = (markers = editor?.markers() ?? [], text = editor?.text() ?? ''): ProblemState =>
+  problemState({ strict: current!.ref.format === 'json', jsonc: current!.ref.format === 'jsonc', text, markers });
 const shown = (): boolean => !!root?.isConnected && currentView()?.kind === 'claude';
 
 /** Sets HTML only when it changed, so a redraw on each keystroke doesn't take hover or focus. */
@@ -270,28 +270,28 @@ export function openClaude(t: { path?: string; project?: string }): void {
 /** Save (the button, ⌘S, jsonEditor.save). Resolves true when the file was written. */
 async function save(): Promise<boolean> {
   if (!shown() || !current || current.ref.readOnly || saving || !editor || root?.querySelector('dialog.dlg[open]')) return false;
-  const f = current, ed = editor;
+  const f = current, ed = editor, text = ed.text(); // what's checked is what's written
   saving = true; // a second ⌘S or click while the worker checks does nothing
   draw();
   let markers: Marker[];
   try {
     markers = await ed.check(); // the shown markers can be the last edit's predecessor's
   } catch {
-    markers = ed.markers();
+    markers = ed.markers(); // the worker didn't answer: the shown ones are the best there is
   } finally {
     saving = false;
   }
   draw();
   if (current !== f || editor !== ed) return false;
-  const a = state(markers);
+  const a = state(markers, text);
   if (a.save === 'off') return false;
-  if (a.save === 'anyway') return anywayDialog(a.errors.map((m) => ({ line: m.line, message: m.message })));
+  if (a.save === 'anyway') return anywayDialog(a.errors.map((m) => ({ line: m.line, message: m.message })), false, text);
   if (!dirty()) return false;
-  return write(false, 0);
+  return write(false, 0, text);
 }
 
-async function write(anyway: boolean, problems: number): Promise<boolean> {
-  const f = current!, text = editor!.text();
+async function write(anyway: boolean, problems: number, text = editor!.text()): Promise<boolean> {
+  const f = current!;
   saving = true;
   draw();
   let r: WriteResult;
@@ -311,7 +311,7 @@ async function write(anyway: boolean, problems: number): Promise<boolean> {
     if (r.created) await loadList().catch(console.error); // it's in the list now, not "Missing"
   } else if (r.reason === 'rule' && !anyway) {
     draw();
-    return anywayDialog((r.rules ?? []).map((rule) => ({ line: ruleLine(text, rule), message: `"${rule}" doesn't match the permission rule pattern.` })), true);
+    return anywayDialog((r.rules ?? []).map((rule) => ({ line: ruleLine(text, rule), message: `"${rule}" doesn't match the permission rule pattern.` })), true, text);
   } else message = r.message; // `conflict` too, until Task 9's changed-on-disk bar
   draw();
   return r.ok;
@@ -342,7 +342,7 @@ function dialog(html: string, act: (name: string, d: HTMLDialogElement) => void,
 }
 
 /** "Save with schema problems?": Save anyway writes with saveAnyway; Refresh schema fetches it again and re-checks. */
-function anywayDialog(errs: { line: number; message: string }[], fromRules = false): Promise<boolean> {
+function anywayDialog(errs: { line: number; message: string }[], fromRules = false, text?: string): Promise<boolean> {
   return new Promise((resolve) => {
     let done = false, refreshed: string | null = null, refreshing = false;
     const html = () => `<h3 id="cs-dlg-ttl"><span class="iw">${I.warn}</span>Save with schema problems?</h3>
@@ -356,7 +356,7 @@ function anywayDialog(errs: { line: number; message: string }[], fromRules = fal
       else if (a === 'anyway') {
         done = true;
         d.close();
-        void write(true, errs.length).then(resolve);
+        void write(true, errs.length, text).then(resolve);
       } else if (a === 'refresh') {
         refreshing = true;
         d.innerHTML = html();
@@ -389,7 +389,7 @@ async function refreshSchema(): Promise<{ ok: boolean; date: number; errs: { lin
   const ed = editor;
   ed.setSchema(o.schema);
   // Not markers(): the new options clear them at once and the restarted worker reports later.
-  const markers = await ed.check();
+  const markers = await ed.check().catch(() => ed.markers());
   draw();
   return { ok: r.ok, date: r.schemaDate, errs: current === f ? state(markers).errors.map((m) => ({ line: m.line, message: m.message })) : null };
 }
@@ -439,6 +439,7 @@ function teardown(): void {
   if (current) void window.inbox.closeSettingsFile().catch(console.error);
   editor?.dispose();
   [editor, ready, current, root, project] = [null, null, null, null, null];
+  saving = false;
 }
 
 // ---------- commands ----------

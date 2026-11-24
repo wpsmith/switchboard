@@ -90,6 +90,8 @@ monaco.languages.registerCompletionItemProvider('json', {
 /** An LSP diagnostic, as the JSON worker's doValidation returns it (severity 1 is an error). */
 interface Diagnostic { range: { start: { line: number; character: number } }; message: string; severity?: number }
 
+const CHECK_MS = 3000;
+
 const toMarker = (m: monaco.editor.IMarker): Marker => ({
   line: m.startLineNumber, column: m.startColumn, message: m.message,
   severity: m.severity === monaco.MarkerSeverity.Error ? 'error' : 'warning'
@@ -158,10 +160,16 @@ export async function createJsonEditor(host: HTMLElement, o: { onSave(): void })
     async check() {
       if (!model) return [];
       const uri = model.uri;
-      const worker = (await (await jsonWorker())(uri)) as unknown as { doValidation(uri: string): Promise<Diagnostic[]> };
-      return (await worker.doValidation(uri.toString())).map((d) => ({
-        line: d.range.start.line + 1, column: d.range.start.character + 1, message: d.message, severity: d.severity === 1 ? 'error' : 'warning'
-      }));
+      const ask = (async () => {
+        const worker = (await (await jsonWorker())(uri)) as unknown as { doValidation(uri: string): Promise<Diagnostic[]> };
+        return (await worker.doValidation(uri.toString())).map((d): Marker => ({
+          line: d.range.start.line + 1, column: d.range.start.character + 1, message: d.message, severity: d.severity === 1 ? 'error' : 'warning'
+        }));
+      })();
+      // Monaco never answers a request whose worker was stopped (any open() or options change stops it).
+      let t: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, no) => (t = setTimeout(() => no(new Error('The JSON worker timed out')), CHECK_MS)));
+      return Promise.race([ask, late]).finally(() => clearTimeout(t));
     },
     onChange: (cb) => void changes.push(cb),
     onMarkers(cb) {
