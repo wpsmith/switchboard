@@ -2,6 +2,31 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.31.0] - 2026-11-24
+
+### Added
+
+- **appearance:** Colour mixing, derived tokens and the editor's checks
+- **appearance:** Appearance settings, palette resolving and its CSS, with checked custom values
+- **appearance:** Import and export custom palettes as JSON
+- **appearance:** Palette and mode applied before first paint, live in the window and panels
+
+### Fixed
+
+- **appearance:** CustomId suffix length, isColour hasOwn check, import order, test assertions
+- **styles:** The --late comment names the prototype's #C2410C again
+- **appearance:** Answer the palette channel from module load; fallback test tells resolved from unapplied
+
+## [0.30.0] - 2026-11-24
+
+### Added
+
+- **ship:** --release-pending releases every unreleased tag; the upload queue runs the newest version first
+
+### Fixed
+
+- **ship:** Queue release uploads one at a time, upload each file separately and retry with backoff
+
 ## [0.29.0] - 2026-11-24
 
 ### Added
