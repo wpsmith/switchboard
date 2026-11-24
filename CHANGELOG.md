@@ -2,6 +2,13 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.29.0] - 2026-11-24
+
+### Added
+
+- **settings:** Settings modal with a gear, File > Settings… and ⌘,; Model settings with Bedrock key or profile, an OpenAI-compatible gateway and providers coming soon
+- **classifier:** The OpenAI-compatible gateway asks for no reasoning; tested on a real Ollama
+
 ## [0.28.0] - 2026-11-24
 
 ### Added
