@@ -151,7 +151,7 @@ test.describe('stage 1', () => {
     const dir = path.join(acc.root, 'work', 'accept-run-dir');
     fs.mkdirSync(dir, { recursive: true });
     const argvLog = path.join(acc.stubState, 'argv.log');
-    const newBtn = acc.window.getByRole('button', { name: 'New session' });
+    const newBtn = acc.window.locator('.newbtn') /* the sidebar's; the home pane has one too */;
     await expect(newBtn).toBeVisible();
     await newBtn.click();
     await acc.window.getByLabel('Folder', { exact: true }).fill(dir);

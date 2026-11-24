@@ -260,6 +260,12 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     app = await electron.launch({ args: ['-r', trayHook, path.join(REPO, 'out/main/index.js')], cwd: REPO, env });
     acc.window = await app.firstWindow();
     await acc.window.waitForLoadState('domcontentloaded');
+    // Every launch here offers the Claude Code hook (claude-settings.json has none, and nothing answers the offer), and
+    // it opens in the Settings modal, which blocks the window. Close it, as a user who chose "later" would.
+    const modal = acc.window.locator('dialog.smodal[open]');
+    await modal.waitFor({ timeout: 15_000 });
+    await modal.getByRole('button', { name: 'Close settings' }).click();
+    await modal.waitFor({ state: 'detached', timeout: 5_000 }).catch(() => modal.waitFor({ state: 'hidden', timeout: 5_000 }));
   };
 
   const acc: Accept = {
