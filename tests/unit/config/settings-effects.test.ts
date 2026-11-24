@@ -44,6 +44,7 @@ const EFFECT_TESTS: Record<string, string[]> = {
   'cli.aliases': ['tests/integration/cli.int.test.ts :: cli.aliases runs a user alias'],
   'cli.allowSend': ['tests/integration/cli.int.test.ts :: cli.allowSend on lets agent.send through', 'tests/unit/commands/registry.test.ts :: blocks agents.send from the CLI unless cli.allowSend is true'],
   'home.view': ['tests/e2e/home-shell.spec.ts :: launch opens the remembered view'],
+  'view.default': ['tests/e2e/home-shell.spec.ts :: view.default picks the launch view'],
   'home.sortOrder': ['tests/e2e/home-feed.spec.ts :: the sort toggle reverses Earlier today and is kept across a reload'],
   'sidebar.visible': ['tests/e2e/sidebar-collapse.spec.ts :: sidebar.visible false opens with the sidebar hidden'],
   'terminal.app': ['tests/unit/core.test.ts :: an explicit terminal.app, pick Terminal', 'tests/unit/core.test.ts :: an explicit ghostty wins'],

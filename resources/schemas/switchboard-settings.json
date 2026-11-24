@@ -10,7 +10,7 @@
     },
     "notify.delivery.blocked": {
       "type": "string",
-      "description": "How you're told when an agent is waiting on you.",
+      "description": "How you're told when an agent is waiting on you: panel and sound, panel, badge (a count on the Dock icon) or off.",
       "enum": [
         "panel+sound",
         "panel",
@@ -20,14 +20,14 @@
       "markdownEnumDescriptions": [
         "A panel on screen and a sound.",
         "A panel on screen, no sound.",
-        "Badge only: the count in the menu bar, no panel or sound.",
+        "Badge only: a count on the Dock icon, no panel or sound.",
         "Not told."
       ],
       "default": "panel+sound"
     },
     "notify.delivery.went-ahead": {
       "type": "string",
-      "description": "How you're told when an agent went ahead without an answer.",
+      "description": "How you're told when an agent went ahead without an answer: panel and sound, panel, badge (a count on the Dock icon) or off.",
       "enum": [
         "panel+sound",
         "panel",
@@ -37,14 +37,14 @@
       "markdownEnumDescriptions": [
         "A panel on screen and a sound.",
         "A panel on screen, no sound.",
-        "Badge only: the count in the menu bar, no panel or sound.",
+        "Badge only: a count on the Dock icon, no panel or sound.",
         "Not told."
       ],
       "default": "panel"
     },
     "notify.delivery.update": {
       "type": "string",
-      "description": "How you're told when an agent you asked about posts an update.",
+      "description": "How you're told when an agent you asked about posts an update: panel and sound, panel, badge (a count on the Dock icon) or off.",
       "enum": [
         "panel+sound",
         "panel",
@@ -54,14 +54,14 @@
       "markdownEnumDescriptions": [
         "A panel on screen and a sound.",
         "A panel on screen, no sound.",
-        "Badge only: the count in the menu bar, no panel or sound.",
+        "Badge only: a count on the Dock icon, no panel or sound.",
         "Not told."
       ],
       "default": "panel"
     },
     "notify.delivery.reminder": {
       "type": "string",
-      "description": "How you're told again about a question still open.",
+      "description": "How you're told again about a question still open: panel and sound, panel, badge (a count on the Dock icon) or off.",
       "enum": [
         "panel+sound",
         "panel",
@@ -71,14 +71,14 @@
       "markdownEnumDescriptions": [
         "A panel on screen and a sound.",
         "A panel on screen, no sound.",
-        "Badge only: the count in the menu bar, no panel or sound.",
+        "Badge only: a count on the Dock icon, no panel or sound.",
         "Not told."
       ],
       "default": "panel"
     },
     "notify.delivery.failed": {
       "type": "string",
-      "description": "How you're told when an agent fails.",
+      "description": "How you're told when an agent fails: panel and sound, panel, badge (a count on the Dock icon) or off.",
       "enum": [
         "panel+sound",
         "panel",
@@ -88,14 +88,14 @@
       "markdownEnumDescriptions": [
         "A panel on screen and a sound.",
         "A panel on screen, no sound.",
-        "Badge only: the count in the menu bar, no panel or sound.",
+        "Badge only: a count on the Dock icon, no panel or sound.",
         "Not told."
       ],
       "default": "panel+sound"
     },
     "notify.delivery.machine": {
       "type": "string",
-      "description": "How you're told when a machine goes offline or needs a sign-in.",
+      "description": "How you're told when a machine goes offline or needs a sign-in: panel and sound, panel, badge (a count on the Dock icon) or off.",
       "enum": [
         "panel+sound",
         "panel",
@@ -105,14 +105,14 @@
       "markdownEnumDescriptions": [
         "A panel on screen and a sound.",
         "A panel on screen, no sound.",
-        "Badge only: the count in the menu bar, no panel or sound.",
+        "Badge only: a count on the Dock icon, no panel or sound.",
         "Not told."
       ],
       "default": "panel"
     },
     "notify.delivery.turn-finished": {
       "type": "string",
-      "description": "How you're told when an agent finishes its turn.",
+      "description": "How you're told when an agent finishes its turn: panel and sound, panel, badge (a count on the Dock icon) or off.",
       "enum": [
         "panel+sound",
         "panel",
@@ -122,7 +122,7 @@
       "markdownEnumDescriptions": [
         "A panel on screen and a sound.",
         "A panel on screen, no sound.",
-        "Badge only: the count in the menu bar, no panel or sound.",
+        "Badge only: a count on the Dock icon, no panel or sound.",
         "Not told."
       ],
       "default": "badge"
@@ -179,7 +179,7 @@
     },
     "retentionDays": {
       "type": "number",
-      "description": "Days to keep the threads of inactive sessions.",
+      "description": "Days to keep the threads of inactive sessions. Checked at launch and once a day.",
       "default": 365
     },
     "classifier.provider": {
@@ -203,11 +203,11 @@
     },
     "classifier.region": {
       "type": "string",
-      "description": "The AWS region, for Bedrock."
+      "description": "The AWS region for Bedrock, when Claude Code's settings.json env sets no AWS_REGION; unset is us-west-2."
     },
     "classifier.profile": {
       "type": "string",
-      "description": "The AWS profile, for Bedrock without a Bedrock API key."
+      "description": "The AWS profile for Bedrock without a Bedrock API key, when Claude Code's settings.json env sets no AWS_PROFILE."
     },
     "classifier.baseUrl": {
       "type": "string",
@@ -240,7 +240,7 @@
     },
     "cli.installed": {
       "type": "boolean",
-      "description": "Whether the switchboard command was installed."
+      "description": "Whether the switchboard command is installed: off removes it, on installs it again."
     },
     "cli.shortName": {
       "type": "string",
