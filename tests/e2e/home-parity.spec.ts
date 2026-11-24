@@ -85,3 +85,100 @@ test('All clear: a running row is the icon, then the name', async () => {
   await expect(row.locator(':scope > :nth-child(2)')).toHaveClass(/where/);
   await expect(row.locator(':scope > :nth-child(3)')).toHaveText('api-7a');
 });
+
+// The first user's changes on top of the mockup (2026-11-23): icon buttons, shorter sort labels, the app's tooltip.
+const tipBox = (w: Page) => w.locator('.tipbox');
+
+test('Mark all as seen is an icon button: label, tooltip, hover tint, then "Marked"', async () => {
+  const w = await open();
+  const b = w.locator('.hhead [data-h="allseen"]');
+  await expect(b).toHaveAttribute('aria-label', 'Mark all as seen');
+  await expect(b).toHaveText('');
+  await expect(b.locator('svg')).toHaveCount(1);
+  const idle = await b.evaluate((e) => getComputedStyle(e).backgroundColor);
+  await b.hover();
+  await expect(tipBox(w)).toBeVisible();
+  await expect(tipBox(w)).toHaveText('Mark all as seen');
+  expect(await b.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(idle); // the teal tint
+  await b.click();
+  await expect(w.locator('.hhead .ibtn.seen.on')).toHaveAttribute('data-tip', 'Marked');
+  await expect(tipBox(w)).toHaveText('Marked');
+  await expect(w.locator('.hhead .sum')).toContainText('nothing new since');
+  await expect(w.locator('.hhead .ibtn.seen.on')).toHaveCount(0, { timeout: 4000 }); // back after a moment
+  await expect(w.locator('.hhead .ibtn.seen')).toHaveAttribute('data-tip', 'Mark all as seen');
+});
+
+test('the sort toggle reads "by Oldest" and "by Newest"', async () => {
+  const w = await open();
+  const seg = w.locator('.sortseg');
+  await expect(seg).toHaveAttribute('aria-label', 'Sort the feed');
+  await expect(seg.locator('button')).toHaveText(['by Oldest', 'by Newest']);
+  await expect(seg.getByRole('button', { name: 'by Oldest', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(seg.locator('button').first()).toHaveAttribute('title', /^by Oldest: /);
+  await expect(seg.locator('button').last()).toHaveAttribute('title', /^by Newest: /);
+});
+
+test('the summary line shows its full text in a tooltip only when it is cut off, on hover and on focus', async () => {
+  const w = await open();
+  const sum = w.locator('.hhead .sum');
+  await expect(sum).toHaveAttribute('tabindex', '0');
+  await sum.hover();
+  await expect(tipBox(w)).toBeHidden(); // 1400px wide: nothing is cut off
+  await f.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(900, 700));
+  await expect.poll(() => sum.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+  await w.mouse.move(0, 0);
+  await sum.hover();
+  await expect(tipBox(w)).toBeVisible();
+  await expect(tipBox(w)).toHaveText(/^7 waiting on you · 1 over an hour · 2 new since \d\d:\d\d · 4 running · 8 agents on 3 machines$/);
+  await w.mouse.move(600, 600);
+  await expect(tipBox(w)).toBeHidden();
+  await sum.focus();
+  await w.keyboard.press('Shift+Tab'); // focus-visible: from the keyboard
+  await w.keyboard.press('Tab');
+  await expect(sum).toBeFocused();
+  await expect(tipBox(w)).toBeVisible();
+  for (const colorScheme of ['light', 'dark'] as const) { // ink on the window colour, both ways
+    await w.emulateMedia({ colorScheme });
+    const [bg, fg] = await tipBox(w).evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]);
+    expect(bg).not.toBe(fg);
+  }
+
+  // Overview's summary does the same.
+  await w.keyboard.press('Meta+2');
+  await w.locator('.hhead .sum').hover();
+  await expect(tipBox(w)).toHaveText(/^7 waiting on you/);
+});
+
+test('Overview: each tile filter is an icon with a tooltip, pressed while its filter is on', async () => {
+  const w = await open('Meta+2');
+  const go = (k: string) => w.locator(`.tiles [data-tile="${k}"] .go.fbtn`);
+  await expect(go('running')).toHaveAttribute('data-tip', 'Show only Running now');
+  await expect(go('machines')).toHaveAttribute('data-tip', 'Show only Machines');
+  await expect(go('finished')).toHaveAttribute('data-tip', /^Show only Finished since \d\d:\d\d$/);
+  await expect(go('running').locator('svg')).toHaveCount(1);
+  await expect(w.locator('.tiles [data-tile="waiting"] .go')).toHaveText('Open in Focus →'); // kept as words: it goes somewhere
+
+  await go('running').hover();
+  await expect(tipBox(w)).toHaveText('Show only Running now');
+  await go('running').click(); // the icon is part of the tile button
+  await expect(w.locator('.tiles [data-tile="running"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(go('running')).toHaveClass(/\bon\b/);
+  await expect(go('running')).toHaveAttribute('data-tip', 'Show everything');
+  await expect(tipBox(w)).toHaveText('Show everything');
+  await expect(go('machines')).not.toHaveClass(/\bon\b/);
+  const on = await go('running').evaluate((e) => getComputedStyle(e).backgroundColor);
+  const [onFg, onBg] = await go('running').evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]);
+  expect(onFg).not.toBe(onBg); // the icon shows on its teal fill
+  await w.mouse.move(0, 0);
+  expect(await go('running').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe(on); // stays pressed off hover
+
+  await w.locator('.tiles [data-tile="running"]').click();
+  await expect(go('running')).not.toHaveClass(/\bon\b/);
+  await expect(go('running')).toHaveAttribute('data-tip', 'Show only Running now');
+
+  // From the keyboard: focusing a tile shows its icon's tooltip.
+  await w.locator('.tiles [data-tile="running"]').focus();
+  await w.keyboard.press('Tab');
+  await expect(w.locator('.tiles [data-tile="finished"]')).toBeFocused();
+  await expect(tipBox(w)).toHaveText(/^Show only Finished since/);
+});

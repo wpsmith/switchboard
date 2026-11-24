@@ -21,6 +21,8 @@ export const I = {
   done: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.3 8.2l1.9 1.9 3.6-3.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   plug: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M6 2.5v3M10 2.5v3M4.5 5.5h7v2a3.5 3.5 0 0 1-7 0zM8 11v2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   up: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 13V3.5M4.5 7L8 3.5 11.5 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  seen: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.6 8.6l2.7 2.7 5.4-6M7.4 10.9l.4.4 5.4-6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  filter: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M2.5 3.2h11L9.3 8.3v4.2l-2.6 1.3V8.3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>',
   down: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 3v9.5M4.5 9L8 12.5 11.5 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 };
 
@@ -66,21 +68,32 @@ export function feedGroups(): FeedGroups {
 export const busy = (): Session[] => snapshot().sessions.filter((s) => !s.trashedAt && s.status === 'busy' && online(s));
 export const count = (rows: FeedRow[]): number => rows.reduce((n, r) => n + (r.kind === 'turns' ? r.entries.length : 1), 0);
 
-/** The view's name, the counts line, then `extra` (the sort toggle) and Mark all as seen. */
+/** Until when Mark all as seen shows that it worked: a teal fill and "Marked" in its tooltip. */
+let markedUntil = 0;
+const MARKED_MS = 1500;
+
+/** Mark all as seen, as an icon button with the app's tooltip. */
+function markAllBtn(): string {
+  const on = Date.now() < markedUntil;
+  return `<button type="button" class="ibtn seen${on ? ' on' : ''}" data-h="allseen" aria-label="Mark all as seen" data-tip="${on ? 'Marked' : 'Mark all as seen'}" data-tipid="allseen">${on ? I.check : I.seen}</button>`;
+}
+
+/** The view's name, the counts line (the full line in a tooltip when it's cut off), then `extra` (the sort toggle) and Mark all as seen. */
 export function homeHead(title: string, extra: string): string {
   const snap = snapshot(), open = openNeeds(snap.asks, snap.sessions), late = open.filter((a) => minsSince(a.since) >= 60).length;
   const fresh = count(feedGroups().fresh), since = sinceWord(snap.settings.homeSeenAt);
   const agents = snap.sessions.filter((s) => !s.trashedAt).length;
   const sum = `${open.length ? `<b>${open.length} waiting on you</b>${late ? ` · <span class="lt">${late} over an hour</span>` : ''}` : '<b>Nothing waiting</b>'}` +
     ` · ${fresh ? `${fresh} new` : 'nothing new'} since ${since} · ${busy().length} running · ${agents} agents on ${snap.machines.length} machines`;
-  return `<div class="head hhead"><div class="ttl"><span class="name">${title}</span><span class="sum">${sum}</span></div><span class="end">${extra}${btn('allseen', 'Mark all as seen')}</span></div>`;
+  const full = sum.replace(/<[^>]+>/g, '');
+  return `<div class="head hhead"><div class="ttl"><span class="name">${title}</span><span class="sum" tabindex="0" data-tip="${esc(full)}" data-tip-trunc data-tipid="sum">${sum}</span></div><span class="end">${extra}${markAllBtn()}</span></div>`;
 }
 
 export function sortToggle(): string {
   const o = homePrefs(snapshot().settings).sortOrder;
   return `<span class="sortseg" role="group" aria-label="Sort the feed">
-    <button type="button" data-h="sort" data-v="oldest" aria-pressed="${o === 'oldest'}" aria-label="Oldest first" title="Oldest first: the longest wait at the top of each group">${I.up}Oldest first</button>
-    <button type="button" data-h="sort" data-v="newest" aria-pressed="${o === 'newest'}" aria-label="Newest first" title="Newest first: the latest at the top of each group. Blocked asks still lead Needs you.">${I.down}Newest first</button></span>`;
+    <button type="button" data-h="sort" data-v="oldest" aria-pressed="${o === 'oldest'}" title="by Oldest: the longest wait at the top of each group">${I.up}by Oldest</button>
+    <button type="button" data-h="sort" data-v="newest" aria-pressed="${o === 'newest'}" title="by Newest: the latest at the top of each group. Blocked asks still lead Needs you.">${I.down}by Newest</button></span>`;
 }
 
 /**
@@ -261,7 +274,11 @@ document.addEventListener('click', (e) => {
     case 'long': toggle(home.openLong, id); return refresh();
     case 'fold': toggle(home.openFolds, id); return refresh();
     case 'seen': return void window.inbox.markSeen(sid, Number(b.dataset.ts)).catch(console.error);
-    case 'allseen': return run('home.markAllSeen', {});
+    case 'allseen':
+      markedUntil = Date.now() + MARKED_MS;
+      setTimeout(refresh, MARKED_MS + 50);
+      run('home.markAllSeen', {});
+      return refresh();
     case 'sort': if (b.dataset.v !== homePrefs(snapshot().settings).sortOrder) run('home.toggleSort', {}); return;
   }
 });

@@ -1,0 +1,73 @@
+// The home pane's own tooltip: one box under whatever `[data-tip]` the pointer or the keyboard is on. A
+// `[data-tip-trunc]` element only gets one while its text is cut off. A redraw replaces the elements, so the
+// box follows the one with the same `data-tipid` (syncTip, after each paint).
+
+let box: HTMLDivElement | null = null;
+let shownId: string | null = null;
+let shownEl: HTMLElement | null = null;
+
+function el(): HTMLDivElement {
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'tipbox';
+    box.setAttribute('role', 'tooltip');
+    box.hidden = true;
+    document.body.append(box);
+  }
+  return box;
+}
+
+const cut = (t: HTMLElement): boolean => t.scrollWidth > t.clientWidth + 1;
+
+function show(t: HTMLElement): void {
+  if (t.hasAttribute('data-tip-trunc') && !cut(t)) return hide();
+  const b = el();
+  b.textContent = t.dataset.tip ?? '';
+  b.hidden = false;
+  shownId = t.dataset.tipid ?? null;
+  shownEl = t;
+  const r = t.getBoundingClientRect(), w = b.offsetWidth;
+  b.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+  b.style.top = `${r.bottom + 6}px`;
+}
+
+function hide(): void {
+  if (box) box.hidden = true;
+  shownId = shownEl = null;
+}
+
+/** The shown tooltip's element id, read before a redraw (removing a focused element can hide it). */
+export const tipId = (): string | null => shownId;
+
+/** After a redraw: the tooltip follows its element's replacement, with that element's text. */
+export function syncTip(root: ParentNode, id: string | null): void {
+  if (!id) return;
+  const t = root.querySelector<HTMLElement>(`[data-tipid="${CSS.escape(id)}"]`);
+  if (t) show(t);
+  else hide();
+}
+
+const target = (e: Event): HTMLElement | null => {
+  const t = e.target as Element;
+  if (!t.closest?.('.hpane')) return null;
+  // A tile's filter icon is inside the tile button: focusing the tile shows the icon's tooltip.
+  return t.closest<HTMLElement>('[data-tip]') ?? (e.type === 'focusin' ? t.querySelector<HTMLElement>('[data-tip]') : null);
+};
+
+/** Keyboard focus on an element with a tooltip (a mouse click focuses buttons too, and shouldn't pin one). */
+const keyFocus = (): boolean => !!(document.activeElement as Element | null)?.matches?.(':focus-visible') && !!target({ target: document.activeElement, type: 'focusin' } as unknown as Event);
+
+document.addEventListener('mouseover', (e) => {
+  const t = target(e);
+  if (t) show(t);
+  else if (shownId && !keyFocus()) hide();
+});
+document.addEventListener('focusin', (e) => {
+  const t = target(e);
+  if (t && (e.target as Element).matches(':focus-visible')) show(t);
+  else if (!t) hide();
+});
+document.addEventListener('focusout', hide);
+document.addEventListener('keydown', (e) => e.key === 'Escape' && hide());
+// Only a scroll that moves the element hides its tooltip (the sidebar scrolling a row into view doesn't).
+document.addEventListener('scroll', (e) => shownEl && (e.target as Node).contains?.(shownEl) && hide(), true);
