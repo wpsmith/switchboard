@@ -19,6 +19,15 @@ describe('dueReminders', () => {
     soundsOn: true,
   };
 
+  it('notify.reminderEveryMin and notify.reminderMax: every 15 minutes, once at most', () => {
+    const s = { ...notifySettings, reminderEveryMin: 15 as const, reminderMax: 1 as const };
+    const now = Date.now();
+    const ask = { id: 'ask-1', sessionId: 'sess-1', machine: 'local', kind: 'text', itemId: 'item-1', question: 'Q?', context: '', options: [], blocked: true, since: now - 16 * 60_000, state: 'open', answerItemId: null } as Ask;
+    expect(dueReminders([ask], new Map(), now, s), 'due after 15, not 30').toEqual(['ask-1']);
+    expect(dueReminders([ask], new Map(), now, notifySettings), 'the default waits 30').toEqual([]);
+    expect(dueReminders([{ ...ask, since: now - 90 * 60_000 }], new Map([['ask-1', [now - 20 * 60_000]]]), now, s), 'one sent is the most').toEqual([]);
+  });
+
   it('returns ask id when it has waited 31 minutes with no reminders sent', () => {
     const asks: Ask[] = [
       {

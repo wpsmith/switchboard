@@ -4,6 +4,9 @@ import type { Snapshot } from '../shared/types';
 
 const MAX_LABEL = 90;
 
+/** The Login Items value to set for this Snapshot (launchAtLogin): its setting when that isn't what was last set, else null. */
+export const loginItemChange = (s: Snapshot, last: boolean | null): boolean | null => (s.settings.launchAtLogin === last ? null : s.settings.launchAtLogin);
+
 /** The menu bar count: open asks plus machines that need a sign-in, or '' at zero (prototype marker 1). */
 export function trayTitle(s: Snapshot): string {
   const open = s.asks.filter((a) => a.state === 'open');

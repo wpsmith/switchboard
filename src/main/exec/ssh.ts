@@ -112,6 +112,8 @@ export class ChannelLimit {
   }
 }
 
+const TURNED_OFF: RunResult = { code: 255, stdout: '', stderr: 'This machine is turned off in Settings.' };
+
 /** Runs argv on a remote host as one shell command line: the command word, then each argument shq-quoted. */
 export class SshRunner implements CommandRunner {
   readonly machine: MachineId;
@@ -119,7 +121,8 @@ export class SshRunner implements CommandRunner {
   private readonly base: string[];
   private readonly limit: ChannelLimit;
 
-  constructor(private readonly opts: SshOpts) {
+  /** off.closed: the host was turned off; shared with the prober. */
+  constructor(private readonly opts: SshOpts, private readonly off = { closed: false }) {
     this.machine = opts.host;
     this.base = sshBaseArgs(opts);
     this.limit = ChannelLimit.for(opts.controlDir, opts.host);
@@ -131,13 +134,21 @@ export class SshRunner implements CommandRunner {
    * ExpiredToken (signed out) would never be seen by a probe that starts the master.
    */
   prober(): SshRunner {
-    return new SshRunner({ ...this.opts, master: false });
+    return new SshRunner({ ...this.opts, master: false }, this.off);
+  }
+
+  /** The host was turned off (spec 6.8): the shared connection exits, and nothing runs here again, so a call in flight can't reconnect. */
+  close(): Promise<RunResult> {
+    const r = this.control(['-O', 'exit']);
+    this.off.closed = true;
+    return r;
   }
 
   // ponytail: the timeout starts once a channel is free; a command waits only on other commands, which are bounded.
   async run(argv: string[], opts?: { input?: string | Uint8Array; timeoutMs?: number }): Promise<RunResult> {
     const release = await this.limit.acquire(false);
     try {
+      if (this.off.closed) return TURNED_OFF;
       return await this.local.run(this.argv(argv), { ...opts, timeoutMs: opts?.timeoutMs ?? 30000 });
     } finally {
       release();
@@ -146,6 +157,7 @@ export class SshRunner implements CommandRunner {
 
   /** A command to the shared connection's master: `ssh <options> -O <cmd> ... -- <host>`. */
   control(args: string[]): Promise<RunResult> {
+    if (this.off.closed) return Promise.resolve(TURNED_OFF);
     return this.local.run(['ssh', ...this.base.slice(0, -2), ...args, ...this.base.slice(-2)], { timeoutMs: 10_000 });
   }
 
@@ -154,7 +166,7 @@ export class SshRunner implements CommandRunner {
     let inner: { stop(): void } | undefined;
     let stopped = false;
     const done = this.limit.acquire(true).then((release) => {
-      if (stopped) return (release(), { code: 124, stdout: '', stderr: '' });
+      if (stopped || this.off.closed) return (release(), { code: 124, stdout: '', stderr: '' });
       const s = this.local.stream(this.argv(argv), onData);
       inner = s;
       return s.done.finally(release);

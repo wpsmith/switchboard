@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { join } from 'node:path';
 import type {
   Ask,
@@ -199,9 +200,13 @@ export class Core {
   private keys: ReturnType<typeof loadKeybindings> = { bindings: DEFAULT_KEYBINDINGS, problems: [] };
   private cliNote: Snapshot['cliNote'];
   private cliShort: string | undefined; // the short name the last install check saw
+  private cliInstalled: boolean | undefined; // cli.installed as the last install check (or removal) saw it
+  private applied: Settings; // the settings settingsChanged last applied
   private cliRun: Promise<unknown> = Promise.resolve(); // one install check at a time
 
   constructor(private readonly deps: CoreDeps) {
+    this.applied = this.settings();
+    this.cliInstalled = this.applied.cli.installed;
     registerClaudeCommands(this.commands);
     this.loadKeys();
     const { repo } = deps;
@@ -218,9 +223,7 @@ export class Core {
       id: 'app.uninstallCommand', title: 'App: Uninstall the switchboard Command', category: 'App', runsIn: 'main',
       run: async () => {
         deps.settings.update({ cli: { installed: false } }); // first: if settings.json can't take it, nothing is removed
-        const gone = uninstall(deps.cli?.binDirs ?? [], deps.cli?.bundle ?? null);
-        this.cliNote = undefined;
-        this.changed();
+        const gone = this.removeCli();
         return gone.length ? `Removed ${gone.join(', ')}.` : 'There was no switchboard link to remove.';
       }
     });
@@ -256,10 +259,7 @@ export class Core {
         } catch {
           // settings.json doesn't parse: it's left alone, and the snapshot's configProblems says why
         }
-        if (patch.hosts && this.running) this.applyHosts();
-        if (patch.classifier) void deps.models?.check().catch(report);
-        if (patch.cli && 'shortName' in patch.cli) void this.ensureCli();
-        this.changed();
+        this.settingsChanged();
       },
       setSecret: async (name, value) => {
         if (!deps.secrets) throw new Error("Keys can't be saved here.");
@@ -431,12 +431,27 @@ export class Core {
     await Promise.all([...this.reviews.values()].map((r) => r.close()));
   }
 
-  /** settings.json changed on disk: apply it as an app write would. Main passes this to the SettingsStore. */
+  /**
+   * The settings changed, by an app write or on disk (main passes this to the SettingsStore): start or stop what they
+   * name. Hosts connect or disconnect, the model setup is checked again, and the command is installed or removed.
+   */
   settingsChanged(): void {
-    if (this.running) this.applyHosts();
-    void this.deps.models?.check().catch(report);
-    if ((this.settings().cli.shortName || undefined) !== this.cliShort) void this.ensureCli();
+    const s = this.settings(), was = this.applied;
+    this.applied = s;
+    if (this.running && !isDeepStrictEqual(s.hosts, was.hosts)) this.applyHosts();
+    if (!isDeepStrictEqual(s.classifier, was.classifier)) void this.deps.models?.check().catch(report);
+    if (s.cli.installed === false && this.cliInstalled !== false) this.removeCli();
+    else if (s.cli.installed !== this.cliInstalled || (s.cli.shortName || undefined) !== this.cliShort) void this.ensureCli();
     this.changed();
+  }
+
+  /** Removes the command's links, as Uninstall does; returns what it removed. */
+  private removeCli(): string[] {
+    this.cliInstalled = false;
+    const gone = uninstall(this.deps.cli?.binDirs ?? [], this.deps.cli?.bundle ?? null);
+    this.cliNote = undefined;
+    this.changed();
+    return gone;
   }
 
   /** keybindings.json changed (on disk, or by addKeybinding): reload it. A broken file keeps the last good list. */
@@ -461,6 +476,7 @@ export class Core {
       if (!cli?.bundle) return undefined;
       const s = this.settings().cli, drop = this.cliShort;
       this.cliShort = s.shortName || undefined;
+      this.cliInstalled = s.installed;
       try {
         // ponytail: `drop` is only the short name this run saw; one cleared while the app was closed keeps its link until Uninstall.
         const r = await ensureInstalled({ bundle: cli.bundle, binDirs: cli.binDirs, shell: cli.shell, settings: s, drop });
@@ -623,7 +639,8 @@ export class Core {
       this.setMachine({ ...m, problem: reg.problem ?? undefined }); // e.g. claude missing from its PATH
       this.changed();
     }
-    if (!reg || !live || !this.running) return false;
+    // Turned off mid-poll: following its sessions now would connect again.
+    if (!reg || !live || !this.running || this.registries.get(machine) !== reg) return false;
     this.applyLive(machine, live);
     await reg.follow(live);
     return true;
@@ -668,9 +685,11 @@ export class Core {
     this.changed();
   }
 
-  /** A host that's off: listed, with nothing running on it and nothing to sign in to. */
-  // ponytail: its ssh ControlMaster isn't told to exit; ControlPersist closes it.
+  /** A host that's off: listed, with nothing running on it, no connection to it and nothing to sign in to. */
   private hostOff(id: MachineId): void {
+    const runner = this.deps.runners.get(id);
+    void this.reviews.get(id)?.close(); // its review tunnels
+    if (runner instanceof SshRunner) void runner.close().catch(report); // else ControlPersist keeps the connection 10 minutes
     const mon = this.monitor(id);
     if (mon) this.monitors.splice(this.monitors.indexOf(mon), 1);
     clearTimeout(this.timers.get(`machine:${id}`));

@@ -213,4 +213,19 @@ describe('Core with a remote machine over ssh', () => {
       && at('gap: Caught up on 2 messages') < at('agent: Offline line one.')
       && at('agent: Offline line one.') < at('agent: Offline line two.'), thread.join('\n')).toBe(true);
   }, 180_000);
+
+  // Last: it turns the machine off. "The app doesn't connect to one that's off" (Notification settings → Machines).
+  test('a host turned off in Settings drops its ssh connection, and nothing connects to it again', async () => {
+    const sshd = async () => Number((await h.exec(['sh', '-c', "ps -eo args | grep -cE '^sshd(-session)?: dev' || true"])).trim());
+    await until(async () => (await sshd()) > 0); // connected, over the shared master
+    await core.api.updateSettings({ hosts: { [host]: false } });
+    expect(machine(host)).toMatchObject({ enabled: false });
+    const master = new SshRunner({ host, controlDir, configFile: sshConfig, master: false });
+    await until(async () => (await master.control(['-O', 'check'])).code !== 0, 10_000); // the shared connection was told to exit
+    await until(async () => (await sshd()) === 0, 10_000);
+    await append(agentLine(id, 'Written while the host is off.'));
+    await new Promise((r) => setTimeout(r, 3000)); // several poll intervals
+    expect(await sshd(), 'no new connection').toBe(0);
+    expect(repo.thread(id).find((i) => i.text === 'Written while the host is off.')).toBeUndefined();
+  }, 60_000);
 });

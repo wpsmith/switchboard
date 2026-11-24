@@ -104,6 +104,7 @@ function world(opts: { hosts?: { host: string; defaultEnabled: boolean; awsProfi
     runners,
     made,
     copied,
+    settings,
     machine: (id: MachineId) => c.snapshot().machines.find((m) => m.id === id),
     machineAsk: (id: MachineId) => c.snapshot().asks.find((a) => a.kind === 'machine' && a.machine === id)
   };
@@ -240,5 +241,18 @@ describe('host toggles (spec 6.8)', () => {
     const n = cut.calls.length;
     await new Promise((r) => setTimeout(r, 100));
     expect(cut.calls.length, 'nothing more runs on a host turned off').toBe(n);
+  });
+
+  test('a host turned off in settings.json by hand stops at once, and turned on there starts again', async () => {
+    const w = world({ hosts: HOSTS });
+    await w.core.start();
+    const file = path.join(tmp, 'User', 'settings.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{ "hosts": { "cutlass": false, "ftp.example.com": true } }');
+    w.settings.load();
+    w.core.settingsChanged(); // what the SettingsStore's watcher calls
+    expect(w.machine('cutlass')?.enabled).toBe(false);
+    expect(w.runners.has('cutlass')).toBe(false);
+    await until(() => w.machine('ftp.example.com')?.state === 'connected');
   });
 });
