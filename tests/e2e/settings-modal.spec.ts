@@ -116,20 +116,28 @@ test("the sidebar's links open the modal on their screen, and opening a session 
   await expect(w.locator('.main .head .name')).toHaveText('claymore-b8');
 });
 
-test('Model settings: four providers to pick, five coming soon that cannot be picked', async () => {
+test('Model settings: one Model dropdown, four providers to pick, five coming soon that cannot be picked', async () => {
   f = await launchFake(fixture({ provider: 'off' }));
   const w = f.window;
   await w.locator('.side').getByRole('button', { name: 'Model settings', exact: true }).click();
-  const group = modal(w).getByRole('group', { name: 'Model' });
-  for (const name of ['Local model (Ollama)', 'Amazon Bedrock', 'OpenAI-compatible gateway', 'Off']) await expect(group.getByRole('radio', { name: new RegExp(`^${name.replace(/[()]/g, '\\$&')}`) })).toBeEnabled();
-  await expect(group.getByRole('radio', { name: /^Off/ })).toBeChecked();
-  for (const name of ['Anthropic subscription', 'Anthropic API', 'OpenAI', 'xAI Grok', 'Google Gemini']) {
-    const r = group.getByRole('radio', { name: new RegExp(`^${name}.*Coming soon$`) });
-    await expect(r).toBeDisabled();
-  }
-  await expect(group).not.toContainText('Anthropic-compatible');
-  await group.getByRole('radio', { name: /^OpenAI-compatible gateway/ }).check();
+  const ui = modal(w).locator('.asks-ui');
+  const model = ui.getByRole('combobox', { name: 'Model', exact: true });
+  await expect(model).toHaveValue('off');
+  await expect(ui.locator('.provs .hint')).toHaveText('Rules only.'); // the chosen one's description
+  await expect(model.locator('> option')).toHaveText(['Local model (Ollama)', 'Amazon Bedrock', 'OpenAI-compatible gateway', 'Off']);
+  for (const o of await model.locator('> option').all()) await expect(o).toBeEnabled();
+  const soon = model.locator('optgroup[label="Coming soon"] option');
+  await expect(soon).toHaveText(['Anthropic subscription', 'Anthropic API', 'OpenAI', 'xAI Grok', 'Google Gemini']);
+  for (const o of await soon.all()) await expect(o).toBeDisabled();
+  await expect(ui).not.toContainText('Anthropic-compatible');
+  // A native select, so the keyboard works as anywhere; the choice is saved, its description and fields show, and the
+  // redraw keeps focus on it.
+  await model.focus();
+  await model.selectOption('gateway');
   await expect.poll(() => fakeCalls(w)).toContainEqual({ method: 'updateSettings', args: [{ classifier: { provider: 'gateway' } }] });
+  await expect(ui.locator('.provs .hint')).toHaveText('Any server with a /chat/completions endpoint, such as LiteLLM, vLLM or LM Studio.');
+  await expect(ui.getByRole('textbox', { name: 'Base URL' })).toBeVisible();
+  await expect(model).toBeFocused();
 });
 
 test("someone on the Anthropic API sees it's coming soon, and rules only", async () => {
@@ -137,7 +145,7 @@ test("someone on the Anthropic API sees it's coming soon, and rules only", async
   const w = f.window;
   await w.locator('.side').getByRole('button', { name: 'Model settings: rules only' }).click();
   await expect(modal(w).locator('.asks-ui')).toContainText('The Anthropic API is coming soon, so ask detection is rules only for now.');
-  await expect(modal(w).getByRole('radio', { name: /^Anthropic API/ })).toBeChecked();
+  await expect(modal(w).getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('anthropic');
 });
 
 test('the gateway takes an http(s) URL, a model and a key; the key is saved once and never shown again', async () => {

@@ -732,19 +732,10 @@ dialog.smodal::backdrop { background: var(--backdrop); }
 .sm-x { position: absolute; top: 9px; right: 12px; width: 30px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); font-size: 20px; line-height: 1; }
 .sm-x:hover { background: var(--tint-2); color: var(--ink); }
 
-/* Model settings: the providers as radios, the ones coming soon disabled; key fields and what signs in. */
-.provs { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; max-width: 720px; }
-.provs legend { font-weight: 700; font-size: 13.5px; margin-bottom: 6px; padding: 0; }
-.prov { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-.prov:hover { background: var(--hover); }
-.prov:has(input:checked) { border-color: var(--teal); background: var(--teal-soft); }
-.prov input { margin: 2px 0 0; accent-color: var(--teal); }
-.prov .pt { display: grid; min-width: 0; }
-.prov.soon { cursor: default; color: var(--ink-3); background: none; }
-.prov.soon:hover { background: none; }
-.prov.soon:has(input:checked) { border-color: var(--line); background: none; }
-.soonh { margin: 8px 0 2px; font: 600 11px var(--ui); color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }
-.soontag { align-self: center; font-size: 11px; font-weight: 600; color: var(--ink-2); background: var(--fill); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+/* Model settings: the provider dropdown, key fields and what signs in. */
+.provs { display: grid; gap: 2px; }
+.provs > .hint { padding-left: 138px; } /* under the select, past the label's column */
+.asks-ui .provs select { font: inherit; font-size: 12.5px; border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 6px; background: var(--field); color: var(--ink); width: 300px; max-width: 100%; }
 .asks-ui .line.need { color: var(--wait); }
 .asks-ui .line.using { color: var(--teal); }
 .asks-ui input[type=text], .asks-ui input[type=password], .asks-ui input[type=url] { font: inherit; font-size: 12.5px; border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 8px; background: var(--field); color: var(--ink); width: 300px; max-width: 100%; }

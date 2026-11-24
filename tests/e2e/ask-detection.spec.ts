@@ -108,11 +108,11 @@ test('Not now hides the card; Settings → Model settings, or the rules-only lin
   await f.window.locator('.side').getByRole('button', { name: 'Model settings: rules only' }).click();
   const view = f.window.locator('.asks-ui');
   await expect(f.window.locator('dialog.smodal .head .name')).toHaveText('Model settings');
-  await expect(view.getByRole('radio', { name: /^Local model \(Ollama\)/ })).toBeChecked();
+  await expect(view.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('ollama');
   await expect(view.locator('.steps > li[aria-current="step"]')).toContainText('Start Ollama');
   await expect(card(f)).toHaveCount(0);
 
-  await view.getByRole('radio', { name: /^Amazon Bedrock/ }).check();
+  await view.getByRole('combobox', { name: 'Model', exact: true }).selectOption('bedrock');
   await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ classifier: { provider: 'bedrock' } }] });
 });
 
