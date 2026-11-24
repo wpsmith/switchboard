@@ -85,10 +85,9 @@ describe.each(
 test.each(PALETTES)('%s keeps accent, waiting and late apart', (p) => {
   for (const mode of ['light', 'dark'] as const) {
     const v = p[mode];
-    for (const kind of ['protanopia', 'deuteranopia', 'tritanopia'] as Cvd[]) {
+    for (const kind of ['typical', 'protanopia', 'deuteranopia', 'tritanopia'] as const) {
       expect(cvdGap(v, kind)).toBeGreaterThanOrEqual(CVD_MIN[kind]);
     }
-    expect(cvdGap(v, null)).toBeGreaterThanOrEqual(0.06);
   }
 });
 

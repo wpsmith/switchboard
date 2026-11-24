@@ -59,7 +59,8 @@ const CVD_MATRICES = {
 
 export type Cvd = 'protanopia' | 'deuteranopia' | 'tritanopia';
 
-export const CVD_MIN: Record<Cvd, number> = {
+export const CVD_MIN: Record<Cvd | 'typical', number> = {
+  typical: 0.06,
   protanopia: 0.06,
   deuteranopia: 0.06,
   tritanopia: 0.04,
@@ -75,13 +76,18 @@ function sim(h: string, M: number[][] | null): [number, number, number] {
   ];
 }
 
-function dE(a: string, b: string, M: number[][] | null): number {
+function dEInternal(a: string, b: string, M: number[][] | null): number {
   const p = oklab(sim(a, M));
   const q = oklab(sim(b, M));
   return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 }
 
-export function cvdGap(v: Pick<Tokens, 'teal' | 'wait' | 'late'>, kind: Cvd | null): number {
-  const M = kind ? CVD_MATRICES[kind] : null;
-  return Math.min(dE(v.teal, v.wait, M), dE(v.teal, v.late, M), dE(v.wait, v.late, M));
+export function dE(a: string, b: string, kind: Cvd | 'typical'): number {
+  const M = kind === 'typical' ? null : CVD_MATRICES[kind];
+  return dEInternal(a, b, M);
+}
+
+export function cvdGap(v: Pick<Tokens, 'teal' | 'wait' | 'late'>, kind: Cvd | 'typical'): number {
+  const M = kind === 'typical' ? null : CVD_MATRICES[kind];
+  return Math.min(dEInternal(v.teal, v.wait, M), dEInternal(v.teal, v.late, M), dEInternal(v.wait, v.late, M));
 }

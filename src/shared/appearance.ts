@@ -43,4 +43,3 @@ export const PALETTES: readonly Palette[] = [
 
 export const TOKENS: readonly string[] = Object.keys(PALETTES[0].light);
 
-export const DEFAULT_PALETTE = 'switchboard';
