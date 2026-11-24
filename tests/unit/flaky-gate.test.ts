@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { flakyReport, recordFullGate, steps } from '../../scripts/test-impact.mjs';
+import { flakyReport, INT_NEEDS_BUILD, ORDER, recordFullGate, steps } from '../../scripts/test-impact.mjs';
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -46,6 +46,40 @@ describe('the retry goes only to integration, e2e and acceptance', () => {
     expect(s.int).toEqual(expect.arrayContaining(['--retry=1', `--reporter=${REPORTER}`, 'tests/integration/tunnel.int.test.ts']));
     expect(s.e2e).toEqual(expect.arrayContaining(['--retries=1', `--reporter=line,${REPORTER}`, 'tests/e2e/launch.spec.ts']));
     expect(s.accept).toEqual(expect.arrayContaining(['--retries=1', 'tests/acceptance/stage1.accept.spec.ts']));
+  });
+});
+
+describe('step order', () => {
+  const names = (p: unknown) => steps(p).map(([name]: [string]) => name);
+  const one = (f: string) => new Map([[f, new Set(['changed'])]]);
+  const none = () => new Map();
+
+  test('a full run builds before int (cli.int.test.ts runs the built out/cli), and keeps every step in ORDER', () => {
+    const s = names({ full: true });
+    expect(s.indexOf('build')).toBeGreaterThan(-1);
+    expect(s.indexOf('build')).toBeLessThan(s.indexOf('int'));
+    expect(s.every((n: string) => ORDER.includes(n))).toBe(true);
+    expect(s).toEqual([...s].sort((a: string, b: string) => ORDER.indexOf(a) - ORDER.indexOf(b)));
+  });
+
+  test('ORDER: typecheck and unit first, build before int, a model int step right after int, then e2e and accept', () => {
+    expect(ORDER).toEqual(['typecheck', 'unit', 'build', 'int', 'int-model', 'e2e', 'accept']);
+  });
+
+  test('selecting an int test that needs the build adds it, before int', () => {
+    expect(INT_NEEDS_BUILD).toContain('tests/integration/cli.int.test.ts');
+    const p = { full: false, build: false, unit: none(), int: one('tests/integration/cli.int.test.ts'), e2e: none(), accept: none() };
+    expect(names(p)).toEqual(['typecheck', 'build', 'int']);
+  });
+
+  test('any other int test alone needs no build', () => {
+    const p = { full: false, build: false, unit: none(), int: one('tests/integration/tunnel.int.test.ts'), e2e: none(), accept: none() };
+    expect(names(p)).toEqual(['typecheck', 'int']);
+  });
+
+  test('with specs selected too, the build still comes before int', () => {
+    const p = { full: false, build: true, unit: one('tests/unit/ship.test.ts'), int: one('tests/integration/tunnel.int.test.ts'), e2e: one('tests/e2e/launch.spec.ts'), accept: none() };
+    expect(names(p)).toEqual(['typecheck', 'unit', 'build', 'int', 'e2e']);
   });
 });
 

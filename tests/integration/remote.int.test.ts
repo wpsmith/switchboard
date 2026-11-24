@@ -4,7 +4,7 @@
 // `claude agents --json` from ~/.fake/agents.json and, in the pane, records each message in received.log.
 // Host `expired` is not a mock: real ssh runs a ProxyCommand that fails with the AWS ExpiredToken error, so
 // the signed-out path is exercised without SSM. Nothing here reaches any real host.
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, onTestFailed, test } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -186,36 +186,42 @@ describe('Core with a remote machine over ssh', () => {
   });
 
   test('a paused machine goes unreachable, then catches up with a gap line and no duplicates', async () => {
-    await append(agentLine(id, 'Before the gap.'));
-    await until(() => repo.thread(id).find((i) => i.text === 'Before the gap.'));
-    expect(machineNotes(host)).toHaveLength(0);
+    // Retry-safe: this attempt's lines are tagged, its notifies counted from here, and a failure unpauses the machine.
+    const tag = randomUUID().slice(0, 8);
+    const before = `Before the gap. ${tag}`, one = `Offline line one. ${tag}`, two = `Offline line two. ${tag}`;
+    onTestFailed(() => h.unpause().catch(() => {}));
+    await append(agentLine(id, before));
+    await until(() => repo.thread(id).find((i) => i.text === before));
+    const base = machineNotes(host).length;
 
     await h.pause();
     const t0 = Date.now();
     await until(() => machine(host)?.state === 'unreachable', 30_000);
     expect(Date.now() - t0).toBeLessThan(30_000);
-    await append(agentLine(id, 'Offline line one.'));
-    await append(agentLine(id, 'Offline line two.'));
+    await append(agentLine(id, one));
+    await append(agentLine(id, two));
     await new Promise((r) => setTimeout(r, 3000)); // probes keep failing: still one notify
-    expect(machineNotes(host)).toHaveLength(1);
+    expect(machineNotes(host)).toHaveLength(base + 1);
     await h.unpause();
 
-    await until(() => repo.thread(id).find((i) => i.text === 'Offline line two.'), 90_000);
+    await until(() => repo.thread(id).find((i) => i.text === two), 90_000);
     expect(machine(host)?.state).toBe('connected');
-    expect(machineNotes(host)).toHaveLength(1); // coming back is not a problem
-    const thread = repo.thread(id).map((i) => `${i.kind}: ${i.text}`);
+    expect(machineNotes(host)).toHaveLength(base + 1); // coming back is not a problem
+    const all = repo.thread(id).map((i) => `${i.kind}: ${i.text}`);
+    const thread = all.slice(all.indexOf(`agent: ${before}`)); // this attempt's outage only
     const at = (t: string) => thread.indexOf(t);
     expect(thread.filter((t) => t.startsWith('gap:'))).toEqual(['gap: Caught up on 2 messages']);
-    for (const t of ['agent: Before the gap.', 'agent: Offline line one.', 'agent: Offline line two.']) {
+    for (const t of [`agent: ${before}`, `agent: ${one}`, `agent: ${two}`]) {
       expect(thread.filter((x) => x === t), t).toHaveLength(1);
     }
-    expect(at('agent: Before the gap.') < at('gap: Caught up on 2 messages')
-      && at('gap: Caught up on 2 messages') < at('agent: Offline line one.')
-      && at('agent: Offline line one.') < at('agent: Offline line two.'), thread.join('\n')).toBe(true);
+    expect(at(`agent: ${before}`) < at('gap: Caught up on 2 messages')
+      && at('gap: Caught up on 2 messages') < at(`agent: ${one}`)
+      && at(`agent: ${one}`) < at(`agent: ${two}`), thread.join('\n')).toBe(true);
   }, 180_000);
 
   // Last: it turns the machine off. "The app doesn't connect to one that's off" (Notification settings → Machines).
-  test('a host turned off in Settings drops its ssh connection, and nothing connects to it again', async () => {
+  // No retry: a second attempt would start with the host already off, so it couldn't see the connection drop.
+  test('a host turned off in Settings drops its ssh connection, and nothing connects to it again', { retry: 0, timeout: 60_000 }, async () => {
     const sshd = async () => Number((await h.exec(['sh', '-c', "ps -eo args | grep -cE '^sshd(-session)?: dev' || true"])).trim());
     await until(async () => (await sshd()) > 0); // connected, over the shared master
     await core.api.updateSettings({ hosts: { [host]: false } });
@@ -227,5 +233,5 @@ describe('Core with a remote machine over ssh', () => {
     await new Promise((r) => setTimeout(r, 3000)); // several poll intervals
     expect(await sshd(), 'no new connection').toBe(0);
     expect(repo.thread(id).find((i) => i.text === 'Written while the host is off.')).toBeUndefined();
-  }, 60_000);
+  });
 });
