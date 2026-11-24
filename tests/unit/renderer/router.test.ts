@@ -22,3 +22,28 @@ describe('cantReply', () => {
     expect(router.cantReply(session({ machine: 'gpu-box' }))).toBe('gpu-box is unreachable');
   });
 });
+
+describe('guardLeave', () => {
+  test('navigate asks the guard first, and stays put when it says no', () => {
+    // tellViewing calls setViewing; no snapshot is needed to move between views.
+    Object.assign(globalThis.window, { inbox: { setViewing: async () => {} } });
+    Object.assign(globalThis.document, { visibilityState: 'visible' });
+    router.navigate({ kind: 'saved' });
+    const asked: string[] = [];
+    let allow = false;
+    router.guardLeave((next) => {
+      asked.push(next.kind);
+      return allow;
+    });
+    router.navigate({ kind: 'new' });
+    expect(router.currentView()).toEqual({ kind: 'saved' });
+    allow = true;
+    router.navigate({ kind: 'new' });
+    expect(router.currentView()).toEqual({ kind: 'new' });
+    expect(asked).toEqual(['new', 'new']);
+    router.guardLeave(null);
+    router.navigate({ kind: 'saved' });
+    expect(asked).toHaveLength(2);
+    expect(router.currentView()).toEqual({ kind: 'saved' });
+  });
+});

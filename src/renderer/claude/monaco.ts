@@ -21,6 +21,7 @@ import 'monaco-editor/features/codicon/register'; // the package maps every subp
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
 import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
 import { themeFromCss } from './theme';
+import { allowsSpecifier, ruleListAt, toolNames } from './rule-complete';
 
 self.MonacoEnvironment = { getWorker: (_id, label) => (label === 'json' ? new JsonWorker() : new EditorWorker()) };
 
@@ -29,8 +30,11 @@ export interface JsonEditor {
   /**
    * `schemaUri` names the schema; a file whose "$schema" is that URL gets this copy, never a download.
    * Without it the schema has a private name, so only the file at `uri` uses it.
+   * rulePattern: the schema's rule pattern source, for the tool names offered in permissions lists.
    */
-  open(f: { uri: string; text: string; schema: object | null; schemaUri?: string; strict: boolean; readOnly: boolean }): void;
+  open(f: { uri: string; text: string; schema: object | null; schemaUri?: string; strict: boolean; readOnly: boolean; rulePattern?: string | null }): void;
+  /** Swaps the open file's schema (after a refresh); the text and its undo history stay. */
+  setSchema(schema: object | null): void;
   text(): string;
   /** Replaces the text as one undoable edit spanning only the changed range (common prefix and suffix kept). */
   applyText(text: string): void;
@@ -59,6 +63,27 @@ function defineThemes(): void {
 defineThemes();
 DARK.addEventListener('change', defineThemes);
 
+// Inside permissions.allow, deny and ask: the rule pattern's tool names, then `name(` when it takes a specifier
+// (spec 5.3). The JSON mode's own completions (from the schema) show beside these.
+const ruleNames = new Map<string, { names: string[]; spec: boolean }>(); // model uri -> what to offer
+monaco.languages.registerCompletionItemProvider('json', {
+  triggerCharacters: ['"'],
+  provideCompletionItems(model, pos) {
+    const r = ruleNames.get(model.uri.toString());
+    const text = model.getValue(), off = model.getOffsetAt(pos);
+    if (!r || !ruleListAt(text, off)) return { suggestions: [] };
+    const a = model.getPositionAt(text.lastIndexOf('"', off - 1) + 1);
+    const range = new monaco.Range(a.lineNumber, a.column, pos.lineNumber, pos.column);
+    const kind = monaco.languages.CompletionItemKind.Value;
+    return {
+      suggestions: r.names.flatMap((n, i) => [
+        { label: n, kind, insertText: n, range, sortText: String(i).padStart(3, '0') },
+        ...(r.spec && n !== 'mcp__' ? [{ label: `${n}(`, kind, insertText: `${n}(`, range, sortText: String(i).padStart(3, '0') + '1' }] : [])
+      ])
+    };
+  }
+});
+
 const toMarker = (m: monaco.editor.IMarker): Marker => ({
   line: m.startLineNumber, column: m.startColumn, message: m.message,
   severity: m.severity === monaco.MarkerSeverity.Error ? 'error' : 'warning'
@@ -77,20 +102,34 @@ export async function createJsonEditor(host: HTMLElement, o: { onSave(): void })
   });
   ed.onDidChangeModelContent(() => { for (const cb of changes) cb(); });
 
+  let opened: { uri: string; strict: boolean; schemaUri?: string } | null = null;
+  /** The open file's diagnostics, with `schema` under its schemaUri (or a private name). */
+  const diagnostics = (schema: object | null) => {
+    if (!opened) return;
+    const { uri, strict, schemaUri } = opened;
+    jsonDefaults.setDiagnosticsOptions({
+      validate: true, enableSchemaRequest: false, schemaValidation: 'error',
+      comments: strict ? 'error' : 'ignore', trailingCommas: strict ? 'error' : 'ignore',
+      schemas: schema ? [{ uri: schemaUri ?? uri + '#schema', fileMatch: [uri], schema }] : []
+    });
+  };
+
   const api: JsonEditor = {
-    open({ uri, text, schema, schemaUri, strict, readOnly }) {
-      jsonDefaults.setDiagnosticsOptions({
-        validate: true, enableSchemaRequest: false, schemaValidation: 'error',
-        comments: strict ? 'error' : 'ignore', trailingCommas: strict ? 'error' : 'ignore',
-        schemas: schema ? [{ uri: schemaUri ?? uri + '#schema', fileMatch: [uri], schema }] : []
-      });
+    open({ uri, text, schema, schemaUri, strict, readOnly, rulePattern }) {
+      opened = { uri, strict, schemaUri };
+      diagnostics(schema);
       const old = model;
+      if (old) ruleNames.delete(old.uri.toString());
       const u = monaco.Uri.parse(uri);
       monaco.editor.getModel(u)?.dispose();
       model = monaco.editor.createModel(text, 'json', u);
+      if (rulePattern) ruleNames.set(model.uri.toString(), { names: toolNames(rulePattern), spec: allowsSpecifier(rulePattern) });
       ed.setModel(model);
       ed.updateOptions({ readOnly });
       old?.dispose();
+    },
+    setSchema(schema) {
+      diagnostics(schema);
     },
     text: () => model?.getValue() ?? '',
     applyText(text) {
@@ -142,6 +181,7 @@ export async function createJsonEditor(host: HTMLElement, o: { onSave(): void })
       api.closeDiff();
       sub.dispose();
       ed.dispose();
+      if (model) ruleNames.delete(model.uri.toString());
       model?.dispose();
       model = null;
     }

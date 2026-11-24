@@ -32,6 +32,7 @@ let shown = ''; // the view the main pane was last drawn for
 let shownSettings = '';
 let modal: ((v: View | null) => HTMLElement | null) | null = null;
 let snap: Snapshot | null = null;
+let guard: ((next: View) => boolean) | null = null;
 
 export function registerView(kind: View['kind'], render: (root: HTMLElement, v: View) => void): void {
   views.set(kind, render);
@@ -43,10 +44,19 @@ export function registerModal(m: (v: View | null) => HTMLElement | null): void {
 }
 
 /**
+ * A screen with unsaved work (the Claude settings editor) checks every navigation first: `fn(next)` false stays put,
+ * and the guard calls navigate(next) again itself once the work is saved or dropped. null removes it.
+ */
+export function guardLeave(fn: ((next: View) => boolean) | null): void {
+  guard = fn;
+}
+
+/**
  * A settings screen opens the modal on it, unless `inMain`: the hook offer at launch shows in the main pane, so the
  * window stays usable. Any other view goes to the main pane and closes the modal.
  */
 export function navigate(v: View, inMain = false): void {
+  if (guard && !guard(v)) return;
   if (isSettings(v.kind) && !inMain) settings = v;
   else {
     settings = null;
@@ -62,6 +72,12 @@ export function closeSettings(): void {
   settings = null;
   refresh();
   tellViewing();
+}
+
+/** Esc or × on the modal: the guard is asked first, with the main pane's view as where it goes. */
+export function leaveSettings(): void {
+  if (settings && guard && view && !guard(view)) return;
+  closeSettings();
 }
 
 // Core needs to know whose thread is on screen: an update you're looking at gets no panel (Ruling 26).
