@@ -2,6 +2,13 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.25.0] - 2026-11-24
+
+### Fixed
+
+- **ship:** Refuse, not warn, without a full test run in the last 5 versions
+- **ship:** --release-only skips the full test gate; it publishes a version that already shipped
+
 ## [0.24.0] - 2026-11-23
 
 ### Added
