@@ -4,16 +4,17 @@
 *, *::before, *::after { box-sizing: border-box; }
 /* Light and dark palettes (spec 6.11): the app follows the macOS appearance, live. Every colour below is a
    variable; the dark palette keeps each colour's meaning. --wait and --late are darkened from the prototype's
-   #B87503 and #C2410C so their text meets WCAG AA on --wait-soft and --late-soft (tests/unit/renderer/contrast),
+   #B87503 and #AB2C39 so their text meets WCAG AA on --wait-soft and --late-soft (tests/unit/renderer/contrast),
    and --ink-3 from #8A929C (3.15:1) so the quietest text meets it on --win, --side and --fill. */
 :root {
   color-scheme: light dark;
   --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #646C76;
   --win: #FFFFFF; --side: #EEEFF2; --line: #E3E5E8;
-  --teal: #0E7C74; --teal-soft: #E1F2F0; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
+  --teal: #0E7C74; --teal-soft: #E6F7F5; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
   --wait: #996102; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
-  --late: #BA3E0C; --late-soft: #FFE7DA; --late-line: #F6C9B0;
+  --late: #AB2C39; --late-soft: #FFE7DA; --late-line: #F6C9C2;
   --brand: #009999; --mark-jack: #E9ECEF; --mark-wait: #C48509; --focus: #7CC4BD; --divider: #C9CED4;
+  --mark-accent: var(--teal); --mark-dot: var(--mark-wait); --brand-tile: var(--brand);
   --light-red: #FF5F57; --light-yellow: #FEBC2E; --light-green: #28C840;
   --edge: rgba(0,0,0,.2); --shadow: rgba(20,30,45,.45); --shadow-soft: rgba(20,30,45,.4); --backdrop: rgba(20,30,45,.25);
   --track: rgba(0,0,0,.12); --hover: rgba(0,0,0,.035); --hover-2: rgba(0,0,0,.04); --tint: rgba(0,0,0,.05); --tint-2: rgba(0,0,0,.06);
@@ -60,9 +61,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 /* The Switchboard mark (build/logo-mark.svg): its colours are the light ones, so theme them here. */
 .brand .mark { width: 18px; height: 18px; display: block; margin-right: -4px; }
 .mark .jack { fill: var(--mark-jack); stroke: var(--off-ring); }
-.mark .cable { stroke: var(--teal); }
-.mark .plug { fill: var(--teal); }
-.mark .wait { fill: var(--mark-wait); }
+.mark .cable { stroke: var(--mark-accent); }
+.mark .plug { fill: var(--mark-accent); }
+.mark .wait { fill: var(--mark-dot); }
 .bar .title { font: inherit; font-weight: 600; color: var(--ink-2); border: 0; background: none; padding: 2px 6px; border-radius: 5px; }
 .bar .title:hover { background: var(--tint-2); color: var(--ink); }
 .bar .ver { margin-left: -4px; font-size: 11px; color: var(--ink-3); }
@@ -428,7 +429,7 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .ntf { background: var(--panel); border-radius: 14px; padding: 10px 12px; box-shadow: 0 0 0 .5px var(--edge), 0 4px 8px -4px var(--shadow); display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 2px 10px; font: 13px/1.38 var(--ui); animation: nin .28s ease-out 1; }
 @keyframes nin { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ntf { animation: none; } }
-.ntf .ic { width: 32px; height: 32px; border-radius: 8px; background: var(--brand); display: grid; place-items: center; grid-row: span 3; }
+.ntf .ic { width: 32px; height: 32px; border-radius: 8px; background: var(--brand-tile); display: grid; place-items: center; grid-row: span 3; }
 .ntf .top { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--ink-3); }
 .ntf .top .x, .ntf .top .mz { margin-left: auto; }
 .ntf .top .mz + .x { margin-left: 0; }
