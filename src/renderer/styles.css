@@ -523,9 +523,12 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .pal .row kbd, .kb-row kbd { margin-left: auto; font: 11.5px var(--ui); color: var(--ink-2); background: var(--fill); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
 .pal .tag + kbd { margin-left: 0; }
 .pal .none { padding: 8px 10px; color: var(--ink-3); }
-.pal .snip { flex: 1 1 0; min-width: 0; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pal .more { font-size: 11px; color: var(--ink-2); white-space: nowrap; }
-.pal .snip + .tag, .pal .more + .tag { margin-left: 0; }
+/* Search: % in ⌘P. Its .pal-list is the search root (.srch) while the text starts with %; on the list, not
+   .pal, so the overlay's .srch .pal-list doesn't lift the list's height cap. .more undoes the overlay's button. */
+.pal-list.srch .snip { flex: 1 1 0; min-width: 0; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pal-list.srch .more { font-size: 11px; color: var(--ink-2); padding: 0; white-space: nowrap; }
+.pal-list.srch .snip + .tag, .pal-list.srch .more + .tag { margin-left: 0; }
+/* end search */
 
 /* Keyboard Shortcuts (spec 5.4) */
 .main .head #kbq { margin-left: auto; font: inherit; height: 30px; width: 240px; border-radius: 8px; border: 1px solid var(--field-line); background: var(--field); color: var(--ink); padding: 0 10px; }
