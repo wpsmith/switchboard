@@ -4,7 +4,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { openAiCompatible } from '../../../src/main/asks/openai-compatible';
+import { chatUrl, openAiCompatible } from '../../../src/main/asks/openai-compatible';
 
 type Seen = { url: string; auth?: string; body: any };
 let server: http.Server, base: string;
@@ -71,6 +71,24 @@ describe('openAiCompatible', () => {
     answer = () => ({ status: 401, json: { error: { message: 'bad key' } } });
     await expect(openAiCompatible(base, 'sk-secret').messages.create({ ...params, output_config: undefined })).rejects.toThrow(/401/);
     await expect(openAiCompatible(base, 'sk-secret').messages.create({ ...params, output_config: undefined })).rejects.not.toThrow(/sk-secret/);
+  });
+
+  it('a key the server echoes back in an error is taken out of the thrown message', async () => {
+    const key = 'sk-echoed-' + 'x'.repeat(290); // long enough to straddle the 300-character cut
+    answer = () => ({ status: 400, json: { error: { message: `bad header Authorization: Bearer ${key}` } } });
+    const err = await openAiCompatible(base, key).messages.create({ ...params, output_config: undefined }).catch((e: Error) => e);
+    expect(String(err)).toMatch(/400/);
+    expect(String(err)).not.toContain('sk-echoed');
+  });
+
+  it('a bare origin gets /v1; a base with a path is used as given', async () => {
+    answer = () => reply('{}');
+    await openAiCompatible(base.replace(/\/v1\/$/, '')).messages.create(params);
+    expect(seen[0]!.url).toBe('/v1/chat/completions');
+    expect(chatUrl(' https://gw.example.com/ ')).toBe('https://gw.example.com/v1/chat/completions');
+    expect(chatUrl('https://gw.example.com/v1')).toBe('https://gw.example.com/v1/chat/completions');
+    expect(chatUrl('https://gw.example.com/openai//')).toBe('https://gw.example.com/openai/chat/completions');
+    expect(chatUrl('https://gw.example.com/v1?api-version=1')).toBe('https://gw.example.com/v1/chat/completions?api-version=1');
   });
 
   it('stops when the signal aborts', async () => {

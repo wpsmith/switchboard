@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit && tsc --project tsconfig.node.json --noEmit",
     "test": "vitest run",
     "test:int": "vitest run --config vitest.int.config.ts",
+    "test:live": "SWITCHBOARD_LIVE=1 vitest run --config vitest.int.config.ts tests/integration/openai-gateway.live.test.ts",
     "test:e2e": "playwright test --project=e2e",
     "test:accept": "playwright test --project=accept",
     "test:impact": "node scripts/test-impact.mjs",
