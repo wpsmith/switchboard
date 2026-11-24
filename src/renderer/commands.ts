@@ -2,7 +2,7 @@
 // commands that run here (`runsIn: 'renderer'`), and `execute`, which every button calls.
 import type { CommandResult } from '../shared/commands';
 import { currentView, navigate, snapshot } from './router';
-import { openAsks } from './views/sidebar';
+import { openAsks, toggleSidebar } from './views/sidebar';
 import { flashAsk } from './views/pins';
 import { removed, removeAgent, restoreAgent, undoAvailable, undoRemove } from './views/trash';
 import { openNewSession } from './views/new-session';
@@ -97,6 +97,8 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
       return navigate({ kind: 'notif' });
     case 'settings.openAll':
       return navigate({ kind: 'all' });
+    case 'view.toggleSidebar':
+      return toggleSidebar();
     case 'app.showCommands':
     case 'app.quickOpen': // args.ids: only those agents (spec 5.6)
     case 'keybindings.open':

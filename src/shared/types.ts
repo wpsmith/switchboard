@@ -168,6 +168,8 @@ export interface Settings {
   launch?: { settingsFile?: string };
   /** The home pane (home feed spec 5.7). */
   home: { view: 'home' | 'overview'; sortOrder: 'oldest' | 'newest' };
+  /** Whether the sidebar shows (⌘B, view.toggleSidebar). */
+  sidebar: { visible: boolean };
   /** App state: when the user last chose Mark all as seen; unset means everything since yesterday is new. */
   homeSeenAt?: number;
 }
