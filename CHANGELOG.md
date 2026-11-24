@@ -2,6 +2,25 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.38.0] - 2026-11-24
+
+### Added
+
+- **appearance:** The Dock icon takes the accent while the app runs
+- **appearance:** The Appearance screen in Settings: mode, palettes and the logo mark
+- **appearance:** The palette editor: duplicate, edit light and dark, live checks, preview, import and export
+- **settings:** All settings edits settings.json and keybindings.json as JSON with schema completions, and lists every keyboard shortcut
+- **settings:** View.default picks the launch view (last, home, overview or focus); JSON saves go through writeSettingsFile
+- **settings:** Each enum value is described in the JSON editor's completions; anthropic says coming soon
+
+### Fixed
+
+- **appearance:** A failed write redraws from settings; the arrow-key test waits for the real redraw; the Switchboard fallback on delete is tested
+- **dock-icon:** Add missing test case, use encodeURIComponent, add onerror handler
+- **appearance:** Editor review round 1: one too-large message, saved import ids, in-flight writes, built-in basedOn, a static preview bar
+- **settings:** The shipped keybindings schema lists settings.openJson and keybindings.openJson
+- **appearance:** Import and Revert back to the reviewed behaviour; an unmatched import saves as a new palette
+
 ## [0.37.0] - 2026-11-24
 
 ### Fixed
