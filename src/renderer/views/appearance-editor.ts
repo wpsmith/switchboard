@@ -358,8 +358,12 @@ function importNow(d: Draft): void {
   const a = settingsA();
   const r = importJson($<HTMLTextAreaElement>('.imtext')!.value, a.customPalettes.filter((c) => customToPalette(c) !== null));
   if ('error' in r) return setMsg(r.error, true);
-  Object.assign(d, { id: r.id, basedOn: r.basedOn, name: r.name, sets: { light: r.light, dark: r.dark }, io: null, msg: importMessage(r), err: false, confirm: false });
-  d.saved = r.id ? (open({ edit: r.id })?.start ?? null) : null; // an id that matches a saved palette edits that one
+  const matchedSaved = r.id ? (open({ edit: r.id })?.start ?? null) : null;
+  // If imported id matches a stored palette, edit that one; otherwise keep the current id
+  const newId = matchedSaved !== null ? r.id : d.id;
+  const newSaved = matchedSaved !== null ? matchedSaved : d.saved;
+  Object.assign(d, { id: newId, basedOn: r.basedOn, name: r.name, sets: { light: r.light, dark: r.dark }, io: null, msg: importMessage(r), err: false, confirm: false });
+  d.saved = newSaved;
   d.pinned = { light: new Set(r.overrides.light), dark: new Set(r.overrides.dark) };
   $<HTMLInputElement>('#ped-name')!.value = d.name;
   redrawRows();
@@ -403,13 +407,23 @@ document.addEventListener('click', (e) => {
     case 'save':
       return save(d);
     case 'revert': {
-      // When d.saved is null but the draft's id is a stored palette, rebuild from storage
-      const a = settingsA();
-      const stored = d.id ? a.customPalettes.find((c) => idOfEntry(c) === d.id) : null;
-      const revertTo = !d.saved && stored ? stored : JSON.parse(d.saved ?? d.start);
-      load(d, revertTo as ReturnType<typeof body>);
-      d.saved = stored ? snap(d) : null;
-      Object.assign(d, { msg: d.saved ? 'Back to the saved version.' : 'Back to where you started.', err: false, confirm: false });
+      // When d.saved is null but the draft's id is a stored palette, rebuild through the validated path
+      if (!d.saved && d.id) {
+        const validated = open({ edit: d.id });
+        if (validated) {
+          load(d, JSON.parse(validated.start));
+          d.saved = validated.start;
+          Object.assign(d, { msg: 'Back to the saved version.', err: false, confirm: false });
+        } else {
+          // Stored palette is gone or invalid, revert to start
+          load(d, JSON.parse(d.start));
+          Object.assign(d, { msg: 'Back to where you started.', err: false, confirm: false });
+        }
+      } else {
+        // Normal case: d.saved exists or no stored palette
+        load(d, JSON.parse(d.saved ?? d.start));
+        Object.assign(d, { msg: d.saved ? 'Back to the saved version.' : 'Back to where you started.', err: false, confirm: false });
+      }
       $<HTMLInputElement>('#ped-name')!.value = d.name;
       redrawRows();
       refoot('save');

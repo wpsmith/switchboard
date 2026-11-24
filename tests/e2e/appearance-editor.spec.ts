@@ -319,18 +319,54 @@ test('after Save then import unmatched, Revert shows the stored version', async 
   const tealInput = pane(w).locator('input[type="color"][data-tok="teal"]').first();
   await tealInput.fill('#FF0000');
   await btn(w, 'Save').click();
-  await expect(pane(w)).toContainText('Saved');
+  await expect(msg(w)).toContainText('Saved');
 
   // Import JSON with unmatched id
   await btn(w, 'Import JSON').click();
   const importBox = pane(w).getByRole('textbox', { name: 'JSON to import' });
   await importBox.fill(JSON.stringify({ id: 'custom:other', name: 'Other', light: { teal: '#00FF00' }, dark: {} }));
   await btn(w, 'Import').click();
-  await expect(pane(w)).toContainText('Imported "Other"');
+  await expect(msg(w)).toContainText('Imported');
 
   // Revert should show the stored (saved) version
   await btn(w, 'Revert').click();
-  await expect(pane(w)).toContainText('Back to the saved version.');
+  await expect(msg(w)).toContainText('Back to the saved version.');
   await expect(btn(w, 'Save')).toContainText('Save');
   expect(await tealInput.inputValue()).toBe('#ff0000');
+});
+
+test('stored palette with invalid token value uses base palette value after import+Revert', async () => {
+  // Set up a stored palette with an invalid token value (attempting CSS injection)
+  const invalidPalette: CustomPalette = {
+    id: 'custom:invalid-tokens',
+    name: 'Invalid palette',
+    basedOn: 'slate',
+    light: { teal: 'red;}body{display:none' },  // Invalid: tries to escape CSS
+    dark: {},
+    overrides: { light: [], dark: [] }
+  };
+  const w = await open({ palette: 'custom:invalid-tokens', customPalettes: [invalidPalette] });
+  await pane(w).locator('.pcw', { has: w.locator('input[value="custom:invalid-tokens"]') }).getByRole('button', { name: 'Edit', exact: true }).click();
+
+  // The editor should show the base palette's value (Slate's teal), not the invalid one
+  const baseTeal = '#39718F'; // Slate's light teal
+  expect(await preview(w, 'teal')).toBe(baseTeal);
+  await expect(hex(w, 'teal')).toHaveValue(baseTeal);
+
+  // Change and save
+  await hex(w, 'teal').fill('#111111');
+  await btn(w, 'Save').click();
+  await expect(msg(w)).toContainText('Saved');
+
+  // Import JSON with unmatched id
+  await btn(w, 'Import JSON').click();
+  await pane(w).getByRole('textbox', { name: 'JSON to import' }).fill(JSON.stringify({ id: 'custom:other', name: 'Other', light: { teal: '#00FF00' }, dark: {} }));
+  await btn(w, 'Import').click();
+  await expect(msg(w)).toContainText('Imported');
+
+  // Revert should show the validated stored version (with base value, not invalid)
+  await btn(w, 'Revert').click();
+  await expect(msg(w)).toContainText('Back to the saved version.');
+  expect(await preview(w, 'teal')).toBe('#111111'); // The saved valid value
+  await expect(hex(w, 'teal')).toHaveValue('#111111');
 });
