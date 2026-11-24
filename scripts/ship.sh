@@ -149,7 +149,6 @@ if [ "$upload" = 1 ]; then
   # The newest waiting version goes first, so the updater gets the current build soonest; older ones fill in after.
   # Each waiter is a file in $LOGS/upload-queue named for its version, holding its pid.
   mkdir -p "$LOGS/upload-queue"
-  echo $$ >"$LOGS/upload-queue/$v"
   # The newest version waiting with a live pid; stale entries are removed.
   first_in_line() {
     local f
@@ -159,32 +158,45 @@ if [ "$upload" = 1 ]; then
     done
     ls "$LOGS/upload-queue" | sort -V | tail -n 1
   }
-  said=''
-  until [ "$(first_in_line)" = "$v" ] && mkdir "$LOGS/upload.lock" 2>/dev/null; do
-    pid=$(cat "$LOGS/upload.lock/pid" 2>/dev/null || true)
-    if [ -n "$pid" ] && ! ps -p "$pid" >/dev/null; then # its upload died: a stale lock
-      rm -f "$LOGS/upload.lock/pid" "$LOGS/upload.lock/version"; rmdir "$LOGS/upload.lock" 2>/dev/null || true
-      continue
-    fi
-    ahead=$(cat "$LOGS/upload.lock/version" 2>/dev/null || true)
-    newer=$(first_in_line)
-    [ "$newer" = "$v" ] || ahead="${ahead:+$ahead, then }v$newer (newer)"
-    if [ "$ahead" != "$said" ]; then said=$ahead; say "$(date '+%F %T') queued behind ${ahead:-another upload}"; fi
-    sleep "${SWITCHBOARD_QUEUE_POLL:-5}"
-  done
-  rm -f "$LOGS/upload-queue/$v"
-  echo $$ >"$LOGS/upload.lock/pid"
-  echo "v$v" >"$LOGS/upload.lock/version"
-  queued=1
-  say "$(date '+%F %T') uploading v$v"
+  # Waits for this upload's turn, then holds the queue.
+  join_queue() {
+    local said='' pid ahead newer
+    echo $$ >"$LOGS/upload-queue/$v"
+    until [ "$(first_in_line)" = "$v" ] && mkdir "$LOGS/upload.lock" 2>/dev/null; do
+      pid=$(cat "$LOGS/upload.lock/pid" 2>/dev/null || true)
+      if [ -n "$pid" ] && ! ps -p "$pid" >/dev/null; then # its upload died: a stale lock
+        rm -f "$LOGS/upload.lock/pid" "$LOGS/upload.lock/version"; rmdir "$LOGS/upload.lock" 2>/dev/null || true
+        continue
+      fi
+      ahead=$(cat "$LOGS/upload.lock/version" 2>/dev/null || true)
+      newer=$(first_in_line)
+      [ "$newer" = "$v" ] || ahead="${ahead:+$ahead, then }v$newer (newer)"
+      if [ "$ahead" != "$said" ]; then said=$ahead; say "$(date '+%F %T') queued behind ${ahead:-another upload}"; fi
+      sleep "${SWITCHBOARD_QUEUE_POLL:-5}"
+    done
+    rm -f "$LOGS/upload-queue/$v"
+    echo $$ >"$LOGS/upload.lock/pid"
+    echo "v$v" >"$LOGS/upload.lock/version"
+    queued=1
+    say "$(date '+%F %T') uploading v$v"
+  }
+  # Gives the queue up, so others (a newer version first) go while this one waits to try again.
+  leave_queue() {
+    rm -f "$LOGS/upload.lock/pid" "$LOGS/upload.lock/version"; rmdir "$LOGS/upload.lock" 2>/dev/null || true
+    queued=0
+  }
+  join_queue
 
   # Runs the command, and again up to $tries times in all, pausing $pause s, then 4, 9, 16 times that, between tries.
   again() {
     local n=1
     until "$@"; do
       [ "$n" -ge "$tries" ] && return 1
-      say "$(date '+%F %T') try $n of $tries failed; trying again in $((pause * n * n)) s"
+      # The pause is spent out of the queue: the next upload goes meanwhile, and this one queues again after it.
+      leave_queue
+      say "$(date '+%F %T') try $n of $tries failed; trying again in $((pause * n * n)) s, out of the queue meanwhile"
       sleep $((pause * n * n))
+      join_queue
       n=$((n + 1))
     done
   }
