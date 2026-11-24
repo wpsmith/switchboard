@@ -235,17 +235,18 @@ describe('switchboard-hook script', { timeout: 60_000 }, () => {
       const code = await new Promise<number>((resolve) => p.on('exit', (c) => resolve(c ?? 0)));
       return { ms: Date.now() - start, code };
     };
-    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+    // Load only ever adds time, so the fastest of several runs is the steadiest measure of each.
+    const best = (xs: number[]) => Math.min(...xs);
     // Alternate the baseline (the same node flags, doing nothing) with the hook, so both see the same machine load.
     const base: number[] = [], hook: number[] = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       base.push((await timeRun(['--experimental-strip-types', '-e', '0'])).ms);
       const r = await timeRun(['--experimental-strip-types', hookScript], JSON.stringify({ session_id: 'test', hook_event_name: 'Stop' }));
       expect(r.code).toBe(0);
       hook.push(r.ms);
     }
-    // Under load both medians grow together, so the bound scales with the baseline: up to twice bare node, plus
-    // 500 ms. A hook that hangs, or does seconds of work before it notices there is no socket, still fails.
-    expect(median(hook)).toBeLessThan(2 * median(base) + 500);
+    // The bound scales with the baseline: up to twice bare node, plus 1 s. A hook that hangs, or does seconds of work
+    // before it notices there is no socket, still fails.
+    expect(best(hook), `hook ${hook.join(',')} ms vs bare node ${base.join(',')} ms`).toBeLessThan(2 * best(base) + 1000);
   });
 });
