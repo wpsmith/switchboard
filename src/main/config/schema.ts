@@ -15,6 +15,8 @@ export interface SettingSpec {
   category: string;
   /** For 'enum': its values. Numbers for the reminder settings, strings otherwise. */
   enum?: readonly (string | number)[];
+  /** For 'enum': what each value means, in the same order (completions in the JSON editor show it). */
+  enumDescriptions?: string[];
   /** More JSON Schema for settings.json's schema, such as a map's value type. */
   json?: object;
 }
@@ -29,13 +31,21 @@ function setAt(o: Record<string, unknown>, id: string, v: unknown): void {
   o[last] = v;
 }
 
-const DELIVERY = ['panel+sound', 'panel', 'badge', 'off'] as const;
+const DELIVERY: Values = [
+  ['panel+sound', 'A panel on screen and a sound.'], ['panel', 'A panel on screen, no sound.'],
+  ['badge', 'Badge only: the count in the menu bar, no panel or sound.'], ['off', 'Not told.']
+];
 const delivery = (event: string, what: string): SettingSpec =>
   spec(`notify.delivery.${event}`, 'enum', 'Notifications', `How you're told ${what}.`, DELIVERY);
 
+/** An enum's values, each with what it means. */
+type Values = readonly (readonly [string | number, string])[];
+const SOON = 'Coming soon — rules only for now.';
+
 /** The default comes from DEFAULT_SETTINGS, so the two can't disagree. */
-function spec(id: string, type: SettingSpec['type'], category: string, description: string, values?: readonly (string | number)[], json?: object): SettingSpec {
-  return { id, type, default: valueAt(DEFAULT_SETTINGS, id), description, category, ...(values && { enum: values }), ...(json && { json }) };
+function spec(id: string, type: SettingSpec['type'], category: string, description: string, values?: Values, json?: object): SettingSpec {
+  const e = values && { enum: values.map(([v]) => v), enumDescriptions: values.map(([, d]) => d) };
+  return { id, type, default: valueAt(DEFAULT_SETTINGS, id), description, category, ...e, ...(json && { json }) };
 }
 
 export const BUILTIN_SETTINGS: SettingSpec[] = [
@@ -46,15 +56,19 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   delivery('failed', 'when an agent fails'),
   delivery('machine', 'when a machine goes offline or needs a sign-in'),
   delivery('turn-finished', 'when an agent finishes its turn'),
-  spec('notify.reminderEveryMin', 'enum', 'Notifications', 'Minutes between reminders about an open question.', [15, 30, 60]),
-  spec('notify.reminderMax', 'enum', 'Notifications', 'Reminders about one question, at most.', [1, 3, 5]),
+  spec('notify.reminderEveryMin', 'enum', 'Notifications', 'Minutes between reminders about an open question.', [[15, 'Every 15 minutes.'], [30, 'Every 30 minutes.'], [60, 'Every hour.']]),
+  spec('notify.reminderMax', 'enum', 'Notifications', 'Reminders about one question, at most.', [[1, 'One reminder.'], [3, 'Up to 3 reminders.'], [5, 'Up to 5 reminders.']]),
   spec('notify.quiet.on', 'boolean', 'Notifications', 'Hold sounds and panels during quiet hours.'),
   spec('notify.quiet.from', 'string', 'Notifications', 'When quiet hours start, as HH:MM.'),
   spec('notify.quiet.to', 'string', 'Notifications', 'When quiet hours end, as HH:MM.'),
   spec('notify.soundsOn', 'boolean', 'Notifications', 'Play sounds.'),
   spec('retentionDays', 'number', 'Storage', 'Days to keep the threads of inactive sessions.'),
   // 'anthropic' (the Anthropic API) is coming soon: it stays valid so a file naming it reads cleanly, and means rules only.
-  spec('classifier.provider', 'enum', 'Model settings', 'Which model reads agent messages for questions: ollama, bedrock, gateway (OpenAI-compatible) or off.', ['ollama', 'bedrock', 'gateway', 'anthropic', 'off']),
+  spec('classifier.provider', 'enum', 'Model settings', 'Which model reads agent messages for questions: ollama, bedrock, gateway (OpenAI-compatible) or off.', [
+    ['ollama', 'A local model through Ollama (classifier.model).'], ['bedrock', 'Claude on Amazon Bedrock (classifier.region, classifier.profile or a saved key).'],
+    ['gateway', 'An OpenAI-compatible server (classifier.baseUrl, classifier.gatewayModel).'], ['anthropic', `The Anthropic API. ${SOON}`],
+    ['off', 'No model: rules alone find questions.']
+  ]),
   spec('classifier.region', 'string', 'Model settings', 'The AWS region, for Bedrock.'),
   spec('classifier.profile', 'string', 'Model settings', 'The AWS profile, for Bedrock without a Bedrock API key.'),
   spec('classifier.baseUrl', 'string', 'Model settings', 'The OpenAI-compatible gateway, http or https, such as https://gateway.example.com/v1.'),
@@ -67,13 +81,18 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('cli.shortName', 'string', 'Terminal command', 'A shorter name for the switchboard command.'),
   spec('cli.aliases', 'map', 'Terminal command', 'Short names for subcommands: alias -> subcommand.', undefined, { additionalProperties: { type: 'string' } }),
   spec('cli.allowSend', 'boolean', 'Terminal command', 'Let the switchboard command send text to agents.'),
-  spec('home.view', 'enum', 'Home', 'Which view the home pane opens in: Home, or Overview with its four tiles.', ['home', 'overview']),
-  spec('home.sortOrder', 'enum', 'Home', 'Time order within each group of the home feed. Blocked asks always lead Needs you.', ['oldest', 'newest']),
-  spec('view.default', 'enum', 'General', 'The view the app opens on: last (Home or Overview, whichever you used last), home, overview or focus.', ['last', 'home', 'overview', 'focus']),
+  spec('home.view', 'enum', 'Home', 'The last of Home or Overview you used; switching views sets it. Launch opens it while view.default is last.', [['home', 'Home: the feed.'], ['overview', 'Overview: the feed with its four tiles.']]),
+  spec('home.sortOrder', 'enum', 'Home', 'Time order within each group of the home feed. Blocked asks always lead Needs you.', [['oldest', 'Oldest first.'], ['newest', 'Newest first.']]),
+  spec('view.default', 'enum', 'General', 'The view the app opens on. last opens home.view, the last of Home or Overview you used.', [
+    ['last', 'Home or Overview, whichever you used last (home.view).'], ['home', 'Home: the feed.'], ['overview', 'Overview: the feed with its four tiles.'],
+    ['focus', 'Focus: one waiting question at a time.']
+  ]),
   spec('sidebar.visible', 'boolean', 'View', 'Show the sidebar. ⌘B shows or hides it.'),
-  spec('terminal.app', 'enum', 'General', 'Where Show in terminal opens a live session no window shows: auto is iTerm when installed, then Ghostty, else Terminal.', ['auto', 'iterm', 'ghostty', 'terminal']),
+  spec('terminal.app', 'enum', 'General', 'Where Show in terminal opens a live session no window shows: auto is iTerm when installed, then Ghostty, else Terminal.', [
+    ['auto', 'iTerm when installed, then Ghostty, else Terminal.'], ['iterm', 'iTerm.'], ['ghostty', 'Ghostty.'], ['terminal', "macOS's Terminal."]
+  ]),
   spec('appearance.palette', 'string', 'Appearance', 'The colour palette: switchboard, paper, slate, contrast, solar, forest, dusk, graphite, rose, ocean, or a custom palette\'s id.'),
-  spec('appearance.mode', 'enum', 'Appearance', 'Light, dark, or match the macOS appearance.', ['system', 'light', 'dark']),
+  spec('appearance.mode', 'enum', 'Appearance', 'Light, dark, or match the macOS appearance.', [['system', 'Match the macOS appearance.'], ['light', 'Always light.'], ['dark', 'Always dark.']]),
   spec('appearance.markFollowsAccent', 'boolean', 'Appearance', 'The logo mark in the title bar, the Dock and notification panels takes the palette\'s accent.'),
   spec('appearance.customPalettes', 'list', 'Appearance', 'Palettes made in Settings → Appearance.', undefined, {
     items: { type: 'object', required: ['id', 'name', 'basedOn'], properties: { id: { type: 'string' }, name: { type: 'string' }, basedOn: { type: 'string' } } }
@@ -145,7 +164,7 @@ export function settingsJsonSchema(specs: SettingSpec[]): object {
   const properties: Record<string, object> = { $schema: { type: 'string', description: 'The JSON Schema for this file.' } };
   for (const s of specs) {
     const type = s.type === 'enum' ? (typeof s.enum?.[0] === 'number' ? 'number' : 'string') : JSON_TYPE[s.type];
-    properties[s.id] = { type, description: s.description, ...(s.enum && { enum: [...s.enum] }), ...(s.default !== undefined && { default: s.default }), ...s.json };
+    properties[s.id] = { type, description: s.description, ...(s.enum && { enum: [...s.enum], markdownEnumDescriptions: s.enumDescriptions }), ...(s.default !== undefined && { default: s.default }), ...s.json };
   }
   return { $schema: DRAFT, $id: SCHEMA_URL.settings, title: 'Switchboard settings.json', type: 'object', properties, additionalProperties: true };
 }

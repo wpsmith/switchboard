@@ -56,6 +56,17 @@ describe('settingsJsonSchema', () => {
     expect(s.properties['classifier.gatewayModel']).not.toHaveProperty('default');
   });
 
+  test('every enum value has a description, shown in completions; a coming-soon value says so', () => {
+    for (const spec of BUILTIN_SETTINGS.filter((x) => x.type === 'enum')) {
+      const d = s.properties[spec.id].markdownEnumDescriptions;
+      expect(d, spec.id).toHaveLength(spec.enum!.length);
+      for (const t of d) expect(t, spec.id).toMatch(/\S/);
+    }
+    const p = s.properties['classifier.provider'];
+    expect(p.markdownEnumDescriptions[p.enum.indexOf('anthropic')]).toMatch(/Coming soon — rules only for now/);
+    expect(p.markdownEnumDescriptions[p.enum.indexOf('ollama')]).not.toMatch(/Coming soon/);
+  });
+
   test('an unknown key is no schema error (SettingsStore warns about it), and "$schema" is a known key', () => {
     expect(s.additionalProperties).toBe(true);
     expect(s.properties.$schema).toMatchObject({ type: 'string' });
