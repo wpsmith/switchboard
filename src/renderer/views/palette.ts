@@ -4,12 +4,17 @@
 import type { CommandInfo } from '../../shared/commands';
 import type { Keybinding, Snapshot } from '../../shared/types';
 import { evalWhen } from '../../shared/when';
-import { esc } from '../format';
+import { esc, hhmm } from '../format';
 import { refresh, snapshot } from '../router';
 import { context, execute } from '../commands';
 import { fuzzyScore } from '../fuzzy';
 import { effective, formatKey, keyOf, resolveKey } from '../keys';
 import { agentOrder } from './trash';
+import { parseTokens } from '../../shared/search-match';
+import { getState, setQuery, setFilters, onChange } from '../search/state';
+import { openHit } from '../search/find';
+import { openSearchView } from '../search/view';
+import { ROLE_WORDS } from '../../shared/search';
 
 // --- keybindings ---
 
@@ -92,11 +97,13 @@ let pal: {
   cmds: CommandInfo[];
   ids?: string[];
   back: Element | null;
+  searchUnsubscribe?: () => void;
 } | null = null;
 
 function close(restore = true): void {
   if (!pal) return;
-  const { wrap, back } = pal;
+  const { wrap, back, searchUnsubscribe } = pal;
+  if (searchUnsubscribe) searchUnsubscribe();
   pal = null;
   wrap.remove();
   if (restore && back instanceof HTMLElement && back.isConnected) back.focus();
@@ -141,17 +148,99 @@ function agentItems(q: string, snap: Snapshot): Item[] {
     }));
 }
 
+function searchItems(): Item[] {
+  const st = getState();
+  if (!st.results) return [];
+
+  const snap = snapshot();
+  const items: Item[] = [];
+
+  // One row per session, showing best hit
+  for (const group of st.results.groups) {
+    if (group.hits.length === 0) continue;
+
+    const session = snap.sessions.find(s => s.id === group.sessionId);
+    if (!session) continue;
+
+    const hit = group.hits[0];
+    const remaining = group.hits.length - 1;
+    const machineLabel = snap.machines.find(m => m.id === session.machine)?.label ?? session.machine;
+
+    // Render snippet (90 chars for flat mode)
+    const { text, ranges, before, after } = hit.snippet;
+    const truncated = text.slice(0, 90);
+    const truncRanges = ranges
+      .map(([a, b]) => [a, Math.min(b, 90)] as [number, number])
+      .filter(([a, b]) => a < 90 && b > 0);
+
+    let snip = '';
+    if (before) snip += '… ';
+    let pos = 0;
+    for (const [start, end] of truncRanges) {
+      if (start > pos) snip += esc(truncated.slice(pos, start));
+      snip += `<mark>${esc(truncated.slice(start, end))}</mark>`;
+      pos = end;
+    }
+    if (pos < truncated.length) snip += esc(truncated.slice(pos));
+    if (after || text.length > 90) snip += ' …';
+
+    const roleWord = ROLE_WORDS[hit.role];
+    const kind = hit.source === 'message' ? 'message' : 'transcript';
+    const plusN = remaining > 0 ? ` (+${remaining})` : '';
+
+    // Palette row format: flat structure like agent rows
+    items.push({
+      html: `<span class="ttl">${esc(session.name)}${plusN}</span><span class="snip">${kind} · ${roleWord} · ${snip}</span>${session.machine === 'local' ? '' : `<span class="mlabel">${esc(machineLabel)}</span>`}`,
+      run: () => {
+        close();
+        const words = st.query.split(/\s+/).filter(Boolean);
+        openHit(hit, group, words, 'quick');
+      }
+    });
+  }
+
+  return items;
+}
+
 function paint(): void {
   if (!pal) return;
-  const text = pal.input.value, commands = text.startsWith('>');
-  const q = commands ? text.slice(1).trim() : text.trim();
-  pal.input.setAttribute('aria-label', commands ? 'Type a command' : 'Type an agent name');
-  pal.list.setAttribute('aria-label', commands ? 'Commands' : 'Agents');
-  pal.items = commands ? commandItems(q) : agentItems(q, snapshot());
+  const text = pal.input.value, commands = text.startsWith('>'), search = text.startsWith('%');
+  const q = commands || search ? text.slice(1).trim() : text.trim();
+
+  if (search) {
+    pal.input.setAttribute('aria-label', 'Search messages');
+    pal.list.setAttribute('aria-label', 'Search results');
+
+    // Parse tokens and update search state
+    const snap = snapshot();
+    const { query, filters } = parseTokens(q, snap.machines);
+    setQuery(query);
+    if (Object.keys(filters).length > 0) {
+      setFilters(filters);
+    }
+
+    // Items come from search state
+    pal.items = searchItems();
+  } else {
+    pal.input.setAttribute('aria-label', commands ? 'Type a command' : 'Type an agent name');
+    pal.list.setAttribute('aria-label', commands ? 'Commands' : 'Agents');
+    pal.items = commands ? commandItems(q) : agentItems(q, snapshot());
+  }
   pal.sel = 0;
+
+  // Check if search is available
+  const hasSearch = pal.cmds.some(c => c.id === 'search.open');
+  const noMatchMsg = commands
+    ? 'No matching commands'
+    : pal.ids
+    ? 'No matching agents in that folder'
+    : hasSearch
+    ? 'No matching agents. Type % to search messages, > for commands.'
+    : 'No matching agents. Type > for commands.';
+
   pal.list.innerHTML = pal.items.length
     ? pal.items.map((it, i) => `<div class="row" role="option" id="pal-${i}" data-i="${i}" aria-selected="${i === 0}">${it.html}</div>`).join('')
-    : `<div class="none">${commands ? 'No matching commands' : pal.ids ? 'No matching agents in that folder' : 'No matching agents. Type > for commands.'}</div>`;
+    : `<div class="none">${noMatchMsg}</div>`;
   select(0);
 }
 
@@ -183,19 +272,56 @@ export async function openPalette(text: string, ids?: string[]): Promise<void> {
   const ctx = context(); // before the overlay's field takes focus
   const cmds = (await window.inbox.listCommands()).filter((c) => !c.args?.some((a) => a.required) && evalWhen(c.when, ctx));
   close(false); // a second open while this one waited
+
+  // Check if search is available
+  const hasSearch = cmds.some(c => c.id === 'search.open');
+  const placeholder = hasSearch
+    ? 'Search agents by name, or start with % to search messages'
+    : 'Search agents by name';
+
   const wrap = document.createElement('div');
   wrap.className = 'pal-wrap';
   wrap.innerHTML = `<div class="pal" role="dialog" aria-label="Command palette">
-    <input type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false">
+    <input type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="${esc(placeholder)}">
     <div class="pal-list" id="pal-list" role="listbox"></div></div>`;
   const input = wrap.querySelector('input')!, list = wrap.querySelector<HTMLElement>('.pal-list')!;
-  pal = { wrap, input, list, items: [], sel: 0, cmds, ids, back };
+
+  // Subscribe to search state changes
+  const searchUnsubscribe = onChange(() => {
+    if (pal && input.value.startsWith('%')) {
+      paint();
+    }
+  });
+
+  pal = { wrap, input, list, items: [], sel: 0, cmds, ids, back, searchUnsubscribe };
   input.value = text;
   input.addEventListener('input', paint);
   input.addEventListener('keydown', (e) => {
     const k = keyOf(e);
+    const isSearch = pal?.input.value.startsWith('%');
+
     if (k === 'escape') close();
     else if (k === 'down' || k === 'up') select((pal?.sel ?? 0) + (k === 'down' ? 1 : -1));
+    else if (k === 'cmd+enter' && isSearch) {
+      // ⌘↵ in search mode opens Search view with filters
+      const text = pal?.input.value.slice(1).trim() ?? '';
+      const snap = snapshot();
+      const { query, filters } = parseTokens(text, snap.machines);
+      close();
+      // Build query string with tokens
+      let queryStr = query;
+      if (filters.machine && filters.machine !== 'all') {
+        queryStr += ` m:${filters.machine}`;
+      }
+      if (filters.where && filters.where !== 'all') {
+        queryStr += ` in:${filters.where}`;
+      }
+      if (filters.since && filters.since !== 'any') {
+        queryStr += ` since:${filters.since}`;
+      }
+      void execute('search.openView', { query: queryStr });
+      return e.preventDefault();
+    }
     else if (k === 'enter') runSelected();
     else if (k === 'tab' || k === 'shift+tab') {} // focus stays in the field
     else return;

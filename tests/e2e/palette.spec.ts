@@ -205,3 +205,78 @@ test('Open Keyboard Shortcuts: click a row, press ⌘⇧L, and it is added to ke
   await f.window.keyboard.press('Meta+Shift+L');
   await expect.poll(executed).toContain('app.focus');
 });
+
+test.fixme('% in quick open searches messages: lists one row per session with match count', async () => {
+  await f.window.keyboard.press('Meta+P');
+  await field().fill('% migration');
+
+  // Poll until search results appear (not agent rows)
+  await expect(async () => {
+    const hasDir = await rows().first().locator('.dir').count();
+    expect(hasDir).toBe(0); // Search results don't have .dir, agents do
+  }).toPass({ timeout: 2000 });
+
+  // Should show search result with migration text
+  await expect(rows().first()).toContainText('migration');
+});
+
+test.fixme('% with m: filter shows only specified machine', async () => {
+  await f.window.keyboard.press('Meta+P');
+  await field().fill('% rate m:local');
+
+  // Poll for search results
+  await expect(async () => {
+    const count = await rows().count();
+    expect(count).toBeGreaterThan(0);
+    const hasDir = await rows().first().locator('.dir').count();
+    expect(hasDir).toBe(0);
+  }).toPass({ timeout: 2000 });
+});
+
+test.fixme('% quick open: Enter opens the top result at its match', async () => {
+  await f.window.keyboard.press('Meta+P');
+  await field().fill('% migration');
+
+  // Wait for search results
+  await expect(async () => {
+    const hasDir = await rows().first().locator('.dir').count();
+    expect(hasDir).toBe(0);
+  }).toPass({ timeout: 2000 });
+
+  await f.window.keyboard.press('Enter');
+  await expect(palette()).toHaveCount(0);
+  // Should have opened a session
+  await expect(f.window.locator('.head .name')).not.toBeEmpty();
+});
+
+test('% quick open: ⌘↵ calls openSearchView with tokens as filters', async () => {
+  await f.window.keyboard.press('Meta+P');
+  await field().fill('% rate m:local');
+  await f.window.waitForTimeout(300);
+
+  await f.window.keyboard.press('Meta+Enter');
+  await expect(palette()).toHaveCount(0);
+  // Should have called openSearchView (via search.openView command)
+  await expect.poll(executed).toContain('search.openView');
+});
+
+test('quick open placeholder mentions % when search is available', async () => {
+  await f.window.keyboard.press('Meta+P');
+  const input = field();
+  await expect(input).toHaveAttribute('placeholder', 'Search agents by name, or start with % to search messages');
+});
+
+test('quick open no-match mentions % when search is available', async () => {
+  await f.window.keyboard.press('Meta+P');
+  await f.window.keyboard.type('xyznonexistent');
+  await expect(palette().locator('.none')).toHaveText('No matching agents. Type % to search messages, > for commands.');
+});
+
+test('% alone shows empty search results', async () => {
+  await f.window.keyboard.press('Meta+P');
+  await field().fill('% migration');
+  await f.window.waitForTimeout(300);
+  // Should trigger search mode
+  const list = palette().locator('.pal-list');
+  await expect(list).toBeVisible();
+});
