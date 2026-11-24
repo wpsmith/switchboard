@@ -97,6 +97,8 @@ export interface InboxApi {
   getKeybindings(): Promise<Keybinding[]>;
   /** Appends a binding to keybindings.json, keeping its comments. Rejects when the file doesn't parse. */
   addKeybinding(b: Keybinding): Promise<void>;
+  /** Sets the Dock icon to a PNG data URL (colour palettes spec 5.7). */
+  setDockIcon(pngDataUrl: string): Promise<void>;
   /**
    * settings.json's or keybindings.json's text (`{}` or `[]` when there's none), its hash (null when there's none),
    * and the JSON Schema it's edited with.
@@ -135,8 +137,8 @@ export interface NavigateTo {
   signin?: MachineId;
 }
 
-/** What Core serves; main sends onNavigate and onRunCommand itself (see ipc-handlers). */
-export type CoreApi = Omit<InboxApi, 'onNavigate' | 'onRunCommand'>;
+/** What Core serves; main sends onNavigate, onRunCommand and setDockIcon itself (see ipc-handlers and appearance.ts). */
+export type CoreApi = Omit<InboxApi, 'onNavigate' | 'onRunCommand' | 'setDockIcon'>;
 
 /** main -> renderer, carrying a NavigateTo. */
 export const NAVIGATE_CHANNEL = 'inbox:navigate';
