@@ -66,7 +66,7 @@ let versionsOpen = false; // the toolbar's Previous versions (Task 9 draws the p
 let message: string | null = null; // why the last save wrote nothing
 let saving = false;
 let bypass = false; // Don't save: the next navigation goes through
-let seq = 0; // each open gets its own model URI
+let seq = 0; // each open: its model URI, and which open is the latest
 
 const dirty = (): boolean => !!current && !current.ref.readOnly && !!editor && (current.diskText === null || editor.text() !== current.diskText);
 const state = (): ProblemState =>
@@ -216,19 +216,21 @@ function draw(): void {
 
 /** Opens a listed file: its text, or `{}` (`[]` for keybindings.json) as a new buffer when it's missing. */
 async function openPath(p: string): Promise<void> {
+  const my = ++seq;
   const opened = await window.inbox.openSettingsFile(p);
   const ed = await ready!;
-  if (!shown()) return;
+  if (!shown() || my !== seq) return; // gone, or another file was picked meanwhile
   const { ref } = opened;
   current = { ref, opened, baseHash: opened.hash, diskText: opened.text };
   [project, problemsOpen, versionsOpen, message] = [null, false, false, null];
   const text = opened.text ?? (ref.kind === 'switchboard' && base(ref.path) === 'keybindings.json' ? '[]\n' : '{}\n');
-  ed.open({ uri: `file:///claude-settings/${++seq}/${encodeURIComponent(base(ref.path))}`, text, schema: opened.schema, strict: ref.format === 'json', readOnly: ref.readOnly, rulePattern: opened.rulePattern });
+  ed.open({ uri: `file:///claude-settings/${my}/${encodeURIComponent(base(ref.path))}`, text, schema: opened.schema, strict: ref.format === 'json', readOnly: ref.readOnly, rulePattern: opened.rulePattern });
   draw();
 }
 
 /** Shows the list with nothing open, or a project folder's Create buttons. */
 function openNothing(cwd: string | null): void {
+  seq++; // an open still in flight no longer shows
   if (current) void window.inbox.closeSettingsFile().catch(console.error);
   current = null;
   project = cwd;
