@@ -5,9 +5,7 @@ import type { Settings } from '../shared/types';
 
 /** Replaces #0E7C74 (Switchboard light teal) with `light` and #3DBDB0 (Switchboard dark teal) with `dark`, case-insensitively. */
 export function dockIconSvg(svg: string, light: string, dark: string): string {
-  return svg
-    .replace(/#0E7C74/gi, light)
-    .replace(/#3DBDB0/gi, dark);
+  return svg.replace(/#0E7C74|#3DBDB0/gi, (match) => (match.toUpperCase() === '#3DBDB0' ? dark : light));
 }
 
 /** The `"light|dark"` teals to draw, or `null` when there's nothing to do. */
@@ -28,9 +26,7 @@ let lastKey: string | null = null;
 
 /** Syncs the Dock icon on every Snapshot; called from `take` in main.ts. */
 export function syncDockIcon(s: Settings): void {
-  // Not in test runs (no Dock)
-  if (typeof process !== 'undefined' && (process.env.SWITCHBOARD_FAKE || process.env.NODE_ENV === 'test')) return;
-
+  // Main enforces the BACKGROUND guard, so no need to check process here (sandboxed renderer can't access it anyway)
   const a = appearanceOf(s);
   const p = resolvePalette(a);
   const key = dockIconKey(lastKey, a, p);
@@ -49,7 +45,9 @@ export function syncDockIcon(s: Settings): void {
   if (!ctx) return;
 
   const img = new Image();
+  const capturedKey = key;
   img.onload = () => {
+    if (capturedKey !== lastKey) return;
     ctx.drawImage(img, 0, 0, 1024, 1024);
     const pngDataUrl = canvas.toDataURL('image/png');
     void window.inbox.setDockIcon(pngDataUrl);

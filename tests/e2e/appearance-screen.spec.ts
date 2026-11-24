@@ -141,3 +141,17 @@ test('a custom name is drawn as text, never as markup', async () => {
   await expect(pane(w).locator('.pcw', { has: w.locator('input[value="custom:x"]') }).locator('.pn')).toHaveText(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   await expect(pane(w).locator('img')).toHaveCount(0);
 });
+
+test('custom palette card, buttons and confirm text use correct class selectors', async () => {
+  const w = await open({
+    customPalettes: [
+      { id: 'custom:night-shift', name: 'Night shift', basedOn: 'slate', light: {}, dark: {}, overrides: { light: [], dark: [] } },
+      { id: 'custom:paper-copy', name: 'Paper copy', basedOn: 'paper', light: {}, dark: {}, overrides: { light: [], dark: [] } }
+    ]
+  } as Partial<Settings['appearance']>);
+  const card = pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') });
+  await expect(card.locator('.pcard')).toBeVisible();
+  await expect(card.locator('.pacts')).toBeVisible();
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(card.locator('.pask')).toContainText('Delete "Night shift"?');
+});

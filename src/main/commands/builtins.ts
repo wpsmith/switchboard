@@ -148,7 +148,7 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
   // The Settings window (a modal over the main pane), on All settings unless `screen` names another.
   cmd({
     id: 'settings.open', title: 'Settings: Open Settings', category: 'Settings',
-    args: [{ name: 'screen', type: 'string', description: 'all, models, notifications, keys, claude or hook; all by default' }]
+    args: [{ name: 'screen', type: 'string', description: 'all, models, notifications, keys, claude, appearance or hook; all by default' }]
   });
   cmd({ id: 'settings.openAll', title: 'Settings: Open All Settings', category: 'Settings' });
   cmd({ id: 'settings.openModels', title: 'Settings: Open Model Settings', category: 'Settings' });
