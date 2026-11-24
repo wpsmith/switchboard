@@ -68,7 +68,8 @@ const ipc = {
 
 // Listen for search events
 ipc.onSearchEvent((e: SearchEvent) => {
-  if (state.results && state.results.id === e.id) {
+  // e.id must also be the live id: stop() bumps state.id but keeps results (whose id is the stopped search)
+  if (e.id === state.id && state.results && state.results.id === e.id) {
     state.results = mergeEvent(state.results, e, state.sel ?? undefined);
     notify();
   }

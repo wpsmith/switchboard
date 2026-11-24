@@ -1,7 +1,7 @@
 // The ⇧⌘F search overlay (spec 5.1)
 import type { SearchState } from './state.js';
 import { getState, onChange, setQuery, setFilters, setSel, toggleExpanded, setOrigin, stop, rows as buildRows, move } from './state.js';
-import { renderResults, filterRow, handleRestore } from './results.js';
+import { renderResults, filterRow } from './results.js';
 import { openHit } from './find.js';
 import { openSearchView } from './view.js';
 import { snapshot } from '../router.js';
@@ -86,8 +86,9 @@ function handleKeydown(e: KeyboardEvent): void {
     e.preventDefault();
     const st = getState();
     const allRows = buildRows(st.results ?? { id: st.id, groups: [], removedHits: 0, capped: false, machines: {} }, st.expanded, 'full');
-    const next = move(st.sel, k === 'down' ? 1 : -1, allRows);
-    setSel(next);
+    // The overlay keeps the See all row as sel === null; move() names it 'see-all'
+    const next = move(st.sel ?? 'see-all', k === 'down' ? 1 : -1, allRows);
+    setSel(next === 'see-all' ? null : next);
   } else if (k === 'enter' || k === 'cmd+enter') {
     e.preventDefault();
     handleEnter(k === 'cmd+enter');
@@ -173,16 +174,6 @@ function handleClick(e: MouseEvent): void {
     return;
   }
 
-  const filterSelect = target as HTMLSelectElement;
-  if (filterSelect.dataset?.filter === 'machine') {
-    setFilters({ machine: filterSelect.value as any });
-    return;
-  }
-  if (filterSelect.dataset?.filter === 'since') {
-    setFilters({ since: filterSelect.value as any });
-    return;
-  }
-
   const filterCheck = target as HTMLInputElement;
   if (filterCheck.type === 'checkbox') {
     if (filterCheck.dataset?.filter === 'messages') {
@@ -207,11 +198,7 @@ function handleClick(e: MouseEvent): void {
     return;
   }
 
-  // Restore button
-  if (target.dataset.restore) {
-    handleRestore(target);
-    return;
-  }
+  // Restore buttons ([data-restore]) are handled by trash.ts's window click listener (agent.restore)
 
   // Include removed button
   if (target.dataset.includeRemoved !== undefined) {
@@ -295,6 +282,12 @@ export function openSearchOverlay(query?: string): void {
   });
 
   wrap.addEventListener('click', handleClick);
+  // Selects report their new value on change, not click
+  wrap.addEventListener('change', (e) => {
+    const sel = e.target as HTMLSelectElement;
+    if (sel.dataset?.filter === 'machine') setFilters({ machine: sel.value as any });
+    else if (sel.dataset?.filter === 'since') setFilters({ since: sel.value as any });
+  });
 
   document.querySelector('.body')!.append(wrap);
   paint();

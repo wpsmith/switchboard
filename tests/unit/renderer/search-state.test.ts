@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import type { SearchResults, SearchGroup, SearchHit } from '../../../src/shared/search.js';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { SearchResults, SearchGroup, SearchHit, SearchEvent } from '../../../src/shared/search.js';
 import { rows, move, rememberPure as remember, type Row } from '../../../src/renderer/search/state.js';
 
 describe('search state pure functions', () => {
@@ -210,75 +210,66 @@ describe('search state pure functions', () => {
 });
 
 describe('stop', () => {
-  // Note: stop() and cancel() interact with IPC and are integration-tested in e2e
-  // These tests document the expected behavior conceptually
+  // MOCK: window.inbox is a stub of the search IPC (search, cancelSearch, onSearchEvent); the real one is
+  // Core or FakeCore over Electron IPC. state.ts subscribes at import, so each test re-imports it.
+  const hit = (sessionId: string, key: string): SearchHit => ({
+    key, sessionId, machine: 'local', source: 'message', role: 'you', ts: 1, score: 1,
+    snippet: { text: 'migration', ranges: [[0, 9]], before: false, after: false }, itemId: key,
+  });
+  let emit: (e: SearchEvent) => void;
+  let inbox: { search: ReturnType<typeof vi.fn>; cancelSearch: ReturnType<typeof vi.fn>; onSearchEvent: (cb: (e: SearchEvent) => void) => void };
 
-  it('stop preserves query and filters (integration-tested in e2e)', () => {
-    // stop() should:
-    // - Clear debounce timer
-    // - Call cancelSearch for current id
-    // - Increment id to mark old one inactive
-    // - NOT clear query, filters, results, sel, expanded, origin
-    expect(true).toBe(true); // Placeholder
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    inbox = {
+      search: vi.fn(async (id: number): Promise<SearchResults> => ({
+        id, groups: [{ sessionId: 's1', machine: 'local', removed: false, best: 1, latest: 1, hits: [hit('s1', 'h1')] }],
+        removedHits: 0, capped: false, machines: {},
+      })),
+      cancelSearch: vi.fn(async () => {}),
+      onSearchEvent: (cb) => { emit = cb; },
+    };
+    (globalThis as { window?: unknown }).window = { inbox };
   });
 
-  it('cancel clears all state (integration-tested in e2e)', () => {
-    // cancel() should:
-    // - Clear debounce timer
-    // - Call cancelSearch for current id
-    // - Reset state to initial (id=0, empty query, default filters, etc.)
-    expect(true).toBe(true); // Placeholder
-  });
-});
-
-describe('stop and cancel', () => {
-  // MOCK: These tests run with window.inbox undefined, so state.ts uses stub IPC
-  
-  it('stop preserves query, filters, and selection', async () => {
-    const { getState, setQuery, setFilters, setSel, stop } = await import('../../../src/renderer/search/state.js');
-    
-    // Set up state
-    setQuery('test query');
-    setFilters({ machine: 'build-box' as any });
-    setSel('hit-1');
-    
-    // Wait for debounce
-    await new Promise(resolve => setTimeout(resolve, 200));
-    
-    const beforeStop = getState();
-    const idBeforeStop = beforeStop.id;
-    
-    // Stop the search
-    stop();
-    
-    // Check state preserved
-    const afterStop = getState();
-    expect(afterStop.query).toBe('test query');
-    expect(afterStop.filters.machine).toBe('build-box');
-    expect(afterStop.sel).toBe('hit-1');
-    expect(afterStop.results).toBe(beforeStop.results);
-    
-    // ID should be incremented to mark old one inactive
-    expect(afterStop.id).toBe(idBeforeStop + 1);
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (globalThis as { window?: unknown }).window;
   });
 
-  it('cancel clears all state including query and filters', async () => {
-    const { getState, setQuery, setFilters, setSel, cancel } = await import('../../../src/renderer/search/state.js');
-    
-    // Set up state
-    setQuery('test query');
-    setFilters({ machine: 'build-box' as any });
-    setSel('hit-1');
-    
-    // Cancel
-    cancel();
-    
-    // Check state cleared
-    const afterCancel = getState();
-    expect(afterCancel.query).toBe('');
-    expect(afterCancel.filters.machine).toBe('all');
-    expect(afterCancel.sel).toBe(null);
-    expect(afterCancel.results).toBe(null);
-    expect(afterCancel.id).toBe(0);
+  it('drops events for the stopped search, keeps query, filters and sel, and cancels it', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    expect(inbox.search).toHaveBeenCalledTimes(1);
+    const n = inbox.search.mock.calls[0][0] as number;
+    expect(st.getState().results?.id).toBe(n);
+    st.setSel('h1');
+
+    const before = st.getState();
+    const query = before.query, filters = { ...before.filters }, sel = before.sel, results = before.results;
+    st.stop();
+
+    expect(inbox.cancelSearch).toHaveBeenCalledWith(n);
+    emit({ id: n, machine: 'local', hits: [hit('s2', 'late')], removedHits: 0, status: { state: 'done', n: 1 } });
+    const after = st.getState();
+    expect(after.results).toBe(results);
+    expect(after.results?.groups.map((g) => g.sessionId)).toEqual(['s1']);
+    expect(after.query).toBe(query);
+    expect(after.filters).toEqual(filters);
+    expect(after.sel).toBe(sel);
+  });
+
+  it('cancel clears query, filters, results and sel', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    st.setQuery('migration');
+    st.setFilters({ machine: 'build-box' });
+    await vi.advanceTimersByTimeAsync(150);
+    st.setSel('h1');
+    st.cancel();
+    const after = st.getState();
+    expect(after).toMatchObject({ id: 0, query: '', results: null, sel: null });
+    expect(after.filters.machine).toBe('all');
   });
 });

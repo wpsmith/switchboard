@@ -1,20 +1,48 @@
-// E2E tests for the ⇧⌘F search overlay (Task 6)
-import { test, expect } from '@playwright/test';
-import { launchFake, type FakeApp, FIXTURE } from './app.js';
+// E2E tests for the ⇧⌘F search overlay (Task 6), on FakeCore with tests/fixtures/search-core.json:
+// "migration" is in api-7a and docs-91 (This Mac), eval-12 (build-box) and old-3d (This Mac, removed).
+import path from 'node:path';
+import { test, expect, type Page } from '@playwright/test';
+import { launchFake, openAgent, fakeCalls, type FakeApp } from './app.js';
+
+const SEARCH_CORE = path.resolve(import.meta.dirname, '../fixtures/search-core.json');
 
 let app: FakeApp | undefined;
 
 test.beforeEach(async () => {
-  app = await launchFake(FIXTURE);
+  app = await launchFake(SEARCH_CORE);
 });
 
 test.afterEach(async () => {
   if (app) await app.close();
 });
 
+const overlayOf = (w: Page) => w.locator('[role="dialog"][aria-label="Search all sessions"]');
+
+/** Opens api-7a and puts focus in its composer. */
+async function focusComposer(w: Page) {
+  await openAgent(w, 'api-7a');
+  const box = w.getByRole('textbox', { name: 'Message api-7a' });
+  await box.focus();
+  await expect(box).toBeFocused();
+  return box;
+}
+
+/** Opens the overlay and types q, waiting for the count line. */
+async function search(w: Page, q: string) {
+  await w.keyboard.press('Shift+Meta+f');
+  const overlay = overlayOf(w);
+  await overlay.locator('input[type="text"]').fill(q);
+  await expect(overlay.locator('.count')).toBeVisible();
+  return overlay;
+}
+
+const heads = (overlay: ReturnType<typeof overlayOf>) => overlay.locator('.rhead .name').allTextContents();
+
 test('⇧⌘F while composer has focus opens overlay with focus in field', async () => {
-  await app!.window.keyboard.press('Shift+Meta+f');
-  const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
+  const w = app!.window;
+  await focusComposer(w);
+  await w.keyboard.press('Shift+Meta+f');
+  const overlay = overlayOf(w);
   await expect(overlay).toBeVisible();
   const field = overlay.locator('input[type="text"]');
   await expect(field).toBeFocused();
@@ -22,192 +50,95 @@ test('⇧⌘F while composer has focus opens overlay with focus in field', async
 });
 
 test('typing migratoin shows grouped results and count line', async () => {
-  await app!.window.keyboard.press('Shift+Meta+f');
-  const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
-  const field = overlay.locator('input[type="text"]');
-
-  // Type "migratoin" (typo for "migration")
-  await field.fill('migratoin');
-  await app!.window.waitForTimeout(300);
-
-  const count = overlay.locator('.count');
-  await expect(count).toBeVisible();
-  const countText = await count.textContent();
-  expect(countText).toMatch(/\d+ matches in \d+ sessions?/);
-
-  const groupHeads = overlay.locator('.rhead');
-  await expect(groupHeads.first()).toBeVisible();
-
-  // Assert a hit that only a typo matches: "migratoin" should find "migration"
-  const results = overlay.locator('.rrow .snip');
-  const firstResult = await results.first().textContent();
-  expect(firstResult?.toLowerCase()).toContain('migration');
+  const overlay = await search(app!.window, 'migratoin');
+  await expect(overlay.locator('.count')).toHaveText(/^\d+ matches in \d+ sessions?/);
+  await expect(overlay.locator('.rhead').first()).toBeVisible();
+  // Only typo tolerance can match: the fixture says "migration", never "migratoin"
+  await expect(overlay.locator('.rrow .snip').first()).toContainText(/migration/i);
 });
 
 test('↓ then Enter opens session', async () => {
-  await app!.window.keyboard.press('Shift+Meta+f');
-  const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
-  const field = overlay.locator('input[type="text"]');
-
-  await field.fill('migration');
-  await app!.window.waitForTimeout(300);
-
-  for (let i = 0; i < 4; i++) {
-    await app!.window.keyboard.press('ArrowDown');
-  }
-
-  const selectedRow = overlay.locator('[role="option"][aria-selected="true"]');
-  await expect(selectedRow).toBeVisible();
-
-  await app!.window.keyboard.press('Enter');
+  const w = app!.window;
+  const overlay = await search(w, 'migration');
+  await w.keyboard.press('ArrowDown');
+  const selected = overlay.locator('[role="option"][aria-selected="true"]');
+  await expect(selected).toHaveAttribute('data-hit', /.+/);
+  // The first hit belongs to the first group
+  const name = (await overlay.locator('.rhead .name').first().textContent())!;
+  await w.keyboard.press('Enter');
   await expect(overlay).not.toBeVisible();
-
-  const main = app!.window.locator('#main');
-  await expect(main).toBeVisible();
+  await expect(w.locator('.main .head .name', { hasText: name }).first()).toBeVisible();
 });
 
-test('Esc returns focus to same element that had it before', async () => {
-  // Click on body to establish focus
-  await app!.window.click('body');
-
-  // Get the focused element before opening overlay
-  const focusedBefore = await app!.window.evaluate(() => {
-    return {
-      tag: document.activeElement?.tagName,
-      id: document.activeElement?.id,
-      className: document.activeElement?.className,
-    };
-  });
-
-  // Open overlay
-  await app!.window.keyboard.press('Shift+Meta+f');
-  const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
-  await expect(overlay).toBeVisible();
-
-  // Press Esc
-  await app!.window.keyboard.press('Escape');
+test('Esc gives focus back to the composer', async () => {
+  const w = app!.window;
+  await focusComposer(w);
+  await w.evaluate(() => (document.activeElement as HTMLElement).setAttribute('data-e2e-back', '1'));
+  await w.keyboard.press('Shift+Meta+f');
+  const overlay = overlayOf(w);
+  await expect(overlay.locator('input[type="text"]')).toBeFocused();
+  await w.keyboard.press('Escape');
   await expect(overlay).not.toBeVisible();
-
-  // Assert focus is returned to the same element
-  const focusedAfter = await app!.window.evaluate(() => {
-    return {
-      tag: document.activeElement?.tagName,
-      id: document.activeElement?.id,
-      className: document.activeElement?.className,
-    };
-  });
-
-  expect(focusedAfter.tag).toBe(focusedBefore.tag);
-  expect(focusedAfter.id).toBe(focusedBefore.id);
-  expect(focusedAfter.className).toBe(focusedBefore.className);
+  await expect.poll(() => w.evaluate(() => document.activeElement?.getAttribute('data-e2e-back') ?? null)).toBe('1');
 });
 
 test('reopening shows same query and selection', async () => {
-  await app!.window.keyboard.press('Shift+Meta+f');
-  let overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
-  const field = overlay.locator('input[type="text"]');
+  const w = app!.window;
+  let overlay = await search(w, 'migration');
+  await w.keyboard.press('ArrowDown');
+  await w.keyboard.press('ArrowDown');
+  const selected = overlay.locator('[role="option"][aria-selected="true"]');
+  await expect(selected).toHaveAttribute('data-hit', /.+/);
+  const keyBefore = (await selected.getAttribute('data-hit'))!;
 
-  await field.fill('migration');
-  await app!.window.waitForTimeout(300);
-
-  await app!.window.keyboard.press('ArrowDown');
-  await app!.window.keyboard.press('ArrowDown');
-
-  const selectedBefore = await overlay.locator('[role="option"][aria-selected="true"]').textContent();
-
-  await app!.window.keyboard.press('Escape');
+  await w.keyboard.press('Escape');
   await expect(overlay).not.toBeVisible();
 
-  await app!.window.keyboard.press('Shift+Meta+f');
-  overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
-
-  const reopenedField = overlay.locator('input[type="text"]');
-  await expect(reopenedField).toHaveValue('migration');
-
-  await app!.window.waitForTimeout(300);
-
-  const selectedAfter = await overlay.locator('[role="option"][aria-selected="true"]').textContent();
-  expect(selectedAfter).toBe(selectedBefore);
+  await w.keyboard.press('Shift+Meta+f');
+  overlay = overlayOf(w);
+  await expect(overlay.locator('input[type="text"]')).toHaveValue('migration');
+  await expect(overlay.locator('[role="option"][aria-selected="true"]')).toHaveAttribute('data-hit', keyBefore);
 });
 
-test('changing filter to Local changes results', async () => {
-  await app!.window.keyboard.press('Shift+Meta+f');
-  const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
-  const field = overlay.locator('input[type="text"]');
+test('Machine = build-box leaves only build-box sessions in the results', async () => {
+  const w = app!.window;
+  const overlay = await search(w, 'migration');
+  const count = overlay.locator('.count');
+  await expect.poll(() => heads(overlay)).toEqual(expect.arrayContaining(['api-7a', 'docs-91', 'eval-12']));
+  const countBefore = (await count.textContent())!;
+  expect(countBefore).toMatch(/^\d+ matches in 3 sessions/);
 
-  // Search for common word that exists across sessions
-  await field.fill('the');
-  await app!.window.waitForTimeout(300);
+  await overlay.locator('select[data-filter="machine"]').selectOption('build-box');
 
-  // Get initial group heads
-  const initialHeads = await overlay.locator('.rhead').count();
-
-  await app!.window.keyboard.press('Tab');
-
-  // Click Local filter button
-  const localButton = overlay.locator('[data-where="local"]');
-  await localButton.click();
-  await app!.window.waitForTimeout(300);
-
-  // Count should still be visible (even if same)
-  await expect(overlay.locator('.count')).toBeVisible();
-
-  // Filter button should be in pressed state
-  await expect(localButton).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => heads(overlay)).toEqual(['eval-12']);
+  await expect(count).toHaveText(/^\d+ matches in 1 session(?!s)/);
+  expect(await count.textContent()).not.toBe(countBefore);
+  await expect(overlay.locator('.rhead .mlabel')).toHaveText(['build-box']);
 });
 
-test('Include removed filter shows removed session with tag and Restore button', async () => {
-  await app!.window.keyboard.press('Shift+Meta+f');
-  const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
-  const field = overlay.locator('input[type="text"]');
+test('removed sessions: count hint, then Removed tag and Restore with Include removed', async () => {
+  const w = app!.window;
+  const overlay = await search(w, 'migration');
+  // Off: old-3d (trashed in the fixture) is not a group, only counted
+  await expect(overlay.locator('.count')).toContainText(/ · \+\d+ in removed sessions/);
+  await expect.poll(() => heads(overlay)).not.toContain('old-3d');
 
-  // Search for common word
-  await field.fill('the');
-  await app!.window.waitForTimeout(300);
+  await overlay.locator('input[data-filter="removed"]').check();
 
-  await app!.window.keyboard.press('Tab');
+  const group = overlay.locator('.rhead', { has: w.locator('.name', { hasText: 'old-3d' }) });
+  await expect(group.locator('.tag.rm')).toHaveText('Removed');
+  const restore = group.locator('button[data-restore]');
+  await expect(restore).toHaveText('Restore');
+  await expect(restore).toHaveAttribute('data-restore', 'old-3d');
 
-  // Turn on Include removed filter
-  const removedCheckbox = overlay.locator('input[data-filter="removed"]');
-  await removedCheckbox.check();
-  await app!.window.waitForTimeout(300);
-
-  // Session 5e550007 is trashed - should appear with Removed tag
-  const removedTag = overlay.locator('.tag.rm').first();
-  await expect(removedTag).toBeVisible();
-  const tagText = await removedTag.textContent();
-  expect(tagText).toBe('Removed');
-
-  // Restore button should be visible
-  const restoreButton = overlay.locator('button[data-restore]').first();
-  await expect(restoreButton).toBeVisible();
-  const buttonText = await restoreButton.textContent();
-  expect(buttonText).toBe('Restore');
-
-  // Click Restore
-  await restoreButton.click();
-  await app!.window.waitForTimeout(100);
-
-  // Assert restoreSession was called with the trashed session id
-  const calls = await app!.window.evaluate(() => (window as any).inbox.__calls());
-  const restoreCalls = calls.filter((c: any) => c.method === 'restoreSession');
-  expect(restoreCalls.length).toBeGreaterThan(0);
-  expect(restoreCalls[0].args[0]).toBe('5e550007-0000-4000-8000-000000000007');
+  await restore.click();
+  await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'restoreSession').map((c) => c.args[0])).toEqual(['old-3d']);
 });
 
 test('dark theme screenshot is readable', async () => {
-  await app!.window.evaluate(() => {
-    document.documentElement.setAttribute('data-theme', 'dark');
-  });
-
-  await app!.window.keyboard.press('Shift+Meta+f');
-  const overlay = app!.window.locator('[role="dialog"][aria-label="Search all sessions"]');
-  const field = overlay.locator('input[type="text"]');
-
-  await field.fill('migration');
-  await app!.window.waitForTimeout(300);
-
-  await expect(overlay).toHaveScreenshot('search-overlay-dark.png', {
-    threshold: 0.2,
-  });
+  const w = app!.window;
+  await w.emulateMedia({ colorScheme: 'dark' }); // styles.css follows prefers-color-scheme
+  const overlay = await search(w, 'migration');
+  await expect.poll(() => heads(overlay)).toEqual(expect.arrayContaining(['api-7a', 'docs-91', 'eval-12']));
+  await expect(overlay).toHaveScreenshot('search-overlay-dark.png', { threshold: 0.2 });
 });

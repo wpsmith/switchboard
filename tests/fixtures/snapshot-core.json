@@ -7,13 +7,6 @@
       "state": "connected",
       "since": 1795014000000,
       "enabled": true
-    },
-    {
-      "id": "remote1",
-      "label": "remote1",
-      "state": "connected",
-      "since": 1795014000000,
-      "enabled": true
     }
   ],
   "sessions": [
@@ -104,7 +97,7 @@
     },
     {
       "id": "5e550006-0000-4000-8000-000000000006",
-      "machine": "remote1",
+      "machine": "local",
       "name": "ae-d2",
       "cwd": "/Users/me/Projects/ae",
       "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects-ae/5e550006-0000-4000-8000-000000000006.jsonl",
@@ -131,8 +124,7 @@
         "kind": "none"
       },
       "muted": false,
-      "lastActivity": 1794582000000,
-      "trashedAt": 1700115000000
+      "lastActivity": 1794582000000
     }
   ],
   "asks": [
