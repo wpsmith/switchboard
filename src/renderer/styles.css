@@ -514,6 +514,15 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .hpane .lnk { font: inherit; font-size: 12px; border: 0; background: none; color: var(--ink-2); padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
 .hpane .lnk:hover { background: var(--tint-2); color: var(--ink); }
 .hpane .lnk.t { color: var(--teal); }
+/* Icon buttons in the home pane (Mark all as seen) and the tiles' filter icons: a teal tint on hover, a teal
+   fill while pressed, on, or just done. */
+.hpane .ibtn { width: 28px; height: 24px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); display: inline-grid; place-items: center; padding: 0; line-height: 0; }
+.hpane .ibtn:hover { background: var(--teal-soft); color: var(--teal); }
+.hpane .ibtn:active, .hpane .ibtn.on { background: var(--teal); color: var(--on-teal); }
+.hpane .hhead .sum:focus-visible { outline-offset: 2px; border-radius: 3px; }
+/* The home pane's own tooltip (home/tip.ts): ink on the window, so it reads in light and dark. */
+.tipbox { position: fixed; z-index: 50; max-width: min(640px, calc(100vw - 16px)); padding: 5px 9px; border-radius: 6px; background: var(--ink); color: var(--on-ink); font: 12px/1.4 var(--ui); box-shadow: 0 8px 20px -8px var(--shadow); pointer-events: none; }
+.tipbox[hidden] { display: none; }
 .sortseg { display: inline-flex; padding: 2px; gap: 1px; border-radius: 7px; background: var(--fill); margin-right: 4px; }
 .sortseg button { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--ink-2); border-radius: 5px; padding: 2px 8px 2px 6px; display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
 .sortseg button:hover { color: var(--ink); }
@@ -575,6 +584,9 @@ button.fr { font: inherit; font-size: 12.5px; border: 0; background: none; width
 .tile[aria-pressed="true"] { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); background: var(--teal-soft); }
 .tile .tl { font-size: 12px; font-weight: 600; color: var(--ink-2); display: flex; justify-content: space-between; align-items: center; gap: 6px; white-space: nowrap; }
 .tile .tl .go { color: var(--ink-3); font-weight: 500; font-size: 11px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tile .tl .go.fbtn { width: 22px; height: 20px; border-radius: 5px; display: inline-grid; place-items: center; line-height: 0; flex: none; overflow: visible; }
+.tile:hover .tl .fbtn { background: var(--teal-soft); color: var(--teal); }
+.tile:active .tl .fbtn, .tile .tl .fbtn.on { background: var(--teal); color: var(--on-teal); }
 .tile .big { font-size: 28px; font-weight: 700; line-height: 1.05; letter-spacing: -.02em; display: flex; gap: 8px; align-items: center; }
 .tile .big small { font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; }
 .tile.hot .big > span:first-child { color: var(--late); }

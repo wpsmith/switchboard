@@ -8,6 +8,7 @@ import { dayStarts } from '../home/order';
 import { renderOverview } from '../home/overview';
 import { removed } from './trash';
 import { renderFocus } from '../home/focus';
+import { syncTip, tipId } from '../home/tip';
 
 const NAME: Record<Mode, string> = { home: 'Home', overview: 'Overview', focus: 'Focus' };
 const COMMAND_MODE: Record<string, Mode> = { 'view.home': 'home', 'view.overview': 'overview', 'view.focus': 'focus' };
@@ -26,7 +27,13 @@ export function paint(root: HTMLElement, html: string): void {
     id: t.dataset.for!, value: t.value, start: t.selectionStart, end: t.selectionEnd, focused: t === document.activeElement
   }));
   const top = root.querySelector('.feed')?.scrollTop ?? 0;
+  // Focus on a header button or a tile comes back on the redrawn one, found by its tooltip's id.
+  const ae = document.activeElement as HTMLElement | null, inside = !!ae && ae !== root && root.contains(ae);
+  const tipFocus = inside ? (ae.closest<HTMLElement>('[data-tipid]') ?? ae.querySelector<HTMLElement>('[data-tipid]'))?.dataset.tipid : undefined;
+  const tip = tipId();
   root.innerHTML = html;
+  if (tipFocus) root.querySelector(`[data-tipid="${CSS.escape(tipFocus)}"]`)?.closest<HTMLElement>('button, [tabindex]')?.focus();
+  syncTip(root, tip);
   for (const d of drafts) {
     const t = root.querySelector<HTMLTextAreaElement>(`textarea[data-for="${CSS.escape(d.id)}"]`);
     if (!t) continue;

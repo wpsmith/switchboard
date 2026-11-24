@@ -15,7 +15,9 @@ type Filter = NonNullable<typeof home.filter>;
 const line = (text: string): string => stripMarkdown(text).split('\n')[0]!.trim();
 const li = (lead: string, name: string, text: string, cls = ''): string =>
   `<li>${lead}<b>${esc(name)}</b><span class="t ${cls}">${esc(text)}</span></li>`;
-const go = (k: Filter): string => `<span class="go">${home.filter === k ? 'Showing' : 'Show'}</span>`;
+/** The tile's filter icon: part of the tile button (a button can't hold a button), with the app's tooltip. */
+const go = (k: Filter, name: string): string =>
+  `<span class="go fbtn${home.filter === k ? ' on' : ''}" data-tip="${home.filter === k ? 'Show everything' : `Show only ${esc(name)}`}" data-tipid="go-${k}">${I.filter}</span>`;
 const big = (n: string, small: string): string => `<span class="big"><span>${n}</span>${small}</span>`;
 
 function waitingTile(): string {
@@ -36,7 +38,7 @@ function waitingTile(): string {
 function runningTile(): string {
   const b = busy(), more = b.length - 3;
   return `<button type="button" class="tile" data-tile="running" aria-pressed="${home.filter === 'running'}">
-    <span class="tl">Running now${go('running')}</span>
+    <span class="tl">Running now${go('running', 'Running now')}</span>
     ${big(String(b.length), `<small>agent${b.length === 1 ? '' : 's'} busy</small>`)}
     <ul class="ls">${b.slice(0, 3).map((s) => li('<span class="dot busy"></span>', s.name, s.activity ? line(s.activity.text) : '')).join('')}${more > 0 ? `<li><span class="t">+${more} more</span></li>` : ''}</ul></button>`;
 }
@@ -56,7 +58,7 @@ function finishedTile(fresh: FeedRow[], title: string): string {
   const ts = (r: FeedRow): number => (r.kind === 'turns' ? Math.max(...r.entries.map((e) => e.item.ts)) : 'entry' in r ? r.entry.item.ts : 0);
   const newest = [...fresh].sort((x, y) => ts(y) - ts(x)); // the latest first, whatever the sort toggle says
   return `<button type="button" class="tile" data-tile="finished" aria-pressed="${home.filter === 'finished'}">
-    <span class="tl">${title}${go('finished')}</span>
+    <span class="tl">${title}${go('finished', title)}</span>
     ${big(String(count(fresh)), `<small>${updates} updates you asked for</small>`)}
     <ul class="ls">${newest.slice(0, 3).map(finishedRow).join('')}</ul></button>`;
 }
@@ -68,7 +70,7 @@ function machinesTile(): string {
     return li(`<span class="dot ${up ? 'busy' : 'off'}"></span>`, m.label, up ? `${n} agent${n === 1 ? '' : 's'}` : word[0]!.toUpperCase() + word.slice(1), up ? '' : 'bad');
   });
   return `<button type="button" class="tile ${ok < snap.machines.length ? 'hot' : ''}" data-tile="machines" aria-pressed="${home.filter === 'machines'}">
-    <span class="tl">Machines${go('machines')}</span>
+    <span class="tl">Machines${go('machines', 'Machines')}</span>
     ${big(`${ok}/${snap.machines.length}`, '<small>connected</small>')}
     <ul class="ls">${rows.join('')}</ul></button>`;
 }
