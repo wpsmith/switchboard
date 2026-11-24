@@ -98,6 +98,17 @@ export interface InboxApi {
   /** Appends a binding to keybindings.json, keeping its comments. Rejects when the file doesn't parse. */
   addKeybinding(b: Keybinding): Promise<void>;
   /**
+   * settings.json's or keybindings.json's text (`{}` or `[]` when there's none), its hash (null when there's none),
+   * and the JSON Schema it's edited with.
+   */
+  readConfigFile(which: ConfigFile): Promise<{ text: string; hash: string | null; schema: object }>;
+  /**
+   * Writes the whole file, after a backup (writeSettingsFile, kind 'switchboard'), and returns its new hash. Rejects,
+   * writing nothing, when it isn't JSONC holding an object (settings) or a list (keybindings), or when the file's hash
+   * isn't `baseHash` any more ("changed on disk").
+   */
+  writeConfigFile(which: ConfigFile, text: string, baseHash: string | null): Promise<string>;
+  /**
    * Search across sessions (search spec 5.9): the stored-message results at once; transcript hits follow as
    * onSearchEvent events. It cancels any earlier id; events for an older id are dropped on both sides.
    */
@@ -112,6 +123,9 @@ export interface InboxApi {
   /** Main asks the window to open a session, for example from the menu bar or a panel (Ruling 24). */
   onNavigate(cb: (v: NavigateTo) => void): () => void;
 }
+
+/** Switchboard's own files, which All settings edits as JSON. */
+export type ConfigFile = 'settings' | 'keybindings';
 
 /** A session (on `askId`, or a tab), or with `signin` the Sign in to AWS dialog for that machine. */
 export interface NavigateTo {
@@ -174,6 +188,8 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   executeCommand: 'inbox:executeCommand',
   getKeybindings: 'inbox:getKeybindings',
   addKeybinding: 'inbox:addKeybinding',
+  readConfigFile: 'inbox:readConfigFile',
+  writeConfigFile: 'inbox:writeConfigFile',
   search: 'inbox:search',
   cancelSearch: 'inbox:cancelSearch',
   getAround: 'inbox:getAround',

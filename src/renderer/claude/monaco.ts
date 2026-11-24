@@ -26,7 +26,11 @@ self.MonacoEnvironment = { getWorker: (_id, label) => (label === 'json' ? new Js
 
 export interface Marker { line: number; column: number; message: string; severity: 'error' | 'warning' }
 export interface JsonEditor {
-  open(f: { uri: string; text: string; schema: object | null; strict: boolean; readOnly: boolean }): void;
+  /**
+   * `schemaUri` names the schema; a file whose "$schema" is that URL gets this copy, never a download.
+   * Without it the schema has a private name, so only the file at `uri` uses it.
+   */
+  open(f: { uri: string; text: string; schema: object | null; schemaUri?: string; strict: boolean; readOnly: boolean }): void;
   text(): string;
   /** Replaces the text as one undoable edit spanning only the changed range (common prefix and suffix kept). */
   applyText(text: string): void;
@@ -74,11 +78,11 @@ export async function createJsonEditor(host: HTMLElement, o: { onSave(): void })
   ed.onDidChangeModelContent(() => { for (const cb of changes) cb(); });
 
   const api: JsonEditor = {
-    open({ uri, text, schema, strict, readOnly }) {
+    open({ uri, text, schema, schemaUri, strict, readOnly }) {
       jsonDefaults.setDiagnosticsOptions({
         validate: true, enableSchemaRequest: false, schemaValidation: 'error',
         comments: strict ? 'error' : 'ignore', trailingCommas: strict ? 'error' : 'ignore',
-        schemas: schema ? [{ uri: uri + '#schema', fileMatch: [uri], schema }] : []
+        schemas: schema ? [{ uri: schemaUri ?? uri + '#schema', fileMatch: [uri], schema }] : []
       });
       const old = model;
       const u = monaco.Uri.parse(uri);

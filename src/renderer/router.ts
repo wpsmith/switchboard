@@ -7,7 +7,7 @@ export type View =
   | { kind: 'saved' }
   | { kind: 'new' }
   | { kind: 'notif' }
-  | { kind: 'all' } // All settings (spec 5.4)
+  | { kind: 'all'; json?: 'settings' | 'keybindings' } // All settings (spec 5.4); `json`: that file in the JSON editor
   | { kind: 'asks' }
   | { kind: 'hook' }
   | { kind: 'review'; id: string }

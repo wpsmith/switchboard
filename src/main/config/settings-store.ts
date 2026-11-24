@@ -26,8 +26,8 @@ export class SettingsStore {
   private readGood = false;
 
   constructor(
-    private readonly file: string,
-    private readonly specs: SettingSpec[],
+    readonly file: string,
+    readonly specs: SettingSpec[],
     private readonly onChange: () => void
   ) {
     this.settings = fromFlat({}, specs).settings;

@@ -3,7 +3,7 @@ import { CLAUDE_KEYBINDINGS, registerClaudeCommands } from '../../../src/main/co
 import { CommandRegistry } from '../../../src/main/commands/registry';
 
 describe('registerClaudeCommands', () => {
-  it('registers the four Claude settings commands, all in the renderer', () => {
+  it('registers the Claude settings commands and Open Settings/Keybindings (JSON), all in the renderer', () => {
     const reg = new CommandRegistry(() => {});
     registerClaudeCommands(reg);
     expect(reg.list()).toEqual([
@@ -13,7 +13,9 @@ describe('registerClaudeCommands', () => {
         args: [{ name: 'id', type: 'string', description: 'The agent; the open one by default' }]
       },
       { id: 'claude.openSettingsFiles', title: 'Open Settings Files', category: 'Claude', runsIn: 'renderer' },
-      { id: 'jsonEditor.save', title: 'Save File', category: 'JSON Editor', when: 'jsonEditorFocus', runsIn: 'renderer' }
+      { id: 'jsonEditor.save', title: 'Save File', category: 'JSON Editor', when: 'jsonEditorFocus', runsIn: 'renderer' },
+      { id: 'settings.openJson', title: 'Open Settings (JSON)', category: 'Settings', runsIn: 'renderer' },
+      { id: 'keybindings.openJson', title: 'Open Keybindings (JSON)', category: 'Keybindings', runsIn: 'renderer' }
     ]);
   });
 

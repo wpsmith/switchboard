@@ -10,7 +10,10 @@ export const CLAUDE_COMMANDS: CommandInfo[] = [
     args: [{ name: 'id', type: 'string', description: 'The agent; the open one by default' }]
   },
   { id: 'claude.openSettingsFiles', title: 'Open Settings Files', category: 'Claude', runsIn: 'renderer' },
-  { id: 'jsonEditor.save', title: 'Save File', category: 'JSON Editor', when: 'jsonEditorFocus', runsIn: 'renderer' }
+  { id: 'jsonEditor.save', title: 'Save File', category: 'JSON Editor', when: 'jsonEditorFocus', runsIn: 'renderer' },
+  // Switchboard's own files, in All settings' JSON view (views/all-settings.ts).
+  { id: 'settings.openJson', title: 'Open Settings (JSON)', category: 'Settings', runsIn: 'renderer' },
+  { id: 'keybindings.openJson', title: 'Open Keybindings (JSON)', category: 'Keybindings', runsIn: 'renderer' }
 ];
 
 export const CLAUDE_KEYBINDINGS: { key: string; command: string; when?: string }[] = [
