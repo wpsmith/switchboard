@@ -194,6 +194,8 @@ export interface Snapshot {
   updateProblem?: string;
   /** settings.json errors and warnings (spec 5.4); empty when it reads cleanly. */
   configProblems: ConfigProblem[];
+  /** What installing the `switchboard` command last did or found in the way (spec 5.5); `undo` offers Undo. */
+  cliNote?: { text: string; undo: boolean };
 }
 
 export interface ConfigProblem {

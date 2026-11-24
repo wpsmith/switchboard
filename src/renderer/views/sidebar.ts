@@ -10,6 +10,9 @@ import { todoGroup } from './todos';
 import { drawSetupCard } from './ask-detection';
 import { agentOrder, removed, swipeRow, trashRows, undoNote } from './trash';
 import { execute } from '../commands';
+import { cliNoteHtml } from './all-settings';
+
+let cliDismissed: string | null = null; // the install note's text the user dismissed: hidden until a new note comes
 
 /** Open asks, oldest first. */
 export const openAsks = (s: Snapshot): Ask[] => s.asks.filter((a) => a.state === 'open').sort((x, y) => x.since - y.since);
@@ -158,7 +161,9 @@ export function renderSidebar(root: HTMLElement): void {
     : machineAsks.length
       ? ''
       : `<div class="none">Nothing is waiting on you.</div>`;
-  let h = configNotices(snap.configProblems) + updateBanner(snap.update) + `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w, null);
+  if (snap.cliNote?.text !== cliDismissed) cliDismissed = null; // a new note, or none: the next one shows
+  const cli = cliDismissed === null ? cliNoteHtml(snap.cliNote, 'upd', true) : '';
+  let h = configNotices(snap.configProblems) + updateBanner(snap.update) + cli + `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w, null);
   const todo = todoGroup(snap);
   if (todo) h += section('todo', todo[0], todo[1], null);
 
@@ -216,6 +221,10 @@ document.addEventListener('click', (e) => {
   if (b.dataset.sec) {
     if (!shut.delete(b.dataset.sec)) shut.add(b.dataset.sec);
     localStorage.setItem(SHUT_KEY, JSON.stringify([...shut]));
+    return refresh();
+  }
+  if (b.dataset.clix) {
+    cliDismissed = snapshot().cliNote?.text ?? null; // hides the note only: the command stays installed
     return refresh();
   }
   if (b.dataset.upd) return void execute('app.installUpdate', { when: b.dataset.upd });
