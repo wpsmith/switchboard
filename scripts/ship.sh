@@ -170,7 +170,7 @@ if [ "$upload" = 1 ]; then
     newer=$(first_in_line)
     [ "$newer" = "$v" ] || ahead="${ahead:+$ahead, then }v$newer (newer)"
     if [ "$ahead" != "$said" ]; then said=$ahead; say "$(date '+%F %T') queued behind ${ahead:-another upload}"; fi
-    sleep 5
+    sleep "${SWITCHBOARD_QUEUE_POLL:-5}"
   done
   rm -f "$LOGS/upload-queue/$v"
   echo $$ >"$LOGS/upload.lock/pid"
