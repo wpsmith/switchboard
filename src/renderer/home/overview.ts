@@ -1,0 +1,92 @@
+// Overview (home feed spec 5.8, 5.9; the mockup's renderB): four tiles above Home's feed. Waiting on you opens
+// Focus; the other three filter the feed, and pressing the pressed tile again (or Show everything) clears it.
+import type { Ask } from '../../shared/types';
+import { clockStyle } from '../../shared/clock';
+import { clock, esc, minsSince } from '../format';
+import { stripMarkdown } from '../markdown';
+import { refresh, snapshot, STATE_WORD } from '../router';
+import { paint, showHome } from '../views/home';
+import { busy, count, feedGroups, feedHtml, homeHead, I, sinceWord, sortToggle } from './cards';
+import { focusQueue, openNeeds, type FeedRow } from './order';
+import { home } from './state';
+
+type Filter = NonNullable<typeof home.filter>;
+
+const line = (text: string): string => stripMarkdown(text).split('\n')[0]!.trim();
+const li = (lead: string, name: string, text: string, cls = ''): string =>
+  `<li>${lead}<b>${esc(name)}</b><span class="t ${cls}">${esc(text)}</span></li>`;
+const go = (k: Filter): string => `<span class="go">${home.filter === k ? 'Showing' : 'Show'}</span>`;
+const big = (n: string, small: string): string => `<span class="big"><span>${n}</span>${small}</span>`;
+
+function waitingTile(): string {
+  const snap = snapshot(), open = openNeeds(snap.asks, snap.sessions);
+  const red = open.filter((a) => clockStyle(minsSince(a.since)).tone === 'red').length;
+  const oldest = Math.min(...open.map((a) => a.since));
+  const label = (a: Ask): string =>
+    snap.sessions.find((s) => s.id === a.sessionId)?.name ?? snap.machines.find((m) => m.id === a.machine)?.label ?? a.machine;
+  const bar = `<span class="wbar" aria-hidden="true">${red ? `<i class="l" style="flex:${red}"></i>` : ''}${open.length - red ? `<i class="w" style="flex:${open.length - red}"></i>` : ''}</span>`;
+  const split = `<li><span class="t">${red ? `<span class="bad">${red} over an hour</span> · ` : ''}${open.length - red} under</span></li>`;
+  return `<button type="button" class="tile ${red ? 'hot' : ''}" data-tile="waiting" title="Answer them one by one in Focus (⌘3)">
+    <span class="tl">Waiting on you<span class="go">Open in Focus →</span></span>
+    ${big(String(open.length), open.length ? `<small>oldest</small>${clock(oldest)}` : '<small>nothing waiting</small>')}
+    ${open.length ? bar : ''}
+    <ul class="ls">${open.length ? split : ''}${focusQueue(open).slice(0, 2).map((a) => li('', label(a), line(a.question))).join('')}</ul></button>`;
+}
+
+function runningTile(): string {
+  const b = busy(), more = b.length - 3;
+  return `<button type="button" class="tile" data-tile="running" aria-pressed="${home.filter === 'running'}">
+    <span class="tl">Running now${go('running')}</span>
+    ${big(String(b.length), `<small>agent${b.length === 1 ? '' : 's'} busy</small>`)}
+    <ul class="ls">${b.slice(0, 3).map((s) => li('<span class="dot busy"></span>', s.name, s.activity ? line(s.activity.text) : '')).join('')}${more > 0 ? `<li><span class="t">+${more} more</span></li>` : ''}</ul></button>`;
+}
+
+function finishedRow(r: FeedRow): string {
+  const name = (id: string) => snapshot().sessions.find((s) => s.id === id)?.name ?? id;
+  switch (r.kind) {
+    case 'update': return li(I.update, name(r.entry.item.sessionId), line(r.entry.item.text));
+    case 'turn': return li(I.done, name(r.entry.item.sessionId), line(r.entry.item.text));
+    case 'turns': return li(I.done, name(r.sessionId), `Finished ${r.entries.length} turns`);
+    default: return '';
+  }
+}
+
+function finishedTile(fresh: FeedRow[], title: string): string {
+  const updates = fresh.filter((r) => r.kind === 'update').length;
+  return `<button type="button" class="tile" data-tile="finished" aria-pressed="${home.filter === 'finished'}">
+    <span class="tl">${title}${go('finished')}</span>
+    ${big(String(count(fresh)), `<small>${updates} updates you asked for</small>`)}
+    <ul class="ls">${fresh.slice(0, 3).map(finishedRow).join('')}</ul></button>`;
+}
+
+function machinesTile(): string {
+  const snap = snapshot(), ok = snap.machines.filter((m) => m.state === 'connected').length;
+  const rows = snap.machines.map((m) => {
+    const n = snap.sessions.filter((s) => s.machine === m.id && !s.trashedAt).length, up = m.state === 'connected', word = STATE_WORD[m.state];
+    return li(`<span class="dot ${up ? 'busy' : 'off'}"></span>`, m.label, up ? `${n} agent${n === 1 ? '' : 's'}` : word[0]!.toUpperCase() + word.slice(1), up ? '' : 'bad');
+  });
+  return `<button type="button" class="tile ${ok < snap.machines.length ? 'hot' : ''}" data-tile="machines" aria-pressed="${home.filter === 'machines'}">
+    <span class="tl">Machines${go('machines')}</span>
+    ${big(`${ok}/${snap.machines.length}`, '<small>connected</small>')}
+    <ul class="ls">${rows.join('')}</ul></button>`;
+}
+
+export function renderOverview(root: HTMLElement): void {
+  if (!root.querySelector('.tiles')) home.filter = null; // coming from Home, Focus or another pane: no filter
+  const g = feedGroups(), f = home.filter;
+  const finished = `Finished since ${sinceWord(snapshot().settings.homeSeenAt)}`;
+  const names: Record<Filter, string> = { running: 'Running now', finished, machines: 'Machines' };
+  const tiles = `<div class="tiles">${waitingTile()}${runningTile()}${finishedTile(g.fresh, finished)}${machinesTile()}</div>`;
+  const filt = f ? `<div class="filt">Showing <b>${names[f]}</b><button type="button" class="lnk" data-tile="${f}">Show everything</button></div>` : '<div class="filt"></div>';
+  const head = homeHead('Overview', f === 'running' || f === 'machines' ? '' : sortToggle());
+  paint(root, `<div class="hpane">${head}${tiles}${filt}<div class="feed">${feedHtml(g, f ?? undefined)}</div></div>`);
+}
+
+document.addEventListener('click', (e) => {
+  const t = (e.target as Element).closest<HTMLElement>('.hpane [data-tile]');
+  if (!t) return;
+  const k = t.dataset.tile as Filter | 'waiting';
+  if (k === 'waiting') return showHome('focus');
+  home.filter = home.filter === k ? null : k;
+  refresh();
+});
