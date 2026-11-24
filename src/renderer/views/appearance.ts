@@ -88,7 +88,13 @@ export function renderAppearance(root: HTMLElement, v: View & { kind: 'appearanc
 registerView('appearance', (root, v) => renderAppearance(root, v as View & { kind: 'appearance' }));
 
 const redraw = (focus?: string) => last && renderAppearance(last.root, last.v, focus);
-const save = (appearance: DeepPartial<Settings['appearance']>) => void window.inbox.updateSettings({ appearance }).catch(console.error);
+/** Writes at once. If the write fails, the screen is redrawn from the settings as they are, not the unsaved choice. */
+const save = (appearance: DeepPartial<Settings['appearance']>) =>
+  void window.inbox.updateSettings({ appearance }).catch((e: unknown) => {
+    console.error(e);
+    drawn = '';
+    redraw();
+  });
 
 /** Deletes a custom palette; if it was in use, the one it was based on is chosen, or Switchboard (spec 5.9). */
 function remove(id: string): void {

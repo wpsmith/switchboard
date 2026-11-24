@@ -76,16 +76,17 @@ test('ten cards in order, with names, characters and Duplicate and edit', async 
 
 test('arrow keys move the choice and keep focus', async () => {
   const w = await open();
-  await pane(w).locator('input[name="palette"]:checked').focus();
-  await w.keyboard.press('ArrowRight');
-  await expect.poll(() => writes(w)).toContainEqual({ appearance: { palette: 'paper' } });
-  await expect(pane(w).locator('input[value="paper"]')).toBeChecked();
-  await w.keyboard.press('ArrowRight');
-  await expect.poll(() => writes(w)).toContainEqual({ appearance: { palette: 'slate' } });
-  await expect(pane(w).locator('input[value="slate"]')).toBeChecked();
-  await w.waitForTimeout(300); // the redraw for slate's Snapshot has landed by now
-  expect(await w.evaluate(() => (document.activeElement as HTMLInputElement | null)?.value)).toBe('slate');
-  await expect(pane(w).locator('input[value="slate"]')).toBeFocused();
+  const radio = (id: string) => pane(w).locator(`input[name="palette"][value="${id}"]`);
+  // Marks the drawn radios, so a radio without the mark can only come from a redraw.
+  const markStale = () => pane(w).locator('input[name="palette"]').evaluateAll((els) => els.forEach((e) => ((e as HTMLElement).dataset.stale = '1')));
+  await radio('switchboard').focus();
+  for (const id of ['paper', 'slate']) {
+    await markStale();
+    await w.keyboard.press('ArrowRight');
+    await expect.poll(() => writes(w)).toContainEqual({ appearance: { palette: id } });
+    await expect(pane(w).locator(`input[name="palette"][value="${id}"]:not([data-stale])`)).toBeChecked(); // redrawn from the Snapshot
+    await expect(radio(id)).toBeFocused();
+  }
 });
 
 test('the mark switch writes markFollowsAccent', async () => {
@@ -120,6 +121,18 @@ test('custom palettes are listed under Your palettes, and Delete asks first', as
   await expect.poll(() => writes(w)).toContainEqual({ appearance: { customPalettes: [], palette: 'slate' } });
   await expect(pane(w).locator('input[value="slate"]')).toBeChecked();
   await expect(pane(w).locator('input[value="custom:night-shift"]')).toHaveCount(0);
+});
+
+test('deleting the palette in use, based on no built-in, chooses Switchboard', async () => {
+  const w = await open({
+    palette: 'custom:night-shift',
+    customPalettes: [{ id: 'custom:night-shift', name: 'Night shift', basedOn: 'custom:paper-copy', light: {}, dark: {}, overrides: { light: [], dark: [] } }]
+  } as Partial<Settings['appearance']>);
+  const card = pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') });
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect.poll(() => writes(w)).toContainEqual({ appearance: { customPalettes: [], palette: 'switchboard' } });
+  await expect(pane(w).locator('input[value="switchboard"]')).toBeChecked();
 });
 
 test('a custom name is drawn as text, never as markup', async () => {
