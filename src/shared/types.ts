@@ -3,6 +3,15 @@
 export type MachineId = string; // 'local' or an ssh Host alias
 export type MachineState = 'connected' | 'connecting' | 'signed-out' | 'unreachable';
 
+export interface CustomPalette {
+  id: string;
+  name: string;
+  basedOn: string;
+  light: Record<string, string>;
+  dark: Record<string, string>;
+  overrides: { light: string[]; dark: string[] };
+}
+
 export interface Machine {
   id: MachineId;
   label: string;
@@ -174,6 +183,13 @@ export interface Settings {
   terminal: { app: 'auto' | 'iterm' | 'terminal' };
   /** App state: when the user last chose Mark all as seen; unset means everything since yesterday is new. */
   homeSeenAt?: number;
+  /** Appearance settings (colour palettes spec 5.2). */
+  appearance: {
+    palette: string;
+    mode: 'system' | 'light' | 'dark';
+    markFollowsAccent: boolean;
+    customPalettes: CustomPalette[];
+  };
 }
 
 export interface Snapshot {
