@@ -14,7 +14,8 @@ import type {
   DeepPartial,
   HfModel,
   FeedEntry,
-  Keybinding
+  Keybinding,
+  SecretName
 } from './types';
 import type { CommandInfo, CommandResult, RunCommand } from './commands';
 import type { BackupInfo, SettingsFileRef, WriteResult } from './claude-settings';
@@ -84,6 +85,9 @@ export interface InboxApi {
   pullModel(model: string): Promise<void>;
   /** Stops the pull in progress. */
   cancelPull(): Promise<void>;
+  /** Saves an API key (spec 6.4.1) with safeStorage; the window never gets it back, only Snapshot.secrets. */
+  setSecret(name: SecretName, value: string): Promise<void>;
+  clearSecret(name: SecretName): Promise<void>;
   /** Every registered command (spec 5.1), without handlers. */
   listCommands(): Promise<CommandInfo[]>;
   /** Runs a command as the app's own UI (caller `ui`). Never rejects: a failure is `{ ok: false }`. */
@@ -154,6 +158,8 @@ export const CHANNELS: { [K in keyof CoreApi]: `inbox:${K}` } = {
   modelQuants: 'inbox:modelQuants',
   pullModel: 'inbox:pullModel',
   cancelPull: 'inbox:cancelPull',
+  setSecret: 'inbox:setSecret',
+  clearSecret: 'inbox:clearSecret',
   listCommands: 'inbox:listCommands',
   executeCommand: 'inbox:executeCommand',
   getKeybindings: 'inbox:getKeybindings',

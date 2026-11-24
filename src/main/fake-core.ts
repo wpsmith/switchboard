@@ -71,6 +71,7 @@ export class FakeCore {
     this.commands.register({ id: 'app.installCommand', title: 'App: Install the switchboard Command', category: 'App', runsIn: 'main', run: async () => setCli(true, { text: INSTALLED, undo: true }) });
     this.commands.register({ id: 'app.uninstallCommand', title: 'App: Uninstall the switchboard Command', category: 'App', runsIn: 'main', run: async () => setCli(false, undefined) });
     const setups = [...(models.setups ?? [])];
+    const authBefore = snap.bedrockAuth; // what clearing the Bedrock key goes back to
     const sent = async (): Promise<SendResult> => sendResult;
     const nothing = async (): Promise<void> => {};
     const close = (askId: string | undefined, state: 'answered' | 'handled'): void => {
@@ -162,6 +163,16 @@ export class FakeCore {
         this.patch({ settings, classifierStatus: 'model', modelSetup: { state: 'ready', models: [...setup.models, model] } });
       },
       cancelPull: nothing,
+      // Like Core's: the Snapshot says which keys are saved, never the keys. A saved Bedrock key is what it signs in with.
+      setSecret: async (name, value) => {
+        if (!value.trim()) throw new Error('Paste the key first.');
+        const secrets = { bedrock: false, gateway: false, ...this.snap.secrets, [name]: true };
+        this.patch({ secrets, ...(name === 'bedrock' && { bedrockAuth: { using: 'key' as const } }) });
+      },
+      clearSecret: async (name) => {
+        const secrets = { bedrock: false, gateway: false, ...this.snap.secrets, [name]: false };
+        this.patch({ secrets, ...(name === 'bedrock' && { bedrockAuth: authBefore?.using === 'key' ? { using: 'none' as const } : authBefore }) });
+      },
       listCommands: async () => this.commands.list(),
       executeCommand: (id, args) => this.commands.execute(id, argsOf(args), { kind: 'ui' }, this.snap.settings),
       getKeybindings: async () => this.keybindings,

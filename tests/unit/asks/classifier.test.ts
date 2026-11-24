@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createClassifier, CLASSIFIER_SYSTEM, bedrockAws, makeClient, parseVerdict } from '../../../src/main/asks/classifier.js';
+import { createClassifier, CLASSIFIER_SYSTEM, bedrockAuth, bedrockAws, makeClient, parseVerdict } from '../../../src/main/asks/classifier.js';
 import type { Settings } from '../../../src/shared/types.js';
 import { APIError } from '@anthropic-ai/sdk';
 
@@ -177,49 +177,58 @@ describe('createClassifier', () => {
     });
   });
 
-  describe('anthropic provider', () => {
-    let cfg: Settings['classifier'];
-    let fakeClient: FakeClient;
-
-    beforeEach(() => {
-      cfg = { provider: 'anthropic' };
-      fakeClient = makeFakeClient();
-    });
-
-    it('uses claude-haiku-5-5 model for anthropic provider', async () => {
-      fakeClient.messages.create.mockResolvedValue({
-        content: [{ type: 'text', text: '{"is_ask":true,"blocked":false,"options":[]}' }],
-        stop_reason: 'end_turn',
-      });
-
-      const { classify } = createClassifier(cfg, { client: fakeClient as any });
-      await classify('Should I continue?');
-
-      const call = fakeClient.messages.create.mock.calls[0][0];
-      expect(call.model).toBe('claude-haiku-5-5');
+  // Spec 6.4.1: the Anthropic API is listed as coming soon. A settings file that still names it means rules only.
+  describe('anthropic provider (coming soon)', () => {
+    it('never calls and reports rules-only', async () => {
+      const fakeClient = makeFakeClient();
+      const { classify, status } = createClassifier({ provider: 'anthropic' }, { client: fakeClient as any });
+      expect(await classify('Should I continue?')).toBeNull();
+      expect(fakeClient.messages.create).not.toHaveBeenCalled();
+      expect(status()).toBe('rules-only');
+      expect(() => makeClient({ provider: 'anthropic' })).toThrow();
     });
   });
 
+  // Spec 6.4.1: an OpenAI-compatible gateway, asked for the model it names, like a local model (JSON in the prompt).
   describe('gateway provider', () => {
-    let cfg: Settings['classifier'];
-    let fakeClient: FakeClient;
+    const ok = { content: [{ type: 'text', text: '{"is_ask":true,"blocked":false,"options":[]}' }], stop_reason: 'end_turn' };
 
-    beforeEach(() => {
-      cfg = { provider: 'gateway', baseUrl: 'http://localhost:8080' };
-      fakeClient = makeFakeClient();
+    it('asks for its own model, with JSON in the system prompt, and never falls back to Haiku', async () => {
+      const fakeClient = makeFakeClient();
+      fakeClient.messages.create.mockResolvedValue(ok);
+      const cfg: Settings['classifier'] = { provider: 'gateway', baseUrl: 'http://localhost:8080/v1', gatewayModel: 'gpt-5.4-mini' };
+      const { classify, status, model } = createClassifier(cfg, { client: fakeClient as any, log: () => {} });
+      expect(await classify('Should I continue?')).toEqual({ isAsk: true, blocked: false, options: [] });
+      const call = fakeClient.messages.create.mock.calls[0][0];
+      expect(call.model).toBe('gpt-5.4-mini');
+      expect(call.system).toMatch(/JSON/);
+      expect(call.thinking).toBeUndefined();
+      expect(status()).toBe('model');
+      expect(model()).toBe('gpt-5.4-mini');
     });
 
-    it('uses claude-haiku-5-5 model for gateway provider', async () => {
-      fakeClient.messages.create.mockResolvedValue({
-        content: [{ type: 'text', text: '{"is_ask":true,"blocked":false,"options":[]}' }],
-        stop_reason: 'end_turn',
-      });
+    it.each([
+      ['no URL', { gatewayModel: 'm' }],
+      ['no model', { baseUrl: 'https://gw.example.com/v1' }],
+      ['a URL that is not http or https', { baseUrl: 'file:///etc/passwd', gatewayModel: 'm' }]
+    ])('with %s, is rules only and never calls', async (_, extra) => {
+      const fakeClient = makeFakeClient();
+      const { classify, status } = createClassifier({ provider: 'gateway', ...extra }, { client: fakeClient as any });
+      expect(await classify('Should I continue?')).toBeNull();
+      expect(fakeClient.messages.create).not.toHaveBeenCalled();
+      expect(status()).toBe('rules-only');
+    });
 
-      const { classify } = createClassifier(cfg, { client: fakeClient as any });
+    it('a new or cleared key is a new setup: a failure with the old key does not stick', async () => {
+      const fakeClient = makeFakeClient();
+      fakeClient.messages.create.mockRejectedValueOnce(new Error('401')).mockResolvedValue(ok);
+      let key: string | undefined = 'old';
+      const cfg: Settings['classifier'] = { provider: 'gateway', baseUrl: 'http://localhost:8080/v1', gatewayModel: 'm' };
+      const { classify, status } = createClassifier(cfg, { client: fakeClient as any, secrets: { get: () => key } });
       await classify('Should I continue?');
-
-      const call = fakeClient.messages.create.mock.calls[0][0];
-      expect(call.model).toBe('claude-haiku-5-5');
+      expect(status()).toBe('rules-only');
+      key = 'new';
+      expect(status()).toBe('model');
     });
   });
 
@@ -280,6 +289,48 @@ describe('bedrockAws', () => {
       if (was === undefined) delete process.env.SWITCHBOARD_CLAUDE_SETTINGS;
       else process.env.SWITCHBOARD_CLAUDE_SETTINGS = was;
     }
+  });
+});
+
+// Spec 6.4.1: Bedrock signs in with a Bedrock API key (a bearer token) when one is saved, else an AWS profile.
+describe('Bedrock sign-in', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-auth-'));
+  const file = (json: unknown): string => {
+    const f = path.join(tmp, `${Math.random()}.json`);
+    fs.writeFileSync(f, JSON.stringify(json));
+    return f;
+  };
+  afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  it('a saved key wins over any profile; then the profile, saying where it came from; else neither', () => {
+    const claude = file({ env: { AWS_PROFILE: 'claude-prof' } }), none = file({});
+    expect(bedrockAuth({ provider: 'bedrock', profile: 'p' }, true, claude)).toEqual({ using: 'key' });
+    expect(bedrockAuth({ provider: 'bedrock', profile: 'p' }, false, claude)).toEqual({ using: 'profile', profile: 'claude-prof', fromClaude: true });
+    expect(bedrockAuth({ provider: 'bedrock', profile: 'p' }, false, none)).toEqual({ using: 'profile', profile: 'p', fromClaude: false });
+    expect(bedrockAuth({ provider: 'bedrock' }, false, none)).toEqual({ using: 'none' });
+  });
+
+  it('the client takes the key as its apiKey (sent as a bearer token), and needs a key or a profile', () => {
+    const was = process.env.SWITCHBOARD_CLAUDE_SETTINGS;
+    process.env.SWITCHBOARD_CLAUDE_SETTINGS = file({});
+    try {
+      const c = makeClient({ provider: 'bedrock', region: 'eu-west-1' }, 'bedrock-key-1') as unknown as { apiKey: string | null; awsRegion: string };
+      expect([c.apiKey, c.awsRegion]).toEqual(['bedrock-key-1', 'eu-west-1']);
+      expect(() => makeClient({ provider: 'bedrock' })).toThrow(/Bedrock API key or an AWS profile/);
+    } finally {
+      if (was === undefined) delete process.env.SWITCHBOARD_CLAUDE_SETTINGS;
+      else process.env.SWITCHBOARD_CLAUDE_SETTINGS = was;
+    }
+  });
+
+  it("the classifier passes the saved key, and reports the sign-in only for Bedrock", () => {
+    const secrets = { get: (n: string) => (n === 'bedrock' ? 'k' : undefined) };
+    expect(createClassifier({ provider: 'bedrock' }, { secrets }).auth()).toEqual({ using: 'key' });
+    expect(createClassifier({ provider: 'ollama', model: 'q' }, { secrets }).auth()).toBeUndefined();
+  });
+
+  it('the gateway client goes to the base URL', () => {
+    expect(() => makeClient({ provider: 'gateway', baseUrl: 'https://gw.example.com/v1', gatewayModel: 'm' }, 'k')).not.toThrow();
   });
 });
 
@@ -469,15 +520,6 @@ describe('falling back to Haiku 4.5', () => {
     }
   });
 
-  it('uses claude-haiku-4-5 on the Anthropic API and a gateway', async () => {
-    for (const cfg of [{ provider: 'anthropic' }, { provider: 'gateway', baseUrl: 'http://localhost:8080' }] as Settings['classifier'][]) {
-      const { fake, models } = provider();
-      const { classify } = createClassifier(cfg, { client: fake as any, log: () => {} });
-      expect(await classify('Should I continue?')).not.toBeNull();
-      expect(models).toEqual(['claude-haiku-5-5', 'claude-haiku-4-5']);
-    }
-  });
-
   it.each([
     ['a 400 "invalid model identifier"', APIError.generate(400, { message: 'The provided model identifier is invalid.' }, undefined, new Headers())],
     ['a 403 about that model', APIError.generate(403, { message: "You don't have access to the model with the specified model ID." }, undefined, new Headers())]
@@ -526,9 +568,9 @@ describe('falling back to Haiku 4.5', () => {
     let cfg: Settings['classifier'] = { provider: 'bedrock' };
     const { classify } = createClassifier(() => cfg, { client: fake as any, log: () => {} });
     await classify('Should I continue?');
-    cfg = { provider: 'anthropic' };
+    cfg = { provider: 'bedrock', region: 'us-east-1' };
     models.length = 0;
     await classify('Should I continue?');
-    expect(models[0]).toBe('claude-haiku-5-5');
+    expect(models[0]).toBe('anthropic.claude-haiku-5-5');
   });
 });

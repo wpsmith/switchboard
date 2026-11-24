@@ -4,7 +4,7 @@ import './styles.css';
 import mark from '../../build/logo-mark.svg?raw';
 import type { Snapshot } from '../shared/types';
 import type { RunCommand } from '../shared/commands';
-import { currentView, mount, navigate, refresh, setSnapshot } from './router';
+import { mainView, mount, navigate, refresh, setSnapshot } from './router';
 import { renderSidebar } from './views/sidebar';
 import { flashAsk } from './views/pins';
 import { runRendererCommand } from './commands';
@@ -31,7 +31,7 @@ function take(s: Snapshot): void {
   ver.title = s.version ? `Switchboard version ${s.version}` : '';
   if (started) return;
   started = true;
-  if (!currentView()) navigate({ kind: 'home' }); // unless main already asked for a session
+  if (!mainView()) navigate({ kind: 'home' }, true); // unless main already asked for a session; a settings screen stays open
   for (const c of queued.splice(0)) runRendererCommand(c.id, c.args);
 }
 

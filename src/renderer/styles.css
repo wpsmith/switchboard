@@ -694,3 +694,49 @@ button.fr { font: inherit; font-size: 12.5px; border: 0; background: none; width
 .box .none { padding: 4px 8px 6px; color: var(--ink-3); }
 .box .more { padding: 0 10px 8px 34px; }
 .box .fr.ok, .box .fr.ok b { color: var(--teal); }
+
+/* Settings: the gear at the far right of the title bar, and the Settings modal over the window. The gear sits in a
+   pill of its own, like the view switcher, and shows pressed while the modal is open. */
+.bar .gear { width: 34px; height: 28px; border: 0; border-radius: 8px; padding: 0; line-height: 0; display: grid; place-items: center;
+  color: var(--ink-2); background: var(--fill-2); box-shadow: inset 0 0 0 2px var(--fill-2); }
+.bar .gear svg { border-radius: 6px; padding: 4.5px 7.5px; box-sizing: content-box; }
+.bar .gear:hover svg { color: var(--ink); background: var(--tint-2); }
+.bar .gear:active svg, .bar .gear[aria-expanded="true"] svg { background: var(--win); color: var(--teal); box-shadow: 0 0 0 1px var(--teal), 0 1px 2px var(--tint-2); }
+dialog.smodal { width: min(1040px, calc(100vw - 48px)); height: min(680px, calc(100vh - 48px)); max-width: none; max-height: none; padding: 0; border: 0;
+  border-radius: 12px; background: var(--win); color: var(--ink); font: 13px/1.42 var(--ui); box-shadow: 0 0 0 .5px var(--edge), 0 24px 60px -18px var(--shadow); overflow: hidden; }
+dialog.smodal[open] { display: grid; grid-template-columns: 210px minmax(0, 1fr); }
+dialog.smodal::backdrop { background: var(--backdrop); }
+.sm-side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px; overflow-y: auto; }
+.sm-side h2 { margin: 2px 8px 12px; font-size: 15px; }
+.sm-side nav { display: grid; gap: 2px; }
+.sm-side nav button { font: inherit; text-align: left; border: 0; border-radius: 6px; background: none; color: var(--ink-2); padding: 6px 9px; }
+.sm-side nav button:hover { background: var(--tint-2); color: var(--ink); }
+.sm-side nav button[aria-current="page"] { background: var(--teal-soft); color: var(--ink); font-weight: 600; }
+.sm-main { position: relative; min-width: 0; min-height: 0; display: grid; }
+/* The pane is laid out like .main, so each screen's header and body sit as they do there. */
+.spane { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.spane .head { padding-right: 56px; }
+.sm-x { position: absolute; top: 9px; right: 12px; width: 30px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); font-size: 20px; line-height: 1; }
+.sm-x:hover { background: var(--tint-2); color: var(--ink); }
+
+/* Model settings: the providers as radios, the ones coming soon disabled; key fields and what signs in. */
+.provs { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; max-width: 720px; }
+.provs legend { font-weight: 700; font-size: 13.5px; margin-bottom: 6px; padding: 0; }
+.prov { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.prov:hover { background: var(--hover); }
+.prov:has(input:checked) { border-color: var(--teal); background: var(--teal-soft); }
+.prov input { margin: 2px 0 0; accent-color: var(--teal); }
+.prov .pt { display: grid; min-width: 0; }
+.prov.soon { cursor: default; color: var(--ink-3); background: none; }
+.prov.soon:hover { background: none; }
+.prov.soon:has(input:checked) { border-color: var(--line); background: none; }
+.soonh { margin: 8px 0 2px; font: 600 11px var(--ui); color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }
+.soontag { align-self: center; font-size: 11px; font-weight: 600; color: var(--ink-2); background: var(--fill); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.asks-ui .line.need { color: var(--wait); }
+.asks-ui .line.using { color: var(--teal); }
+.asks-ui input[type=text], .asks-ui input[type=password], .asks-ui input[type=url] { font: inherit; font-size: 12.5px; border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 8px; background: var(--field); color: var(--ink); width: 300px; max-width: 100%; }
+/* A label, its field, then any buttons, lined up from row to row. */
+.asks-ui label.line, .asks-ui .keyrow { display: grid; grid-template-columns: 130px minmax(0, 300px) auto auto; justify-content: start; }
+.asks-ui .keyrow label { display: contents; }
+.asks-ui div.keyrow { grid-template-columns: 130px auto auto auto; } /* Saved, Replace, Clear */
+.asks-ui .keyrow .saved { color: var(--teal); font-weight: 600; }

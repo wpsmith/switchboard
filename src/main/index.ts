@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme, screen, session, shell, Tray, WebContentsView, type Rectangle, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, screen, session, shell, Tray, WebContentsView, type Rectangle, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -35,6 +35,8 @@ import { bundlePath } from './update/install';
 import { Updater } from './update/updater';
 import { MIN_MODEL_CHARS } from '../shared/defaults';
 import { LocalModels } from './models/setup';
+import { Secrets } from './config/secrets';
+import { appMenu } from './menu';
 
 const POLL_MS = 3_000;
 const STOP_MS = 3_000;
@@ -340,9 +342,15 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
   }
   const stopWatching = settings.watch();
   // Test-only: SWITCHBOARD_CLASSIFIER=off keeps acceptance runs off the real model (Ruling 11).
-  // The settings are read on each call, so a provider or model chosen in Settings → Ask detection applies at once.
+  // The settings are read on each call, so a provider or model chosen in Settings → Model settings applies at once.
   const cfg = (): Settings['classifier'] => (process.env.SWITCHBOARD_CLASSIFIER === 'off' ? { provider: 'off' } : settings.get().classifier);
-  const classifier = createClassifier(cfg);
+  // API keys (spec 6.4.1): safeStorage encrypts with a key the macOS Keychain holds.
+  const secrets = new Secrets(join(paths.dataDir, 'secrets.json'), {
+    available: () => safeStorage.isEncryptionAvailable(),
+    encrypt: (v) => safeStorage.encryptString(v),
+    decrypt: (b) => safeStorage.decryptString(b)
+  });
+  const classifier = createClassifier(cfg, { secrets });
   const local = new LocalRunner({ tmuxPrefix: paths.tmuxArgs });
   const runners = new Map<MachineId, CommandRunner>([['local', local]]);
   const models = new LocalModels({ cfg, save: (model) => settings.update({ classifier: { model } }), run: (argv) => local.run(argv) });
@@ -370,6 +378,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     sender,
     detector: new AskDetector({ classify: classifier.classify, minModelChars: MIN_MODEL_CHARS, idGen: randomUUID }),
     classifier,
+    secrets,
     pollMs: POLL_MS,
     now: Date.now,
     projectsDir: paths.projectsDir,
@@ -510,6 +519,7 @@ if (!app.requestSingleInstanceLock()) {
       started.catch(fail);
       coreApi = api;
       registerIpc(api);
+      Menu.setApplicationMenu(Menu.buildFromTemplate(appMenu('Switchboard', (id) => void api.executeCommand(id, {}).then((r) => r.ok || report(r.error)))));
       startClaudeSettings(api);
       registerPanelIpc(api);
       registerReviewIpc(api);
