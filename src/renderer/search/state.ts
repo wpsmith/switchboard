@@ -37,6 +37,8 @@ let state: SearchState = {
 };
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+// Set when stop() cut a search short (pending, in flight or still streaming): the results don't match the query
+let stale = false;
 const listeners: Array<(st: SearchState) => void> = [];
 
 // IPC accessors; outside the window (unit tests) there is no window.inbox
@@ -68,7 +70,8 @@ const ipc = {
 
 // Listen for search events
 ipc.onSearchEvent((e: SearchEvent) => {
-  if (state.results && state.results.id === e.id) {
+  // e.id must also be the live id: stop() bumps state.id but keeps results (whose id is the stopped search)
+  if (e.id === state.id && state.results && state.results.id === e.id) {
     state.results = mergeEvent(state.results, e, state.sel ?? undefined);
     notify();
   }
@@ -108,6 +111,7 @@ export function setQuery(q: string): void {
   }
 
   debounceTimer = setTimeout(() => {
+    debounceTimer = null;
     void search();
   }, DEBOUNCE_MS);
 }
@@ -152,12 +156,15 @@ async function search(): Promise<void> {
     return;
   }
 
+  stale = false;
   // Cancel previous search
   if (state.id > 1) {
     await ipc.cancelSearch(id - 1).catch(() => {
       // Ignore cancel errors
     });
   }
+  // stop() or a newer search may have run during the await; then this one must not start
+  if (id !== state.id) return;
 
   const results = await ipc.search(id, state.query, state.filters);
 
@@ -167,7 +174,48 @@ async function search(): Promise<void> {
   }
 }
 
+export function stop(): void {
+  // Stop the running search without clearing query/filters/results/selection
+  const r = state.results;
+  if (debounceTimer || (queryWords(state.query).length > 0 && (!r || r.id !== state.id || Object.values(r.machines).some((m) => m.state === 'searching')))) {
+    stale = true;
+  }
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+
+  if (state.id > 0) {
+    void ipc.cancelSearch(state.id).catch(() => {
+      // Ignore
+    });
+    // Increment id so late events for the stopped search are dropped
+    state.id++;
+  }
+  // Don't notify - no visible change, just stops the search
+}
+
+/** Re-runs the search if stop() cut it short, so a reopened surface shows results for its query. */
+export function resume(): void {
+  if (stale) refresh();
+}
+
+/** Runs the current query again (after a restore, say). */
+export function refresh(): void {
+  if (queryWords(state.query).length > 0) void search();
+}
+
+/** Expands a group's "N more" row and selects the first hit it shows. */
+export function expandMore(sessionId: string, form: SearchForm): void {
+  const g = state.results?.groups.find((x) => x.sessionId === sessionId);
+  if (!g) return;
+  state.expanded.add(sessionId);
+  state.sel = g.hits[HITS_PER_GROUP[form]]?.key ?? state.sel;
+  notify();
+}
+
 export function cancel(): void {
+  stale = false;
   if (debounceTimer) {
     clearTimeout(debounceTimer);
     debounceTimer = null;
@@ -273,7 +321,7 @@ export function rows(results: SearchResults, expanded: Set<string>, form: Search
     if (!isExpanded && group.hits.length > perGroup) {
       allRows.push({
         type: 'more',
-        key: `more-${groupIdx}`,
+        key: `more-${group.sessionId}`,
         groupIdx,
         remaining: group.hits.length - perGroup,
       });
@@ -283,6 +331,7 @@ export function rows(results: SearchResults, expanded: Set<string>, form: Search
   return allRows;
 }
 
+// With a See all row first (the full form), null is that row: moving from null starts there, and landing on it gives null.
 export function move(current: string | null, by: number, allRows: Row[]): string | null {
   if (allRows.length === 0) return null;
 
@@ -290,6 +339,12 @@ export function move(current: string | null, by: number, allRows: Row[]): string
   const selectable = allRows.filter(r => r.type !== 'head');
 
   if (selectable.length === 0) return null;
+
+  if (selectable[0].type === 'see-all') {
+    const i = current === null ? 0 : selectable.findIndex(r => r.key === current);
+    const next = selectable[((i < 0 ? 0 : i + by) % selectable.length + selectable.length) % selectable.length];
+    return next.type === 'see-all' ? null : next.key;
+  }
 
   // From null, go to first selectable
   if (current === null) {
