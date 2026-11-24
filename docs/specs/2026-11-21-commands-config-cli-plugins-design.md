@@ -135,7 +135,7 @@ The first user chose A, built in stages.
   - ⌘⇧P palette; ⌘P quick open; ⌘N New session; ⌘, settings;
   - ⌘Z undo remove (`!textInputFocus && undoRemoveAvailable`);
   - ⌫ remove the open agent with confirm (`agentOpen && !textInputFocus && !dialogOpen`);
-  - ⌘⇧M mute the open agent; ⌘↑ / ⌘↓ previous and next ask.
+  - ⌘⇧M mute the open agent; ⌘↑ / ⌘↓ previous and next ask (`!textInputFocus`, so they still move the caret while typing).
 
 ### 5.5 The terminal command: installing it
 

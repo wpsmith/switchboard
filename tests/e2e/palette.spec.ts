@@ -135,6 +135,23 @@ test('Review Focus 3: ⌫ in the composer only deletes text; outside a field it 
   expect(await callsOf('trashSession')).toEqual([]);
 });
 
+test('⌘↑ in the composer moves the caret, not to another ask; outside a field ⌘↓ steps asks', async () => {
+  await sessionRow('claymore-b8').click();
+  const box = f.window.getByRole('textbox', { name: 'Message claymore-b8' });
+  await box.fill('one\ntwo');
+  await box.press('Meta+ArrowUp');
+  await expect.poll(() => box.evaluate((el: HTMLTextAreaElement) => el.selectionStart)).toBe(0);
+  await f.window.waitForTimeout(300);
+  await expect(f.window.locator('.head .name')).toHaveText('claymore-b8');
+  await box.press('Meta+ArrowDown');
+  await f.window.waitForTimeout(300);
+  expect(await executed()).not.toEqual(expect.arrayContaining(['asks.previous']));
+  expect(await executed()).not.toEqual(expect.arrayContaining(['asks.next']));
+  await box.blur();
+  await f.window.keyboard.press('Meta+ArrowDown');
+  await expect.poll(executed).toContain('asks.next');
+});
+
 test('Review Focus 3: ⌘Z in the JSON editor is its own undo, not a restore; ⌘S there saves once', async () => {
   await sessionRow('claymore-b8').click();
   await f.window.locator('.head [data-remove]').click();

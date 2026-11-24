@@ -44,6 +44,13 @@ describe('resolveKey', () => {
     expect(resolveKey(['cmd+z'], DEFAULT_KEYBINDINGS, { undoRemoveAvailable: true, textInputFocus: true })).toBeNull();
   });
 
+  test('cmd+up and cmd+down step through asks, but not while typing', () => {
+    expect(resolveKey(['cmd+up'], DEFAULT_KEYBINDINGS, none)).toEqual({ command: 'asks.previous' });
+    expect(resolveKey(['cmd+down'], DEFAULT_KEYBINDINGS, none)).toEqual({ command: 'asks.next' });
+    expect(resolveKey(['cmd+up'], DEFAULT_KEYBINDINGS, { textInputFocus: true })).toBeNull();
+    expect(resolveKey(['cmd+down'], DEFAULT_KEYBINDINGS, { textInputFocus: true })).toBeNull();
+  });
+
   test('cmd+s saves only in the JSON editor', () => {
     expect(resolveKey(['cmd+s'], DEFAULT_KEYBINDINGS, { jsonEditorFocus: true })).toEqual({ command: 'jsonEditor.save' });
     expect(resolveKey(['cmd+s'], DEFAULT_KEYBINDINGS, none)).toBeNull();
