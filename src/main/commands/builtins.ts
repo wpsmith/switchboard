@@ -134,9 +134,7 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
       return api.installUpdate(when as 'now' | 'quit' | 'later');
     }
   });
-  // No handler until plan Task 8 wires install.ts; until then they answer "… has no handler."
-  cmd({ id: 'app.installCommand', title: 'App: Install the switchboard Command', category: 'App', runsIn: 'main' });
-  cmd({ id: 'app.uninstallCommand', title: 'App: Uninstall the switchboard Command', category: 'App', runsIn: 'main' });
+  // app.installCommand and app.uninstallCommand are Core's (and FakeCore's): they change its Snapshot (cli/install.ts).
   cmd({
     id: 'app.toggleSounds', title: 'App: Toggle Sounds', category: 'App',
     run: async () => {

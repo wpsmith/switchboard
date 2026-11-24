@@ -63,7 +63,8 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('cli.aliases', 'map', 'Terminal command', 'Short names for subcommands: alias -> subcommand.'),
   spec('cli.allowSend', 'boolean', 'Terminal command', 'Let the switchboard command send text to agents.'),
   spec('home.view', 'enum', 'Home', 'Which view the home pane opens in: Home, or Overview with its four tiles.', ['home', 'overview']),
-  spec('home.sortOrder', 'enum', 'Home', 'Time order within each group of the home feed. Blocked asks always lead Needs you.', ['oldest', 'newest'])
+  spec('home.sortOrder', 'enum', 'Home', 'Time order within each group of the home feed. Blocked asks always lead Needs you.', ['oldest', 'newest']),
+  spec('sidebar.visible', 'boolean', 'View', 'Show the sidebar. ⌘B shows or hides it.')
 ];
 
 /** Each setting's value in `s`, by id; unset ones are left out. */

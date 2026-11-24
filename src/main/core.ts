@@ -23,6 +23,7 @@ import type { RunCommand } from '../shared/commands';
 import { argsOf, CommandRegistry } from './commands/registry';
 import { registerClaudeCommands } from './commands/claude';
 import { registerHomeCommands } from './commands/home';
+import { ensureInstalled, INSTALLED, uninstall } from './cli/install';
 import { deepMerge, type Repo } from './store/repo';
 import type { SettingsStore } from './config/settings-store';
 import type { Sender } from './send/sender';
@@ -90,6 +91,8 @@ export interface CoreDeps {
   models?: LocalModels;
   /** ~/.claude, whose settings*.json names the New session form offers (spec 6.10); left out, it offers none. */
   claudeDir?: string;
+  /** Installing the `switchboard` command (spec 5.5): the running bundle (null outside one), bin folders and shell. */
+  cli?: { bundle: string | null; binDirs: string[]; shell: string };
 }
 
 /** What Core needs of the Updater (src/main/update/updater.ts). */
@@ -183,11 +186,32 @@ export class Core {
   private launched = new Map<string, { machine: MachineId; name: string; until: number }>(); // recently launched sessions for auto-open
   private kicks = new Map<MachineId, () => Promise<void>>(); // runs a remote machine's loop now
   private gaps = new Map<string, { n: number; ts: number }>(); // session -> messages read so far in a catch-up after an outage
+  private cliNote: Snapshot['cliNote'];
+  private cliShort: string | undefined; // the short name the last install check saw
+  private cliRun: Promise<unknown> = Promise.resolve(); // one install check at a time
 
   constructor(private readonly deps: CoreDeps) {
     registerClaudeCommands(this.commands);
     const { repo } = deps;
     registerHomeCommands(this.commands);
+    this.commands.register({
+      id: 'app.installCommand', title: 'App: Install the switchboard Command', category: 'App', runsIn: 'main',
+      run: async () => {
+        if (!deps.cli?.bundle?.startsWith('/Applications/')) throw new Error('Move Switchboard to Applications first: the command installs from there.');
+        deps.settings.update({ cli: { installed: true } });
+        return (await this.ensureCli()) ?? 'The switchboard command is installed.';
+      }
+    });
+    this.commands.register({
+      id: 'app.uninstallCommand', title: 'App: Uninstall the switchboard Command', category: 'App', runsIn: 'main',
+      run: async () => {
+        deps.settings.update({ cli: { installed: false } }); // first: if settings.json can't take it, nothing is removed
+        const gone = uninstall(deps.cli?.binDirs ?? [], deps.cli?.bundle ?? null);
+        this.cliNote = undefined;
+        this.changed();
+        return gone.length ? `Removed ${gone.join(', ')}.` : 'There was no switchboard link to remove.';
+      }
+    });
     const launcher = new Launcher(deps.runners, deps.now);
     for (const { host } of deps.hosts ?? []) if (this.hostOn(host) && !deps.runners.has(host) && deps.connect) deps.runners.set(host, deps.connect(host));
     for (const [id, runner] of deps.runners) if (id !== 'local') this.addMonitor(id, runner);
@@ -218,6 +242,7 @@ export class Core {
         }
         if (patch.hosts && this.running) this.applyHosts();
         if (patch.classifier) void deps.models?.check().catch(report);
+        if (patch.cli && 'shortName' in patch.cli) void this.ensureCli();
         this.changed();
       },
       previewLaunch: async (form) => launchPreview(form),
@@ -373,7 +398,33 @@ export class Core {
   settingsChanged(): void {
     if (this.running) this.applyHosts();
     void this.deps.models?.check().catch(report);
+    if ((this.settings().cli.shortName || undefined) !== this.cliShort) void this.ensureCli();
     this.changed();
+  }
+
+  /**
+   * Installs or repairs the `switchboard` command and its short name (spec 5.5); main runs it once the window is up,
+   * and a short name change runs it again. Its note goes into the Snapshot; the returned text is the note.
+   */
+  ensureCli(): Promise<string | undefined> {
+    const run = this.cliRun.then(async () => {
+      const cli = this.deps.cli;
+      if (!cli?.bundle) return undefined;
+      const s = this.settings().cli, drop = this.cliShort;
+      this.cliShort = s.shortName || undefined;
+      try {
+        // ponytail: `drop` is only the short name this run saw; one cleared while the app was closed keeps its link until Uninstall.
+        const r = await ensureInstalled({ bundle: cli.bundle, binDirs: cli.binDirs, shell: cli.shell, settings: s, drop });
+        if (r.installed && s.installed === undefined) this.deps.settings.update({ cli: { installed: true } });
+        this.cliNote = r.note ? { text: r.note, undo: r.note.startsWith(INSTALLED) } : undefined;
+      } catch (e) {
+        this.cliNote = { text: `Couldn't install the switchboard command: ${e instanceof Error ? e.message : String(e)}`, undo: false };
+      }
+      this.changed();
+      return this.cliNote?.text;
+    });
+    this.cliRun = run;
+    return run;
   }
 
   /** The preferences, with the app state the database keeps. */
@@ -406,6 +457,7 @@ export class Core {
       reviews: repo.reviews(),
       settings: this.settings(),
       configProblems: this.deps.settings.problems(),
+      ...(this.cliNote && { cliNote: this.cliNote }),
       classifierStatus: this.modelReady() ? 'model' : 'rules-only',
       ...(classifierModel && { classifierModel }),
       ...(modelSetup && { modelSetup }),

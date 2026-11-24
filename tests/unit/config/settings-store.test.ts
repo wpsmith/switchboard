@@ -235,6 +235,7 @@ describe('movePreferences', () => {
       cli: { installed: true, shortName: 'sb', aliases: { w: 'waiting' }, allowSend: true },
       launch: { settingsFile: '/x/.claude/settings.og.json' },
       home: { view: 'home', sortOrder: 'newest' },
+      sidebar: { visible: false },
       hooksOffered: true,
       imported: true,
       homeSeenAt: 7_000

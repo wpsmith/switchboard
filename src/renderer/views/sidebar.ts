@@ -10,6 +10,9 @@ import { todoGroup } from './todos';
 import { drawSetupCard } from './ask-detection';
 import { agentOrder, removed, swipeRow, trashRows, undoNote } from './trash';
 import { execute } from '../commands';
+import { cliNoteHtml } from './all-settings';
+
+let cliDismissed: string | null = null; // the install note's text the user dismissed: hidden until a new note comes
 
 /** Open asks, oldest first. */
 export const openAsks = (s: Snapshot): Ask[] => s.asks.filter((a) => a.state === 'open').sort((x, y) => x.since - y.since);
@@ -79,8 +82,8 @@ function section(key: string, head: string, body: string, n: number | null = (bo
   return `<button class="grp" data-sec="${esc(key)}" aria-expanded="${open}">${head.replace('</span>', `</span>${cnt}`)}</button>${open ? body : ''}`;
 }
 
-const LAPTOP = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="3.5" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 12.5h13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
-const GLOBE = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.4 8h11.2M8 2.2c-2 2.2-2 9.4 0 11.6M8 2.2c2 2.2 2 9.4 0 11.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>';
+export const LAPTOP = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="3.5" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 12.5h13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+export const GLOBE = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.4 8h11.2M8 2.2c-2 2.2-2 9.4 0 11.6M8 2.2c2 2.2 2 9.4 0 11.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>';
 
 /** The icon saying whether an agent runs on this Mac or on a remote machine. */
 export const where = (s: Session, machineLabel: string): string =>
@@ -125,6 +128,43 @@ function configNotices(problems: ConfigProblem[]): string {
     .join('');
 }
 
+// The whole sidebar shown or hidden (⌘B, view.toggleSidebar), remembered as sidebar.visible. `want` is a toggle not yet
+// back in a Snapshot, so a redraw meanwhile doesn't undo it.
+let want: boolean | null = null;
+const sideShown = (snap: Snapshot): boolean => snap.settings.sidebar?.visible !== false; // old fixtures have no sidebar
+
+/** Hidden, the sidebar is inert, and the toggle's badge counts what's waiting on you: amber, or red past an hour. */
+function paintSideToggle(snap: Snapshot, asks: Ask[]): void {
+  if (want === sideShown(snap)) want = null;
+  const shown = want ?? sideShown(snap), n = shown ? 0 : asks.length, what = shown ? 'Hide sidebar' : 'Show sidebar';
+  document.querySelector('.body')!.classList.toggle('noside', !shown);
+  document.getElementById('side')!.inert = !shown;
+  const b = document.querySelector<HTMLButtonElement>('.bar .sidetog')!, badge = b.querySelector<HTMLElement>('.sbadge')!;
+  b.setAttribute('aria-label', what);
+  b.setAttribute('aria-expanded', String(shown));
+  b.title = `${what} (⌘B)${n ? `, ${n} waiting on you` : ''}`;
+  badge.hidden = !n;
+  badge.textContent = String(n);
+  badge.classList.toggle('late', asks.some((a) => minsSince(a.since) >= 60));
+}
+
+export function toggleSidebar(): void {
+  const snap = snapshot();
+  want = !(want ?? sideShown(snap));
+  void window.inbox.updateSettings({ sidebar: { visible: want } }).catch(console.error);
+  refresh();
+}
+
+document.querySelector('.bar .sidetog')?.addEventListener('click', () => void execute('view.toggleSidebar'));
+// ⌘B, but not while typing in a field or Monaco.
+// until Task 5 keybindings: HOME_KEYBINDINGS has cmd+b with !textInputFocus
+document.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'b' || !e.metaKey || e.altKey || e.shiftKey || e.ctrlKey) return;
+  if (document.activeElement?.closest('input, textarea, select, [contenteditable], [role=textbox]')) return; // Monaco types into a role=textbox div
+  e.preventDefault();
+  toggleSidebar();
+});
+
 export function renderSidebar(root: HTMLElement): void {
   const snap = snapshot(), v = currentView();
   const byId = new Map(snap.sessions.filter((s) => !removed(s)).map((s) => [s.id, s]));
@@ -158,7 +198,9 @@ export function renderSidebar(root: HTMLElement): void {
     : machineAsks.length
       ? ''
       : `<div class="none">Nothing is waiting on you.</div>`;
-  let h = configNotices(snap.configProblems) + updateBanner(snap.update) + `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w, null);
+  if (snap.cliNote?.text !== cliDismissed) cliDismissed = null; // a new note, or none: the next one shows
+  const cli = cliDismissed === null ? cliNoteHtml(snap.cliNote, 'upd', true) : '';
+  let h = configNotices(snap.configProblems) + updateBanner(snap.update) + cli + `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w, null);
   const todo = todoGroup(snap);
   if (todo) h += section('todo', todo[0], todo[1], null);
 
@@ -204,6 +246,7 @@ export function renderSidebar(root: HTMLElement): void {
   // Ruling 33: the window opens while the first-launch import runs.
   if (snap.importing) h += `<div class="none importing">Importing history… ${Number(snap.importing.done)} of ${Number(snap.importing.total)} files</div>`;
   root.innerHTML = h + undoNote();
+  paintSideToggle(snap, asks);
   drawSetupCard(snap); // spec 6.4.1: the local model setup card, over the main pane
 }
 
@@ -216,6 +259,10 @@ document.addEventListener('click', (e) => {
   if (b.dataset.sec) {
     if (!shut.delete(b.dataset.sec)) shut.add(b.dataset.sec);
     localStorage.setItem(SHUT_KEY, JSON.stringify([...shut]));
+    return refresh();
+  }
+  if (b.dataset.clix) {
+    cliDismissed = snapshot().cliNote?.text ?? null; // hides the note only: the command stays installed
     return refresh();
   }
   if (b.dataset.upd) return void execute('app.installUpdate', { when: b.dataset.upd });

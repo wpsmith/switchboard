@@ -173,6 +173,8 @@ export interface Settings {
   launch?: { settingsFile?: string };
   /** The home pane (home feed spec 5.7). */
   home: { view: 'home' | 'overview'; sortOrder: 'oldest' | 'newest' };
+  /** Whether the sidebar shows (⌘B, view.toggleSidebar). */
+  sidebar: { visible: boolean };
   /** App state: when the user last chose Mark all as seen; unset means everything since yesterday is new. */
   homeSeenAt?: number;
 }
@@ -199,6 +201,8 @@ export interface Snapshot {
   updateProblem?: string;
   /** settings.json errors and warnings (spec 5.4); empty when it reads cleanly. */
   configProblems: ConfigProblem[];
+  /** What installing the `switchboard` command last did or found in the way (spec 5.5); `undo` offers Undo. */
+  cliNote?: { text: string; undo: boolean };
 }
 
 export interface ConfigProblem {
