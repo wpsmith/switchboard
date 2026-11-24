@@ -45,6 +45,9 @@ export interface StubSession {
   setStatus(status: Status): Promise<void>;       // what `claude agents --json` reports
   setScreen(name: string): Promise<void>;         // a file in tests/fixtures/screens, without .txt
   received(): Promise<string[]>;                  // messages that reached the pane, oldest first
+  // An assistant line with one tool_use block, then a user line with its tool_result; mode is the user line's
+  // permissionMode, 'default' unless given.
+  toolUse(name: string, input: Record<string, unknown>, result: 'ok' | 'rejected', mode?: string): Promise<void>;
 }
 
 export interface ReviewOpts {
@@ -128,6 +131,26 @@ function apiErrorLine(text: string, s: { id: string; cwd: string }, at = new Dat
     error: 'overloaded', isApiErrorMessage: true,
     uuid: randomUUID(), timestamp: at.toISOString(), userType: 'external', entrypoint: 'cli',
     cwd: s.cwd, sessionId: s.id, version: '2.1.329', gitBranch: 'HEAD' }) + '\n';
+}
+
+// Claude Code's text for a tool use the user turned down at the permission prompt.
+const REJECTED_TEXT = "The user doesn't want to proceed with this tool use. The tool use was rejected.";
+
+// A tool_use line and its tool_result line, for the permission insights' transcript scan.
+function toolUseLines(name: string, input: Record<string, unknown>, result: 'ok' | 'rejected', mode: string,
+  s: { id: string; cwd: string }, at = new Date()): string {
+  const common = () => ({ uuid: randomUUID(), timestamp: at.toISOString(), userType: 'external', entrypoint: 'cli',
+    cwd: s.cwd, sessionId: s.id, version: '2.1.329', gitBranch: 'HEAD' });
+  const id = `toolu_accept_${randomUUID()}`;
+  const use = { parentUuid: null, isSidechain: false, type: 'assistant',
+    message: { model: 'claude-opus-5-5', id: `msg_accept_${randomUUID()}`, type: 'message', role: 'assistant',
+      content: [{ type: 'tool_use', id, name, input }], stop_reason: 'tool_use' },
+    ...common() };
+  const rejected = result === 'rejected';
+  const res = { parentUuid: null, isSidechain: false, type: 'user',
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: rejected ? REJECTED_TEXT : 'ok', ...(rejected ? { is_error: true } : {}) }] },
+    permissionMode: mode, ...common() };
+  return JSON.stringify(use) + '\n' + JSON.stringify(res) + '\n';
 }
 
 function transcriptLine(type: 'user' | 'assistant', text: string, s: { id: string; cwd: string }, at = new Date()): string {
@@ -227,6 +250,12 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     SWITCHBOARD_CLASSIFIER: 'off',            // never the real model (Ruling 11)
     SWITCHBOARD_BACKGROUND: '1',              // never take focus from the user's apps
     SWITCHBOARD_SEARCH: '1',                  // search's dark launch (src/main/search/index.ts)
+    // Claude settings editor: paths that don't exist, so no real managed, Desktop or MCP file is ever listed.
+    SWITCHBOARD_CLAUDE_MANAGED: path.join(root, 'absent', 'managed-settings.json'),
+    SWITCHBOARD_DESKTOP_CONFIG_LIBRARY: path.join(root, 'absent', 'configLibrary'),
+    SWITCHBOARD_DESKTOP_MCP: path.join(root, 'absent', 'claude_desktop_config.json'),
+    SWITCHBOARD_SCHEMA_URL: '',                          // the bundled schema; nothing is fetched
+    SWITCHBOARD_INSIGHTS_OLLAMA_URL: 'http://127.0.0.1:9',   // the discard port: no model answers
   });
 
   const tmux = async (...args: string[]) => (await run('tmux', [...tmuxArgs, ...args], { env })).stdout;
@@ -320,6 +349,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
           const text = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
           return text ? text.replace(/\n--\n$/, '').split('\n--\n') : [];
         },
+        async toolUse(tool, input, result, mode) { fs.appendFileSync(transcript, toolUseLines(tool, input, result, mode ?? 'default', s)); },
       };
     },
 
@@ -432,6 +462,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
         const text = await box.execBeside(['sh', '-c', 'cat "$0" 2>/dev/null; true', `${state}/received.log`]);
         return text ? text.replace(/\n--\n$/, '').split('\n--\n') : [];
       },
+      async toolUse(tool, input, result, mode) { await remoteAppend(transcript, toolUseLines(tool, input, result, mode ?? 'default', s)); },
     };
   }
 
