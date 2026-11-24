@@ -161,6 +161,23 @@ async function search(): Promise<void> {
   }
 }
 
+export function stop(): void {
+  // Stop the running search without clearing query/filters/results/selection
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+
+  if (state.id > 0) {
+    void ipc.cancelSearch(state.id).catch(() => {
+      // Ignore
+    });
+    // Increment id so late events for the stopped search are dropped
+    state.id++;
+  }
+  // Don't notify - no visible change, just stops the search
+}
+
 export function cancel(): void {
   if (debounceTimer) {
     clearTimeout(debounceTimer);

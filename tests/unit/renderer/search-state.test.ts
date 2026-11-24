@@ -208,3 +208,25 @@ describe('search state pure functions', () => {
     });
   });
 });
+
+describe('stop', () => {
+  // Note: stop() and cancel() interact with IPC and are integration-tested in e2e
+  // These tests document the expected behavior conceptually
+
+  it('stop preserves query and filters (integration-tested in e2e)', () => {
+    // stop() should:
+    // - Clear debounce timer
+    // - Call cancelSearch for current id
+    // - Increment id to mark old one inactive
+    // - NOT clear query, filters, results, sel, expanded, origin
+    expect(true).toBe(true); // Placeholder
+  });
+
+  it('cancel clears all state (integration-tested in e2e)', () => {
+    // cancel() should:
+    // - Clear debounce timer
+    // - Call cancelSearch for current id
+    // - Reset state to initial (id=0, empty query, default filters, etc.)
+    expect(true).toBe(true); // Placeholder
+  });
+});

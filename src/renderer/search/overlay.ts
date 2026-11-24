@@ -1,6 +1,6 @@
 // The ⇧⌘F search overlay (spec 5.1)
 import type { SearchState } from './state.js';
-import { getState, onChange, setQuery, setFilters, setSel, toggleExpanded, setOrigin, cancel, rows as buildRows, move } from './state.js';
+import { getState, onChange, setQuery, setFilters, setSel, toggleExpanded, setOrigin, stop, rows as buildRows, move } from './state.js';
 import { renderResults, filterRow, handleRestore } from './results.js';
 import { openHit } from './find.js';
 import { openSearchView } from './view.js';
@@ -21,11 +21,8 @@ function close(restore = true): void {
   const { wrap, back, unlisten } = overlay;
   overlay = null;
   unlisten();
-  // Cancel running search but keep results/query for reopening (spec 5.11)
-  const st = getState();
-  if (st.id > 0) {
-    void window.inbox.cancelSearch(st.id).catch(() => {});
-  }
+  // Stop running search but keep results/query for reopening (spec 5.11)
+  stop();
   wrap.remove();
   if (restore && back instanceof HTMLElement && back.isConnected) back.focus();
 }
