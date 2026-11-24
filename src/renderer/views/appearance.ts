@@ -7,8 +7,7 @@ import { PALETTES, appearanceOf, customPalettes, resolvePalette, type Palette } 
 import type { CustomPalette, DeepPartial, Settings } from '../../shared/types';
 import { esc } from '../format';
 import { navigate, registerView, snapshot, type View } from '../router';
-
-export const EDITOR = false; // the palette editor isn't built yet; its task flips this
+import { renderEditor } from './appearance-editor';
 
 type Mode = 'light' | 'dark';
 const SB = PALETTES[0];
@@ -16,9 +15,9 @@ const MODES = [['light', 'Light'], ['dark', 'Dark'], ['system', 'Match system']]
 const SWATCHES = ['win', 'side', 'ink', 'teal', 'wait', 'late'];
 
 /** The mark's own variables: the palette's accent, or Switchboard teal in every palette (spec 5.7). */
-const markVars = (follow: boolean, m: Mode) =>
+export const markVars = (follow: boolean, m: Mode) =>
   follow ? '--mark-accent:var(--teal);--mark-dot:var(--mark-wait)' : `--mark-accent:${SB[m].teal};--mark-dot:${SB[m]['mark-wait']}`;
-const MARK = (style: string) => mark.replace('<svg class="mark"', `<svg class="mark" style="${esc(style)}"`);
+export const MARK = (style: string) => mark.replace('<svg class="mark"', `<svg class="mark" style="${esc(style)}"`);
 
 /** The window in miniature, in `p`'s variables (validated colours only: customToPalette). */
 const mini = (p: Palette, m: Mode, follow: boolean) => {
@@ -47,7 +46,7 @@ const idOf = (el: Element | null): string => {
 
 export function renderAppearance(root: HTMLElement, v: View & { kind: 'appearance' }, focus?: string): void {
   last = { root, v };
-  if (v.edit !== undefined) return; // the editor (spec 5.9)
+  if (v.edit !== undefined) return renderEditor(root, { edit: v.edit, from: v.from }); // the editor (spec 5.9)
   const fresh = !root.querySelector('.aset');
   if (fresh) confirming = null;
   const a = appearanceOf(snapshot().settings);
@@ -60,10 +59,10 @@ export function renderAppearance(root: HTMLElement, v: View & { kind: 'appearanc
 
   const p = resolvePalette(a), follow = a.markFollowsAccent;
   const mine = customPalettes(a);
-  const yours = mine.map((q) => `<div class=”pcw”>${card(q, q.id === p.id, m, follow)}<span class=”pacts”>${
+  const yours = mine.map((q) => `<div class="pcw">${card(q, q.id === p.id, m, follow)}<span class="pacts">${
     confirming === q.id
-      ? `<span class=”pask”>Delete “${esc(q.name)}”?</span>${btn('delete-yes', q.id, 'Delete', 'dup late')}${btn('delete-keep', q.id, 'Keep')}`
-      : `${EDITOR ? btn('edit', q.id, 'Edit') : ''}${btn('delete-card', q.id, 'Delete', 'dup late')}`
+      ? `<span class="pask">Delete “${esc(q.name)}”?</span>${btn('delete-yes', q.id, 'Delete', 'dup late')}${btn('delete-keep', q.id, 'Keep')}`
+      : `${btn('edit', q.id, 'Edit')}${btn('delete-card', q.id, 'Delete', 'dup late')}`
   }</span></div>`);
   root.innerHTML = `<div class="head"><div class="ttl"><span class="name">Appearance</span></div></div>
   <div class="aset">
@@ -71,12 +70,10 @@ export function renderAppearance(root: HTMLElement, v: View & { kind: 'appearanc
       <span class="seg" role="group" aria-label="Mode">${MODES.map(([k, l]) => `<button type="button" name="mode" value="${k}" aria-pressed="${a.mode === k}">${l}</button>`).join('')}</span></div>
     <div role="radiogroup" aria-label="Palette">
       <div><h4>Palette</h4><p class="hint">Every palette has a light and a dark version, and keeps waiting (amber) and over an hour (red) apart from the accent.</p>
-        <div class="cards">${PALETTES.map((q) => `<div class="pcw">${card(q, q.id === p.id, m, follow)}${EDITOR ? btn('dup', q.id, 'Duplicate and edit') : ''}</div>`).join('')}</div></div>
+        <div class="cards">${PALETTES.map((q) => `<div class="pcw">${card(q, q.id === p.id, m, follow)}${btn('dup', q.id, 'Duplicate and edit')}</div>`).join('')}</div></div>
       <div><h4>Your palettes</h4><p class="hint">Palettes you make or import; add as many as you like. Yours can be edited and deleted; the ten built-in ones can only be duplicated.</p>
-        <div class="cards">${yours.join('')}${
-          EDITOR ? `
-          <div class="pcw"><button type="button" class="pcard newp" data-act="new"><b aria-hidden="true">+</b><span class="pn">New palette</span><span class="pd">Starts as a copy of ${esc(p.name)}</span></button>${btn('new-import', '', 'Import JSON…')}</div>` : ''
-        }</div></div>
+        <div class="cards">${yours.join('')}
+          <div class="pcw"><button type="button" class="pcard newp" data-act="new"><b aria-hidden="true">+</b><span class="pn">New palette</span><span class="pd">Starts as a copy of ${esc(p.name)}</span></button>${btn('new-import', '', 'Import JSON…')}</div></div></div>
     </div>
     <div class="srow"><div><h4>Logo mark follows the accent</h4>
         <p class="hint">On: the patch-cable mark in the title bar, the Dock icon's badge tile and the notification panel's tile take the palette's accent. Off: they stay Switchboard teal in every palette.</p>
@@ -100,17 +97,20 @@ const save = (appearance: DeepPartial<Settings['appearance']>) =>
     redraw();
   });
 
-/** Deletes a custom palette; if it was in use, the one it was based on is chosen, or Switchboard (spec 5.9). */
-function remove(id: string): void {
-  const a = appearanceOf(snapshot().settings);
+/** The write that deletes a custom palette; if it was in use, the one it was based on is chosen, or Switchboard (spec 5.9). */
+export function deletePatch(a: Settings['appearance'], id: string): { customPalettes: CustomPalette[]; palette?: string } {
   const idOfEntry = (c: unknown) => (c as Partial<CustomPalette> | null)?.id;
   const patch: { customPalettes: CustomPalette[]; palette?: string } = { customPalettes: a.customPalettes.filter((c) => idOfEntry(c) !== id) };
   if (resolvePalette(a).id === id) {
     const basedOn = (a.customPalettes.find((c) => idOfEntry(c) === id) as Partial<CustomPalette>).basedOn;
     patch.palette = PALETTES.some((q) => q.id === basedOn) ? basedOn! : SB.id;
   }
+  return patch;
+}
+
+function remove(id: string): void {
   confirming = null;
-  save(patch);
+  save(deletePatch(appearanceOf(snapshot().settings), id));
 }
 
 document.addEventListener('click', (e) => {

@@ -61,7 +61,7 @@ test('mode and palette write their settings and apply', async () => {
   await expect.poll(() => token(w, 'teal')).toBe('#85A1FE'); // Paper, dark
 });
 
-test('ten cards in order, with names and characters', async () => {
+test('ten cards in order, with names, characters and Duplicate and edit', async () => {
   const w = await open();
   const radios = pane(w).locator('input[name="palette"]');
   expect(await radios.evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toEqual(IDS);
@@ -70,7 +70,7 @@ test('ten cards in order, with names and characters', async () => {
     const card = pane(w).locator('.pcw').nth(i);
     await expect(card.locator('.pn')).toHaveText(new RegExp(`^${name}`));
     await expect(card.locator('.pd')).toHaveText(character);
-    // "Duplicate and edit" button is hidden until the palette editor is built (EDITOR flag)
+    await expect(card.getByRole('button', { name: 'Duplicate and edit' })).toBeVisible();
   }
 });
 
@@ -103,24 +103,24 @@ test('custom palettes are listed under Your palettes, and Delete asks first', as
     palette: 'custom:night-shift',
     customPalettes: [{ id: 'custom:night-shift', name: 'Night shift', basedOn: 'slate', light: {}, dark: {}, overrides: { light: [], dark: [] } }]
   } as Partial<Settings['appearance']>);
-  // Check custom palette is selected using the radio role
-  const nightShiftRadio = pane(w).getByRole('radio', { name: /^Night shift/ });
-  await expect(nightShiftRadio).toBeChecked();
-  // Edit and “New palette” buttons are hidden until the palette editor is built (EDITOR flag)
+  const card = pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') });
+  await expect(card.locator('.pn')).toHaveText(/^Night shift/);
+  await expect(card.locator('input')).toBeChecked();
+  await expect(card.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+  await expect(pane(w).getByRole('button', { name: 'New palette' })).toContainText('Starts as a copy of Night shift');
 
-  const deleteBtn = pane(w).getByRole('button', { name: 'Delete', exact: true });
-  await deleteBtn.click();
-  await expect(pane(w)).toContainText('Delete “Night shift”?');
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(card).toContainText('Delete “Night shift”?');
   expect(await writes(w)).toEqual([]);
-  await pane(w).getByRole('button', { name: 'Keep' }).click();
-  await expect(pane(w)).not.toContainText('Delete “Night shift”?');
+  await card.getByRole('button', { name: 'Keep' }).click();
+  await expect(card).not.toContainText('Delete “Night shift”?');
   expect(await writes(w)).toEqual([]);
 
-  await deleteBtn.click();
-  await pane(w).getByRole('button', { name: 'Delete', exact: true }).click();
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(() => writes(w)).toContainEqual({ appearance: { customPalettes: [], palette: 'slate' } });
-  await expect(pane(w).getByRole('radio', { name: /^Slate/ })).toBeChecked();
-  await expect(nightShiftRadio).toHaveCount(0);
+  await expect(pane(w).locator('input[value="slate"]')).toBeChecked();
+  await expect(pane(w).locator('input[value="custom:night-shift"]')).toHaveCount(0);
 });
 
 test('deleting the palette in use, based on no built-in, chooses Switchboard', async () => {
@@ -128,8 +128,9 @@ test('deleting the palette in use, based on no built-in, chooses Switchboard', a
     palette: 'custom:night-shift',
     customPalettes: [{ id: 'custom:night-shift', name: 'Night shift', basedOn: 'custom:paper-copy', light: {}, dark: {}, overrides: { light: [], dark: [] } }]
   } as Partial<Settings['appearance']>);
-  await pane(w).getByRole('button', { name: 'Delete', exact: true }).click();
-  await pane(w).getByRole('button', { name: 'Delete', exact: true }).click();
+  const card = pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') });
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
+  await card.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(() => writes(w)).toContainEqual({ appearance: { customPalettes: [], palette: 'switchboard' } });
   await expect(pane(w).locator('input[value="switchboard"]')).toBeChecked();
 });
@@ -137,28 +138,6 @@ test('deleting the palette in use, based on no built-in, chooses Switchboard', a
 test('a custom name is drawn as text, never as markup', async () => {
   const name = '<img src=x onerror="document.title=1">';
   const w = await open({ customPalettes: [{ id: 'custom:x', name, basedOn: 'paper', light: {}, dark: {}, overrides: { light: [], dark: [] } }] } as Partial<Settings['appearance']>);
-  await expect(pane(w).getByText(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))).toBeVisible();
+  await expect(pane(w).locator('.pcw', { has: w.locator('input[value="custom:x"]') }).locator('.pn')).toHaveText(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   await expect(pane(w).locator('img')).toHaveCount(0);
-});
-
-test('editor buttons are hidden until EDITOR is true', async () => {
-  const w = await open({
-    palette: 'custom:night-shift',
-    customPalettes: [{ id: 'custom:night-shift', name: 'Night shift', basedOn: 'paper', light: {}, dark: {}, overrides: { light: [], dark: [] } }]
-  } as Partial<Settings['appearance']>);
-
-  // No editor action buttons
-  await expect(pane(w).locator('[data-act="dup"]')).toHaveCount(0);
-  await expect(pane(w).locator('[data-act="edit"]')).toHaveCount(0);
-  await expect(pane(w).locator('[data-act="new"]')).toHaveCount(0);
-  await expect(pane(w).locator('[data-act="new-import"]')).toHaveCount(0);
-
-  // No editor button text
-  await expect(pane(w).getByText('Duplicate and edit')).toHaveCount(0);
-  await expect(pane(w).getByText('New palette')).toHaveCount(0);
-  await expect(pane(w).getByText('Import JSON…')).toHaveCount(0);
-
-  // Custom palette card and Delete button still present
-  await expect(pane(w).getByRole('radio', { name: /^Night shift/ })).toBeChecked();
-  await expect(pane(w).getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
 });
