@@ -1,7 +1,7 @@
 // Hiding the whole sidebar (⌘B, view.toggleSidebar): the title bar's toggle, the waiting badge while it's hidden,
 // the sidebar.visible setting, and ⌘B doing nothing while typing.
 import { test, expect, type Page } from '@playwright/test';
-import { fakeCalls, launchFake, openAgent, patchSnapshot, type FakeApp } from './app';
+import { fakeCalls, launchFake, openAgent, patchSnapshot, type FakeApp, openSettings } from './app';
 import { homeFixture } from './home-fixture';
 
 let f: FakeApp;
@@ -112,6 +112,6 @@ test('view.toggleSidebar is listed and runs in the window', async () => {
 test('All settings lists sidebar.visible', async () => {
   f = await launchFake(homeFixture());
   const w = f.window;
-  await w.locator('.side [data-allset]').click();
+  await openSettings(w);
   await expect(w.locator('.arow[data-id="sidebar.visible"] input[type=checkbox]')).toBeChecked();
 });

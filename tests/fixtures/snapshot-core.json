@@ -414,6 +414,13 @@
     ],
     "5e550006-0000-4000-8000-000000000006": [
       {
+        "id": "ae-d2-m",
+        "sessionId": "5e550006-0000-4000-8000-000000000006",
+        "kind": "agent",
+        "ts": 1794668100000,
+        "text": "The asset table migration is written and runs clean on a copy of staging."
+      },
+      {
         "id": "ae-d2-0",
         "sessionId": "5e550006-0000-4000-8000-000000000006",
         "kind": "agent",

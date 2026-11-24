@@ -3,7 +3,7 @@
 // and grep calls from the captured fixtures (tests/fixtures), and the classifier is a fake. Everything else is real: an
 // in-memory SQLite Repo, LocalFollower on a temp projects folder, AskDetector and Sender.
 // The real tmux path is covered by tests/integration/core-local.int.test.ts.
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,6 +18,8 @@ import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
 import type { ClassifyFn, CommandRunner, Delivery, RunResult, Session } from '../../src/shared/types';
 import { tempSettings } from '../helpers/settings';
 import { Secrets } from '../../src/main/config/secrets';
+import { Search } from '../../src/main/search';
+import { DEFAULT_FILTERS } from '../../src/shared/search';
 
 const fx = (p: string) => fs.readFileSync(path.join(__dirname, '../fixtures', p), 'utf8');
 const screen = (name: string) => fx(`screens/${name}.txt`);
@@ -1375,5 +1377,27 @@ describe('Core: marks, activity and seen', () => {
     w.agents.push(loose);
     const s = await until(() => w.core.snapshot().sessions.find((x) => x.name === 'loose'));
     expect(s.seenAt).toBe(w.clock.t);
+  });
+});
+
+describe('Core: search (search spec 5.9)', () => {
+  test('api.search forces transcripts off in stage 1 (R3), and finds the stored messages', async () => {
+    w.repo.upsertSession({ id: 'api-7a', machine: 'local', name: 'api-7a', cwd: '/Users/me/Projects/demo/api', transcriptPath: '', pid: null, status: 'idle', target: { kind: 'none' }, muted: false, lastActivity: w.clock.t });
+    w.repo.addItems([{ id: 'm1', sessionId: 'api-7a', kind: 'agent', ts: w.clock.t, text: 'The migration finished.' }]);
+    const db = w.db, oldTmp = tmp;
+    await w.core.stop();
+    w = makeWorld({ db });
+    fs.rmSync(oldTmp, { recursive: true, force: true });
+    await w.core.start();
+    // A spy that passes through: it only records the filters Core hands the real Search.
+    const run = vi.spyOn(Search.prototype, 'run');
+    const r = await w.core.api.search(7, 'migratoin', { ...DEFAULT_FILTERS, transcripts: true });
+    expect(run.mock.calls[0][2]).toEqual({ ...DEFAULT_FILTERS, transcripts: false });
+    run.mockRestore();
+    expect(r.id).toBe(7);
+    expect(r.groups.flatMap((g) => g.hits.map((h) => h.key))).toEqual(['m1']);
+    expect(r.machines.local).toEqual({ state: 'done', n: 1 });
+    expect((await w.core.api.getAround('api-7a', 'm1')).map((i) => i.id)).toEqual(['m1']);
+    await w.core.api.cancelSearch(7);
   });
 });

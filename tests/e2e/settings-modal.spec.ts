@@ -7,7 +7,7 @@ import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURE, fakeCalls, launchFake, type FakeApp } from './app';
+import { FIXTURE, fakeCalls, launchFake, openSettings, type FakeApp } from './app';
 
 let f: FakeApp | undefined;
 const temps: string[] = [];
@@ -93,14 +93,14 @@ test('⌘, runs settings.open once and opens All settings; the File and app menu
   await expect(title(w)).toHaveText('All settings');
 });
 
-test("the sidebar's links open the modal on their screen, and opening a session closes it", async () => {
+test('the sidebar has no settings links; the palette opens over the modal, and opening a session closes it', async () => {
   f = await launchFake();
   const w = f.window;
-  await w.locator('.side').getByRole('button', { name: 'Model settings', exact: true }).click();
-  await expect(title(w)).toHaveText('Model settings');
-  await expect(screens(w).nth(1)).toHaveAttribute('aria-current', 'page');
-  await w.keyboard.press('Escape');
-  await w.locator('.side').getByRole('button', { name: 'Notification settings' }).click();
+  await expect(w.locator('.side .item')).not.toHaveCount(0);
+  for (const name of ['All settings', 'Model settings', 'Notification settings', 'Claude settings', 'Claude Code hook', 'Settings'])
+    await expect(w.locator('.side').getByRole('button', { name, exact: true })).toHaveCount(0);
+  await expect(w.locator('.side .grp[data-sec="saved"]')).toBeVisible(); // what isn't a settings link stays
+  await openSettings(w, 'Notifications');
   await expect(title(w)).toHaveText('Notification settings');
   // The palette opens over the modal, and its commands still run.
   await w.keyboard.press('Meta+Shift+P');
@@ -116,20 +116,28 @@ test("the sidebar's links open the modal on their screen, and opening a session 
   await expect(w.locator('.main .head .name')).toHaveText('claymore-b8');
 });
 
-test('Model settings: four providers to pick, five coming soon that cannot be picked', async () => {
+test('Model settings: one Model dropdown, four providers to pick, five coming soon that cannot be picked', async () => {
   f = await launchFake(fixture({ provider: 'off' }));
   const w = f.window;
-  await w.locator('.side').getByRole('button', { name: 'Model settings', exact: true }).click();
-  const group = modal(w).getByRole('group', { name: 'Model' });
-  for (const name of ['Local model (Ollama)', 'Amazon Bedrock', 'OpenAI-compatible gateway', 'Off']) await expect(group.getByRole('radio', { name: new RegExp(`^${name.replace(/[()]/g, '\\$&')}`) })).toBeEnabled();
-  await expect(group.getByRole('radio', { name: /^Off/ })).toBeChecked();
-  for (const name of ['Anthropic subscription', 'Anthropic API', 'OpenAI', 'xAI Grok', 'Google Gemini']) {
-    const r = group.getByRole('radio', { name: new RegExp(`^${name}.*Coming soon$`) });
-    await expect(r).toBeDisabled();
-  }
-  await expect(group).not.toContainText('Anthropic-compatible');
-  await group.getByRole('radio', { name: /^OpenAI-compatible gateway/ }).check();
+  await openSettings(w, 'Model settings');
+  const ui = modal(w).locator('.asks-ui');
+  const model = ui.getByRole('combobox', { name: 'Model', exact: true });
+  await expect(model).toHaveValue('off');
+  await expect(ui.locator('.provs .hint')).toHaveText('Rules only.'); // the chosen one's description
+  await expect(model.locator('> option')).toHaveText(['Local model (Ollama)', 'Amazon Bedrock', 'OpenAI-compatible gateway', 'Off']);
+  for (const o of await model.locator('> option').all()) await expect(o).toBeEnabled();
+  const soon = model.locator('optgroup[label="Coming soon"] option');
+  await expect(soon).toHaveText(['Anthropic subscription', 'Anthropic API', 'OpenAI', 'xAI Grok', 'Google Gemini']);
+  for (const o of await soon.all()) await expect(o).toBeDisabled();
+  await expect(ui).not.toContainText('Anthropic-compatible');
+  // A native select, so the keyboard works as anywhere; the choice is saved, its description and fields show, and the
+  // redraw keeps focus on it.
+  await model.focus();
+  await model.selectOption('gateway');
   await expect.poll(() => fakeCalls(w)).toContainEqual({ method: 'updateSettings', args: [{ classifier: { provider: 'gateway' } }] });
+  await expect(ui.locator('.provs .hint')).toHaveText('Any server with a /chat/completions endpoint, such as LiteLLM, vLLM or LM Studio.');
+  await expect(ui.getByRole('textbox', { name: 'Base URL' })).toBeVisible();
+  await expect(model).toBeFocused();
 });
 
 test("someone on the Anthropic API sees it's coming soon, and rules only", async () => {
@@ -137,13 +145,13 @@ test("someone on the Anthropic API sees it's coming soon, and rules only", async
   const w = f.window;
   await w.locator('.side').getByRole('button', { name: 'Model settings: rules only' }).click();
   await expect(modal(w).locator('.asks-ui')).toContainText('The Anthropic API is coming soon, so ask detection is rules only for now.');
-  await expect(modal(w).getByRole('radio', { name: /^Anthropic API/ })).toBeChecked();
+  await expect(modal(w).getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('anthropic');
 });
 
 test('the gateway takes an http(s) URL, a model and a key; the key is saved once and never shown again', async () => {
   f = await launchFake(fixture({ provider: 'gateway', baseUrl: 'http://localhost:4000/v1' }, { secrets: { bedrock: false, gateway: false } }));
   const w = f.window;
-  await w.locator('.side').getByRole('button', { name: 'Model settings', exact: true }).click();
+  await openSettings(w, 'Model settings');
   const ui = modal(w).locator('.asks-ui');
   await expect(ui).toContainText('Add the model name.');
   const url = ui.getByRole('textbox', { name: 'Base URL' });
@@ -181,7 +189,7 @@ test('Bedrock says what it signs in with: a profile from Claude Code, then a sav
     fixture({ provider: 'bedrock', region: 'us-west-2' }, { secrets: { bedrock: false, gateway: false }, bedrockAuth: { using: 'profile', profile: 'work', fromClaude: true } })
   );
   const w = f.window;
-  await w.locator('.side').getByRole('button', { name: 'Model settings', exact: true }).click();
+  await openSettings(w, 'Model settings');
   const ui = modal(w).locator('.asks-ui');
   await expect(ui.locator('.line.using')).toHaveText("Signing in with the AWS profile work, from Claude Code's settings.json.");
   await expect(ui.getByRole('textbox', { name: 'Region' })).toHaveValue('us-west-2');
@@ -195,7 +203,7 @@ test('Bedrock says what it signs in with: a profile from Claude Code, then a sav
 
   await f.close();
   f = await launchFake(fixture({ provider: 'bedrock' }, { bedrockAuth: { using: 'none' } }));
-  await f.window.locator('.side').getByRole('button', { name: 'Model settings', exact: true }).click();
+  await openSettings(f.window, 'Model settings');
   await expect(modal(f.window).locator('.asks-ui .line.need')).toHaveText('Add a Bedrock API key or an AWS profile. Until then, ask detection is rules only.');
 });
 
@@ -211,4 +219,60 @@ test('Esc while recording a shortcut cancels the recording, not the modal', asyn
   await w.keyboard.press('Escape');
   await expect(modal(w).locator('.kb-row.rec')).toHaveCount(0);
   await expect(modal(w)).toBeVisible();
+});
+
+// The screens redraw from each Snapshot; a change must not put the screen back at the top or drop focus.
+test('changing a setting keeps the screen where it was scrolled, and focus on the control', async () => {
+  f = await launchFake(fixture({ provider: 'off' }));
+  const w = f.window;
+  await w.setViewportSize({ width: 1100, height: 520 }); // short, so Notifications scrolls
+  await openSettings(w, 'Notifications');
+  const body = modal(w).locator('.spane .nset');
+  const host = modal(w).locator('.nset input[data-quiet="on"]'); // Quiet hours, below the event table
+  await host.scrollIntoViewIfNeeded();
+  const top = await body.evaluate((e) => e.scrollTop);
+  expect(top).toBeGreaterThan(0);
+  const before = (await fakeCalls(w)).length;
+  await host.click();
+  await expect.poll(async () => (await fakeCalls(w)).length).toBeGreaterThan(before);
+  await w.waitForTimeout(300); // the Snapshot back, and the redraw
+  expect(await body.evaluate((e) => e.scrollTop)).toBe(top);
+  await expect(modal(w).locator('.nset input[data-quiet="on"]')).toBeFocused();
+  const every = modal(w).getByRole('combobox', { name: 'Reminder interval' });
+  await every.scrollIntoViewIfNeeded();
+  const top2 = await body.evaluate((e) => e.scrollTop);
+  expect(top2).toBeGreaterThan(0);
+  await every.focus();
+  await every.selectOption('60');
+  await expect.poll(() => fakeCalls(w)).toContainEqual({ method: 'updateSettings', args: [{ notify: { reminderEveryMin: 60 } }] });
+  await w.waitForTimeout(300);
+  expect(await body.evaluate((e) => e.scrollTop)).toBe(top2);
+  await expect(modal(w).getByRole('combobox', { name: 'Reminder interval' })).toBeFocused();
+
+  // All settings, the same.
+  await openSettings(w, 'All settings');
+  const list = modal(w).locator('.aset');
+  const sound = modal(w).locator('.arow[data-id="notify.soundsOn"] input[type=checkbox]');
+  await sound.scrollIntoViewIfNeeded();
+  const top3 = await list.evaluate((e) => e.scrollTop);
+  expect(top3).toBeGreaterThan(0);
+  await sound.click();
+  await expect.poll(() => fakeCalls(w)).toContainEqual({ method: 'updateSettings', args: [{ notify: { soundsOn: false } }] });
+  await w.waitForTimeout(300);
+  expect(await list.evaluate((e) => e.scrollTop)).toBe(top3);
+  await expect(modal(w).locator('.arow[data-id="notify.soundsOn"] input[type=checkbox]')).toBeFocused();
+});
+
+test('Settings → Claude settings shows its header and the editor, at full height', async () => {
+  f = await launchFake();
+  const w = f.window;
+  const errors: string[] = [];
+  w.on('pageerror', (e) => errors.push(String(e)));
+  await openSettings(w, 'Claude settings');
+  await expect(title(w)).toHaveText('Claude settings');
+  const ed = modal(w).locator('.cs-ed .monaco-editor');
+  await expect(ed).toBeVisible();
+  await expect.poll(async () => (await ed.boundingBox())?.height ?? 0).toBeGreaterThan(300); // it was 5 px
+  await expect(modal(w).locator('.cs-ed .view-lines')).toContainText('{');
+  expect(errors).toEqual([]);
 });

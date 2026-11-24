@@ -2,14 +2,14 @@
 // command instead of running it. Runs scripts/ship.sh for real in a throwaway git repo (a copy of the script and a
 // package.json), so the git checks see real git. HOME is a temp dir. No mocks; nothing is built, pushed or released.
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// Every test runs git and bash several times over (a throwaway repo, then the script); on a busy Mac that takes
-// well over vitest's 5 s default.
-vi.setConfig({ testTimeout: 60_000 });
+// Every test runs git and bash several times over (a throwaway repo, then the script); on a busy Mac (load in the
+// hundreds) that takes well over vitest's 5 s default, and over a minute.
+vi.setConfig({ testTimeout: 300_000 });
 
 const SCRIPT = path.resolve(__dirname, '../../../scripts/ship.sh');
 const dirs: string[] = [];
@@ -42,14 +42,52 @@ function repo(): string {
   return dir;
 }
 
-function ship(dir: string, args: string[], env: Record<string, string> = {}) {
-  const base = { ...process.env, ...GIT_ENV, HOME: tmp() };
+function shipEnv(env: Record<string, string>): NodeJS.ProcessEnv {
+  const base: NodeJS.ProcessEnv = { ...process.env, ...GIT_ENV, HOME: tmp() };
   delete base.SWITCHBOARD_SIGN_IDENTITY;
   delete base.SWITCHBOARD_NOTARY_PROFILE;
   delete base.npm_config_dry_run;
-  const r = spawnSync('bash', [path.join(dir, 'scripts/ship.sh'), ...args], { cwd: dir, env: { ...base, ...env }, encoding: 'utf8' });
+  return { ...base, ...env };
+}
+
+function ship(dir: string, args: string[], env: Record<string, string> = {}) {
+  const r = spawnSync('bash', [path.join(dir, 'scripts/ship.sh'), ...args], { cwd: dir, env: shipEnv(env), encoding: 'utf8' });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
+
+// The script running in the background, so a test can wait for a line, change the world, then wait for the next.
+function shipRunning(dir: string, args: string[], env: Record<string, string> = {}) {
+  const child = spawn('bash', [path.join(dir, 'scripts/ship.sh'), ...args], { cwd: dir, env: shipEnv(env) });
+  let out = '';
+  child.stdout.on('data', (d) => (out += d));
+  child.stderr.on('data', (d) => (out += d));
+  const done = new Promise<number | null>((resolve) => child.on('close', resolve));
+  // Waits for a line matching re; fails with the output so far if the script exits first or 240 s pass.
+  const until = async (re: RegExp) => {
+    const deadline = Date.now() + 240_000;
+    while (!re.test(out)) {
+      if (child.exitCode !== null) throw new Error(`exited before ${re}: ${out}`);
+      if (Date.now() > deadline) throw new Error(`no ${re} after 240 s: ${out}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+  return { out: () => out, done, until };
+}
+
+// A process that lives until the test ends it, standing in for another upload. It isn't this process's child (sh
+// starts it and exits), so it's reaped by launchd, not left a zombie that looks alive.
+const holders: number[] = [];
+function holder(): string {
+  const pid = Number(spawnSync('sh', ['-c', 'sleep 600 >/dev/null 2>&1 & echo $!'], { encoding: 'utf8' }).stdout.trim());
+  holders.push(pid);
+  return String(pid);
+}
+function end(pid: string) {
+  try { process.kill(Number(pid)); } catch { /* already gone */ }
+}
+afterEach(() => {
+  for (const pid of holders.splice(0)) end(String(pid));
+});
 
 describe('ship.sh release --dry-run', () => {
   test('the notes are the changelog entry, then how to install and the first open of an unsigned app', () => {
@@ -117,48 +155,149 @@ describe('ship.sh release --dry-run', () => {
   });
 });
 
-// The upload a ship starts in the background (--upload <version>), run for real with gh as a logging stub on PATH.
+// The upload a ship starts in the background (--upload <version>), run for real with gh as a stub on PATH that logs its
+// arguments and keeps the release's state (none, draft, published) in a file.
 describe('ship.sh --upload', () => {
-  // GH_DRAFT, when set, is what `gh release view --json isDraft` answers; unset, the release isn't there.
-  function stubs(dir: string): { env: Record<string, string>; log: string; home: string } {
+  function stubs(dir: string, state = ''): { env: Record<string, string>; log: string; home: string; calls: () => string[] } {
     const bin = path.join(dir, '.bin');
     const log = path.join(dir, 'gh.log');
+    const st = path.join(dir, 'gh.state');
+    const fails = path.join(dir, 'gh.fails');
     fs.mkdirSync(bin);
-    fs.appendFileSync(path.join(dir, '.git/info/exclude'), '.bin/\ngh.log\n');
-    const gh = ['#!/bin/sh', `echo "$*" >> "${log}"`, 'case "$1 $2" in', '  "release view") [ -n "$GH_DRAFT" ] || exit 1; echo "$GH_DRAFT" ;;', "  \"release list\") printf 'v0.9.0\\nv0.10.0\\nv0.1.0\\n' ;;", 'esac', 'exit 0', ''];
+    fs.appendFileSync(path.join(dir, '.git/info/exclude'), '.bin/\ngh.*\n');
+    if (state) fs.writeFileSync(st, state);
+    // GH_ASSETS: the draft's assets as "name state size" lines. GH_PUBLISHED: the published tags.
+    // GH_FAIL_UPLOADS: how many `gh release upload` calls fail (as a dropped network does) before they work.
+    const gh = [
+      '#!/bin/sh',
+      `echo "$*" >> "${log}"`,
+      'case "$1 $2" in',
+      `  "release view") st=$(cat "${st}" 2>/dev/null); [ -n "$st" ] || { echo "release not found" >&2; exit 1; }`,
+      '    case "$*" in *isDraft*) [ "$st" = published ] && echo false || echo true ;; *assets*) printf "%s" "$GH_ASSETS" ;; esac ;;',
+      `  "release create") echo draft > "${st}" ;;`,
+      `  "release upload") n=$(cat "${fails}" 2>/dev/null || echo 0); if [ "$n" -lt "\${GH_FAIL_UPLOADS:-0}" ]; then echo $((n + 1)) > "${fails}"; echo "HTTP 408: Upload body timed out" >&2; exit 1; fi ;;`,
+      `  "release edit") case "$*" in *--draft=false*) echo published > "${st}" ;; esac ;;`,
+      '  "release list") printf "%s\\n" ${GH_PUBLISHED:-v0.9.0 v0.10.0 v0.1.0} ;;',
+      'esac',
+      'exit 0',
+      ''
+    ];
     fs.writeFileSync(path.join(bin, 'gh'), gh.join('\n'), { mode: 0o755 });
+    fs.mkdirSync(path.join(dir, 'dist'));
+    for (const ext of ['dmg', 'zip']) fs.writeFileSync(path.join(dir, `dist/Switchboard-0.1.0-arm64.${ext}`), 'x');
     const home = tmp();
-    return { env: { PATH: `${bin}:${process.env.PATH}`, HOME: home }, log, home };
+    const calls = () => fs.readFileSync(log, 'utf8').trim().split('\n');
+    return { env: { PATH: `${bin}:${process.env.PATH}`, HOME: home, SWITCHBOARD_UPLOAD_PAUSE: '0' }, log, home, calls };
   }
 
-  test('creates the release without marking it latest, then marks the highest published release latest', () => {
+  test('makes a draft, uploads the DMG then the zip, publishes it unmarked, then marks the highest release latest', () => {
     const dir = repo();
-    const { env, log } = stubs(dir);
+    const { env, calls } = stubs(dir);
     const r = ship(dir, ['--upload', '0.1.0'], env);
     expect(r.code).toBe(0);
-    const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
-    expect(calls[0]).toMatch(/^release view v0\.1\.0 /);
-    expect(calls[1]).toMatch(/^release create v0\.1\.0 dist\/Switchboard-0\.1\.0-arm64\.dmg dist\/Switchboard-0\.1\.0-arm64\.zip .*--latest=false$/);
-    expect(calls[2]).toMatch(/^release list /);
-    expect(calls[3]).toMatch(/^release edit v0\.10\.0 .*--latest$/);
+    const c = calls();
+    expect(c[0]).toMatch(/^release view v0\.1\.0 .*--json isDraft/);
+    expect(c[1]).toMatch(/^release create v0\.1\.0 -R wpsmith\/switchboard --draft --verify-tag --title Switchboard 0\.1\.0 --notes-file \S+release-0\.1\.0\.notes\.md$/);
+    expect(c.filter((l) => l.startsWith('release upload'))).toEqual([
+      'release upload v0.1.0 dist/Switchboard-0.1.0-arm64.dmg -R wpsmith/switchboard --clobber',
+      'release upload v0.1.0 dist/Switchboard-0.1.0-arm64.zip -R wpsmith/switchboard --clobber'
+    ]);
+    expect(c).toContainEqual(expect.stringMatching(/^release edit v0\.1\.0 .*--draft=false --latest=false/));
+    expect(c.at(-1)).toMatch(/^release edit v0\.10\.0 .*--latest$/);
     expect(r.out).toMatch(/released v0\.1\.0; latest is v0\.10\.0/);
   });
 
-  test('a draft a failed upload left is deleted and made again; a published release is left alone', () => {
+  test('a failed upload is tried again; one that keeps failing gives up with the retry command', () => {
+    const dir = repo();
+    const { env, calls } = stubs(dir);
+    let r = ship(dir, ['--upload', '0.1.0'], { ...env, GH_FAIL_UPLOADS: '2' });
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/try 1 of 5 failed; trying again in 0 s/);
+    expect(calls().filter((l) => l.startsWith('release upload')).length).toBe(4);
+    const again = repo();
+    const s = stubs(again);
+    r = ship(again, ['--upload', '0.1.0'], { ...s.env, GH_FAIL_UPLOADS: '99', SWITCHBOARD_UPLOAD_TRIES: '3' });
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/uploading dist\/Switchboard-0\.1\.0-arm64\.dmg failed; retry with: npm run ship -- --release-only 0\.1\.0/);
+    expect(s.calls().filter((l) => l.startsWith('release upload')).length).toBe(3);
+    expect(s.calls().some((l) => /--draft=false/.test(l))).toBe(false);
+  });
+
+  test('a draft a failed upload left is carried on, not made again; a published release is left alone', () => {
+    const dir = repo();
+    const { env, calls } = stubs(dir, 'draft');
+    expect(ship(dir, ['--upload', '0.1.0'], env).code).toBe(0);
+    expect(calls().some((l) => /^release (create|delete)/.test(l))).toBe(false);
+    expect(calls()).toContainEqual(expect.stringMatching(/^release edit v0\.1\.0 .*--draft=false/));
+    const done = repo();
+    const s = stubs(done, 'published');
+    const r = ship(done, ['--upload', '0.1.0'], s.env);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('already published; leaving it');
+    expect(s.calls().some((l) => /^release (create|upload)|--draft=false/.test(l))).toBe(false);
+  });
+
+  test('uploads run one at a time: one waits while another version is uploading', async () => {
+    const dir = repo();
+    const { env, home } = stubs(dir);
+    const queue = path.join(home, 'Library/Logs/Switchboard/upload.lock');
+    fs.mkdirSync(queue, { recursive: true });
+    const ahead = holder();
+    fs.writeFileSync(path.join(queue, 'pid'), ahead);
+    fs.writeFileSync(path.join(queue, 'version'), 'v0.0.5');
+    const run = shipRunning(dir, ['--upload', '0.1.0'], { ...env, SWITCHBOARD_QUEUE_POLL: '0.1' });
+    await run.until(/queued behind v0\.0\.5$/m);
+    expect(run.out()).not.toMatch(/uploading v0\.1\.0/);
+    end(ahead);
+    expect(await run.done).toBe(0);
+    expect(run.out()).toMatch(/queued behind v0\.0\.5\n.*uploading v0\.1\.0/s);
+    expect(fs.existsSync(queue)).toBe(false);
+  });
+
+  test('the newest waiting version goes first: an older one waits for a newer waiter as well as the running upload', async () => {
+    const dir = repo();
+    const { env, home } = stubs(dir);
+    const logs = path.join(home, 'Library/Logs/Switchboard');
+    fs.mkdirSync(path.join(logs, 'upload.lock'), { recursive: true });
+    const running = holder();
+    fs.writeFileSync(path.join(logs, 'upload.lock/pid'), running);
+    fs.writeFileSync(path.join(logs, 'upload.lock/version'), 'v0.0.5');
+    fs.mkdirSync(path.join(logs, 'upload-queue'));
+    const newer = holder();
+    fs.writeFileSync(path.join(logs, 'upload-queue/0.2.0'), newer);
+    const run = shipRunning(dir, ['--upload', '0.1.0'], { ...env, SWITCHBOARD_QUEUE_POLL: '0.1' });
+    await run.until(/queued behind v0\.0\.5, then v0\.2\.0 \(newer\)/);
+    // The running upload ends: 0.1.0 still waits, now for the newer version alone.
+    end(running);
+    await run.until(/queued behind v0\.2\.0 \(newer\)$/m);
+    expect(run.out()).not.toMatch(/uploading v0\.1\.0/);
+    // The newer one goes away (its entry is stale now): 0.1.0's turn.
+    end(newer);
+    expect(await run.done).toBe(0);
+    expect(run.out()).toMatch(/uploading v0\.1\.0/);
+    expect(fs.readdirSync(path.join(logs, 'upload-queue'))).toEqual([]);
+  });
+
+  test('a partial asset is deleted before its upload; a complete one is not uploaded again', () => {
+    const dir = repo();
+    const { env, calls } = stubs(dir, 'draft');
+    const r = ship(dir, ['--upload', '0.1.0'], { ...env, GH_ASSETS: 'Switchboard-0.1.0-arm64.dmg starter 0\nSwitchboard-0.1.0-arm64.zip uploaded 1' });
+    expect(r.code).toBe(0);
+    const c = calls().filter((l) => /^release (delete-asset|upload)/.test(l));
+    expect(c).toEqual([
+      'release delete-asset v0.1.0 Switchboard-0.1.0-arm64.dmg -R wpsmith/switchboard --yes',
+      'release upload v0.1.0 dist/Switchboard-0.1.0-arm64.dmg -R wpsmith/switchboard --clobber'
+    ]);
+  });
+
+  test("an upload whose DMG or zip is gone from dist/ says so and how to rebuild, touching nothing", () => {
     const dir = repo();
     const { env, log } = stubs(dir);
-    let r = ship(dir, ['--upload', '0.1.0'], { ...env, GH_DRAFT: 'true' });
-    expect(r.code).toBe(0);
-    let calls = fs.readFileSync(log, 'utf8').trim().split('\n');
-    expect(calls[0]).toMatch(/^release view v0\.1\.0 .*--json isDraft/);
-    expect(calls[1]).toMatch(/^release delete v0\.1\.0 -R wpsmith\/switchboard --yes$/);
-    expect(calls[2]).toMatch(/^release create v0\.1\.0 /);
-    fs.rmSync(log);
-    r = ship(dir, ['--upload', '0.1.0'], { ...env, GH_DRAFT: 'false' });
-    expect(r.code).toBe(0);
-    expect(r.out).toContain('already exists; leaving it');
-    calls = fs.readFileSync(log, 'utf8').trim().split('\n');
-    expect(calls.some((c) => /^release (create|delete)/.test(c))).toBe(false);
+    fs.rmSync(path.join(dir, 'dist/Switchboard-0.1.0-arm64.zip'));
+    const r = ship(dir, ['--upload', '0.1.0'], env);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/v0\.1\.0's DMG or zip isn't in dist\/ any more; build and release it with: npm run ship -- --no-bump/);
+    expect(fs.existsSync(log)).toBe(false);
   });
 
   test('one upload per version: a live upload of it makes another refuse, and --release-only too', () => {
@@ -171,14 +310,12 @@ describe('ship.sh --upload', () => {
     expect(r.code).not.toBe(0);
     expect(r.err).toMatch(/another upload of 0\.1\.0 \(pid \d+\) is running/);
     expect(fs.existsSync(log)).toBe(false);
-    fs.mkdirSync(path.join(dir, 'dist'));
-    for (const ext of ['dmg', 'zip']) fs.writeFileSync(path.join(dir, `dist/Switchboard-0.1.0-arm64.${ext}`), 'x');
     r = ship(dir, ['--dry-run', '--release-only'], env);
     expect(r.code).not.toBe(0);
     expect(r.err).toMatch(/an upload of v0\.1\.0 \(pid \d+\) is already running/);
   });
 
-  test('a stale lock (its pid gone) is taken over, and the lock is gone afterwards', () => {
+  test('a stale lock (its pid gone) is taken over, and the locks are gone afterwards', () => {
     const dir = repo();
     const { env, home } = stubs(dir);
     const lock = path.join(home, 'Library/Logs/Switchboard/release-0.1.0.lock');
@@ -186,6 +323,7 @@ describe('ship.sh --upload', () => {
     fs.writeFileSync(path.join(lock, 'pid'), '999999');
     expect(ship(dir, ['--upload', '0.1.0'], env).code).toBe(0);
     expect(fs.existsSync(lock)).toBe(false);
+    expect(fs.existsSync(path.join(home, 'Library/Logs/Switchboard/upload.lock'))).toBe(false);
   });
 });
 
@@ -207,5 +345,56 @@ describe('ship.sh build failing on EBADF', () => {
     expect(r.err).toContain(`curl -fsSL --create-dirs -o '${cache}/7zip@1.0.0/7zip-darwin-arm64.tar.gz' https://github.com/electron-userland/electron-builder-binaries/releases/download/7zip@1.0.0/7zip-darwin-arm64.tar.gz`);
     expect(r.err).toMatch(/dmg-builder@[\d.]+\/dmgbuild-bundle-arm64-[0-9a-f]+\.tar\.gz/);
     expect(r.err).toMatch(/the build failed/);
+  });
+});
+
+describe('ship.sh --release-pending', () => {
+  function tagged(): { dir: string; env: Record<string, string> } {
+    const dir = repo();
+    const git = (...a: string[]) => spawnSync('git', a, { cwd: dir, env: { ...process.env, ...GIT_ENV } });
+    for (const v of ['0.1.0', '0.2.0', '0.3.0']) {
+      git('commit', '-q', '--allow-empty', '-m', `chore: version ${v}`);
+      git('tag', '-a', `v${v}`, '-m', `Switchboard ${v}`);
+    }
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', version: '0.3.0' }));
+    git('commit', '-q', '-am', 'later');
+    fs.mkdirSync(path.join(dir, 'dist'));
+    for (const v of ['0.1.0', '0.2.0']) for (const ext of ['dmg', 'zip']) fs.writeFileSync(path.join(dir, `dist/Switchboard-${v}-arm64.${ext}`), 'x');
+    const bin = path.join(dir, '.bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\n[ "$1 $2" = "release list" ] && printf "%s\\n" $GH_PUBLISHED\nexit 0\n', { mode: 0o755 });
+    return { dir, env: { PATH: `${bin}:${process.env.PATH}` } };
+  }
+  const sha = (dir: string, tag: string) => spawnSync('git', ['rev-parse', '--short', `${tag}^{commit}`], { cwd: dir, encoding: 'utf8' }).stdout.trim();
+
+  test('finds the tags without a published release, oldest first, and skips those whose files are gone with how to rebuild', () => {
+    const { dir, env } = tagged();
+    const r = ship(dir, ['--dry-run', '--release-pending'], { ...env, GH_PUBLISHED: 'v0.1.0' });
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`pending: v0.2.0 (${sha(dir, 'v0.2.0')})`);
+    // v0.3.0 is the current version, so its rebuild is a ship.
+    expect(r.out).toContain(`skipping v0.3.0 (${sha(dir, 'v0.3.0')}): its DMG or zip isn't in dist/; build and release it with: npm run ship -- --no-bump`);
+    expect(r.out).toMatch(/^env -u GITHUB_TOKEN git .* push -q https:\/\/github\.com\/wpsmith\/switchboard\.git v0\.2\.0$/m);
+    expect(r.out).toContain('would upload 0.2.0 in the background, one at a time, newest first');
+    expect(r.out).not.toMatch(/pending: v0\.1\.0/);
+  });
+
+  test('lists the pending versions newest first', () => {
+    const { dir, env } = tagged();
+    const r = ship(dir, ['--dry-run', '--release-pending'], { ...env, GH_PUBLISHED: '' });
+    expect(r.out.indexOf('pending: v0.2.0')).toBeGreaterThan(-1);
+    expect(r.out.indexOf('pending: v0.2.0')).toBeLessThan(r.out.indexOf('pending: v0.1.0'));
+    expect(r.out).toContain('would upload 0.2.0 0.1.0 in the background');
+  });
+
+  test('an older version with no files gets the worktree rebuild; with nothing pending it says so', () => {
+    const { dir, env } = tagged();
+    fs.rmSync(path.join(dir, 'dist/Switchboard-0.2.0-arm64.dmg'));
+    let r = ship(dir, ['--dry-run', '--release-pending'], { ...env, GH_PUBLISHED: 'v0.1.0 v0.3.0' });
+    expect(r.out).toContain('git worktree add /tmp/switchboard-v0.2.0 v0.2.0');
+    expect(r.out).toContain('nothing to release');
+    r = ship(dir, ['--dry-run', '--release-pending'], { ...env, GH_PUBLISHED: 'v0.1.0 v0.2.0 v0.3.0' });
+    expect(r.out).toContain('nothing to release');
+    expect(r.out).not.toMatch(/push|skipping/);
   });
 });

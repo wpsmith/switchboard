@@ -36,7 +36,7 @@ export async function launchFake(fixture = FIXTURE, extraArgs: string[] = [], ex
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-'));
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith('SWITCHBOARD_')) env[k] = v;
-  Object.assign(env, { SWITCHBOARD_BACKGROUND: '1', SWITCHBOARD_FAKE: fixture, SWITCHBOARD_DATA_DIR: dataDir, PATH: `${STUBS}:${process.env.PATH ?? ''}` }, extraEnv);
+  Object.assign(env, { SWITCHBOARD_BACKGROUND: '1', SWITCHBOARD_SEARCH: '1', SWITCHBOARD_FAKE: fixture, SWITCHBOARD_DATA_DIR: dataDir, PATH: `${STUBS}:${process.env.PATH ?? ''}` }, extraEnv);
   const app = await electron.launch({ args: [...extraArgs, path.join(REPO, 'out/main/index.js')], cwd: REPO, env });
   const window = await app.firstWindow();
   await window.waitForLoadState('domcontentloaded');
@@ -76,3 +76,10 @@ export type FakeCall = { method: string; args: unknown[] };
 /** Every call the window made to FakeCore, in order. */
 export const fakeCalls = (w: Page): Promise<FakeCall[]> =>
   w.evaluate(() => (window as unknown as { inbox: { __calls(): Promise<FakeCall[]> } }).inbox.__calls());
+
+/** Opens Settings with the title bar's gear, on `screen` (a name in its list): the sidebar has no settings links. */
+export async function openSettings(w: Page, screen = 'All settings'): Promise<void> {
+  const modal = w.getByRole('dialog', { name: 'Settings' });
+  if (!(await modal.isVisible())) await w.locator('.bar .gear').click();
+  await modal.getByRole('navigation', { name: 'Settings screens' }).getByRole('button', { name: screen, exact: true }).click();
+}

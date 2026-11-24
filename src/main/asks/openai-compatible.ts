@@ -6,8 +6,19 @@
 // lenient JSON reading takes the answer.
 import type { MessagesClient } from './classifier';
 
+/**
+ * Where the request goes: `/chat/completions` under the base as given (`https://host/v1`, `https://host/openai`), or
+ * under `/v1` for a bare origin (`https://host`), the path every OpenAI-compatible server answers on. A query stays last.
+ */
+export function chatUrl(baseUrl: string): string {
+  const u = new URL(baseUrl.trim());
+  return `${u.origin}${u.pathname.replace(/\/+$/, '') || '/v1'}/chat/completions${u.search}`;
+}
+
 export function openAiCompatible(baseUrl: string, apiKey?: string): MessagesClient {
-  const url = `${baseUrl.trim().replace(/\/+$/, '')}/chat/completions`;
+  const url = chatUrl(baseUrl);
+  // A server that echoes the request back in an error must not put the key in a log or a thrown message.
+  const redact = (s: string) => (apiKey ? s.split(apiKey).join('[key]') : s);
   let extrasOk = true; // until the server says otherwise
   const post = (body: unknown, signal?: AbortSignal) =>
     fetch(url, {
@@ -34,8 +45,8 @@ export function openAiCompatible(baseUrl: string, apiKey?: string): MessagesClie
           extrasOk = false;
           res = await post(body, options?.signal);
         }
-        // The status and the server's message, which never holds the key (it isn't in the body).
-        if (!res.ok) throw new Error(`The gateway answered ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
+        // The status and the server's message, with the key taken out should the server have echoed it.
+        if (!res.ok) throw new Error(`The gateway answered ${res.status}: ${redact(await res.text().catch(() => '')).slice(0, 300)}`);
         const choice = ((await res.json()) as { choices?: { message?: { content?: unknown }; finish_reason?: string }[] }).choices?.[0];
         const text = typeof choice?.message?.content === 'string' ? choice.message.content : '';
         return { content: [{ type: 'text', text }], stop_reason: choice?.finish_reason === 'content_filter' ? 'refusal' : 'end_turn' };

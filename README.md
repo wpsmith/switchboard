@@ -95,6 +95,12 @@ e2e and acceptance harnesses or stubs), or when a changed file matches no rule i
 through the shared gate lock (`/tmp/sb-gate-lock.sh`) when it exists. A new spec, or a new file under `src/`,
 needs a rule in the map: `tests/unit/test-impact.test.ts` fails until it has one.
 
+A failing integration, e2e or acceptance test gets one retry, because a busy Mac fails a few on load alone. Unit
+tests, the typecheck and the build get none. A pass on the retry counts as a pass, but the run ends with a
+`FLAKY:` list of every test that needed it, and a full pass writes that list to
+`.superpowers/last-full-gate-flaky`, beside the record (empty when nothing was flaky). A test that keeps showing
+up there is a real bug to fix, not noise.
+
 The rule for merges to `main`: run `test:impact` for each merge, and a full run (`test:full`, or a
 `test:impact` that escalated) at least every 5th version and whenever `test:impact` escalates. A full run
 that passes is recorded in `.superpowers/last-full-gate` of the main checkout (git-ignored). `npm run ship`
@@ -110,6 +116,7 @@ merge, run this from a clean `main` (`npm run release` is the same command):
 npm run ship                     # 0.1.0 -> 0.2.0: tag, build, install in /Applications, release
 npm run ship -- --no-bump        # build, install and release the current version
 npm run ship -- --release-only [<version>]  # push and release a version (default: the current one) from dist/
+npm run ship -- --release-pending          # release every tag that has no published release, newest first
 npm run ship -- --dry-run        # print every step without running any
 ```
 
@@ -128,8 +135,11 @@ The script:
 6. pushes `main` and the tag, then starts the upload of the GitHub release with both files in the
    background and returns, so the next merge doesn't wait on it (the upload can take most of an hour). Its
    log is `~/Library/Logs/Switchboard/release-<version>.log`; its notes are the changelog entry and how to
-   install. One upload per version runs at a time, a release that already exists is left alone, and when
-   it finishes the highest published version is marked latest.
+   install. Uploads run one at a time, the newest waiting version first (so the updater gets the current
+   build soonest; older ones fill in after). Each makes a
+   draft, uploads the DMG and then the zip, retrying each step up to 5 times with growing pauses (1, 4, 9 and
+   16 minutes), then publishes the release. A draft left by a failed upload is carried on from where it
+   stopped, a published release is left alone, and the highest published version is marked latest.
 
 If the push or the upload fails, the installed app stays, and `npm run ship -- --release-only <version>`
 (printed with the failure) publishes that version later without making a new one. If the build fails with

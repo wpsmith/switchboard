@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'ele
 import { CHANNELS, CLAUDE_CHANNELS, CLAUDE_EVENT_CHANNEL, NAVIGATE_CHANNEL, REVIEW_CHANNELS, RUN_COMMAND_CHANNEL, type ClaudeEvent, type InboxApi, type NavigateTo } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
 import type { Snapshot } from '../shared/types';
+import type { SearchEvent } from '../shared/search';
 
 // The palette (colour palettes spec 5.4): inserted before the page parses, so it never paints in the wrong one.
 // 'appearance:css' is APPEARANCE_CHANNEL, spelled out: a preload can't share a chunk.
@@ -19,6 +20,11 @@ api.onSnapshot = (cb: (s: Snapshot) => void) => {
   const h = (_e: IpcRendererEvent, s: Snapshot) => cb(s);
   ipcRenderer.on(CHANNELS.onSnapshot, h);
   return () => ipcRenderer.off(CHANNELS.onSnapshot, h);
+};
+api.onSearchEvent = (cb: (e: SearchEvent) => void) => {
+  const h = (_e: IpcRendererEvent, e: SearchEvent) => cb(e);
+  ipcRenderer.on(CHANNELS.onSearchEvent, h);
+  return () => ipcRenderer.off(CHANNELS.onSearchEvent, h);
 };
 api.onNavigate = (cb: (v: NavigateTo) => void) => {
   const h = (_e: IpcRendererEvent, v: NavigateTo) => cb(v);

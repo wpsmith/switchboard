@@ -17,13 +17,13 @@ const PROVIDERS: [Settings['classifier']['provider'], string, string][] = [
   ['gateway', 'OpenAI-compatible gateway', 'Any server with a /chat/completions endpoint, such as LiteLLM, vLLM or LM Studio.'],
   ['off', 'Off', 'Rules only.']
 ];
-/** Listed so they can be seen, but not built yet: disabled, with no client behind them. */
-const SOON: [string, string][] = [
-  ['Anthropic subscription', 'Sign in with your claude.ai account.'],
-  ['Anthropic API', 'An Anthropic API key.'],
-  ['OpenAI', 'An OpenAI API key.'],
-  ['xAI Grok', 'An xAI API key.'],
-  ['Google Gemini', 'A Gemini API key.']
+/** Listed so they can be seen, but not built yet: disabled, with no client behind them. 'anthropic' is the one a settings file may already name. */
+const SOON: [string, string, string][] = [
+  ['soon:subscription', 'Anthropic subscription', 'Sign in with your claude.ai account.'],
+  ['anthropic', 'Anthropic API', 'An Anthropic API key.'],
+  ['soon:openai', 'OpenAI', 'An OpenAI API key.'],
+  ['soon:grok', 'xAI Grok', 'An xAI API key.'],
+  ['soon:gemini', 'Google Gemini', 'A Gemini API key.']
 ];
 const replacing = new Set<SecretName>(); // keys whose Replace was clicked: their field shows again
 
@@ -87,13 +87,13 @@ function picker(ms: ModelSetup, cfg: Settings['classifier']): string {
 }
 
 /**
- * Sets `el`'s HTML only when it changed. Across a redraw it keeps the focused field (its text and caret, or which
- * radio), and what's typed in a key field, which the HTML never holds.
+ * Sets `el`'s HTML only when it changed. Across a redraw it keeps the focused field (its text and caret), and what's
+ * typed in a key field, which the HTML never holds.
  */
 function put(el: HTMLElement, html: string): void {
   if (el.dataset.html === html) return;
   const f = document.activeElement as HTMLInputElement | null;
-  const had = f?.name && el.contains(f) ? { name: f.name, value: f.value, radio: f.type === 'radio', at: f.type === 'radio' ? null : f.selectionStart } : null;
+  const had = f?.name && el.contains(f) ? { name: f.name, value: f.value, at: f instanceof HTMLInputElement ? f.selectionStart : null } : null;
   const keys = [...el.querySelectorAll<HTMLInputElement>('input[type=password]')].map((i) => [i.name, i.value] as const);
   el.innerHTML = html;
   el.dataset.html = html;
@@ -102,11 +102,11 @@ function put(el: HTMLElement, html: string): void {
     if (i) i.value = value;
   }
   if (!had) return;
-  const again = el.querySelector<HTMLInputElement>(had.radio ? `input[name="${had.name}"][value="${CSS.escape(had.value)}"]` : `input[name="${had.name}"]`);
+  const again = el.querySelector<HTMLInputElement>(`[name="${had.name}"]`);
   if (!again) return;
-  if (!had.radio) again.value = had.value;
+  if (again instanceof HTMLInputElement) again.value = had.value; // a select shows the saved choice
   again.focus();
-  if (had.at !== null) again.setSelectionRange(had.at, had.at);
+  if (had.at !== null && again instanceof HTMLInputElement) again.setSelectionRange(had.at, had.at);
 }
 
 /** A key field, or "Saved" with Replace and Clear once a key is saved. */
@@ -151,10 +151,8 @@ registerView('asks', (root) => {
       <div class="nset asks-ui"></div>`;
     void window.inbox.checkModels().catch(console.error);
   }
-  const radio = (v: string, label: string, hint: string, on: boolean, soon = false): string =>
-    `<label class="prov${soon ? ' soon' : ''}"><input type="radio" name="provider" value="${esc(v)}" ${on ? 'checked' : ''} ${soon ? 'disabled' : ''}><span class="pt"><b>${esc(label)}</b><span class="hint">${esc(hint)}</span></span>${
-      soon ? '<span class="soontag">Coming soon</span>' : ''
-    }</label>`;
+  const opt = (v: string, label: string, soon = false): string => `<option value="${esc(v)}" ${v === cfg.provider ? 'selected' : ''} ${soon ? 'disabled' : ''}>${esc(label)}</option>`;
+  const about = [...PROVIDERS, ...SOON].find(([v]) => v === cfg.provider)?.[2] ?? '';
   const status =
     cfg.provider === 'anthropic'
       ? 'The Anthropic API is coming soon, so ask detection is rules only for now. Choose another model above.'
@@ -163,8 +161,9 @@ registerView('asks', (root) => {
         : snap.classifierModel?.includes('haiku-4-5')
           ? "Using Claude Haiku 4.5 (5.5 isn't available on this account)."
           : 'The model is answering.';
-  let h = `<fieldset class="provs"><legend>Model</legend>${PROVIDERS.map(([v, l, hint]) => radio(v, l, hint, v === cfg.provider)).join('')}
-    <div class="soonh" aria-hidden="true">Coming soon</div>${SOON.map(([l, hint]) => radio(`soon:${l}`, l, hint, l === 'Anthropic API' && cfg.provider === 'anthropic', true)).join('')}</fieldset>
+  let h = `<div class="provs"><label class="line">Model <select name="provider">${PROVIDERS.map(([v, l]) => opt(v, l)).join('')}<optgroup label="Coming soon">${SOON.map(([v, l]) =>
+    opt(v, l, true)
+  ).join('')}</optgroup></select></label><span class="hint">${esc(about)}</span></div>
     <div class="line${cfg.provider === 'anthropic' ? ' need' : ''}" role="status">${status}</div>
     <span class="hint">The text of agent messages goes to the model; your own messages and tool output never do.</span>`;
   if (cfg.provider === 'bedrock') h += bedrockPart(snap, cfg);

@@ -172,7 +172,7 @@
       "accept": ["tests/acceptance/harness.accept.spec.ts", "tests/acceptance/stage2.accept.spec.ts"]
     },
     { "files": ["scripts/ship.sh"], "unit": ["tests/unit/ship.test.ts", "tests/unit/update/release.test.ts"] },
-    { "files": ["scripts/test-impact.mjs", "tests/impact-map.json"], "unit": ["tests/unit/test-impact.test.ts"] },
+    { "files": ["scripts/test-impact.mjs", "scripts/flaky-reporter.mjs", "tests/impact-map.json"], "unit": ["tests/unit/test-impact.test.ts", "tests/unit/flaky-gate.test.ts"] },
     { "files": ["tests/helpers/**", "tests/unit/**", "tests/integration/*.ts"], "_note": "test helpers: vitest related finds the tests that import them" },
     { "files": ["tests/fixtures/**"], "unit": "all", "_note": "unit tests read fixtures by name, so vitest related can't see them" },
     { "files": ["tests/fixtures/snapshot-core.json"], "int": ["tests/integration/cli.int.test.ts"], "e2e": "all" },
@@ -186,6 +186,11 @@
       "files": ["tests/integration/harness/**"],
       "int": "all", "accept": ["tests/acceptance/harness-remote.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts"]
     },
-    { "files": ["build/icon*", "scripts/make-icon.mjs", "scripts/eval-classifier.ts", "scripts/retag-versions.sh", "LICENSE", ".gitignore"], "_note": "no test covers these" }
+    { "files": ["build/icon*", "scripts/make-icon.mjs", "scripts/eval-classifier.ts", "scripts/retag-versions.sh", "LICENSE", ".gitignore"], "_note": "no test covers these" },
+    {
+      "files": ["src/shared/search-match.ts", "src/shared/search.ts", "src/main/search/**", "src/renderer/search/**"],
+      "unit": ["tests/unit/shared/search-match.test.ts", "tests/unit/shared/search.test.ts", "tests/unit/search/messages.test.ts", "tests/unit/search/service.test.ts", "tests/unit/renderer/search-state.test.ts"],
+      "accept": ["tests/acceptance/search.accept.spec.ts"]
+    }
   ]
 }

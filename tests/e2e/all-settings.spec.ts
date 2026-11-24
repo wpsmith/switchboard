@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIXTURE, launchFake, type FakeApp } from './app';
+import { FIXTURE, launchFake, type FakeApp, openSettings } from './app';
 import { BUILTIN_SETTINGS } from '../../src/main/config/schema';
 
 const BASE = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
@@ -29,14 +29,14 @@ test.afterEach(async () => {
 });
 
 async function openAll(): Promise<void> {
-  await f.window.locator('.side [data-allset]').click();
+  await openSettings(f.window);
   await expect(f.window.locator('.aset')).toBeVisible();
 }
 
-test('All settings, from the sidebar, lists every setting grouped by category', async () => {
+test('All settings, from the gear, lists every setting grouped by category', async () => {
   f = await launchFake();
   await openAll();
-  expect(await calls()).toContainEqual({ method: 'executeCommand', args: ['settings.openAll', {}] });
+  expect(await calls()).toContainEqual({ method: 'executeCommand', args: ['settings.open', {}] });
   await expect(f.window.locator('.aset [data-id]')).toHaveCount(BUILTIN_SETTINGS.length);
   const cats = [...new Set(BUILTIN_SETTINGS.map((s) => s.category))];
   await expect(f.window.locator('.aset h4')).toHaveText(cats);
