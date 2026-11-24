@@ -67,8 +67,38 @@
   .views button[aria-pressed="true"] { background: var(--win); color: var(--teal); box-shadow: 0 0 0 1px var(--teal), 0 1px 2px var(--tint-2); }
   .body { position: relative; display: grid; grid-template-columns: 300px minmax(0,1fr); height: 640px; }
   .side { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; display: flex; flex-direction: column; }
-  .grp { font: 600 11px var(--ui); color: var(--ink-3); padding: 14px 14px 6px; display: flex; gap: 6px; align-items: center; }
+  /* The sidebar as it is today (src/renderer/views/sidebar.ts): New session, collapsible sections, Trash collapsed */
+  .grp { font: 600 11px var(--ui); color: var(--ink-3); padding: 14px 14px 6px; display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; background: none; border: 0; cursor: pointer; }
+  .grp:hover { color: var(--ink-2); }
   .grp .cnt { background: var(--fill-2); color: var(--ink-2); border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
+  .grp > span:first-child::before { content: "▾"; display: inline-block; width: 12px; }
+  .grp[aria-expanded="false"] > span:first-child::before { content: "▸"; }
+  .grp .mst { font-weight: 500; } .grp .mst.ok { color: var(--teal); } .grp .mst.bad { color: var(--late); }
+  .side .grp ~ .grp { border-top: 1px solid var(--divider); margin-top: 6px; }
+  .newbtn { font: inherit; font-size: 12.5px; font-weight: 600; margin: 12px 14px 0; width: calc(100% - 28px); border: 1px dashed var(--off-ring); background: var(--field); border-radius: 8px; padding: 7px; color: var(--ink); }
+  .newbtn:hover { border-color: var(--teal); color: var(--teal); }
+  .item.compact { border-bottom: 0; padding: 6px 14px; }
+  .item .name.dim { font-weight: 500; }
+  .unread { background: var(--teal); color: var(--on-teal); border-radius: 999px; font-size: 10.5px; font-weight: 700; padding: 0 6px; margin-left: auto; }
+  .wclock { margin-left: auto; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 1px 8px; color: var(--wait); background: var(--wait-soft); white-space: nowrap; }
+  .trow { display: flex; align-items: center; gap: 7px; padding: 6px 14px; color: var(--ink-3); }
+  .trow .restore { margin-left: auto; font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--teal); padding: 0; }
+  .tag.rm { font-size: 10px; font-weight: 600; color: var(--ink-2); background: var(--fill-2); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  .sidetog { position: relative; width: 30px; height: 24px; margin-right: 2px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); display: grid; place-items: center; padding: 0; line-height: 0; }
+  .sidetog:hover { color: var(--ink); background: var(--tint-2); }
+  .sidetog[aria-pressed="true"] { color: var(--teal); }
+  .sidetog .sbadge { position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--wait); color: var(--on-teal); font: 700 10px/16px var(--ui); }
+  .body { transition: grid-template-columns .18s ease; }
+  .body.noside { grid-template-columns: 0 minmax(0,1fr); }
+  .body.noside .side { visibility: hidden; }
+  @media (prefers-reduced-motion: reduce) { .body { transition: none; } }
+  /* Recent searches drop over the sidebar while the empty field has focus, so nothing below it moves. */
+  .recentline { display: none; position: absolute; left: 8px; right: 8px; top: calc(100% - 4px); z-index: 5; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11px; color: var(--ink-3); padding: 6px 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 20px -10px var(--shadow); }
+  .sidefield.bottom .recentline { top: auto; bottom: calc(100% + 2px); }
+  .sidefield:focus-within .recentline.on { display: flex; }
+  .recentline button { font: inherit; font-size: 11px; border: 1px solid var(--chip-line); background: var(--field); color: var(--ink); border-radius: 999px; padding: 0 7px; }
+  .sidefield.bottom { position: sticky; bottom: 0; top: auto; border-top: 1px solid var(--line); padding-top: 8px; margin-top: auto; }
+  .sidefield.slim .field input { padding: 4px 2px; font-size: 12.5px; }
   .mono { font-family: var(--mono); font-size: 11.5px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
   .dot.busy { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
@@ -206,6 +236,7 @@
   .sidefield .field { margin: 0 0 6px; }
   .sidefield .filters { padding: 0 0 8px; }
   .side .reslist { padding: 0 4px 10px; }
+  .side .reslist:has(> .newbtn) { padding: 0; }
   .ftoggle { border: 0; background: none; color: var(--ink-3); padding: 2px 4px; border-radius: 4px; font: inherit; font-size: 11px; }
   .ftoggle[aria-pressed="true"] { color: var(--teal); background: var(--teal-soft); }
 
@@ -215,6 +246,23 @@
   .home .sum { color: var(--ink-2); font-size: 12.5px; }
   .fc { border: 1px solid var(--line); border-left: 3px solid var(--wait); border-radius: 10px; background: var(--card); padding: 9px 12px; }
   .fc .who { font-weight: 600; } .fc p { margin: 2px 0 0; color: var(--ink-2); }
+
+  /* "Before you search": three resting places for C's field, and what Esc and ⌘B do */
+  .before { margin-top: 20px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; }
+  .before h2 { font-size: 15px; margin: 0 0 4px; }
+  .before > p { margin: 0 0 12px; color: var(--ink-2); font-size: 14px; }
+  .places { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  .place { display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .place h3 { margin: 0; font-size: 13.5px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .place p { margin: 0; font-size: 13px; color: var(--ink-2); }
+  .place.rec .mini { box-shadow: 0 0 0 2px var(--teal), 0 12px 30px -16px var(--shadow); }
+  .mini { width: 300px; max-width: 100%; height: 430px; border-radius: 10px; overflow: hidden; background: var(--side); font: 13px/1.42 var(--ui); box-shadow: 0 0 0 .5px var(--edge), 0 12px 30px -16px var(--shadow); display: flex; flex-direction: column; }
+  .mini .bar { flex: none; }
+  .mini .side { flex: 1; border-right: 0; overflow: hidden; }
+  .mini .mainpeek { flex: 1; background: var(--win); display: grid; place-items: center; color: var(--ink-3); font-size: 12px; text-align: center; padding: 10px; }
+  .place .try2 { justify-self: start; }
+  .steps { margin: 14px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 14px; }
+  .steps li { margin: 4px 0; } .steps b { color: var(--ink); }
 
   /* ---- The page around the mockup ---- */
   .page { max-width: 1320px; margin: 0 auto; padding: 16px 28px 80px; }
@@ -247,6 +295,7 @@
   .qs { display: grid; gap: 12px; }
   .q { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: var(--win); }
   .q > b { display: block; margin-bottom: 4px; }
+  .q.decided { background: var(--card); border-style: dashed; }
   .q > p { margin: 0 0 6px; font-size: 13px; }
   .q label { display: flex; gap: 8px; align-items: baseline; font-size: 13.5px; padding: 2px 0; color: var(--ink); }
   .q label input { accent-color: var(--teal); }
@@ -259,7 +308,7 @@
 <body>
 <main class="page">
   <h1>Search across sessions: four directions</h1>
-  <p class="lede">A fuzzy search over every session, on This Mac and on remote machines. Results are grouped by session, show the match in context, and open that session scrolled to the match. Pick a direction below, type in the mockup (or use a sample query), and try the scope and remote-machine switches. Every direction uses the same matching, data and opened-session view, so only the surface differs.</p>
+  <p class="lede">A fuzzy search over every session's stored messages and raw transcripts, on This Mac and on remote machines. Results are grouped by session, show the match in context, and open that session scrolled to the match. Pick a direction, type in the mockup (or use a sample query), and try the remote-machine switch. Every direction uses the same matching, data and opened-session view, so only the surface differs. Your answers so far are marked Decided at the bottom.</p>
 
   <div class="ctrl" data-lavish-annotate="off">
     <span class="g opts" role="group" aria-label="Direction">Direction
@@ -270,9 +319,10 @@
     </span>
   </div>
   <div class="ctrl" data-lavish-annotate="off">
-    <span class="g" role="group" aria-label="Scope">What gets searched
-      <button type="button" data-scope="msg" title="Scope A, and the first step of scope C">Stored messages (A; C now)</button>
-      <button type="button" data-scope="tx" title="Scope B, and the later step of scope C">+ raw transcripts (B; C later)</button>
+    <span class="g" role="group" aria-label="Where C's field rests">C: field placement
+      <button type="button" data-place="top">Above New session</button>
+      <button type="button" data-place="icon">Title bar icon</button>
+      <button type="button" data-place="bottom">Bottom of sidebar</button>
     </span>
     <span class="g" role="group" aria-label="Remote machines">Remote machines
       <button type="button" data-rem="mixed">gpu-lab offline, staging-2 slow</button>
@@ -294,6 +344,19 @@
   </div>
 
   <div class="win" id="win"></div>
+
+  <section class="before" aria-label="Direction C before you search">
+    <h2>Direction C before you search: where the field rests</h2>
+    <p>Before you type, the sidebar is the one you have today: New session, Waiting on you, each machine, Saved answers, Settings and Trash, each section collapsible. Only the search field is added. Here are three places it could rest. The placement switch above puts the same choice into the live mockup.</p>
+    <div class="places" id="places"></div>
+    <h2 style="margin-top:18px">Typing, Esc, and a hidden sidebar</h2>
+    <div class="places" id="flow"></div>
+    <ol class="steps">
+      <li><b>Typing</b> replaces the sections below the field with results. The field, its filter toggle and the title bar stay put.</li>
+      <li><b>Esc</b> (or emptying the field, or Clear in the find bar) brings the sidebar back exactly as it was: the same sections collapsed, the same scroll position, the same session selected. Nothing is re-expanded or reordered. A second Esc moves focus out of the field.</li>
+      <li><b>Sidebar hidden with ⌘B:</b> ⇧⌘F shows it with the field focused. If search was what opened it, Esc hides it again, so the window ends up the way you had it. Opening a result with Enter keeps it shown, because you are now working there. Try it: hide the sidebar with the button at the top left of the mockup, then press ⇧⌘F.</li>
+    </ol>
+  </section>
 
   <div class="cards">
     <section id="notes" aria-label="About this direction"></section>
@@ -386,6 +449,8 @@ const SESSIONS = [
   { id: 'etl-44', m: 'build-box', path: '/srv/etl', via: 'tmux pane etl:0', busy: false, last: 'Token bucket at 2 calls a second.' },
   { id: 'infer-0d', m: 'gpu-lab', path: '/home/dev/infer', via: 'tmux pane infer:0', busy: false, last: 'Workers pinned to separate GPUs.' },
   { id: 'deploy-2b', m: 'staging-2', path: '/opt/deploy', via: 'tmux pane deploy:0', busy: false, last: 'Health check wait raised to 5 min.' },
+  { id: 'scratch-0a', m: 'local', path: '~/scratch/queue-spike', via: 'tmux pane scratch:0', busy: false, removed: true, last: 'Removed 3 days ago.' },
+  { id: 'old-spike-77', m: 'build-box', path: '/srv/spike', via: 'tmux pane spike:0', busy: false, removed: true, last: 'Removed last week.' },
 ];
 // who: me | claude | tools. tx: a transcript-only line (tool output, tool call, thinking) with its file and line.
 const ENTRIES = [
@@ -416,17 +481,30 @@ const ENTRIES = [
   { s: 'deploy-2b', who: 'claude', t: -60, text: 'The deploy timed out waiting for the health check: the migration job still held the lock. I raised the wait to 5 min.' },
   { s: 'deploy-2b', who: 'tools', t: -61, tx: { role: 'tool output', file: '/root/.claude/projects/-opt-deploy/9a2f7713.jsonl', line: 233 }, text: 'healthcheck: timeout after 120s (lock held by job migrate-0042); retry is flaky' },
 ];
+ENTRIES.push(
+  { s: 'web-c3', who: 'tools', t: -33, tx: { role: 'thinking', file: '/home/dev/.claude/projects/-srv-web/77ad3c09.jsonl', line: 1502 }, text: 'The checkout test only fails when the payment frame is slow, so it is a flaky wait, not a real bug.' },
+  { s: 'docs-91', who: 'tools', t: -1502, tx: { role: 'tool call', file: '~/.claude/projects/-Users-dev-Projects-docs/b81d0a77.jsonl', line: 2031 }, text: 'Bash: lychee --timeout 10 --max-retries 0 docs/' },
+  { s: 'deploy-2b', who: 'tools', t: -62, tx: { role: 'thinking', file: '/root/.claude/projects/-opt-deploy/9a2f7713.jsonl', line: 228 }, text: 'The health check timeout is shorter than the migration, so the deploy fails whenever migrate-0042 runs.' },
+  { s: 'scratch-0a', who: 'me', t: -4300, text: 'Try a quick harness for the flaky queue test. Throwaway.' },
+  { s: 'scratch-0a', who: 'claude', t: -4290, text: 'The queue test is flaky because the consumer starts before the topic exists. For a real fix, create the topic in the test fixture.' },
+  { s: 'old-spike-77', who: 'claude', t: -12000, text: 'This spike hits the rate limit of the search API after 30 calls. Not worth pursuing.' },
+);
 ENTRIES.forEach((e, i) => e.id = i);
+// Machine states as the sidebar words them (STATE_WORD in sidebar.ts).
+const mstate = m => m === 'local' ? '' : offline(m) ? '<span class="mst bad">unreachable</span>' : '<span class="mst ok">connected</span>';
 const S = id => SESSIONS.find(s => s.id === id);
 
 // ---------- state ----------
 const st = {
   opt: store.get('search.opt') || 'C',
-  scope: store.get('search.scope') || 'msg',
+  scope: 'tx',       // decided: stored messages and raw transcripts
   rem: 'mixed',
   theme: store.get('search.theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'),
   q: '',
-  f: { machine: 'all', where: 'all', date: 'any', msg: true, tx: true },
+  f: { machine: 'all', where: 'all', date: 'any', msg: true, tx: true, tool: false, removed: false },
+  place: store.get('search.place') || 'top', // C: where the field rests
+  shut: new Set(['trash']),  // collapsed sidebar sections; Trash starts collapsed, as in the app
+  sideHidden: false, openedBySearch: false, iconOpen: false, sideScroll: 0,
   sel: 0,            // index into the flat list of result rows
   open: null,        // { eid } the opened session's target entry
   preview: false,    // C: the main pane shows the selected match before Enter
@@ -452,7 +530,7 @@ const subseq = (q, w) => { let i = 0; for (const ch of w) if (ch === q[i]) i++; 
 /** Ranges [start, end, score] where `term` matches a word of `text`: substring 3, one typo 2, dropped letters 1. */
 function termHits(term, text) {
   const out = [];
-  for (const m of text.matchAll(/[\p{L}\p{N}_.\-]+/gu)) {
+  for (const m of text.matchAll(/[\p{L}\p{N}_][\p{L}\p{N}_.\-]*/gu)) {
     const w = m[0].toLowerCase(), i = m.index;
     const k = w.indexOf(term);
     if (k >= 0) out.push([i + k, i + k + term.length, 3]);
@@ -502,11 +580,12 @@ const txPct = () => !st.q.trim() ? 0 : st.rem === 'up' ? 100 : Math.min(100, Mat
 /** Parses D's typed filters out of the query; the rest is the text to match. */
 function parseTokens(raw) {
   const f = { ...st.f };
-  const q = raw.replace(/\b(m|in|since|kind):(\S+)/g, (_, k, v) => {
+  const q = raw.replace(/\b(m|in|since|kind|is):(\S+)/g, (_, k, v) => {
     if (k === 'm') f.machine = v === 'mac' || v === 'local' ? 'local' : v;
     if (k === 'in') f.where = v === 'remote' ? 'remote' : v === 'local' ? 'local' : 'all';
     if (k === 'since') f.date = v === 'today' ? 'today' : v === '7d' ? '7d' : v === '30d' ? '30d' : 'any';
-    if (k === 'kind') { f.msg = v !== 'tx'; f.tx = v !== 'msg'; }
+    if (k === 'kind') { f.msg = v !== 'tx' && v !== 'tool'; f.tx = v !== 'msg'; f.tool = v === 'tool'; }
+    if (k === 'is' && v === 'removed') f.removed = true;
     return '';
   });
   return { q: q.trim(), f };
@@ -515,10 +594,10 @@ function parseTokens(raw) {
 function search() {
   let q = st.q, f = st.f;
   if (st.opt === 'D') ({ q, f } = parseTokens(st.q.replace(/^%\s*/, '')));
-  const res = { q, f, groups: [], rows: [], total: 0, status: {} };
+  const res = { q, f, groups: [], rows: [], total: 0, status: {}, removedHits: 0 };
   for (const id of Object.keys(MACHINES)) res.status[id] = { n: 0 };
   if (!q) return res;
-  const pct = txPct(), useTx = st.scope === 'tx' && f.tx;
+  const pct = txPct(), useTx = f.tx;
   const minT = f.date === 'today' ? TODAY : f.date === '7d' ? -7 * 1440 : f.date === '30d' ? -30 * 1440 : -Infinity;
   const by = new Map();
   for (const e of ENTRIES) {
@@ -528,10 +607,12 @@ function search() {
     if (f.where === 'remote' && !remote(s.m)) continue;
     if (e.t < minT) continue;
     if (e.tx ? !useTx : !f.msg) continue;
+    if (e.tx && e.tx.role === 'tool output' && !f.tool) continue;   // decided: tool output only when asked for
     if (e.tx && offline(s.m)) continue;                          // transcripts need the machine
     if (e.tx && slow(s.m) && pct < 100) continue;                // still searching it
     const m = matchText(q, e.text);
     if (!m) continue;
+    if (s.removed && !f.removed) { res.removedHits++; continue; }
     const g = by.get(s.id) || { s, hits: [], best: 0, latest: -Infinity };
     g.hits.push({ e, ...m });
     g.best = Math.max(g.best, m.score); g.latest = Math.max(g.latest, e.t);
@@ -557,22 +638,24 @@ function machineStrip(res) {
   const chips = Object.entries(MACHINES).map(([id, m]) => {
     if (res.f.machine !== 'all' && res.f.machine !== id) return '';
     if (res.f.where === 'local' && remote(id) || res.f.where === 'remote' && !remote(id)) return '';
-    if (offline(id)) return `<span class="mchip off" title="${st.scope === 'tx' ? 'Offline: its transcripts were not searched. Its stored messages, up to 09:40, were.' : 'Offline: its stored messages, up to 09:40, were searched.'}">${GLOBE}<b>${m.label}</b> offline · ${st.scope === 'tx' ? 'stored only' : 'stored to 09:40'} · ${res.status[id].n}</span>`;
-    if (slow(id) && st.scope === 'tx' && txPct() < 100) return `<span class="mchip busy" title="Searching its transcripts over a slow link">${GLOBE}<b>${m.label}</b> <span class="spin"></span> searching <span class="bar2"><i style="width:${txPct()}%"></i></span> ${txPct()}%</span>`;
+    if (offline(id)) return `<span class="mchip off" title="Offline: its transcripts were not searched. Its stored messages, up to 09:40, were.">${GLOBE}<b>${m.label}</b> offline · stored messages only · ${res.status[id].n}</span>`;
+    if (slow(id) && res.f.tx && txPct() < 100) return `<span class="mchip busy" title="Searching its transcripts over a slow link">${GLOBE}<b>${m.label}</b> <span class="spin"></span> searching <span class="bar2"><i style="width:${txPct()}%"></i></span> ${txPct()}%</span>`;
     return `<span class="mchip">${remote(id) ? GLOBE : LAPTOP}<b>${m.label}</b> ${res.status[id].n}</span>`;
   }).join('');
   return `<div class="mstrip" aria-label="Machines searched">${chips}</div>`;
 }
 
 function filterRow() {
-  const f = st.f, txOff = st.scope !== 'tx';
+  const f = st.f;
   const opt = (v, l, cur) => `<option value="${v}"${cur === v ? ' selected' : ''}>${l}</option>`;
   return `<div class="filters" role="group" aria-label="Filters">
     <select data-f="machine" aria-label="Machine">${opt('all', 'All machines', f.machine)}${Object.entries(MACHINES).map(([id, m]) => opt(id, m.label, f.machine)).join('')}</select>
     <span class="seg" role="group" aria-label="Local or remote">${['all', 'local', 'remote'].map(v => `<button type="button" data-where="${v}" aria-pressed="${f.where === v}">${v === 'all' ? 'Both' : v === 'local' ? 'Local' : 'Remote'}</button>`).join('')}</span>
     <select data-f="date" aria-label="Date">${opt('any', 'Any time', f.date)}${opt('today', 'Today', f.date)}${opt('7d', 'Last 7 days', f.date)}${opt('30d', 'Last 30 days', f.date)}</select>
     <label class="tog"><input type="checkbox" data-k="msg"${f.msg ? ' checked' : ''}> Messages</label>
-    <label class="tog${txOff ? ' off' : ''}" title="${txOff ? 'Raw transcripts are not searched in this scope' : 'Tool output, tool calls and thinking from the transcript files'}"><input type="checkbox" data-k="tx"${f.tx && !txOff ? ' checked' : ''}${txOff ? ' disabled' : ''}> Transcripts${txOff ? ' <span class="later">later</span>' : ''}</label>
+    <label class="tog" title="Tool calls, thinking and history from the transcript files"><input type="checkbox" data-k="tx"${f.tx ? ' checked' : ''}> Transcripts</label>
+    <label class="tog${f.tx ? '' : ' off'}" title="Tool output lines (test failures, logs) from the transcripts. Off by default."><input type="checkbox" data-k="tool"${f.tool && f.tx ? ' checked' : ''}${f.tx ? '' : ' disabled'}> Tool output</label>
+    <label class="tog" title="Sessions in the Trash"><input type="checkbox" data-k="removed"${f.removed ? ' checked' : ''}> Include removed</label>
   </div>`;
 }
 
@@ -584,14 +667,15 @@ function emptyState() {
     <h4>Tips</h4><ul>
       <li>Typos are fine: <code>migratoin</code> finds migration.</li>
       <li>Words can be in any order.</li>
-      <li>Searches ${st.scope === 'tx' ? 'stored messages and raw transcripts' : 'stored messages'} on This Mac and ${Object.keys(MACHINES).length - 1} remote machines.</li></ul></div>`;
+      <li>Searches stored messages and raw transcripts on This Mac and ${Object.keys(MACHINES).length - 1} remote machines.</li></ul></div>`;
 }
 
 function noResults(res) {
-  const narrowed = st.f.machine !== 'all' || st.f.where !== 'all' || st.f.date !== 'any' || !st.f.msg;
+  const narrowed = st.f.machine !== 'all' || st.f.where !== 'all' || st.f.date !== 'any' || !st.f.msg || !st.f.tx;
+  const rm = res.removedHits ? `<br><button type="button" class="chip" data-act="incrm">${res.removedHits} match${res.removedHits === 1 ? '' : 'es'} in removed sessions: include them</button>` : '';
   const notAll = st.rem === 'mixed' ? ` gpu-lab is offline, so its transcripts weren't searched.` : '';
-  return `<div class="none" role="status"><b>No matches for “${esc(res.q)}”</b>${narrowed ? 'Filters are on.' : `Searched ${st.scope === 'tx' ? 'messages and transcripts' : 'stored messages'} in ${SESSIONS.length} sessions.`}${st.scope === 'tx' ? notAll : ''}
-    ${narrowed ? '<br><button type="button" class="chip" data-act="clearf">Clear filters</button>' : st.scope !== 'tx' ? '<br><button type="button" class="chip" data-act="widen">Search raw transcripts too</button>' : ''}</div>`;
+  return `<div class="none" role="status"><b>No matches for “${esc(res.q)}”</b>${narrowed ? 'Filters are on.' : `Searched messages and transcripts in ${SESSIONS.filter(x => !x.removed).length} sessions.`}${notAll}
+    ${narrowed ? '<br><button type="button" class="chip" data-act="clearf">Clear filters</button>' : ''}${rm}</div>`;
 }
 
 /** Results grouped by session: a header with the machine, folder and count, then up to 3 matches. */
@@ -599,13 +683,13 @@ function groupedResults(res) {
   if (!res.q) return emptyState();
   if (!res.groups.length) return machineStrip(res) + noResults(res);
   let i = 0;
-  return machineStrip(res) + `<div class="count">${res.total} match${res.total === 1 ? '' : 'es'} in ${res.groups.length} session${res.groups.length === 1 ? '' : 's'}</div>` +
+  return machineStrip(res) + `<div class="count">${res.total} match${res.total === 1 ? '' : 'es'} in ${res.groups.length} session${res.groups.length === 1 ? '' : 's'}${res.removedHits ? ` · <button type="button" class="more" style="padding:0" data-act="incrm">+${res.removedHits} in removed sessions</button>` : ''}</div>` +
     `<div role="listbox" id="rlist" aria-label="Search results">` + res.groups.map(g => {
       const rows = g.shown.map(h => { const n = i++; return `<div class="rrow${h.e.tx ? ' tx' : ''}" role="option" id="r-${n}" data-i="${n}" aria-selected="${n === st.sel}">
         <div class="meta"><span class="kind ${h.e.tx ? 'tx' : 'msg'}">${h.e.tx ? 'transcript' : 'message'}</span><span>${esc(who(h.e))}</span>${h.e.tx ? `<span class="mono" style="font-size:10.5px">line ${h.e.tx.line}</span>` : ''}<span class="t">${when(h.e.t)}</span></div>
         <div class="snip">${snippet(h.e.text, h.ranges, st.opt === 'C' ? 110 : 160)}</div></div>`; }).join('');
       const more = g.hits.length - g.shown.length;
-      return `<div class="rgrp" role="group" aria-label="${esc(g.s.id)}"><div class="rhead" data-open="${g.hits[0].e.id}">${whereIcon(g.s.m)}<span class="name">${esc(g.s.id)}</span>${remote(g.s.m) ? `<span class="mlabel">${esc(MACHINES[g.s.m].label)}</span>` : ''}<span class="dir mono">${esc(g.s.path)}</span><span class="n">${g.hits.length}</span></div>${rows}${more > 0 ? `<button type="button" class="more" data-more="${g.s.id}">${more} more in ${esc(g.s.id)}</button>` : ''}</div>`;
+      return `<div class="rgrp" role="group" aria-label="${esc(g.s.id)}"><div class="rhead" data-open="${g.hits[0].e.id}">${whereIcon(g.s.m)}<span class="name">${esc(g.s.id)}</span>${g.s.removed ? '<span class="tag rm">Removed</span>' : ''}${remote(g.s.m) ? `<span class="mlabel">${esc(MACHINES[g.s.m].label)}</span>` : ''}<span class="dir mono">${esc(g.s.path)}</span><span class="n">${g.hits.length}</span></div>${rows}${more > 0 ? `<button type="button" class="more" data-more="${g.s.id}">${more} more in ${esc(g.s.id)}</button>` : ''}</div>`;
     }).join('') + `</div>`;
 }
 
@@ -617,23 +701,34 @@ function flatResults(res) {
       <li>Without <code>%</code> this is quick open for agents, as now.</li></ul></div>`;
   if (!res.groups.length) return machineStrip(res) + noResults(res);
   return machineStrip(res) + `<div role="listbox" id="rlist" aria-label="Search results">` + res.groups.map((g, n) => { const h = g.hits[0]; return `<div class="row" role="option" id="r-${n}" data-i="${n}" aria-selected="${n === st.sel}">
-    ${whereIcon(g.s.m)}<span class="ttl">${esc(g.s.id)}</span><span class="snipline">${snippet(h.e.text, h.ranges, 90)}</span>${g.hits.length > 1 ? `<span class="mlabel">+${g.hits.length - 1}</span>` : ''}<span class="mlabel" style="background:none;color:var(--ink-3)">${when(h.e.t)}</span></div>`; }).join('') + `</div>`;
+    ${whereIcon(g.s.m)}<span class="ttl">${esc(g.s.id)}</span>${g.s.removed ? '<span class="tag rm">Removed</span>' : ''}<span class="snipline">${snippet(h.e.text, h.ranges, 90)}</span>${g.hits.length > 1 ? `<span class="mlabel">+${g.hits.length - 1}</span>` : ''}<span class="mlabel" style="background:none;color:var(--ink-3)">${when(h.e.t)}</span></div>`; }).join('') + `</div>`;
 }
 
 function agentRows(q) {
-  const ss = SESSIONS.filter(s => !q || s.id.includes(q.toLowerCase()));
+  const ss = SESSIONS.filter(s => !s.removed && (!q || s.id.includes(q.toLowerCase())));
   return ss.length ? ss.map((s, n) => `<div class="row" role="option" data-sess="${s.id}" aria-selected="${n === 0}">${whereIcon(s.m)}<span class="ttl">${esc(s.id)}</span><span class="dir mono">${esc(s.path)}</span>${remote(s.m) ? `<span class="mlabel">${MACHINES[s.m].label}</span>` : ''}</div>`).join('')
     : `<div class="none">No matching agents. Type <code>%</code> to search messages, <code>&gt;</code> for commands.</div>`;
 }
 
 // ---------- the sidebar and the main pane ----------
-function sideList() {
-  const groups = Object.keys(MACHINES).map(m => {
-    const ss = SESSIONS.filter(s => s.m === m);
-    return `<div class="grp">${remote(m) ? GLOBE : LAPTOP} ${MACHINES[m].label}${offline(m) ? ' <span class="mlabel" style="color:var(--late)">offline</span>' : ''}<span class="cnt">${ss.length}</span></div>` +
-      ss.map(s => `<button type="button" class="item${st.open && ENTRIES[st.open.eid].s === s.id && !st.preview ? ' sel' : ''}" data-sess="${s.id}"><div class="top"><span class="dot ${offline(m) ? 'off' : s.busy ? 'busy' : 'idle'}"></span><span class="name">${s.id}</span><span class="when">${s.busy ? 'working' : 'idle'}</span></div><div class="snip">${esc(s.last)}</div></button>`).join('');
-  }).join('');
-  return `<div>${groups}</div>`;
+/** The sidebar as it is today: New session, Waiting on you, one section per machine, Saved answers, Settings, Trash. */
+function realSidebar(shut = st.shut) {
+  const sel = st.open && !st.preview ? ENTRIES[st.open.eid].s : null;
+  const sec = (key, head, body, n) => {
+    const open = !shut.has(key);
+    return `<button type="button" class="grp" data-sec="${key}" aria-expanded="${open}">${head}${!open && n != null ? `<span class="cnt">${n}</span>` : ''}</button>${open ? body : ''}`;
+  };
+  const asks = [['api-7a', 'Want me to push the fix?', '8m'], ['web-c3', 'Should the base image be node:24 or node:22?', '27m']];
+  let h = `<button type="button" class="newbtn">New session</button>` + sec('waiting', `<span>Waiting on you (${asks.length})</span>`, asks.map(([id, q, t]) => { const s = S(id); return `<button type="button" class="item" data-sess="${id}"><span class="top"><span class="dot idle"></span>${whereIcon(s.m)}<span class="name">${id}</span>${remote(s.m) ? `<span class="mlabel">${MACHINES[s.m].label}</span>` : ''}<span class="wclock">${t}</span></span><span class="snip">${esc(q)}</span></button>`; }).join(''));
+  for (const m of Object.keys(MACHINES)) {
+    const ss = SESSIONS.filter(s => s.m === m && !s.removed);
+    h += sec('m:' + m, `<span>${MACHINES[m].label}</span>${mstate(m)}`, ss.map(s => `<button type="button" class="item compact${sel === s.id ? ' sel' : ''}" data-sess="${s.id}"><span class="top"><span class="dot ${offline(m) ? 'off' : s.busy ? 'busy' : 'idle'}"></span>${whereIcon(m)}<span class="name${s.id === 'docs-91' ? '' : ' dim'}">${s.id}</span>${s.id === 'docs-91' ? '<span class="unread">2</span>' : `<span class="when">${s.busy ? 'now' : '1h'}</span>`}</span></button>`).join(''), ss.length);
+  }
+  h += sec('saved', '<span>Saved answers</span>', '<div class="item compact"><span class="top"><span class="name dim">4 saved answers</span></span></div>', 4);
+  h += sec('settings', '<span>Settings</span>', ['Notification settings', 'Ask detection', 'All settings'].map(x => `<div class="item compact"><span class="top"><span class="name dim">${x}</span></span></div>`).join(''), null);
+  const rmd = SESSIONS.filter(s => s.removed);
+  h += sec('trash', `<span>Trash (${rmd.length})</span>`, rmd.map(s => `<div class="trow">${whereIcon(s.m)}<span>${s.id}</span><button type="button" class="restore">Restore</button></div>`).join(''), null);
+  return h;
 }
 
 function homePane() {
@@ -656,12 +751,14 @@ function sessionPane(res, { previewing = false, back = false } = {}) {
   thread.splice(Math.max(0, thread.length - 1), 0, `<div class="tools">Ran 7 tools: Bash ×4, Edit ×3</div>`);
   const fb = res.q ? `<div class="findbar" role="search" aria-label="Matches in this session">${back ? '<button type="button" data-act="back">← Results</button>' : ''}<span class="fq">“${esc(res.q)}”</span><span>${idx + 1} of ${hits.length} in ${esc(s.id)}</span>
     <button type="button" data-step="-1" aria-label="Previous match" title="Previous match (⇧⌘G)">‹</button><button type="button" data-step="1" aria-label="Next match" title="Next match (⌘G)">›</button><span class="sp"></span>${previewing ? '<span class="pill">Preview · Enter to open</span>' : ''}<button type="button" data-act="clearmarks" title="Esc">Clear</button></div>` : '';
-  return `<div class="head">${whereIcon(s.m)}<div class="ttl"><span class="name">${esc(s.id)}</span><span class="path mono">${esc(s.path)}</span></div>${remote(s.m) ? `<span class="mlabel">${MACHINES[s.m].label}${offline(s.m) ? ' · offline' : ''}</span>` : ''}<span class="via">${esc(s.via)}</span></div>
+  return `<div class="head">${whereIcon(s.m)}<div class="ttl"><span class="name">${esc(s.id)}${s.removed ? ' <span class="tag rm">Removed</span>' : ''}</span><span class="path mono">${esc(s.path)}</span></div>${s.removed ? '<button type="button" class="chip">Restore</button>' : ''}${remote(s.m) ? `<span class="mlabel">${MACHINES[s.m].label}${offline(s.m) ? ' · offline' : ''}</span>` : ''}<span class="via">${esc(s.via)}</span></div>
     ${fb}<div class="msgs" id="msgs" tabindex="-1">${thread.join('')}</div><div class="compose"><div class="fake">Message ${esc(s.id)}…</div></div>`;
 }
 
-function bar(searchBtn) {
-  return `<div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="brand">${MARK}<button class="title" type="button">Switchboard</button><span class="ver">0.22.0</span></span>
+const SIDETOG = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="2.8" width="12" height="10.4" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.3 2.8v10.4" stroke="currentColor" stroke-width="1.4"/><path d="M3.8 5.5h.9M3.8 7.6h.9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>';
+/** The title bar: lights, the ⌘B sidebar toggle (badge counts asks while hidden), and in C's icon placement a magnifier. */
+function bar(searchBtn, { hidden = st.sideHidden, lens = st.opt === 'C' && st.place === 'icon', lensOn = st.iconOpen || !!st.q, live = true } = {}) {
+  return `<div class="bar"><div class="lights"><i></i><i></i><i></i></div><button type="button" class="sidetog"${live ? ' data-act="sidetog"' : ''} aria-label="${hidden ? 'Show' : 'Hide'} sidebar" title="${hidden ? 'Show' : 'Hide'} sidebar (⌘B)">${SIDETOG}${hidden ? '<span class="sbadge">2</span>' : ''}</button>${lens ? `<button type="button" class="sidetog"${live ? ' data-act="lens"' : ''} aria-label="Search all sessions" title="Search all sessions (⇧⌘F)" aria-pressed="${lensOn}">${LENS}</button>` : ''}<span class="brand">${MARK}<button class="title" type="button">Switchboard</button><span class="ver">0.22.0</span></span>
     ${searchBtn ? `<button type="button" class="sbtn" data-act="bsearch" aria-label="Search all sessions" title="Search all sessions (⇧⌘F)" aria-pressed="${st.bview === 'results'}">${LENS}</button>` : ''}${VIEWS}</div>`;
 }
 
@@ -672,36 +769,50 @@ const field = (ph, sc) => `<div class="field">${LENS}<input id="q" type="text" r
 function render() {
   document.documentElement.dataset.theme = st.theme;
   document.querySelectorAll('[data-opt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.opt === st.opt));
-  document.querySelectorAll('[data-scope]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scope === st.scope));
+  document.querySelectorAll('[data-place]').forEach(b => b.setAttribute('aria-pressed', b.dataset.place === st.place));
   document.querySelectorAll('[data-rem]').forEach(b => b.setAttribute('aria-pressed', b.dataset.rem === st.rem));
   document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeBtn === st.theme));
   document.getElementById('kbhint').innerHTML = st.opt === 'D' ? 'In the mockup: <kbd>⌘P</kbd> or the button opens it.' : st.opt === 'C' ? 'In the mockup: <kbd>⇧⌘F</kbd> focuses the sidebar field.' : 'In the mockup: <kbd>⇧⌘F</kbd> or the button opens it.';
+  renderBefore();
   const hadFocus = document.activeElement?.id === 'q';
+  const oldSide = document.querySelector('#win .side');
+  if (oldSide && !st.q) st.sideScroll = oldSide.scrollTop; // the sidebar comes back where you left it
   const w = document.getElementById('win');
   const o = st.opt;
   let side, main, overlay = '';
   if (o === 'C') {
-    side = `<div class="sidefield">${field('Search all sessions', st.q ? '' : '⇧⌘F')}<div style="display:flex;justify-content:flex-end;margin:-2px 0 4px"><button type="button" class="ftoggle" data-act="ftoggle" aria-pressed="${st.showFilters}">${FUNNEL} Filters${filtersOn() ? ' · on' : ''}</button></div>${st.showFilters ? filterRow() : ''}</div><div id="res" class="reslist"></div>`;
+    const showField = st.place !== 'icon' || st.iconOpen || st.q;
+    const sf = showField ? sideField(st.place) : '';
+    side = st.place === 'bottom' ? `<div id="res" class="reslist"></div>${sf}` : `${sf}<div id="res" class="reslist"></div>`;
     main = `<div id="mainpane" class="main"></div>`;
   } else if (o === 'B') {
-    side = sideList();
+    side = realSidebar();
     main = st.bview === 'results'
       ? `<div id="mainpane" class="main"><div class="spane"><div class="shead">${field('Search all sessions', '')}</div>${filterRow()}<div class="split"><div id="res"></div><div class="prev" id="prev"></div></div></div></div>`
       : `<div id="mainpane" class="main"></div>`;
   } else {
-    side = sideList();
+    side = realSidebar();
     main = `<div id="mainpane" class="main"></div>`;
     if (st.overlay) overlay = o === 'A'
-      ? `<div class="pal-wrap" data-act="scrim"><div class="pal" role="dialog" aria-label="Search all sessions">${field('Search all sessions', '⇧⌘F')}${filterRow()}<div class="pal-list" id="res"></div><div class="pfoot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>Tab</kbd> filters</span><span><kbd>Esc</kbd> close</span><span class="sp"></span><span>${st.scope === 'tx' ? 'Messages and transcripts' : 'Stored messages'}</span></div></div></div>`
+      ? `<div class="pal-wrap" data-act="scrim"><div class="pal" role="dialog" aria-label="Search all sessions">${field('Search all sessions', '⇧⌘F')}${filterRow()}<div class="pal-list" id="res"></div><div class="pfoot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>Tab</kbd> filters</span><span><kbd>Esc</kbd> close</span><span class="sp"></span><span>Messages and transcripts</span></div></div></div>`
       : `<div class="pal-wrap" data-act="scrim"><div class="pal narrow" role="dialog" aria-label="Quick open">${field('Search agents by name, or start with % to search messages', '')}<div class="pal-list" id="res"></div><div class="pfoot"><span><code>%</code> messages</span><span><code>&gt;</code> commands</span><span><kbd>↵</kbd> open</span><span><kbd>Esc</kbd> close</span></div></div></div>`;
   }
-  w.innerHTML = bar(o === 'B') + `<div class="body"><nav class="side" aria-label="${o === 'C' ? 'Search and sessions' : 'Sessions'}">${side}</nav>${main}${overlay}</div>`;
+ w.innerHTML = bar(o === 'B') + `<div class="body${st.sideHidden ? ' noside' : ''}"><nav class="side" aria-label="${o === 'C' ? 'Search and sessions' : 'Sessions'}">${side}</nav>${main}${overlay}</div>`;
   paint();
+  const ns = document.querySelector('#win .side');
+  if (ns && !st.q) ns.scrollTop = st.sideScroll;
   const q = document.getElementById('q');
   if (q && (hadFocus || st.focusNext)) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
   st.focusNext = false;
 }
-const filtersOn = () => st.f.machine !== 'all' || st.f.where !== 'all' || st.f.date !== 'any' || !st.f.msg || (st.scope === 'tx' && !st.f.tx);
+const filtersOn = () => st.f.machine !== 'all' || st.f.where !== 'all' || st.f.date !== 'any' || !st.f.msg || !st.f.tx || st.f.tool || st.f.removed;
+/** C's field, its filter toggle and, while focused and empty, recent searches. */
+function sideField(place, live = true) {
+  const fld = live ? field('Search all sessions', st.q ? '' : '⇧⌘F') : `<div class="field">${LENS}<input type="text" tabindex="-1" placeholder="Search all sessions" aria-label="Search all sessions (example)"><kbd class="sc">⇧⌘F</kbd></div>`;
+  return `<div class="sidefield slim${place === 'bottom' ? ' bottom' : ''}">${fld}
+    <div class="recentline${live && !st.q ? ' on' : ''}">Recent: <button type="button" data-try="flaky test">flaky test</button><button type="button" data-try="migration lock">migration lock</button></div>
+    ${live && st.q ? `<div style="display:flex;justify-content:flex-end;margin:-2px 0 4px"><button type="button" class="ftoggle" data-act="ftoggle" aria-pressed="${st.showFilters}">${FUNNEL} Filters${filtersOn() ? ' · on' : ''}</button></div>${st.showFilters ? filterRow() : ''}` : ''}</div>`;
+}
 
 let res = search();
 function paint() {
@@ -709,7 +820,7 @@ function paint() {
   st.sel = Math.min(st.sel, Math.max(0, res.rows.length - 1));
   if (st.opt === 'D') st.sel = Math.min(st.sel, Math.max(0, res.groups.length - 1));
   const o = st.opt, r = document.getElementById('res'), mp = document.getElementById('mainpane');
-  if (r) r.innerHTML = o === 'D' ? (st.q.startsWith('%') ? flatResults(res) : agentRows(st.q)) : groupedResults(res);
+  if (r) r.innerHTML = o === 'D' ? (st.q.startsWith('%') ? flatResults(res) : agentRows(st.q)) : o === 'C' && !st.q ? realSidebar() : groupedResults(res);
   if (o === 'C' && st.q && res.rows.length && (st.preview || !st.open)) { st.open = { eid: res.rows[st.sel].e.id }; st.preview = true; }
   if (o === 'C' && st.q && !res.rows.length && st.preview) st.open = null;
   if (o === 'B' && st.bview === 'results') {
@@ -746,6 +857,7 @@ function openRow(i) {
   st.open = { eid: h.e.id }; st.flash = true; st.preview = false;
   if (st.opt === 'A' || st.opt === 'D') st.overlay = false;
   if (st.opt === 'B') st.bview = 'session';
+  st.openedBySearch = false; // working in a result now: the sidebar stays
   render();
   if (st.opt === 'C') document.getElementById('msgs')?.focus();
 }
@@ -763,7 +875,14 @@ function step(d) {
   st.open = { eid: hits[(k + d + hits.length) % hits.length].e.id }; st.flash = true;
   paint();
 }
+/** C: leaving the search puts the sidebar back as it was: hidden again if search showed it, icon field folded away. */
+function endSearchSide() {
+  if (st.opt !== 'C') return;
+  if (st.openedBySearch) { st.sideHidden = true; st.openedBySearch = false; }
+  st.iconOpen = false;
+}
 function openSearch() {
+  if (st.opt === 'C') { if (st.sideHidden) { st.sideHidden = false; st.openedBySearch = true; } st.iconOpen = true; }
   if (st.opt === 'A') { st.overlay = true; st.focusNext = true; }
   else if (st.opt === 'D') { st.overlay = true; st.focusNext = true; if (!st.q.startsWith('%')) setQ('%'); }
   else if (st.opt === 'B') { st.bview = 'results'; st.focusNext = true; }
@@ -772,7 +891,7 @@ function openSearch() {
 }
 
 document.addEventListener('input', e => {
-  if (e.target.id === 'q') { setQ(e.target.value); paint(); }
+  if (e.target.id === 'q') { const was = !!st.q; setQ(e.target.value); if (st.opt === 'C' && was !== !!st.q) render(); else paint(); }
 });
 document.addEventListener('change', e => {
   const t = e.target;
@@ -784,10 +903,11 @@ document.addEventListener('change', e => {
 document.addEventListener('keydown', e => {
   const k = e.key, mod = e.metaKey || e.ctrlKey;
   if (mod && e.shiftKey && k.toLowerCase() === 'f') { e.preventDefault(); return openSearch(); }
+  if (mod && !e.shiftKey && k.toLowerCase() === 'b' && e.target.id !== 'q') { e.preventDefault(); st.sideHidden = !st.sideHidden; st.openedBySearch = false; return render(); }
   if (mod && !e.shiftKey && k.toLowerCase() === 'p' && st.opt === 'D') { e.preventDefault(); st.overlay = true; st.focusNext = true; return render(); }
   if (mod && k.toLowerCase() === 'g' && st.open) { e.preventDefault(); return step(e.shiftKey ? -1 : 1); }
   if (e.target.id !== 'q') {
-    if (k === 'Escape' && st.open && st.q) { e.preventDefault(); st.q = ''; st.preview = false; render(); }
+    if (k === 'Escape' && st.open && st.q) { e.preventDefault(); st.q = ''; st.preview = false; endSearchSide(); render(); }
     return;
   }
   if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); move(k === 'ArrowDown' ? 1 : -1); }
@@ -795,20 +915,26 @@ document.addEventListener('keydown', e => {
   else if (k === 'Escape') {
     e.preventDefault();
     if ((st.opt === 'A' || st.opt === 'D')) { st.overlay = false; render(); }
-    else if (st.q) { setQ(''); render(); st.focusNext = true; document.getElementById('q')?.focus(); }
-    else { st.open = null; render(); }
+    else if (st.q) { setQ(''); st.focusNext = true; render(); }
+    else { endSearchSide(); e.target.blur(); render(); }
   }
 });
+document.addEventListener('mousedown', e => { if (e.target.closest('.recentline')) e.preventDefault(); }); // the field keeps focus
 document.addEventListener('click', e => {
   const t = e.target.closest('button, [data-i], [data-open], [data-act], [data-sess]');
   if (!t) return;
   const d = t.dataset;
   if (d.opt) { st.opt = d.opt; store.set('search.opt', d.opt); st.open = null; st.preview = false; st.overlay = d.opt === 'A' || d.opt === 'D'; st.bview = 'results'; if (d.opt === 'D' && st.q && !st.q.startsWith('%')) st.q = '% ' + st.q; if (d.opt !== 'D') st.q = st.q.replace(/^%\s*/, ''); st.focusNext = true; return render(); }
-  if (d.scope) { st.scope = d.scope; store.set('search.scope', d.scope); st.txStart = Date.now(); return render(); }
+  if (d.place) { st.place = d.place; store.set('search.place', d.place); st.opt = 'C'; store.set('search.opt', 'C'); st.overlay = false; st.iconOpen = false; if (d.scroll) document.getElementById('win').scrollIntoView({ behavior: 'smooth', block: 'start' }); return render(); }
+  if (d.sec) { if (!st.shut.delete(d.sec)) st.shut.add(d.sec); return render(); }
+  if (d.act === 'sidetog') { st.sideHidden = !st.sideHidden; st.openedBySearch = false; return render(); }
+  if (d.act === 'lens') { if (st.iconOpen || st.q) { setQ(''); endSearchSide(); } else { if (st.sideHidden) { st.sideHidden = false; st.openedBySearch = true; } st.iconOpen = true; st.focusNext = true; } return render(); }
+  if (d.act === 'incrm') { st.f.removed = true; return render(); }
   if (d.rem) { st.rem = d.rem; st.txStart = Date.now(); return render(); }
   if (d.themeBtn) { st.theme = d.themeBtn; store.set('search.theme', d.themeBtn); return render(); }
   if (d.try !== undefined) {
     if (st.opt === 'A' || st.opt === 'D') st.overlay = true;
+    if (st.opt === 'C' && st.sideHidden && d.try) { st.sideHidden = false; st.openedBySearch = true; }
     if (st.opt === 'B') st.bview = 'results';
     setQ(st.opt === 'D' ? '% ' + d.try : d.try); st.open = st.opt === 'C' ? st.open : null; st.focusNext = true; return render();
   }
@@ -823,12 +949,46 @@ document.addEventListener('click', e => {
   if (d.act === 'bsearch') { st.bview = 'results'; st.focusNext = true; return render(); }
   if (d.act === 'back') { st.bview = 'results'; st.focusNext = true; return render(); }
   if (d.act === 'ftoggle') { st.showFilters = !st.showFilters; return render(); }
-  if (d.act === 'clearf') { st.f = { machine: 'all', where: 'all', date: 'any', msg: true, tx: true }; return render(); }
-  if (d.act === 'widen') { st.scope = 'tx'; st.txStart = Date.now(); return render(); }
-  if (d.act === 'clearmarks') { setQ(''); st.preview = false; const keep = st.open; render(); st.open = keep; return paint(); }
+  if (d.act === 'clearf') { st.f = { machine: 'all', where: 'all', date: 'any', msg: true, tx: true, tool: false, removed: false }; return render(); }
+  if (d.act === 'clearmarks') { setQ(''); st.preview = false; endSearchSide(); const keep = st.open; render(); st.open = keep; return paint(); }
 });
 // The slow machine's progress: redraw the results while it searches.
-setInterval(() => { if (st.scope === 'tx' && st.rem === 'mixed' && st.q && Date.now() - st.txStart < 6500) paint(); }, 250);
+setInterval(() => { if (st.f.tx && st.rem === 'mixed' && st.q && Date.now() - st.txStart < 6500) paint(); }, 250);
+
+// ---------- C before you search ----------
+function miniBar(place, hidden = false, lensOn = false) {
+  return `<div class="bar"><div class="lights"><i></i><i></i><i></i></div><button type="button" class="sidetog" tabindex="-1" aria-label="Sidebar toggle">${SIDETOG}${hidden ? '<span class="sbadge">2</span>' : ''}</button>${place === 'icon' ? `<button type="button" class="sidetog" tabindex="-1" aria-label="Search" aria-pressed="${lensOn}">${LENS}</button>` : ''}<span class="brand">${MARK}<span class="title" style="padding:0 4px">Switchboard</span></span></div>`;
+}
+function miniTyping(q) {
+  const save = { q: st.q, opt: st.opt, sel: st.sel };
+  Object.assign(st, { q, opt: 'C', sel: 0 });
+  const html = groupedResults(search()).replace(/ id="[^"]*"/g, '');
+  Object.assign(st, save);
+  return html;
+}
+function miniSide(place, { state = 'rest', shut = new Set(['trash']) } = {}) {
+  if (state === 'hidden') return `<div class="mini" inert>${miniBar(place, true)}<div class="mainpeek"><div>Sidebar hidden with ⌘B.<br>The badge counts 2 asks waiting.<br><br><kbd>⇧⌘F</kbd> slides the sidebar in with the field focused. <kbd>Esc</kbd> hides it again.</div></div></div>`;
+  const fieldHtml = state === 'typing'
+    ? `<div class="sidefield slim${place === 'bottom' ? ' bottom' : ''}"><div class="field" style="outline:2px solid var(--focus)">${LENS}<input type="text" tabindex="-1" value="flaky" aria-label="Search (example)"></div></div>`
+    : place === 'icon' ? '' : sideField(place, false);
+  const list = state === 'typing' ? `<div class="reslist">${miniTyping('flaky')}</div>` : realSidebar(shut);
+  return `<div class="mini" inert>${miniBar(place, false, state === 'typing')}<nav class="side">${place === 'bottom' ? list + fieldHtml : fieldHtml + list}</nav></div>`;
+}
+const PLACES = [
+  ['top', 'A slim field above New session', true, 'Always there and one click away; results appear right under where you typed. Costs about 34 px of height. This is where VS Code, Mail and Slack put theirs.'],
+  ['icon', 'A magnifier in the title bar', false, 'Sits beside the sidebar toggle. A click or ⇧⌘F expands the field at the top of the sidebar, and Esc folds it away. Uses no space, but it is one more click and easy to miss.'],
+  ['bottom', 'Docked at the bottom of the sidebar', false, 'Always visible and out of the way, but results then fill the space above it, far from the field, and it competes with Trash and the undo note at the bottom.'],
+];
+function renderBefore() {
+  document.getElementById('places').innerHTML = PLACES.map(([id, t, rec, p]) => `<div class="place${rec ? ' rec' : ''}"><h3>${t}${rec ? '<span class="badge">recommended</span>' : ''}</h3>${miniSide(id)}<p>${p}</p><button type="button" class="chip try2" data-place="${id}" data-scroll="1">Try it in the mockup</button></div>`).join('');
+  const sh = new Set(['trash', 'waiting', 'm:local']);
+  document.getElementById('flow').innerHTML = [
+    ['1 · Before', 'Waiting on you and This Mac collapsed, as you left them.', miniSide('top', { shut: sh })],
+    ['2 · Typing “flaky”', 'Results replace the sections; the field stays put.', miniSide('top', { state: 'typing' })],
+    ['3 · After Esc', 'Exactly as before: Waiting on you and This Mac still collapsed, same scroll, same selection.', miniSide('top', { shut: sh })],
+    ['Hidden with ⌘B', 'Search brings the sidebar in and takes it away again.', miniSide('top', { state: 'hidden' })],
+  ].map(([t, p, m]) => `<div class="place"><h3>${t}</h3>${m}<p>${p}</p></div>`).join('');
+}
 
 // ---------- notes per direction ----------
 const NOTES = {
@@ -839,7 +999,7 @@ const NOTES = {
     how: ['Arrow through results; the preview on the right follows.', 'Enter or "Open" shows the session, with "← Results" in the find bar to go back to the same list.', 'Room for many transcript matches and for every filter.'],
     pro: 'The most room. Best if transcripts (scope B) make results long, or if you search often and deeply.', con: 'It takes over the main pane, and it is the most new UI to build.' },
   C: { t: 'C · Sidebar search (recommended)', p: 'A search field at the top of the sidebar, focused with ⇧⌘F, as in VS Code\'s search sidebar. When you type, the session list becomes the results. The main pane previews the selected match in the real thread view as you arrow. Enter puts focus in that session, and Esc brings the session list back.',
-    how: ['Results and the session stay on screen together, so you can step through matches across sessions without reopening anything.', 'The preview is the existing session view with marks and a find bar, so there is no new preview UI.', 'Filters sit behind a Filters toggle so the narrow sidebar stays clean; it shows "· on" when one is set.'],
+    how: ['Results and the session stay on screen together, so you can step through matches across sessions without reopening anything.', 'The preview is the existing session view with marks and a find bar, so there is no new preview UI.', 'Filters sit behind a Filters toggle that appears once you type, so the narrow sidebar stays clean; it shows "· on" when one is set.', 'Before you type, the sidebar is the one you have today. Where the field rests is shown below the mockup.'],
     pro: 'The best fit for "show the matches, click one, read it, try the next". Remote status fits as a chip row. The same muscle memory as VS Code ⇧⌘F.', con: 'The 300 px sidebar keeps snippets to 2 lines, and the sidebar has to swap between the list and the results.' },
   D: { t: 'D · Inside ⌘P with %', p: 'No new surface. In the existing quick open, text starting with % searches messages, the way > already means commands. One row per session with its best match and a +N count. Filters are typed as tokens.',
     how: ['Try “% flaky m:build-box” or “% migration since:7d”.', 'Without %, it is quick open for agents, unchanged.', 'Enter opens the session at its best match; the find bar steps through the rest.'],
@@ -849,28 +1009,28 @@ function notes() {
   const n = NOTES[st.opt];
   document.getElementById('notes').innerHTML = `<h2>${n.t}</h2><p>${n.p}</p><h3>How it behaves</h3><ul>${n.how.map(x => `<li>${x}</li>`).join('')}</ul>
     <h3>Good</h3><p>${n.pro}</p><h3>Cost</h3><p>${n.con}</p>
-    <h3>Now showing</h3><p>${st.scope === 'tx' ? 'Scope B: stored messages plus raw transcript lines. Transcript lines show only what is not already a stored message (tool output, tool calls, thinking), so the same text never shows twice.' : 'Scope A: only the messages Switchboard has stored. Instant, and it includes offline machines. The Transcripts filter is shown but marked "later", which is what scope C looks like at first.'}</p>`;
+    <h3>Now showing (decided)</h3><p>Stored messages and raw transcripts. Transcript lines show only what is not already a stored message (tool calls, thinking, older history), so the same text never shows twice. Tool output is searched only when you tick Tool output. Removed sessions are searched only when you tick Include removed; until then, a count offers them.</p>`;
 }
 
 // ---------- questions ----------
 const QS = [
-  { id: 'scope', t: 'What gets searched?', p: 'This decides most of the build cost.', opts: [
-    ['A', 'A · Stored messages only', 'Fast; uses the SQLite database Switchboard already keeps. Covers offline machines.'],
-    ['B', 'B · Stored messages and raw transcripts', 'Also ~/.claude/projects/**/*.jsonl here and on connected remotes. Finds tool output and old history, but it is slower and remote searches can take seconds.'],
-    ['C', 'C · A now, B later', 'Ship A; add transcripts as a second step, behind the Transcripts filter.', true]] },
   { id: 'direction', t: 'Which direction?', p: 'The surface the search lives in.', opts: [
-    ['A', 'A · Palette overlay', ''], ['B', 'B · Search view in the main pane', ''], ['C', 'C · Sidebar search', 'Results stay up while you read each match.', true], ['D', 'D · Inside ⌘P with %', 'Smallest build; could come first.']] },
-  { id: 'shortcut', t: 'Which shortcut?', p: '⌘P and ⇧⌘P are taken.', opts: [
-    ['cmd+shift+f', '⇧⌘F', 'VS Code\'s Find in Files; leaves ⌘F for find in this thread.', true], ['cmd+f', '⌘F', 'Shorter, but then there is no key left for find in the open thread.'], ['both', '⇧⌘F, and % in ⌘P as well', 'Both ways in, as VS Code has.']] },
-  { id: 'tools', t: 'Should tool output be searchable?', p: 'Tool output (test failures, logs) is most of what is only in transcripts. It is also most of the noise.', opts: [
-    ['default-on', 'Yes, included by default', ''], ['toggle', 'Yes, behind the Transcripts filter, off by default', 'Results stay readable; you turn it on when hunting an error message.', true], ['no', 'No, only what you and Claude wrote', '']] },
-  { id: 'removed', t: 'Search removed sessions too?', p: 'Sessions in the trash still have stored messages.', opts: [
-    ['no', 'No', 'Removed means out of the way.', true], ['filter', 'Yes, behind a "Include removed" filter', ''], ['yes', 'Yes, always, marked as removed', '']] },
+    ['A', 'A · Palette overlay', ''], ['B', 'B · Search view in the main pane', ''], ['C', 'C · Sidebar search', 'Results stay up while you read each match.', true], ['D', 'D · Inside ⌘P with %', 'Smallest build.']] },
+  { id: 'placement', t: 'If C: where does the field rest before you search?', p: 'See "Direction C before you search" above.', opts: [
+    ['top', 'A slim field above New session', 'Always visible; results appear right under it.', true], ['icon', 'A magnifier in the title bar that expands into the field', 'No space used; easier to miss.'], ['bottom', 'Docked at the bottom of the sidebar', 'Out of the way; results appear far from the field.']] },
+];
+// Answered in Lavish; shown as decided, with no Queue button.
+const DECIDED = [
+  ['What gets searched?', 'Stored messages and raw transcripts (B), from the start.', 'The default everywhere on this page.'],
+  ['Which shortcut?', '⇧⌘F.', 'Command search.open, rebindable.'],
+  ['Should tool output be searchable?', 'Yes, behind a filter, off by default.', 'Shown as a Tool output tick next to Transcripts. Transcripts themselves (tool calls, thinking, older history) are on by default.'],
+  ['Search removed sessions too?', 'Yes, behind an "Include removed" filter.', 'Matches in removed sessions are counted while it is off, and results from them are marked Removed with a Restore button.'],
 ];
 document.getElementById('qs').innerHTML = QS.map(q => `<form class="q" data-lavish-question="${q.id}"><b>${q.t}</b><p>${q.p}</p>
   ${q.opts.map(([v, l, d, rec]) => `<label><input type="radio" name="${q.id}" value="${v}"${rec ? ' checked' : ''}> <span>${l}${rec ? ' <span class="badge">recommended</span>' : ''}${d ? ` <small>${d}</small>` : ''}</span></label>`).join('')}
   <div class="row2"><button type="submit" class="chip pri">Queue answer</button><span role="status" aria-live="polite"></span></div></form>`).join('') +
-  `<form class="q" data-lavish-question="other"><b>Anything else?</b><p>Anything missing, or something you want changed.</p><textarea name="other" rows="2"></textarea><div class="row2"><button type="submit" class="chip pri">Queue note</button><span role="status" aria-live="polite"></span></div></form>`;
+  `<form class="q" data-lavish-question="other"><b>Anything else?</b><p>Anything missing, or something you want changed.</p><textarea name="other" rows="2"></textarea><div class="row2"><button type="submit" class="chip pri">Queue note</button><span role="status" aria-live="polite"></span></div></form>` +
+  DECIDED.map(([t, a, d]) => `<div class="q decided"><b>${t} <span class="badge">Decided</span></b><p style="color:var(--ink)">${a}</p><p>${d}</p></div>`).join('');
 document.getElementById('qs').addEventListener('submit', e => {
   e.preventDefault();
   const f = e.target, id = f.dataset.lavishQuestion, v = new FormData(f).get(id);
