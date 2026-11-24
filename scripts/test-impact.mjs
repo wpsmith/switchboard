@@ -20,6 +20,9 @@ const SUITES = ['unit', 'int', 'e2e', 'accept'];
 const FLAKY = path.join(ROOT, 'scripts/flaky-reporter.mjs');
 const VITEST_RETRY = ['--retry=1', '--reporter=default', `--reporter=${FLAKY}`];
 const PW_RETRY = ['--retries=1', `--reporter=line,${FLAKY}`];
+// The integration files that run a model in Docker: their own step after the rest, so nothing else runs beside them.
+const MODEL_INT = ['tests/integration/openai-gateway.int.test.ts'];
+const INT_MODEL = ['env', 'SB_INT=model', 'npx', 'vitest', 'run', '--config', 'vitest.int.config.ts', ...VITEST_RETRY];
 // Where each suite's test files live; a changed one always runs.
 const TEST_FILE = {
   unit: /^tests\/unit\/.*\.test\.ts$/,
@@ -112,6 +115,7 @@ export function steps(p) {
     ['typecheck', ['npm', 'run', 'typecheck']],
     ['unit', ['npm', 'test'], true],
     ['int', ['npx', 'vitest', 'run', '--config', 'vitest.int.config.ts', ...VITEST_RETRY], true],
+    ['int-model', INT_MODEL, true],
     ['build', ['npm', 'run', 'build'], true],
     ['e2e', ['npx', 'playwright', 'test', '--project=e2e', ...PW_RETRY], true],
     ['accept', ['npx', 'playwright', 'test', '--project=accept', ...PW_RETRY], true],
@@ -119,7 +123,9 @@ export function steps(p) {
   const out = [['typecheck', ['npm', 'run', 'typecheck']]];
   // ponytail: a small unit selection skips the gate lock; only the whole unit suite counts as heavy.
   if (files('unit').length) out.push(['unit', ['npx', 'vitest', 'run', ...files('unit')]]);
-  if (files('int').length) out.push(['int', ['npx', 'vitest', 'run', '--config', 'vitest.int.config.ts', ...VITEST_RETRY, ...files('int')], true]);
+  const int = files('int').filter((f) => !MODEL_INT.includes(f));
+  if (int.length) out.push(['int', ['npx', 'vitest', 'run', '--config', 'vitest.int.config.ts', ...VITEST_RETRY, ...int], true]);
+  if (files('int').some((f) => MODEL_INT.includes(f))) out.push(['int-model', INT_MODEL, true]);
   if (p.build) out.push(['build', ['npm', 'run', 'build'], true]);
   if (files('e2e').length) out.push(['e2e', ['npx', 'playwright', 'test', '--project=e2e', ...PW_RETRY, ...files('e2e')], true]);
   if (files('accept').length) out.push(['accept', ['npx', 'playwright', 'test', '--project=accept', ...PW_RETRY, ...files('accept')], true]);

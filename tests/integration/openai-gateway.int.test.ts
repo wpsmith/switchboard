@@ -2,9 +2,12 @@
 // 0.40.17 tag, or else the 0.32.14 image by digest, whichever Docker has), serving /v1/chat/completions, with qwen3:0.6b (small) inside it. The models
 // live in a named Docker volume, so only the first run downloads them. The classifier builds its own client
 // (makeClient), so the real fetch, URL joining, bearer key and JSON-schema output all run. The text is synthetic.
+// It runs in its own gate step (int-model, after the other integration files; see vitest.int.config.ts), with the
+// model loaded once in beforeAll and kept loaded, and 5 minutes a test: CPU inference on a busy Mac is slow.
+// Without Docker it skips, saying so.
 // MOCK: when neither pinned image is in Docker's cache (Docker Hub unreachable), a node:http stub on 127.0.0.1 stands
 // in, answering /v1/chat/completions with a fixed verdict, and 404 for any other model. It says so on the console.
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -33,7 +36,18 @@ const cached = (image: string) => {
     return false;
   }
 };
-const IMAGE = IMAGES.find(cached);
+const dockerUp = (() => {
+  try {
+    execFileSync('docker', ['info'], { stdio: 'ignore', timeout: 60_000 });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+const IMAGE = dockerUp ? IMAGES.find(cached) : undefined;
+const MODEL_MS = 300_000; // a test, and the classifier's own timeout within it, on a CPU model in Docker under load
+const SKIP = dockerUp ? '' : 'skipped: Docker is not available';
+if (SKIP) process.stderr.write(`openai-gateway: ${SKIP}\n`);
 
 async function startStub(): Promise<string> {
   stub = http.createServer((req, res) => {
@@ -52,63 +66,69 @@ async function startStub(): Promise<string> {
   return `http://127.0.0.1:${(stub.address() as AddressInfo).port}/v1`;
 }
 
-beforeAll(async () => {
-  if (IMAGE) {
-    c = await new GenericContainer(IMAGE)
-      .withExposedPorts(11434)
-      .withBindMounts([{ source: 'sb-insights-ollama-models', target: '/root/.ollama' }]) // shared with the insights test
-      .withWaitStrategy(Wait.forHttp('/api/version', 11434))
-      .start();
-    const have = await c.exec(['ollama', 'list']); // pull only what the volume lacks: no registry call otherwise
-    const pull = have.output.includes(MODEL) ? have : await c.exec(['ollama', 'pull', MODEL]);
-    if (pull.exitCode !== 0) throw new Error(`ollama pull ${MODEL} failed: ${pull.output.slice(-500)}`);
-    base = `http://127.0.0.1:${c.getMappedPort(11434)}/v1`;
-  } else {
-    console.warn(`openai-gateway: none of ${IMAGES.join(', ')} is in Docker's cache; using a stub HTTP server instead of Ollama (MOCK)`);
-    base = await startStub();
-  }
-}, 900_000);
+describe.skipIf(!!SKIP)(SKIP || 'OpenAI-compatible gateway on Ollama', () => {
+  beforeAll(async () => {
+    if (IMAGE) {
+      c = await new GenericContainer(IMAGE)
+        .withExposedPorts(11434)
+        .withEnvironment({ OLLAMA_KEEP_ALIVE: '-1' }) // loaded once, kept loaded through the tests and their retries
+        .withBindMounts([{ source: 'sb-insights-ollama-models', target: '/root/.ollama' }]) // shared with the insights test
+        .withWaitStrategy(Wait.forHttp('/api/version', 11434))
+        .start();
+      const have = await c.exec(['ollama', 'list']); // pull only what the volume lacks: no registry call otherwise
+      const pull = have.output.includes(MODEL) ? have : await c.exec(['ollama', 'pull', MODEL]);
+      if (pull.exitCode !== 0) throw new Error(`ollama pull ${MODEL} failed: ${pull.output.slice(-500)}`);
+      base = `http://127.0.0.1:${c.getMappedPort(11434)}/v1`;
+      // Load the model now, so no test pays for it.
+      const t0 = performance.now();
+      await openAiCompatible(base).messages.create({ model: MODEL, max_tokens: 1, messages: [{ role: 'user', content: 'hi' }] });
+      process.stderr.write(`openai-gateway: ${MODEL} loaded in ${Math.round(performance.now() - t0)} ms\n`);
+    } else {
+      console.warn(`openai-gateway: none of ${IMAGES.join(', ')} is in Docker's cache; using a stub HTTP server instead of Ollama (MOCK)`);
+      base = await startStub();
+    }
+  }, 900_000);
 
-afterAll(async () => {
-  await c?.stop().catch(() => {});
-  if (stub?.listening) await new Promise((r) => stub!.close(r));
-});
-
-// First: it loads the model, so the classifier's 10 s timeout isn't spent on that.
-test('structured output: the reply is JSON that fits the verdict schema', async () => {
-  const r = await openAiCompatible(base).messages.create({
-    model: MODEL,
-    max_tokens: 256,
-    system: 'Classify the message. Reply with JSON only.',
-    messages: [{ role: 'user', content: 'Should I merge the pull request now?' }],
-    output_config: { format: { type: 'json_schema', schema: SCHEMA } }
+  afterAll(async () => {
+    await c?.stop().catch(() => {});
+    if (stub?.listening) await new Promise((r) => stub!.close(r));
   });
-  const v = JSON.parse(r.content[0].text);
-  expect(typeof v.is_ask).toBe('boolean');
-  expect(typeof v.blocked).toBe('boolean');
-  expect(Array.isArray(v.options)).toBe(true);
-}, 120_000);
 
-test('the classifier answers through the gateway with its own client, key and model', async () => {
-  const cfg = { provider: 'gateway' as const, baseUrl: `${base}/`, gatewayModel: MODEL }; // a trailing slash is fine
-  const { classify, status, model } = createClassifier(cfg, { log: () => {}, secrets: { get: () => 'sk-gateway-test' }, timeoutMs: 100_000 }); // a CPU model in Docker on a busy Mac can take longer than the app's 10 s
-  expect(status()).toBe('model');
-  const v = await classify('I can deploy this to staging or to production. Which one do you want?');
-  expect(v, 'the gateway call failed').not.toBeNull();
-  expect(typeof v!.isAsk).toBe('boolean');
-  expect(typeof v!.blocked).toBe('boolean');
-  expect(Array.isArray(v!.options)).toBe(true);
-  expect(status()).toBe('model');
-  expect(model()).toBe(MODEL);
-  if (stub) expect(auth.at(-1)).toBe('Bearer sk-gateway-test');
-  process.stderr.write(`openai-gateway: ${c ? IMAGE : 'stub'} said ${JSON.stringify(v)}\n`);
-}, 120_000);
+  test('structured output: the reply is JSON that fits the verdict schema', async () => {
+    const r = await openAiCompatible(base).messages.create({
+      model: MODEL,
+      max_tokens: 256,
+      system: 'Classify the message. Reply with JSON only.',
+      messages: [{ role: 'user', content: 'Should I merge the pull request now?' }],
+      output_config: { format: { type: 'json_schema', schema: SCHEMA } }
+    });
+    const v = JSON.parse(r.content[0].text);
+    expect(typeof v.is_ask).toBe('boolean');
+    expect(typeof v.blocked).toBe('boolean');
+    expect(Array.isArray(v.options)).toBe(true);
+  }, MODEL_MS);
 
-test('a model the gateway lacks is an error: rules only, until the setup changes', async () => {
-  let cfg = { provider: 'gateway' as const, baseUrl: base, gatewayModel: 'no-such-model:1b' };
-  const { classify, status } = createClassifier(() => cfg, { log: () => {} });
-  expect(await classify('Should I continue with the deployment?')).toBeNull();
-  expect(status()).toBe('rules-only');
-  cfg = { ...cfg, gatewayModel: MODEL };
-  expect(status()).toBe('model');
-}, 120_000);
+  test('the classifier answers through the gateway with its own client, key and model', async () => {
+    const cfg = { provider: 'gateway' as const, baseUrl: `${base}/`, gatewayModel: MODEL }; // a trailing slash is fine
+    const { classify, status, model } = createClassifier(cfg, { log: () => {}, secrets: { get: () => 'sk-gateway-test' }, timeoutMs: MODEL_MS - 10_000 }); // a CPU model in Docker on a busy Mac takes longer than the app's 10 s
+    expect(status()).toBe('model');
+    const v = await classify('I can deploy this to staging or to production. Which one do you want?');
+    expect(v, 'the gateway call failed').not.toBeNull();
+    expect(typeof v!.isAsk).toBe('boolean');
+    expect(typeof v!.blocked).toBe('boolean');
+    expect(Array.isArray(v!.options)).toBe(true);
+    expect(status()).toBe('model');
+    expect(model()).toBe(MODEL);
+    if (stub) expect(auth.at(-1)).toBe('Bearer sk-gateway-test');
+    process.stderr.write(`openai-gateway: ${c ? IMAGE : 'stub'} said ${JSON.stringify(v)}\n`);
+  }, MODEL_MS);
+
+  test('a model the gateway lacks is an error: rules only, until the setup changes', async () => {
+    let cfg = { provider: 'gateway' as const, baseUrl: base, gatewayModel: 'no-such-model:1b' };
+    const { classify, status } = createClassifier(() => cfg, { log: () => {} });
+    expect(await classify('Should I continue with the deployment?')).toBeNull();
+    expect(status()).toBe('rules-only');
+    cfg = { ...cfg, gatewayModel: MODEL };
+    expect(status()).toBe('model');
+  }, MODEL_MS);
+});

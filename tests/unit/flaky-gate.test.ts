@@ -33,6 +33,8 @@ describe('the retry goes only to integration, e2e and acceptance', () => {
   test('a full run', () => {
     const s = Object.fromEntries(steps({ full: true }).map(([name, cmd]: [string, string[]]) => [name, cmd.join(' ')]));
     expect(s.int).toContain('--retry=1');
+    expect(s['int-model']).toBe(`env SB_INT=model ${s.int}`); // the model files, alone, after the rest, retried too
+    expect(Object.keys(s).indexOf('int-model')).toBe(Object.keys(s).indexOf('int') + 1);
     expect(s.e2e).toContain('--retries=1');
     expect(s.accept).toContain('--retries=1');
     for (const k of ['typecheck', 'unit', 'build']) expect(s[k]).not.toMatch(/--retr/);
@@ -46,6 +48,16 @@ describe('the retry goes only to integration, e2e and acceptance', () => {
     expect(s.int).toEqual(expect.arrayContaining(['--retry=1', `--reporter=${REPORTER}`, 'tests/integration/tunnel.int.test.ts']));
     expect(s.e2e).toEqual(expect.arrayContaining(['--retries=1', `--reporter=line,${REPORTER}`, 'tests/e2e/launch.spec.ts']));
     expect(s.accept).toEqual(expect.arrayContaining(['--retries=1', 'tests/acceptance/stage1.accept.spec.ts']));
+    expect(s['int-model']).toBeUndefined();
+  });
+
+  test('a selected model file gets its own step after the other integration files', () => {
+    const p = { full: false, unit: new Map(), e2e: new Map(), accept: new Map(), int: new Map([['tests/integration/openai-gateway.int.test.ts', new Set(['changed'])], ['tests/integration/tunnel.int.test.ts', new Set(['changed'])]]) };
+    const s = steps(p).map(([name, cmd]: [string, string[]]) => [name, cmd.join(' ')]);
+    expect(s.map(([n]: string[]) => n)).toEqual(['typecheck', 'int', 'int-model']);
+    expect(s[1][1]).toMatch(/--retry=1 .*tunnel\.int\.test\.ts$/);
+    expect(s[1][1]).not.toContain('openai-gateway');
+    expect(s[2][1]).toMatch(/^env SB_INT=model npx vitest run --config vitest\.int\.config\.ts --retry=1/);
   });
 });
 
