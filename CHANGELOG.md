@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.22.0] - 2026-11-23
+
+### Added
+
+- **ship:** Every ship tags, changelogs and releases its version; npm run release is ship
+
 ## [0.21.0] - 2026-11-23
 
 A command palette and quick open for agents, with keyboard shortcuts you can rebind.
