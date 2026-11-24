@@ -1,5 +1,6 @@
 // A session's pane: header, pinned asks, thread and composer (prototype markers 11-16), ported from renderMain.
 import { THREAD_PAGE } from '../../shared/ipc';
+import { pageTarget } from '../../shared/search';
 import type { Session, Snapshot, ThreadItem } from '../../shared/types';
 import { esc, hhmm, home } from '../format';
 import { renderMarkdown } from '../markdown';
@@ -10,20 +11,22 @@ import { paint, reviewCard, reviewFrame, reviewTabs } from './review';
 import { savedAnswers } from './saved';
 import { headTrash, removed } from './trash';
 import { execute } from '../commands';
-import { clearFind, findBar, findState, markThread } from '../search/find';
+import { clearFind, findBar, findKey, findState, markCurrent, markThread } from '../search/find';
 
 // The thread shown: its newest page, refetched whenever a new Snapshot arrives (the store changed), after any earlier
 // pages the user loaded. more: the oldest loaded item isn't the session's first.
 let thread: { id: string; snap: Snapshot | null; items: ThreadItem[]; html: string; more: boolean; loading: boolean } =
   { id: '', snap: null, items: [], html: '', more: false, loading: false };
-let flash: { id?: string; ts?: number } | null = null;
+type Target = { sessionId: string; id?: string; ts?: number };
+let flash: Target | null = null;
 let bar: string | null = null; // the find bar last drawn in the .find slot
+let marked: string | null = null; // the find key the marks were drawn for; null once the messages are redrawn
 
 /**
- * Scrolls to this message and highlights it once the thread shows it (a to-do row's click, prototype marker 6; a
- * search hit). Pages back until the id is loaded, or the oldest loaded item is no newer than `ts`, or the first is.
+ * Scrolls to this message in that session and highlights it once the thread shows it (a to-do row's click, prototype
+ * marker 6; a search hit), paging back as pageTarget says. Dropped when found, gone, or another session is drawn.
  */
-export const flashAt = (t: { id?: string; ts?: number }): void => {
+export const flashAt = (t: Target): void => {
   flash = t;
 };
 
@@ -85,20 +88,19 @@ function paintThread(root: HTMLElement, prepended = false): void {
     const fromBottom = box.scrollHeight - box.scrollTop;
     thread.html = html;
     box.innerHTML = html;
+    marked = null;
     if (prepended) box.scrollTop = box.scrollHeight - fromBottom;
     else if (atEnd) box.scrollTop = box.scrollHeight;
   }
   paintFind(root, box);
   if (!flash) return;
-  const el = flash.id ? box.querySelector(`#msg-${CSS.escape(flash.id)}`) : null;
-  if (!el) {
-    // Older than what's loaded: page back to it. Its time inside what's loaded, but no such item: it's gone.
-    const first = thread.items[0], last = thread.items.at(-1);
-    if (flash.ts !== undefined && first && last && first.ts <= flash.ts && flash.ts <= last.ts) flash = null;
-    else if (thread.more) loadEarlier(root);
-    return;
-  }
+  if (flash.sessionId !== thread.id) return void (flash = null); // a target in a session no longer shown
+  const at = pageTarget(flash, thread.items, thread.more);
+  if (at === 'older') return loadEarlier(root);
+  if (at === 'wait') return;
+  const el = at === 'here' && flash.id ? box.querySelector(`#msg-${CSS.escape(flash.id)}`) : null;
   flash = null;
+  if (!el) return;
   el.classList.add('flash');
   el.scrollIntoView({ block: 'center' });
 }
@@ -113,7 +115,13 @@ function paintFind(root: HTMLElement, box: HTMLElement): void {
     slot.innerHTML = html;
     if (focused) slot.querySelector<HTMLElement>(`[data-find="${focused}"]`)?.focus(); // ‹ › keep focus as the count changes
   }
-  markThread(box);
+  // Re-marked only when the messages were redrawn or the find changed: re-marking moves text nodes, losing a selection
+  const key = findKey();
+  if (key !== marked) {
+    markThread(box);
+    marked = key;
+  }
+  markCurrent(box);
 }
 
 /** Puts the page just older than the oldest loaded item on top. */

@@ -19,7 +19,7 @@ export interface FindState {
 
 let find: FindState | null = null;
 
-const target = (h: SearchHit): void => flashAt({ id: h.source === 'message' ? h.itemId : undefined, ts: h.ts });
+const target = (h: SearchHit): void => flashAt({ sessionId: h.sessionId, id: h.source === 'message' ? h.itemId : undefined, ts: h.ts });
 
 export function openHit(hit: SearchHit, group: SearchGroup, words: string[], from: FindState['from']): void {
   const hits = [...group.hits].sort((a, b) => a.ts - b.ts);
@@ -70,27 +70,40 @@ export function findBar(s: Session): string {
     + `<span class="sp"></span>${pill}<button type="button" data-find="clear" title="Esc">Clear</button></div>`;
 }
 
+/** What the marks depend on ('' with no find state): the thread re-marks only when this or its messages change. */
+export function findKey(): string {
+  const f = findState();
+  return f ? JSON.stringify([f.sessionId, f.words, f.hits.map((h) => h.key)]) : '';
+}
+
 /**
- * Wraps the matches in the hit items' text with `<mark class="srch hit">`, and outlines the current hit (`.hit-cur`).
- * Only text nodes are touched, so attributes and links' hrefs never are. Idempotent: old marks go first.
+ * Wraps the matches in the hit items' text with `<mark class="srch hit">`. Only text nodes are touched, so
+ * attributes and links' hrefs never are. Idempotent: old marks go first.
  */
 export function markThread(box: HTMLElement): void {
-  for (const m of box.querySelectorAll('mark.hit')) m.replaceWith(...m.childNodes);
-  for (const el of box.querySelectorAll('.hit-cur')) el.classList.remove('hit-cur');
-  box.normalize();
+  const old = box.querySelectorAll('mark.hit');
+  if (old.length) {
+    for (const m of old) m.replaceWith(...m.childNodes);
+    box.normalize();
+  }
   const f = findState();
   if (!f) return;
   for (const h of f.hits) {
     const el = h.itemId ? box.querySelector<HTMLElement>(`#msg-${CSS.escape(h.itemId)}`) : null;
-    if (!el) continue;
-    if (h === f.hits[f.cur]) el.classList.add('hit-cur');
-    const txt = el.querySelector('.txt');
+    const txt = el?.querySelector('.txt');
     if (!txt) continue;
     const walk = document.createTreeWalker(txt, NodeFilter.SHOW_TEXT);
     const nodes: Text[] = [];
     while (walk.nextNode()) nodes.push(walk.currentNode as Text);
     for (const n of nodes) markText(n, f.words);
   }
+}
+
+/** Outlines the current hit (`.hit-cur`) and no other; a class change only, so a selection stays. */
+export function markCurrent(box: HTMLElement): void {
+  const f = findState(), id = f?.hits[f.cur]?.itemId, cur = id ? `msg-${id}` : null;
+  for (const el of box.querySelectorAll('.hit-cur')) if (el.id !== cur) el.classList.remove('hit-cur');
+  if (cur) box.querySelector(`#${CSS.escape(cur)}`)?.classList.add('hit-cur');
 }
 
 /** Each query word on its own: the item matched as a whole, so a word may sit in any of its text nodes. */

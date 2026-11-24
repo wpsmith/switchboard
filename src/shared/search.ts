@@ -240,3 +240,24 @@ export function mergeEvent(
     },
   };
 }
+
+/**
+ * Paging the thread back to a target (search spec 5.6; a to-do's message): 'here' once it can be shown, 'older' to
+ * load the page before, 'gone' to give up (it isn't in the thread), 'wait' until the next fetch. `items` is what's
+ * loaded, oldest first; `more`: older items exist.
+ * - An id target is here once loaded. Not loaded: older while the oldest loaded item is no older than it (on a tie the
+ *   id may be on the page before), gone at the first item or once older items are loaded, and waits when it's newer
+ *   than the newest loaded (the next newest page brings it).
+ * - A time-only target (a transcript hit) is here once the oldest loaded item is no newer than it, or at the first.
+ */
+export function pageTarget(t: { id?: string; ts?: number }, items: { id: string; ts: number }[], more: boolean): 'here' | 'older' | 'gone' | 'wait' {
+  const first = items[0], last = items.at(-1);
+  if (!first || !last) return 'wait'; // nothing loaded yet
+  if (t.id !== undefined) {
+    if (items.some((i) => i.id === t.id)) return 'here';
+    if (t.ts !== undefined && t.ts > last.ts) return 'wait';
+    if (!more || (t.ts !== undefined && first.ts < t.ts)) return 'gone';
+    return 'older';
+  }
+  return t.ts === undefined || !more || first.ts <= t.ts ? 'here' : 'older';
+}

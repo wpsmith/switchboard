@@ -2,11 +2,14 @@
 // Driven the real way, through the ⇧⌘F overlay, on FakeCore with tests/fixtures/search-core.json: old-3d (removed)
 // has 1,200 items with "migration" at items 40 and 800 (ids old-3d-msg-40 and old-3d-msg-800).
 // MOCK: FakeCore stands in for the real Core (see ./app.ts).
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { launchFake, patchSnapshot, fakeCalls, type FakeApp } from './app.js';
 
 const SEARCH_CORE = path.resolve(import.meta.dirname, '../fixtures/search-core.json');
+const todo = (itemId: string, sessionId: string) => ({ itemId, sessionId, done: false, createdAt: 1700200000000, text: 'a to-do' });
 
 let app: FakeApp | undefined;
 test.beforeEach(async () => {
@@ -50,7 +53,14 @@ test('an old match: the thread pages back to item 40 of 1,200 and stays on it', 
   await expect(bar(w)).not.toContainText('← Results'); // only from the Search view
   await expect(bar(w)).not.toContainText('Preview'); // only the sidebar previews
   await expect(w.locator('#msg-old-3d-msg-1')).toBeAttached(); // paged right back to the first item
-  await w.waitForTimeout(300); // no late newest-page paint scrolls it away
+  await expect(w.getByRole('button', { name: 'Earlier messages' })).toHaveCount(0);
+  await expect(target).toBeInViewport();
+  // A new Snapshot refetches the newest page; that paint mustn't scroll the match away
+  const fetched = async () => (await fakeCalls(w)).filter((c) => c.method === 'getThread' && c.args[0] === 'old-3d' && c.args[1] === undefined).length;
+  const before = await fetched();
+  await patchSnapshot(app!.app, { todos: [todo('api-7a-msg-2', 'api-7a')] });
+  await expect.poll(fetched).toBeGreaterThan(before);
+  await expect(w.locator('.side .todo-row')).toHaveCount(1);
   await expect(target).toBeInViewport();
   // Opening (not previewing) tells Core the session is on screen, so it's marked seen
   expect((await fakeCalls(w)).filter((c) => c.method === 'setViewing').map((c) => c.args[0])).toContain('old-3d');
@@ -71,6 +81,31 @@ test('marks: every hit item is marked, never inside an attribute, and the marks 
   await expect(marks40.first()).toHaveText(/migration/i);
   await expect(marks800.first()).toHaveText(/migration/i);
   await expect(w.locator('#msg-old-3d-msg-40')).toHaveClass(/\bhit-cur\b/);
+});
+
+test('a selection inside the matched message survives an unrelated Snapshot', async () => {
+  const w = app!.window;
+  await openOld40(w);
+  await expect(w.locator('#msg-old-3d-msg-40 .txt mark.hit').first()).toBeAttached();
+  await w.evaluate(() => {
+    // From the first text node to the last, as a mouse drag across the message selects
+    const walk = document.createTreeWalker(document.querySelector('#msg-old-3d-msg-40 .txt')!, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    while (walk.nextNode()) if ((walk.currentNode as Text).data.trim()) texts.push(walk.currentNode as Text);
+    const r = document.createRange();
+    r.setStart(texts[0], 0);
+    r.setEnd(texts.at(-1)!, texts.at(-1)!.data.length);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+  });
+  const selected = () => w.evaluate(() => getSelection()!.toString().trim());
+  expect(await selected()).toBe("Let's work on the database migration script");
+  const fetched = async () => (await fakeCalls(w)).filter((c) => c.method === 'getThread' && c.args[0] === 'old-3d' && c.args[1] === undefined).length;
+  const before = await fetched();
+  await patchSnapshot(app!.app, { todos: [todo('api-7a-msg-2', 'api-7a')] }); // another session's to-do
+  await expect(w.locator('.side .todo-row')).toHaveCount(1);
+  await expect.poll(fetched).toBeGreaterThan(before);
+  await expect.poll(selected).toBe("Let's work on the database migration script");
 });
 
 test('steps: ⌘G goes to 2 of 2, ⇧⌘G back; Esc clears the marks and the find bar', async () => {
@@ -125,4 +160,28 @@ test('removed: a removed session opens with Removed and Restore in its head', as
   await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'restoreSession').map((c) => c.args[0])).toEqual(['old-3d']);
   await expect(head.getByRole('button', { name: 'Restore' })).toHaveCount(0);
   await expect(head).not.toContainText('Removed');
+});
+
+test("a target that isn't there doesn't page the next session back", async () => {
+  // old-3d listed (not removed) so the sidebar opens it; api-7a has a to-do whose message isn't in its thread
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-open-'));
+  const base = JSON.parse(fs.readFileSync(SEARCH_CORE, 'utf8'));
+  const sessions = base.sessions.map((s: { id: string }) => (s.id === 'old-3d' ? { ...s, trashedAt: null } : s));
+  const file = path.join(dir, 'snapshot.json');
+  fs.writeFileSync(file, JSON.stringify({ ...base, sessions, todos: [todo('api-7a-gone', 'api-7a')] }));
+  await app!.close();
+  app = await launchFake(file);
+  try {
+    const w = app.window;
+    await w.locator('.side .todo-row .item[data-msg="api-7a-gone"]').click();
+    await expect(w.locator('.main .head .name')).toHaveText('api-7a');
+    await expect(w.locator('#msg-api-7a-msg-1')).toBeAttached();
+    await w.locator('.side .swipe .item', { hasText: 'old-3d' }).first().click();
+    await expect(w.locator('#msg-old-3d-msg-1200')).toBeAttached();
+    // Paging back would disable Earlier messages in the same paint that drew the newest page
+    await expect(w.getByRole('button', { name: 'Earlier messages' })).toBeEnabled();
+    expect((await fakeCalls(w)).filter((c) => c.method === 'getThread' && c.args[1] !== undefined)).toEqual([]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

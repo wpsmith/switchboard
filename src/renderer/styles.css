@@ -767,8 +767,10 @@ button.fr { font: inherit; font-size: 12.5px; border: 0; background: none; width
 .srch .tag.rm { font-size: 10px; font-weight: 600; color: var(--ink-2); background: var(--fill-2); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
 .srch mark, mark.srch { background: color-mix(in srgb, var(--wait) 35%, transparent); color: var(--ink); border-radius: 2px; padding: 0 1px; }
 
-/* Find bar: the session pane gains a row for its slot, between the pins and the messages */
-.main:has(> .find.srch) { grid-template-rows: auto auto auto auto minmax(0,1fr) auto; }
+/* Find bar: while it shows, the session pane gains a row for its slot, between the pins and the messages; the empty
+   slot takes no row, so the pane keeps its five */
+.find.srch:empty { display: none; }
+.main:has(> .find.srch:not(:empty)) { grid-template-rows: auto auto auto auto minmax(0,1fr) auto; }
 .find.srch ~ .msgs .hit-cur { border-radius: 8px; box-shadow: 0 0 0 2px var(--teal); }
 .m.me mark.srch { color: var(--on-ink); }
 .findbar.srch { display: flex; align-items: center; gap: 8px; padding: 6px 18px; background: var(--wait-soft); border-bottom: 1px solid var(--wait-line); font-size: 12px; min-width: 0; }
