@@ -295,7 +295,7 @@ test('Back from editor focuses the checked palette radio', async () => {
   const w = await open({ palette: 'custom:night-shift', customPalettes: [NIGHT] });
   await pane(w).locator('.pcw', { has: w.locator('input[value="custom:night-shift"]') }).getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(pane(w).locator('.pedh .name')).toContainText('Edit palette');
-  await btn(w, 'Back').click();
+  await pane(w).getByRole('button', { name: '‹ Appearance' }).click();
   await expect(heading(w)).toHaveText('Appearance');
   await expect(pane(w).locator('input[name="palette"]:checked')).toBeFocused();
 });
