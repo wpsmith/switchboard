@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.24.0] - 2026-11-23
+
+### Added
+
+- **ship:** Upload the release in the background so a ship never blocks the next merge
+
 ## [0.23.0] - 2026-11-23
 
 ### Added
