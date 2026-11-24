@@ -1,0 +1,283 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://json.schemastore.org/switchboard-settings.json",
+  "title": "Switchboard settings.json",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The JSON Schema for this file."
+    },
+    "notify.delivery.blocked": {
+      "type": "string",
+      "description": "How you're told when an agent is waiting on you.",
+      "enum": [
+        "panel+sound",
+        "panel",
+        "badge",
+        "off"
+      ],
+      "default": "panel+sound"
+    },
+    "notify.delivery.went-ahead": {
+      "type": "string",
+      "description": "How you're told when an agent went ahead without an answer.",
+      "enum": [
+        "panel+sound",
+        "panel",
+        "badge",
+        "off"
+      ],
+      "default": "panel"
+    },
+    "notify.delivery.update": {
+      "type": "string",
+      "description": "How you're told when an agent you asked about posts an update.",
+      "enum": [
+        "panel+sound",
+        "panel",
+        "badge",
+        "off"
+      ],
+      "default": "panel"
+    },
+    "notify.delivery.reminder": {
+      "type": "string",
+      "description": "How you're told again about a question still open.",
+      "enum": [
+        "panel+sound",
+        "panel",
+        "badge",
+        "off"
+      ],
+      "default": "panel"
+    },
+    "notify.delivery.failed": {
+      "type": "string",
+      "description": "How you're told when an agent fails.",
+      "enum": [
+        "panel+sound",
+        "panel",
+        "badge",
+        "off"
+      ],
+      "default": "panel+sound"
+    },
+    "notify.delivery.machine": {
+      "type": "string",
+      "description": "How you're told when a machine goes offline or needs a sign-in.",
+      "enum": [
+        "panel+sound",
+        "panel",
+        "badge",
+        "off"
+      ],
+      "default": "panel"
+    },
+    "notify.delivery.turn-finished": {
+      "type": "string",
+      "description": "How you're told when an agent finishes its turn.",
+      "enum": [
+        "panel+sound",
+        "panel",
+        "badge",
+        "off"
+      ],
+      "default": "badge"
+    },
+    "notify.reminderEveryMin": {
+      "type": "number",
+      "description": "Minutes between reminders about an open question.",
+      "enum": [
+        15,
+        30,
+        60
+      ],
+      "default": 30
+    },
+    "notify.reminderMax": {
+      "type": "number",
+      "description": "Reminders about one question, at most.",
+      "enum": [
+        1,
+        3,
+        5
+      ],
+      "default": 3
+    },
+    "notify.quiet.on": {
+      "type": "boolean",
+      "description": "Hold sounds and panels during quiet hours.",
+      "default": false
+    },
+    "notify.quiet.from": {
+      "type": "string",
+      "description": "When quiet hours start, as HH:MM.",
+      "default": "19:00"
+    },
+    "notify.quiet.to": {
+      "type": "string",
+      "description": "When quiet hours end, as HH:MM.",
+      "default": "08:00"
+    },
+    "notify.soundsOn": {
+      "type": "boolean",
+      "description": "Play sounds.",
+      "default": true
+    },
+    "retentionDays": {
+      "type": "number",
+      "description": "Days to keep the threads of inactive sessions.",
+      "default": 365
+    },
+    "classifier.provider": {
+      "type": "string",
+      "description": "Which model reads agent messages for questions: ollama, bedrock, gateway (OpenAI-compatible) or off.",
+      "enum": [
+        "ollama",
+        "bedrock",
+        "gateway",
+        "anthropic",
+        "off"
+      ],
+      "default": "ollama"
+    },
+    "classifier.region": {
+      "type": "string",
+      "description": "The AWS region, for Bedrock."
+    },
+    "classifier.profile": {
+      "type": "string",
+      "description": "The AWS profile, for Bedrock without a Bedrock API key."
+    },
+    "classifier.baseUrl": {
+      "type": "string",
+      "description": "The OpenAI-compatible gateway, http or https, such as https://gateway.example.com/v1."
+    },
+    "classifier.gatewayModel": {
+      "type": "string",
+      "description": "The model the OpenAI-compatible gateway is asked for."
+    },
+    "classifier.model": {
+      "type": "string",
+      "description": "The Ollama model, as Ollama names it."
+    },
+    "hosts": {
+      "type": "object",
+      "description": "Remote machines from ~/.ssh/config: host -> whether it is on.",
+      "default": {},
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    },
+    "launchAtLogin": {
+      "type": "boolean",
+      "description": "Open Switchboard when you log in.",
+      "default": true
+    },
+    "launch.settingsFile": {
+      "type": "string",
+      "description": "The ~/.claude settings file new sessions on this Mac add with --settings; empty for settings.json alone."
+    },
+    "cli.installed": {
+      "type": "boolean",
+      "description": "Whether the switchboard command was installed."
+    },
+    "cli.shortName": {
+      "type": "string",
+      "description": "A shorter name for the switchboard command."
+    },
+    "cli.aliases": {
+      "type": "object",
+      "description": "Short names for subcommands: alias -> subcommand.",
+      "default": {},
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "cli.allowSend": {
+      "type": "boolean",
+      "description": "Let the switchboard command send text to agents.",
+      "default": false
+    },
+    "home.view": {
+      "type": "string",
+      "description": "Which view the home pane opens in: Home, or Overview with its four tiles.",
+      "enum": [
+        "home",
+        "overview"
+      ],
+      "default": "overview"
+    },
+    "home.sortOrder": {
+      "type": "string",
+      "description": "Time order within each group of the home feed. Blocked asks always lead Needs you.",
+      "enum": [
+        "oldest",
+        "newest"
+      ],
+      "default": "oldest"
+    },
+    "sidebar.visible": {
+      "type": "boolean",
+      "description": "Show the sidebar. ⌘B shows or hides it.",
+      "default": true
+    },
+    "terminal.app": {
+      "type": "string",
+      "description": "Where Show in terminal opens a live session no window shows: auto is iTerm when installed, then Ghostty, else Terminal.",
+      "enum": [
+        "auto",
+        "iterm",
+        "ghostty",
+        "terminal"
+      ],
+      "default": "auto"
+    },
+    "appearance.palette": {
+      "type": "string",
+      "description": "The colour palette: switchboard, paper, slate, contrast, solar, forest, dusk, graphite, rose, ocean, or a custom palette's id.",
+      "default": "switchboard"
+    },
+    "appearance.mode": {
+      "type": "string",
+      "description": "Light, dark, or match the macOS appearance.",
+      "enum": [
+        "system",
+        "light",
+        "dark"
+      ],
+      "default": "system"
+    },
+    "appearance.markFollowsAccent": {
+      "type": "boolean",
+      "description": "The logo mark in the title bar, the Dock and notification panels takes the palette's accent.",
+      "default": true
+    },
+    "appearance.customPalettes": {
+      "type": "array",
+      "description": "Palettes made in Settings → Appearance.",
+      "default": [],
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "basedOn"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "basedOn": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": true
+}

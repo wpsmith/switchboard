@@ -26,7 +26,8 @@ import { registerHomeCommands } from './commands/home';
 import { ensureInstalled, INSTALLED, uninstall } from './cli/install';
 import { deepMerge, type Repo } from './store/repo';
 import type { SettingsStore } from './config/settings-store';
-import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from './config/keybindings';
+import { addBinding, DEFAULT_KEYBINDINGS, keybindingsText, loadKeybindings, writeKeybindings } from './config/keybindings';
+import { keybindingsJsonSchema, settingsJsonSchema } from './config/schema';
 import type { Sender } from './send/sender';
 import type { AskDetector, DetectorEvent } from './asks/detector';
 import { answerFromApp, closeFailures, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
@@ -333,6 +334,21 @@ export class Core {
         if (!deps.keybindingsFile || typeof key !== 'string' || typeof command !== 'string' || !key.trim() || !command) throw new Error('A keybinding needs a key and a command.');
         addBinding(deps.keybindingsFile, { key, command }); // IPC args are untrusted: only these two are written
         this.keybindingsChanged();
+      },
+      readConfigFile: async (which) =>
+        which === 'keybindings'
+          ? { text: deps.keybindingsFile ? keybindingsText(deps.keybindingsFile) : '[\n]\n', schema: keybindingsJsonSchema(this.commands.list()) }
+          : { text: deps.settings.fileText(), schema: settingsJsonSchema(deps.settings.specs) },
+      writeConfigFile: async (which, text) => {
+        if (typeof text !== 'string') throw new Error('Nothing to save.'); // IPC args are untrusted
+        if (which === 'keybindings') {
+          if (!deps.keybindingsFile) throw new Error("There's no keybindings.json here.");
+          writeKeybindings(deps.keybindingsFile, text);
+          return this.keybindingsChanged();
+        }
+        if (which !== 'settings') throw new Error(`There's no ${String(which)} file.`);
+        deps.settings.write(text);
+        this.settingsChanged();
       },
       ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply') })
     };

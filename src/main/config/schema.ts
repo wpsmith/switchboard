@@ -2,7 +2,9 @@
 // (hooksOffered, imported, classifier.setupDismissed, homeSeenAt) isn't here: the database keeps it (store/repo.ts).
 
 import type { DeepPartial, Settings } from '../../shared/types';
+import type { CommandInfo } from '../../shared/commands';
 import { DEFAULT_SETTINGS } from '../../shared/defaults';
+import { parseJsonc } from './jsonc';
 
 export interface SettingSpec {
   id: string;
@@ -13,6 +15,8 @@ export interface SettingSpec {
   category: string;
   /** For 'enum': its values. Numbers for the reminder settings, strings otherwise. */
   enum?: readonly (string | number)[];
+  /** More JSON Schema for settings.json's schema, such as a map's value type. */
+  json?: object;
 }
 
 export const valueAt = (o: unknown, id: string): unknown =>
@@ -30,8 +34,8 @@ const delivery = (event: string, what: string): SettingSpec =>
   spec(`notify.delivery.${event}`, 'enum', 'Notifications', `How you're told ${what}.`, DELIVERY);
 
 /** The default comes from DEFAULT_SETTINGS, so the two can't disagree. */
-function spec(id: string, type: SettingSpec['type'], category: string, description: string, values?: readonly (string | number)[]): SettingSpec {
-  return { id, type, default: valueAt(DEFAULT_SETTINGS, id), description, category, ...(values && { enum: values }) };
+function spec(id: string, type: SettingSpec['type'], category: string, description: string, values?: readonly (string | number)[], json?: object): SettingSpec {
+  return { id, type, default: valueAt(DEFAULT_SETTINGS, id), description, category, ...(values && { enum: values }), ...(json && { json }) };
 }
 
 export const BUILTIN_SETTINGS: SettingSpec[] = [
@@ -56,12 +60,12 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('classifier.baseUrl', 'string', 'Model settings', 'The OpenAI-compatible gateway, http or https, such as https://gateway.example.com/v1.'),
   spec('classifier.gatewayModel', 'string', 'Model settings', 'The model the OpenAI-compatible gateway is asked for.'),
   spec('classifier.model', 'string', 'Model settings', 'The Ollama model, as Ollama names it.'),
-  spec('hosts', 'map', 'Machines', 'Remote machines from ~/.ssh/config: host -> whether it is on.'),
+  spec('hosts', 'map', 'Machines', 'Remote machines from ~/.ssh/config: host -> whether it is on.', undefined, { additionalProperties: { type: 'boolean' } }),
   spec('launchAtLogin', 'boolean', 'General', 'Open Switchboard when you log in.'),
   spec('launch.settingsFile', 'string', 'New session', "The ~/.claude settings file new sessions on this Mac add with --settings; empty for settings.json alone."),
   spec('cli.installed', 'boolean', 'Terminal command', 'Whether the switchboard command was installed.'),
   spec('cli.shortName', 'string', 'Terminal command', 'A shorter name for the switchboard command.'),
-  spec('cli.aliases', 'map', 'Terminal command', 'Short names for subcommands: alias -> subcommand.'),
+  spec('cli.aliases', 'map', 'Terminal command', 'Short names for subcommands: alias -> subcommand.', undefined, { additionalProperties: { type: 'string' } }),
   spec('cli.allowSend', 'boolean', 'Terminal command', 'Let the switchboard command send text to agents.'),
   spec('home.view', 'enum', 'Home', 'Which view the home pane opens in: Home, or Overview with its four tiles.', ['home', 'overview']),
   spec('home.sortOrder', 'enum', 'Home', 'Time order within each group of the home feed. Blocked asks always lead Needs you.', ['oldest', 'newest']),
@@ -70,7 +74,9 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('appearance.palette', 'string', 'Appearance', 'The colour palette: switchboard, paper, slate, contrast, solar, forest, dusk, graphite, rose, ocean, or a custom palette\'s id.'),
   spec('appearance.mode', 'enum', 'Appearance', 'Light, dark, or match the macOS appearance.', ['system', 'light', 'dark']),
   spec('appearance.markFollowsAccent', 'boolean', 'Appearance', 'The logo mark in the title bar, the Dock and notification panels takes the palette\'s accent.'),
-  spec('appearance.customPalettes', 'list', 'Appearance', 'Palettes made in Settings → Appearance.')
+  spec('appearance.customPalettes', 'list', 'Appearance', 'Palettes made in Settings → Appearance.', undefined, {
+    items: { type: 'object', required: ['id', 'name', 'basedOn'], properties: { id: { type: 'string' }, name: { type: 'string' }, basedOn: { type: 'string' } } }
+  })
 ];
 
 /** Each setting's value in `s`, by id; unset ones are left out. */
@@ -110,7 +116,7 @@ export function fromFlat(flat: Record<string, unknown>, specs: SettingSpec[]): {
   const settings: Record<string, unknown> = {};
   const warnings: string[] = [];
   const byId = new Map(specs.map((s) => [s.id, s]));
-  for (const id of Object.keys(flat)) if (!byId.has(id)) warnings.push(`Unknown setting "${id}" is ignored.`);
+  for (const id of Object.keys(flat)) if (!byId.has(id) && id !== '$schema') warnings.push(`Unknown setting "${id}" is ignored.`);
   for (const s of specs) {
     let v = flat[s.id];
     if (v !== undefined && !fits(s, v)) {
@@ -121,4 +127,59 @@ export function fromFlat(flat: Record<string, unknown>, specs: SettingSpec[]): {
     if (v !== undefined) setAt(settings, s.id, v);
   }
   return { settings: settings as unknown as Settings, warnings };
+}
+
+// --- JSON Schemas (draft-07, as schemastore.org hosts them and VS Code reads them) for the two files ---
+
+/** Where schemastore.org would serve them (docs/schemastore/). A file's "$schema" naming one still gets the bundled copy. */
+export const SCHEMA_URL = {
+  settings: 'https://json.schemastore.org/switchboard-settings.json',
+  keybindings: 'https://json.schemastore.org/switchboard-keybindings.json'
+} as const;
+const DRAFT = 'http://json-schema.org/draft-07/schema#';
+const JSON_TYPE = { boolean: 'boolean', string: 'string', number: 'number', map: 'object', list: 'array' } as const;
+
+/** settings.json: one property per setting. Unknown keys aren't schema errors: SettingsStore warns about them. */
+export function settingsJsonSchema(specs: SettingSpec[]): object {
+  const properties: Record<string, object> = { $schema: { type: 'string', description: 'The JSON Schema for this file.' } };
+  for (const s of specs) {
+    const type = s.type === 'enum' ? (typeof s.enum?.[0] === 'number' ? 'number' : 'string') : JSON_TYPE[s.type];
+    properties[s.id] = { type, description: s.description, ...(s.enum && { enum: [...s.enum] }), ...(s.default !== undefined && { default: s.default }), ...s.json };
+  }
+  return { $schema: DRAFT, $id: SCHEMA_URL.settings, title: 'Switchboard settings.json', type: 'object', properties, additionalProperties: true };
+}
+
+const labelOf = (c: CommandInfo): string => (c.title.startsWith(`${c.category}:`) ? c.title : `${c.category}: ${c.title}`);
+
+/** keybindings.json: a list of { key, command, when?, args? }; "-" before a command removes its default binding. */
+export function keybindingsJsonSchema(commands: CommandInfo[]): object {
+  const command = {
+    type: 'string',
+    description: 'The command to run. "-" before an id removes its default binding (of this key, if one is given).',
+    enum: [...commands.map((c) => c.id), ...commands.map((c) => `-${c.id}`)],
+    enumDescriptions: [...commands.map(labelOf), ...commands.map((c) => `Removes the default ${labelOf(c)} binding`)]
+  };
+  const item = {
+    type: 'object',
+    required: ['key', 'command'],
+    properties: {
+      key: { type: 'string', description: 'Modifiers then the key, such as "cmd+shift+p"; a space between the parts of a chord, such as "cmd+k cmd+s".' },
+      command,
+      when: { type: 'string', description: 'When the binding applies, such as "agentOpen && !textInputFocus".' },
+      args: { description: "The command's arguments." }
+    },
+    defaultSnippets: [{ label: 'New keybinding', body: { key: '$1', command: '$2' } }]
+  };
+  return { $schema: DRAFT, $id: SCHEMA_URL.keybindings, title: 'Switchboard keybindings.json', type: 'array', items: item };
+}
+
+/** Why `text` can't be saved as the file (bad JSONC, or not an object/list), or null when it can. Schema problems don't stop it. */
+export function configTextError(kind: 'settings' | 'keybindings', text: string): string | null {
+  const name = `${kind}.json`;
+  const { value, errors } = parseJsonc(text);
+  const [err] = errors;
+  if (err) return `${name} has an error on line ${err.line}: ${err.message}. Nothing was saved.`;
+  if (value === undefined) return null;
+  if (kind === 'keybindings') return Array.isArray(value) ? null : `${name} should hold a list, such as [{ "key": "cmd+k", "command": "app.showCommands" }]. Nothing was saved.`;
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? null : `${name} should hold an object, such as { "notify.soundsOn": false }. Nothing was saved.`;
 }

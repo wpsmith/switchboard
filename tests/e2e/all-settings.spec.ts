@@ -39,7 +39,7 @@ test('All settings, from the gear, lists every setting grouped by category', asy
   expect(await calls()).toContainEqual({ method: 'executeCommand', args: ['settings.open', {}] });
   await expect(f.window.locator('.aset [data-id]')).toHaveCount(BUILTIN_SETTINGS.length);
   const cats = [...new Set(BUILTIN_SETTINGS.map((s) => s.category))];
-  await expect(f.window.locator('.aset h4')).toHaveText(cats);
+  await expect(f.window.locator('.aset h4')).toHaveText([...cats, 'Keyboard shortcuts']); // its commands: all-settings-json.spec.ts
   for (const s of BUILTIN_SETTINGS) await expect(row(s.id)).toContainText(s.description);
   await expect(row('home.sortOrder').locator('select')).toHaveValue('oldest');
 });
@@ -88,8 +88,9 @@ test('settings.json problems show at the top of the sidebar, and the button open
   await expect(notice.first().locator('.cfgmsg')).toHaveText(msg);
   await notice.first().getByRole('button', { name: 'Open settings.json' }).click();
   await expect.poll(calls).toContainEqual({ method: 'executeCommand', args: ['settings.openJson', {}] });
-  // Until the Claude settings editor registers it, the error shows in the notice.
-  await expect(notice.first()).toContainText("There's no command settings.openJson.");
+  await expect(f.window.locator('.ajson[data-file="settings"]')).toBeVisible(); // All settings' JSON view
+  await f.window.getByRole('button', { name: 'Close settings' }).click();
   await notice.nth(1).getByRole('button', { name: 'Open keybindings.json' }).click();
   await expect.poll(calls).toContainEqual({ method: 'executeCommand', args: ['keybindings.openJson', {}] });
+  await expect(f.window.locator('.ajson[data-file="keybindings"]')).toBeVisible();
 });

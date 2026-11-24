@@ -1,0 +1,5 @@
+[
+  { "key": "cmd+k cmd+s", "command": "keybindings.open" },
+  { "key": "cmd+shift+m", "command": "-agent.toggleMute" },
+  { "key": "backspace", "command": "agent.remove", "when": "agentOpen && !textInputFocus", "args": { "confirm": true } }
+]

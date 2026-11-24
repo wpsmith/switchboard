@@ -5,12 +5,15 @@ import { argsOf, CommandRegistry } from './commands/registry';
 import { registerClaudeCommands } from './commands/claude';
 import { registerHomeCommands } from './commands/home';
 import { DEFAULT_KEYBINDINGS } from './config/keybindings';
+import { isDeepStrictEqual } from 'node:util';
+import { parseJsonc } from './config/jsonc';
+import { BUILTIN_SETTINGS, configTextError, fromFlat, keybindingsJsonSchema, settingsJsonSchema, toFlat } from './config/schema';
 import type { FeedEntry, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
 import { settingsFileNames } from './launch/settings-files';
-import { deepMerge, FEED_MAX, Repo } from './store/repo';
+import { appState, deepMerge, FEED_MAX, Repo } from './store/repo';
 import { openDb } from './store/db';
 import { Search } from './search';
 import { INSTALLED } from './cli/install';
@@ -46,6 +49,8 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * Search (search spec 5.9) is the real Search and MessageSearch over an in-memory Repo, seeded with the Snapshot's
  * sessions and the `threads` items; removed sessions and offline machines come from the live Snapshot.
  * The fixture's optional `search.transcripts` is read but not yet served (Task 12).
+ * readConfigFile serves settings.json as the settings that differ from the defaults (or, until a form edit, the text
+ * writeConfigFile last saved, comments and all), and keybindings.json as the bindings added after the defaults.
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -56,6 +61,8 @@ export class FakeCore {
   private saved: SavedAnswer[] = [];
   /** The defaults; addKeybinding appends in memory, as keybindings.json would. */
   private keybindings: Keybinding[] = DEFAULT_KEYBINDINGS;
+  /** settings.json as writeConfigFile last saved it; null once updateSettings changes a setting. */
+  private settingsText: string | null = null;
 
   constructor(
     private snap: Snapshot,
@@ -185,6 +192,22 @@ export class FakeCore {
       listCommands: async () => this.commands.list(),
       executeCommand: (id, args) => this.commands.execute(id, argsOf(args), { kind: 'ui' }, this.snap.settings),
       getKeybindings: async () => this.keybindings,
+      readConfigFile: async (which) => {
+        if (which === 'keybindings') return { text: JSON.stringify(this.keybindings.slice(DEFAULT_KEYBINDINGS.length), null, 2) + '\n', schema: keybindingsJsonSchema(this.commands.list()) };
+        const changed = Object.fromEntries(Object.entries(toFlat(this.snap.settings)).filter(([id, v]) => !isDeepStrictEqual(v, BUILTIN_SETTINGS.find((s) => s.id === id)?.default)));
+        return { text: this.settingsText ?? JSON.stringify(changed, null, 2) + '\n', schema: settingsJsonSchema(BUILTIN_SETTINGS) };
+      },
+      writeConfigFile: async (which, text) => {
+        const err = configTextError(which, text);
+        if (err) throw new Error(err);
+        const value = parseJsonc(text).value ?? (which === 'keybindings' ? [] : {});
+        if (which === 'keybindings') this.keybindings = [...DEFAULT_KEYBINDINGS, ...(value as Keybinding[])];
+        else {
+          this.settingsText = text;
+          this.snap = { ...this.snap, settings: deepMerge(fromFlat(value as Record<string, unknown>, BUILTIN_SETTINGS).settings, appState(this.snap.settings)) };
+        }
+        this.emitter.emit('snapshot', this.snap);
+      },
       addKeybinding: async (b) => {
         this.keybindings = [...this.keybindings, b];
         this.emitter.emit('snapshot', this.snap);
@@ -196,6 +219,7 @@ export class FakeCore {
       reviewUrl: async (id) => this.snap.reviews.find((r) => r.id === id)?.url ?? '',
       previewLaunch: async (form) => launchPreview(form),
       updateSettings: async (patch) => {
+        this.settingsText = null;
         const settings = deepMerge(this.snap.settings, patch);
         const machines = this.snap.machines.map((m) => (m.id === 'local' ? m : { ...m, enabled: settings.hosts[m.id] ?? m.enabled }));
         const n = patch.cli?.shortName, what = typeof n === 'string' ? cliConflicts[n] : undefined;

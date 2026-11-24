@@ -32,7 +32,7 @@
     { "files": ["tests/e2e/home-fixture.ts"], "e2e": ["tests/e2e/home-*.spec.ts", "tests/e2e/sidebar-collapse.spec.ts"] },
     {
       "files": ["src/renderer/views/sidebar.ts"],
-      "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/sidebar-*.spec.ts", "tests/e2e/trash.spec.ts", "tests/e2e/machines.spec.ts", "tests/e2e/keeping.spec.ts", "tests/e2e/update.spec.ts", "tests/e2e/home-parity.spec.ts", "tests/e2e/all-settings.spec.ts", "tests/e2e/commands.spec.ts"]
+      "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/sidebar-*.spec.ts", "tests/e2e/trash.spec.ts", "tests/e2e/machines.spec.ts", "tests/e2e/keeping.spec.ts", "tests/e2e/update.spec.ts", "tests/e2e/home-parity.spec.ts", "tests/e2e/all-settings.spec.ts", "tests/e2e/all-settings-json.spec.ts", "tests/e2e/commands.spec.ts"]
     },
     { "files": ["src/renderer/views/trash.ts"], "e2e": ["tests/e2e/trash.spec.ts", "tests/e2e/core-ui.spec.ts"] },
     {
@@ -66,7 +66,7 @@
     },
     {
       "files": ["src/renderer/views/all-settings.ts", "src/main/config/**", "src/shared/defaults.ts"],
-      "e2e": ["tests/e2e/all-settings.spec.ts", "tests/e2e/palette.spec.ts", "tests/e2e/cli-install.spec.ts", "tests/e2e/sidebar-collapse.spec.ts", "tests/e2e/ipc.spec.ts", "tests/e2e/ask-detection.spec.ts"],
+      "e2e": ["tests/e2e/all-settings.spec.ts", "tests/e2e/all-settings-json.spec.ts", "tests/e2e/palette.spec.ts", "tests/e2e/cli-install.spec.ts", "tests/e2e/sidebar-collapse.spec.ts", "tests/e2e/ipc.spec.ts", "tests/e2e/ask-detection.spec.ts"],
       "accept": ["tests/acceptance/harness.accept.spec.ts"]
     },
     {
@@ -123,7 +123,7 @@
     },
     {
       "files": ["src/renderer/views/claude-settings.ts", "src/renderer/claude/**", "src/main/claude-settings/**", "src/shared/claude-settings.ts", "resources/schemas/**", "scripts/refresh-schema.mjs"],
-      "e2e": ["tests/e2e/claude-*.spec.ts", "tests/e2e/all-settings.spec.ts"]
+      "e2e": ["tests/e2e/claude-*.spec.ts", "tests/e2e/all-settings.spec.ts", "tests/e2e/all-settings-json.spec.ts"]
     },
     { "files": ["src/renderer/claude/**"], "unit": ["tests/unit/build-monaco.test.ts"] },
     { "files": ["src/main/claude-settings/scan-worker.ts"], "unit": ["tests/unit/build-scan-worker.test.ts"] },
@@ -138,7 +138,7 @@
     },
     {
       "files": ["src/renderer/views/palette.ts", "src/renderer/views/keybindings.ts", "src/renderer/fuzzy.ts"],
-      "e2e": ["tests/e2e/palette.spec.ts"]
+      "e2e": ["tests/e2e/palette.spec.ts", "tests/e2e/all-settings-json.spec.ts"]
     },
     {
       "files": ["src/renderer/keys.ts"],

@@ -398,6 +398,22 @@ dialog.confirm .acts { display: flex; gap: 8px; justify-content: flex-end; }
 .aed input[type=number] { width: 80px; }
 .aed .amap { font: 11.5px var(--mono); color: var(--ink-2); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .amod { font-size: 11px; font-weight: 600; color: var(--teal); }
+.head .ajtoggle { margin-left: auto; }
+.head .ajtabs .chip, .head [data-jsave], .head .ajtoggle { white-space: nowrap; flex: none; }
+.head .ajtabs { margin-left: auto; display: flex; gap: 4px; }
+.head .ajtabs + .chip { margin-left: 8px; }
+.ajtabs .chip[aria-pressed="true"] { border-color: var(--teal); font-weight: 600; }
+.akeys .arow { align-items: center; }
+.akeys .kb-row { padding: 6px 0; grid-template-columns: minmax(0, 1fr) minmax(0, 200px) 120px; }
+.ajson { grid-row: 2 / -1; display: flex; flex-direction: column; min-height: 0; }
+.ajstatus { display: flex; gap: 8px; align-items: center; padding: 6px 18px; font-size: 12px; color: var(--ink-2); }
+.ajstatus:empty { display: none; }
+.ajprobs { display: grid; max-height: 120px; overflow-y: auto; border-bottom: 1px solid var(--line); }
+.ajprobs:empty { display: none; }
+.ajprob { text-align: left; font: 12px var(--mono); background: none; border: 0; padding: 3px 18px; color: var(--late); }
+.ajprob.warning { color: var(--ink-2); }
+.ajprob:hover { background: var(--hover); }
+.aj-ed { flex: 1; min-height: 0; }
 .clinote code { font: 11.5px var(--mono); }
 .upd.clinote { position: relative; padding-right: 28px; }
 .upd.clinote .clix { position: absolute; top: 4px; right: 4px; }

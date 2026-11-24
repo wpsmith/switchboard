@@ -559,6 +559,31 @@ describe('Core', () => {
     await expect(w.core.api.addKeybinding({ key: 'cmd+k', command: 'app.focus' })).rejects.toThrow(/line 1/);
   });
 
+  // All settings' JSON view: the whole file in and out, with its schema; bad JSONC is refused and nothing is written.
+  test('readConfigFile and writeConfigFile serve and save settings.json and keybindings.json whole', async () => {
+    const sFile = path.join(tmp, 'User', 'settings.json'), kFile = path.join(tmp, 'User', 'keybindings.json');
+    expect(await w.core.api.readConfigFile('settings')).toMatchObject({ text: '{\n}\n', schema: { $id: 'https://json.schemastore.org/switchboard-settings.json' } });
+    const k = await w.core.api.readConfigFile('keybindings');
+    expect(k.text).toBe('[\n]\n');
+    expect((k.schema as { items: { properties: { command: { enum: string[] } } } }).items.properties.command.enum).toContain('settings.openJson');
+
+    const text = '{\n  // quiet, please\n  "notify.soundsOn": false,\n}\n';
+    await w.core.api.writeConfigFile('settings', text);
+    expect(fs.readFileSync(sFile, 'utf8')).toBe(text);
+    expect(w.core.snapshot().settings.notify.soundsOn).toBe(false);
+    expect((await w.core.api.readConfigFile('settings')).text).toBe(text);
+
+    await expect(w.core.api.writeConfigFile('settings', '{ "notify.soundsOn": }')).rejects.toThrow(/line 1.*Nothing was saved/);
+    await expect(w.core.api.writeConfigFile('settings', '[]')).rejects.toThrow(/should hold an object/);
+    await expect(w.core.api.writeConfigFile('settings', 3 as never)).rejects.toThrow();
+    expect(fs.readFileSync(sFile, 'utf8')).toBe(text);
+
+    await w.core.api.writeConfigFile('keybindings', '[{ "key": "cmd+j", "command": "app.showCommands" }]');
+    expect((await w.core.api.getKeybindings()).at(-1)).toEqual({ key: 'cmd+j', command: 'app.showCommands' });
+    await expect(w.core.api.writeConfigFile('keybindings', '{}')).rejects.toThrow(/should hold a list/);
+    expect(fs.readFileSync(kFile, 'utf8')).toBe('[{ "key": "cmd+j", "command": "app.showCommands" }]');
+  });
+
   test('snapshot classifierStatus follows classifier.status()', () => {
     expect(w.core.snapshot().classifierStatus).toBe('model');
     w.model.status = 'rules-only';
