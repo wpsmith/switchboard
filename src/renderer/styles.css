@@ -807,7 +807,8 @@ button.fr { font: inherit; font-size: 12.5px; border: 0; background: none; width
 .srch .recentline { display: none; position: absolute; left: 8px; right: 8px; bottom: calc(100% + 2px); z-index: 5; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11px; color: var(--ink-3); padding: 6px 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 20px -10px var(--shadow); }
 .side-search.srch:focus-within .recentline.on { display: flex; }
 .srch .recentline button { font: inherit; font-size: 11px; border: 1px solid var(--chip-line); background: var(--field); color: var(--ink); border-radius: 999px; padding: 0 7px; }
-.find.srch ~ .msgs:focus { outline: none; } /* Enter in the sidebar field moves focus here */
+.find.srch:not(:empty) ~ .msgs:focus { outline: none; } /* Enter in the sidebar field moves focus here */
+.find.srch:not(:empty) ~ .msgs:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
 /* Search view split pane: the view's root is .sview.srch, filling the main pane (spec 5.1) */
 .sview.srch { grid-row: 1 / -1; display: grid; grid-template-rows: auto auto minmax(0,1fr); min-height: 0; }

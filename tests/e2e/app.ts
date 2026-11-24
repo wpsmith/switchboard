@@ -40,6 +40,7 @@ export async function launchFake(fixture = FIXTURE, extraArgs: string[] = [], ex
   const app = await electron.launch({ args: [...extraArgs, path.join(REPO, 'out/main/index.js')], cwd: REPO, env });
   const window = await app.firstWindow();
   await window.waitForLoadState('domcontentloaded');
+  await window.locator('html[data-keys-ready]').waitFor({ state: 'attached' }); // the first shortcut mustn't race the bindings
   return {
     app,
     window,

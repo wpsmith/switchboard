@@ -52,7 +52,9 @@ export function navigate(v: View, inMain = false, preview = false): void {
   if (isSettings(v.kind) && !inMain) settings = v;
   else {
     settings = null;
-    if (view?.kind === 'search' && v.kind !== 'search') stopSearch(); // leaving the Search view, by any way (spec 5.11)
+    // Leaving the Search view, by any way, stops its search (spec 5.11); a sidebar preview isn't leaving it: that
+    // search is the sidebar's own
+    if (view?.kind === 'search' && v.kind !== 'search' && !preview) stopSearch();
     view = v;
     previewed = preview && v.kind === 'session' ? v.id : null;
   }

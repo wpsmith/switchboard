@@ -18,7 +18,7 @@ const LENS = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"
 const FUNNEL = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const NONE: SearchResults = { id: 0, groups: [], removedHits: 0, capped: false, machines: {} };
 
-let ui: { list: HTMLElement; input: HTMLInputElement; tog: HTMLButtonElement; recent: HTMLElement; filters: string; recentHtml: string } | null = null;
+let ui: { root: HTMLElement; list: HTMLElement; input: HTMLInputElement; tog: HTMLButtonElement; recent: HTMLElement; filters: string; recentHtml: string } | null = null;
 let active = false; // #side-list shows the results in place of the sections
 let saved = 0; // #side-list's scrollTop before the results, given back after
 let back: View | null = null; // the main pane's view before the preview
@@ -69,7 +69,8 @@ function open(key: string | null): void {
   commitPreview();
   const msgs = document.querySelector<HTMLElement>('.main .msgs');
   if (!msgs) return;
-  msgs.tabIndex = -1;
+  msgs.tabIndex = -1; // focusable for this focus only
+  msgs.addEventListener('blur', () => msgs.removeAttribute('tabindex'), { once: true });
   msgs.focus({ preventScroll: true });
 }
 
@@ -131,8 +132,9 @@ onChange((st) => {
   paintField();
   if (!active) return;
   if (ui.input.value !== st.query && document.activeElement !== ui.input) ui.input.value = st.query; // another surface
-  // New results while typing here: the best match previews, or, with none, the preview goes
-  if (st.results && st.results !== landed && document.activeElement === ui.input) {
+  // New results from a query or a filter set here: the best match previews, unless the previewed one still
+  // matches; with none, the preview goes
+  if (st.results && st.results !== landed && ui.root.contains(document.activeElement)) {
     landed = st.results;
     if (!hitOf(st.sel)) {
       const first = rows(st.results, st.expanded, 'compact', false).find((r) => r.type === 'hit');
@@ -152,7 +154,7 @@ function build(): void {
     + `<div class="field">${LENS}<input type="text" role="combobox" aria-label="Search all sessions in the sidebar" aria-controls="side-list" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search all sessions"></div>`;
   side.append(root);
   const input = root.querySelector('input')!;
-  ui = { list, input, tog: root.querySelector('.ftoggle')!, recent: root.querySelector('.recentline')!, filters: '', recentHtml: '' };
+  ui = { root, list, input, tog: root.querySelector('.ftoggle')!, recent: root.querySelector('.recentline')!, filters: '', recentHtml: '' };
 
   input.addEventListener('input', () => search(input.value));
   input.addEventListener('focus', paintField);

@@ -104,17 +104,23 @@ test('typing shows compact results anchored above the field, best first, and pre
 test('filters are shared: one set in the sidebar reads "Filters · on" and carries to the overlay', async () => {
   const w = await launch();
   await typeSearch(w, 'migration');
+  await expect(mainName(w)).toHaveText('eval-12'); // the best match, on build-box
   const tog = w.locator('.side-search .ftoggle');
   await expect(tog).toHaveText('Filters');
   await tog.click();
   await expect(tog).toHaveAttribute('aria-pressed', 'true');
-  await w.locator('.side-search select[data-filter="machine"]').selectOption('build-box');
+  await w.locator('.side-search select[data-filter="machine"]').selectOption('local');
   await expect(tog).toHaveText('Filters · on');
-  await expect.poll(() => listOf(w).locator('.rhead .name').allTextContents()).toEqual(['eval-12']);
+  await expect.poll(async () => (await listOf(w).locator('.rhead .name').allTextContents()).sort()).toEqual(['api-7a', 'docs-91']);
+  // The preview follows: eval-12 no longer matches, so the main pane previews the new best match
+  const best = (await listOf(w).locator('.rhead .name').first().textContent())!;
+  await expect(mainName(w)).toHaveText(best);
+  await expect(pillOf(w)).toBeVisible();
+  await expect(w.locator(`#msg-${await selectedOf(w).getAttribute('data-hit')}`)).toHaveClass(/\bhit-cur\b/);
   await w.locator('.main .head').click();
   await w.keyboard.press('Shift+Meta+f');
   const overlay = w.locator('[role="dialog"][aria-label="Search all sessions"]');
-  await expect(overlay.locator('select[data-filter="machine"]')).toHaveValue('build-box');
+  await expect(overlay.locator('select[data-filter="machine"]')).toHaveValue('local');
   await expect(overlay.locator('input[type="text"]')).toHaveValue('migration');
 });
 
@@ -243,4 +249,23 @@ test('without the search.open command (search not switched on), there is no fiel
   expect(ids).not.toContain('search.open');
   await expect(listOf(w).locator('.grp').first()).toBeVisible();
   await expect(w.locator('.side-search')).toHaveCount(0);
+});
+
+test('with the Search view showing, a search typed in the sidebar is the sidebar\'s own: previews never stop it', async () => {
+  const w = await launch();
+  await w.keyboard.press('Meta+Shift+P');
+  const pal = w.locator('[role="dialog"][aria-label="Command palette"]');
+  await pal.locator('input').fill('>Open Search View');
+  await expect(pal.locator('[role="option"][aria-selected="true"]')).toContainText('Open Search View');
+  await w.keyboard.press('Enter');
+  await expect(w.locator('.main .sview')).toBeVisible();
+
+  await typeSearch(w, 'migration');
+  const calls = await fakeCalls(w);
+  const id = calls.filter((c) => c.method === 'search').at(-1)!.args[0] as number;
+  await w.keyboard.press('ArrowDown');
+  await expect(pillOf(w)).toBeVisible();
+  // Calls reach FakeCore in order, so a cancel sent by a preview is in this log
+  expect((await fakeCalls(w)).filter((c) => c.method === 'cancelSearch').map((c) => c.args[0])).not.toContain(id);
+  await expect(listOf(w).locator('.rrow').first()).toBeVisible();
 });

@@ -24,6 +24,7 @@ let bindings: Keybinding[] = [];
 /** Fetches the bindings; a change redraws, so shortcuts shown (Open Keyboard Shortcuts) stay current. */
 export function loadBindings(): void {
   void window.inbox.getKeybindings().then((b) => {
+    document.documentElement.dataset.keysReady = ''; // shortcuts work from here on (e2e launches wait for it)
     if (JSON.stringify(b) === JSON.stringify(bindings)) return;
     bindings = b;
     refresh();
