@@ -10,13 +10,14 @@ export const SCREENS: { kind: View['kind']; label: string }[] = [
   { kind: 'all', label: 'All settings' },
   { kind: 'asks', label: 'Model settings' },
   { kind: 'notif', label: 'Notifications' },
+  { kind: 'appearance', label: 'Appearance' },
   { kind: 'keys', label: 'Keyboard shortcuts' },
   { kind: 'claude', label: 'Claude settings' },
   { kind: 'hook', label: 'Claude Code hook' }
 ];
 
 /** settings.open's `screen` argument, by name. */
-export const SCREEN_ARG: Record<string, View['kind']> = { all: 'all', models: 'asks', notifications: 'notif', keys: 'keys', claude: 'claude', hook: 'hook' };
+export const SCREEN_ARG: Record<string, View['kind']> = { all: 'all', models: 'asks', notifications: 'notif', appearance: 'appearance', keys: 'keys', claude: 'claude', hook: 'hook' };
 
 let dlg: HTMLDialogElement | null = null;
 let back: HTMLElement | null = null; // what had focus before it opened

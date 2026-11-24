@@ -753,3 +753,64 @@ dialog.smodal::backdrop { background: var(--backdrop); }
 .asks-ui .keyrow label { display: contents; }
 .asks-ui div.keyrow { grid-template-columns: 130px auto auto auto; } /* Saved, Replace, Clear */
 .asks-ui .keyrow .saved { color: var(--teal); font-weight: 600; }
+
+/* Appearance (colour palettes spec 5.8), ported from the mockup's .pcard, .mini, .seg and .switch. The cards are
+   native radios (the input is hidden, the card shows the choice). A .mini sets its palette's variables inline. */
+.aset { grid-row: 2 / -1; overflow-y: auto; padding: 14px 20px 18px; display: grid; gap: 18px; align-content: start; }
+.aset [role="radiogroup"] { display: grid; gap: 18px; }
+.aset h4 { margin: 0 0 2px; font-size: 13.5px; }
+.aset .hint { font-size: 12px; color: var(--ink-2); margin: 0 0 8px; }
+.aset .seg { display: inline-flex; padding: 2px; gap: 1px; border-radius: 8px; background: var(--fill-2); }
+.aset .seg button { font: inherit; font-size: 12.5px; border: 0; background: none; color: var(--ink-2); border-radius: 6px; padding: 3px 11px; }
+.aset .seg button:hover { color: var(--ink); }
+.aset .seg button[aria-pressed="true"] { background: var(--win); color: var(--teal); font-weight: 600; box-shadow: 0 0 0 1px var(--teal); }
+.cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.pcw { display: grid; gap: 4px; min-width: 0; align-content: start; }
+.pcard { position: relative; font: inherit; text-align: left; color: inherit; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 6px 6px 8px; display: grid; gap: 6px; min-width: 0; cursor: pointer; }
+.pcard input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+.pcard:hover { border-color: var(--teal); }
+.pcard:has(input:checked) { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); background: var(--teal-soft); }
+.pcard:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 1px; }
+.pcard .pn { font-size: 12.5px; font-weight: 600; display: flex; gap: 6px; align-items: center; padding: 0 2px; min-width: 0; overflow-wrap: anywhere; }
+.pcard .pn .ck { margin-left: auto; flex: none; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: var(--teal); color: var(--on-teal); font-size: 10px; visibility: hidden; }
+.pcard:has(input:checked) .pn .ck { visibility: visible; }
+.pcard .sws { display: flex; gap: 3px; padding: 0 2px; }
+.pcard .sws i { width: 14px; height: 14px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--chip-line); }
+.pcard .pd { font-size: 11px; color: var(--ink-2); padding: 0 2px; line-height: 1.35; }
+.pcard.newp { place-content: center; justify-items: center; text-align: center; min-height: 150px; border-style: dashed; border-color: var(--dash); color: var(--ink-2); background: var(--field); }
+.pcard.newp b { font-size: 22px; line-height: 1; color: var(--teal); }
+.dup { font: inherit; font-size: 11.5px; border: 0; background: none; color: var(--teal); padding: 2px 4px; border-radius: 5px; justify-self: start; }
+.dup:hover { background: var(--tint-2); }
+.dup.late { color: var(--late); }
+.pacts { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+.pacts .pask { font-size: 11.5px; color: var(--ink); padding: 2px 4px; flex-basis: 100%; overflow-wrap: anywhere; }
+.mini { background: var(--win); color: var(--ink); border-radius: 9px; overflow: hidden; box-shadow: 0 0 0 1px var(--edge); font: 10px/1.3 var(--ui); }
+.mini .mb { height: 16px; display: flex; gap: 3px; align-items: center; padding: 0 6px; background: var(--side); border-bottom: 1px solid var(--line); }
+.mini .mb i { width: 5px; height: 5px; border-radius: 50%; background: var(--fill-2); }
+.mini .mb .mark { width: 10px; height: 10px; margin-left: 4px; }
+.mini .mx { display: grid; grid-template-columns: 34% 1fr; height: 72px; }
+.mini .ms { background: var(--side); border-right: 1px solid var(--line); padding: 5px 0; display: grid; gap: 3px; align-content: start; }
+.mini .ms span { height: 9px; margin: 0 5px; border-radius: 2px; background: var(--fill-2); }
+.mini .ms span.sel { background: var(--teal-soft); box-shadow: inset 2px 0 0 var(--teal); margin: 0; border-radius: 0; height: 13px; }
+.mini .ms span.t { height: 5px; width: 40%; background: var(--ink-3); opacity: .7; }
+.mini .mm2 { padding: 5px 6px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+.mini .mc { border: 1px solid var(--line); border-left: 2px solid var(--wait); border-radius: 4px; background: var(--card); padding: 2px 4px; display: flex; gap: 4px; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
+.mini .mc.l { border-left-color: var(--late); }
+.mini .mc b { font-weight: 700; }
+.mini .pill { border-radius: 999px; padding: 0 4px; font-weight: 700; font-size: 9px; margin-left: auto; }
+.mini .pill.w { color: var(--wait); background: var(--wait-soft); }
+.mini .pill.l { color: var(--late); background: var(--late-soft); }
+.mini .mr { display: flex; gap: 4px; align-items: center; }
+.mini .mbt { background: var(--teal); color: var(--on-teal); border-radius: 3px; padding: 0 5px; font-weight: 700; font-size: 9px; margin-left: auto; }
+.mini .mdot { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 2px var(--teal-soft); }
+.mini .mtx { color: var(--ink-3); font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.srow { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); }
+.srow .hint { margin: 2px 0 0; }
+.markcmp { display: flex; gap: 16px; align-items: center; font-size: 12px; color: var(--ink-2); margin-top: 8px; }
+.markcmp span { display: inline-flex; gap: 6px; align-items: center; }
+.markcmp .mark { width: 22px; height: 22px; }
+.switch { position: relative; width: 34px; height: 20px; flex: none; }
+.switch input { appearance: none; margin: 0; width: 34px; height: 20px; border-radius: 999px; background: var(--fill-2); cursor: pointer; transition: background .15s; }
+.switch input:checked { background: var(--teal); }
+.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--field); box-shadow: 0 1px 2px var(--shadow-soft); transition: transform .15s; }
+.switch input:checked::after { transform: translateX(14px); }

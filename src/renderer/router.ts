@@ -7,6 +7,7 @@ export type View =
   | { kind: 'saved' }
   | { kind: 'new' }
   | { kind: 'notif' }
+  | { kind: 'appearance'; edit?: 'new' | 'import' | string; from?: string } // colour palettes spec 5.8; `edit` opens the editor (5.9)
   | { kind: 'all' } // All settings (spec 5.4)
   | { kind: 'asks' }
   | { kind: 'hook' }
@@ -19,7 +20,7 @@ export type View =
 type Render = (root: HTMLElement, v: View) => void;
 
 /** The settings screens. They open in the Settings modal, over the main pane, which keeps what it showed. */
-export const SETTINGS_KINDS = ['all', 'asks', 'notif', 'keys', 'claude', 'hook'] as const;
+export const SETTINGS_KINDS = ['all', 'asks', 'notif', 'appearance', 'keys', 'claude', 'hook'] as const;
 type SettingsKind = (typeof SETTINGS_KINDS)[number];
 const isSettings = (k: View['kind']): k is SettingsKind => (SETTINGS_KINDS as readonly string[]).includes(k);
 

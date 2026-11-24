@@ -25,6 +25,7 @@
     { "files": ["src/shared/appearance.ts"], "unit": ["tests/unit/appearance.test.ts", "tests/unit/renderer/contrast.test.ts"] },
     { "files": ["src/renderer/palette-json.ts"], "unit": ["tests/unit/renderer/palette-json.test.ts"] },
     { "files": ["src/shared/appearance.ts", "src/main/appearance.ts"], "e2e": ["tests/e2e/appearance.spec.ts", "tests/e2e/theme.spec.ts", "tests/e2e/panels.spec.ts"] },
+    { "files": ["src/renderer/views/appearance.ts", "src/renderer/views/settings-modal.ts", "src/shared/appearance.ts", "build/logo-mark.svg"], "e2e": ["tests/e2e/appearance-screen.spec.ts"] },
     {
       "files": ["src/renderer/home/**", "src/renderer/views/home.ts"],
       "e2e": ["tests/e2e/home-*.spec.ts"], "accept": ["tests/acceptance/home-feed.accept.spec.ts"]
