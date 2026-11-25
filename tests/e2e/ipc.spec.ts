@@ -7,7 +7,8 @@ import { HOME_COMMANDS } from '../../src/main/commands/home';
 import type { Snapshot } from '../../src/shared/types';
 import type { InboxApi } from '../../src/shared/ipc';
 
-const { threads: _threads, ...SNAPSHOT } = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
+const { threads: _threads, ...FIXED } = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
+const SNAPSHOT = { statusFacts: {}, ...FIXED }; // FakeCore serves {} when the fixture has no status facts (ask-for-status)
 let f: FakeApp;
 test.afterEach(async () => { await f?.close(); });
 
