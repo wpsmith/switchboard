@@ -10,7 +10,7 @@ import { renderMarkdown } from '../markdown.js';
 import { currentView, mainView, navigate, registerView, snapshot, type View } from '../router.js';
 import { where } from '../views/sidebar.js';
 import { markText, openHit } from './find.js';
-import { filterChange, filterClick, filterRow, getMachineLabel, renderResults, replaceFilters } from './results.js';
+import { filterChange, filterClick, filterRow, getMachineLabel, keepPlace, renderResults, replaceFilters } from './results.js';
 import { expandMore, getState, move, onChange, refresh, resume, rows, setOrigin, setQuery, setSel, type SearchState } from './state.js';
 
 const PLACEHOLDER = 'The match you select shows here with the messages around it.';
@@ -126,14 +126,15 @@ function paint(): void {
   const st = getState(), snap = snapshot();
   if (ui.input.value !== st.query) ui.input.value = st.query; // a recent search, or ⇧⌘F with a query
   const machines = snap.machines.map((m) => ({ id: m.id, label: m.label }));
-  const f = filterRow(st.filters, machines, { transcripts: false }); // R3: transcripts hidden in Stage 1
+  const f = filterRow(st.filters, machines, { transcripts: !!snap.transcriptSearch }); // the Transcripts ticks: R6
   if (f !== ui.filters) {
     replaceFilters(ui.head, f);
     ui.filters = f;
   }
   const html = renderResults('full', st, snap, false);
   if (html !== ui.html) {
-    ui.list.innerHTML = html;
+    const list = ui.list;
+    keepPlace(list, st.sel, () => (list.innerHTML = html));
     ui.html = html;
   }
   const cur = ui.list.querySelector('[aria-selected="true"]');

@@ -1483,6 +1483,8 @@ describe('Core: marks, activity and seen', () => {
 });
 
 describe('Core: search (search spec 5.9)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   test('api.search forces transcripts off while SWITCHBOARD_TRANSCRIPTS is unset (R6), and finds the stored messages', async () => {
     vi.stubEnv('SWITCHBOARD_TRANSCRIPTS', '');
     w.repo.upsertSession({ id: 'api-7a', machine: 'local', name: 'api-7a', cwd: '/Users/me/Projects/demo/api', transcriptPath: '', pid: null, status: 'idle', target: { kind: 'none' }, muted: false, lastActivity: w.clock.t });
@@ -1502,21 +1504,16 @@ describe('Core: search (search spec 5.9)', () => {
     expect(r.machines.local).toEqual({ state: 'done', n: 1 });
     expect((await w.core.api.getAround('api-7a', 'm1')).map((i) => i.id)).toEqual(['m1']);
     await w.core.api.cancelSearch(7);
-    vi.unstubAllEnvs();
   });
 
   test('with SWITCHBOARD_TRANSCRIPTS=1 the filters pass through, and local transcripts are searched (R6)', async () => {
     vi.stubEnv('SWITCHBOARD_TRANSCRIPTS', '1');
-    try {
-      // A spy that passes through: it only records the filters Core hands the real Search.
-      const run = vi.spyOn(Search.prototype, 'run');
-      const r = await w.core.api.search(8, 'migration', { ...DEFAULT_FILTERS, transcripts: true });
-      expect(run.mock.calls[0][2]).toEqual({ ...DEFAULT_FILTERS, transcripts: true });
-      run.mockRestore();
-      expect(r.machines.local).toEqual({ state: 'searching', n: 0, done: 0, total: null });
-      await w.core.api.cancelSearch(8);
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    // A spy that passes through: it only records the filters Core hands the real Search.
+    const run = vi.spyOn(Search.prototype, 'run');
+    const r = await w.core.api.search(8, 'migration', { ...DEFAULT_FILTERS, transcripts: true });
+    expect(run.mock.calls[0][2]).toEqual({ ...DEFAULT_FILTERS, transcripts: true });
+    run.mockRestore();
+    expect(r.machines.local).toEqual({ state: 'searching', n: 0, done: 0, total: null });
+    await w.core.api.cancelSearch(8);
   });
 });

@@ -10,7 +10,7 @@ import { keyOf } from '../keys.js';
 import { mainView, navigate, previewing, snapshot, type View } from '../router.js';
 import { renderSidebar } from '../views/sidebar.js';
 import { clearFind, commitPreview, openHit } from './find.js';
-import { filterChange, filterClick, filterRow, isDefaultFilters, renderResults, replaceFilters } from './results.js';
+import { filterChange, filterClick, filterRow, isDefaultFilters, keepPlace, renderResults, replaceFilters } from './results.js';
 import { openSearchView } from './view.js';
 import { expandMore, getState, move, onChange, recent, rows, setOrigin, setQuery, setSel, stop } from './state.js';
 
@@ -24,6 +24,8 @@ let saved = 0; // #side-list's scrollTop before the results, given back after
 let back: View | null = null; // the main pane's view before the preview
 let landed: SearchResults | null = null; // the results the best match was last previewed from
 let showFilters = false;
+let scrolled: string | null | undefined; // the selection last scrolled to: a streamed event doesn't scroll the list
+let held = 0, heldFor: number | null = null; // the stack's top margin that keeps the selected row in place, and its results' id
 
 const hitOf = (key: string | null): { hit: SearchHit; group: SearchGroup } | null => {
   for (const group of getState().results?.groups ?? []) {
@@ -43,12 +45,24 @@ export function sideResults(list: HTMLElement, snap: Snapshot): boolean {
   }
   list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Search results');
-  list.innerHTML = `<div class="sstack">${renderResults('compact', getState(), snap, false)}</div>`; // anchored to the field
+  const st = getState(), id = st.results?.id ?? null;
+  if (id !== heldFor) [held, heldFor] = [0, id]; // new results: anchored to the field again
+  const up = keepPlace(list, st.sel, () => {
+    list.innerHTML = `<div class="sstack">${renderResults('compact', st, snap, false)}</div>`; // anchored to the field
+    if (held) (list.firstElementChild as HTMLElement).style.marginTop = `${held}px`;
+  });
+  // Rows streaming in below pushed the field-anchored stack up: hold its top where it was instead
+  if (up > 0.5) {
+    const stack = list.firstElementChild as HTMLElement;
+    held = parseFloat(getComputedStyle(stack).marginTop) + up;
+    stack.style.marginTop = `${held}px`;
+  }
   for (const r of list.querySelectorAll('[role="option"]')) r.id = `s${r.id}`; // the overlay's and the view's rows are r-<i>
   const cur = list.querySelector('[aria-selected="true"]');
   if (cur) ui?.input.setAttribute('aria-activedescendant', cur.id);
   else ui?.input.removeAttribute('aria-activedescendant');
-  cur?.scrollIntoView({ block: 'nearest' });
+  if (cur && st.sel !== scrolled) cur.scrollIntoView({ block: 'nearest' });
+  if (cur) scrolled = st.sel;
   return true;
 }
 
@@ -85,6 +99,7 @@ function unpreview(): void {
 export function endSideSearch(): void {
   if (!active || !ui) return;
   active = false;
+  scrolled = undefined;
   ui.input.value = '';
   ui.input.setAttribute('aria-expanded', 'false');
   stop();
@@ -102,7 +117,7 @@ function paintField(): void {
   ui.tog.setAttribute('aria-pressed', String(showFilters));
   ui.tog.lastElementChild!.textContent = isDefaultFilters(st.filters) ? 'Filters' : 'Filters · on';
   const machines = snapshot()?.machines.map((m) => ({ id: m.id, label: m.label })) ?? [];
-  const f = on && showFilters ? filterRow(st.filters, machines, { transcripts: false }) : ''; // R3: no transcripts in Stage 1
+  const f = on && showFilters ? filterRow(st.filters, machines, { transcripts: !!snapshot()?.transcriptSearch }) : ''; // the ticks: R6
   if (f !== ui.filters) {
     replaceFilters(ui.tog.parentElement!, f);
     ui.filters = f;

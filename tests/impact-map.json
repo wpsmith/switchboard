@@ -20,7 +20,7 @@
       "files": ["src/renderer/main.ts", "src/renderer/router.ts", "src/renderer/index.html", "src/renderer/env.d.ts", "src/renderer/styles.css", "src/renderer/format.ts", "src/shared/clock.ts", "build/logo-*.svg"],
       "e2e": "all", "accept": ["tests/acceptance/harness.accept.spec.ts"]
     },
-    { "files": ["src/renderer/styles.css"], "unit": ["tests/unit/renderer/contrast.test.ts", "tests/unit/renderer/search-css-scope.test.ts"], "e2e": ["tests/e2e/search-overlay.spec.ts", "tests/e2e/search-open.spec.ts", "tests/e2e/search-view.spec.ts", "tests/e2e/search-sidebar.spec.ts"] },
+    { "files": ["src/renderer/styles.css"], "unit": ["tests/unit/renderer/contrast.test.ts", "tests/unit/renderer/search-css-scope.test.ts"], "e2e": ["tests/e2e/search-overlay.spec.ts", "tests/e2e/search-open.spec.ts", "tests/e2e/search-transcripts.spec.ts", "tests/e2e/search-view.spec.ts", "tests/e2e/search-sidebar.spec.ts"] },
     { "files": ["src/renderer/colour.ts"], "unit": ["tests/unit/renderer/colour.test.ts", "tests/unit/renderer/contrast.test.ts"] },
     { "files": ["src/shared/appearance.ts"], "unit": ["tests/unit/appearance.test.ts", "tests/unit/renderer/contrast.test.ts"] },
     { "files": ["src/renderer/palette-json.ts"], "unit": ["tests/unit/renderer/palette-json.test.ts"] },
@@ -47,7 +47,7 @@
     },
     {
       "files": ["src/renderer/views/thread.ts"],
-      "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/thread-paging.spec.ts", "tests/e2e/markdown.spec.ts", "tests/e2e/keeping.spec.ts", "tests/e2e/reviews.spec.ts", "tests/e2e/search-open.spec.ts"],
+      "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/thread-paging.spec.ts", "tests/e2e/markdown.spec.ts", "tests/e2e/keeping.spec.ts", "tests/e2e/reviews.spec.ts", "tests/e2e/search-open.spec.ts", "tests/e2e/search-transcripts.spec.ts"],
       "accept": ["tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage2.accept.spec.ts"]
     },
     {
@@ -180,7 +180,7 @@
     { "files": ["tests/helpers/**", "tests/unit/**", "tests/integration/*.ts"], "_note": "test helpers: vitest related finds the tests that import them" },
     { "files": ["tests/fixtures/**"], "unit": "all", "_note": "unit tests read fixtures by name, so vitest related can't see them" },
     { "files": ["tests/fixtures/snapshot-core.json"], "int": ["tests/integration/cli.int.test.ts"], "e2e": "all" },
-    { "files": ["tests/fixtures/search-core.json"], "e2e": ["tests/e2e/search-overlay.spec.ts", "tests/e2e/search-open.spec.ts", "tests/e2e/search-view.spec.ts", "tests/e2e/search-sidebar.spec.ts"] },
+    { "files": ["tests/fixtures/search-core.json"], "e2e": ["tests/e2e/search-overlay.spec.ts", "tests/e2e/search-open.spec.ts", "tests/e2e/search-transcripts.spec.ts", "tests/e2e/search-view.spec.ts", "tests/e2e/search-sidebar.spec.ts"] },
     { "files": ["tests/fixtures/settings-hooks.json"], "e2e": ["tests/e2e/hook-setup.spec.ts"] },
     { "files": ["tests/fixtures/transcript-permissions.jsonl"], "int": ["tests/integration/scan-worker.int.test.ts"] },
     {
@@ -195,10 +195,10 @@
     {
       "files": ["src/shared/search-match.ts", "src/shared/search.ts", "src/main/search/**", "src/renderer/search/**"],
       "unit": ["tests/unit/shared/search-match.test.ts", "tests/unit/shared/search.test.ts", "tests/unit/search/messages.test.ts", "tests/unit/search/service.test.ts", "tests/unit/search/parts.test.ts", "tests/unit/search/grep.test.ts", "tests/unit/renderer/search-state.test.ts"],
-      "e2e": ["tests/e2e/search-overlay.spec.ts", "tests/e2e/search-open.spec.ts", "tests/e2e/search-view.spec.ts", "tests/e2e/search-sidebar.spec.ts", "tests/e2e/thread-paging.spec.ts", "tests/e2e/palette.spec.ts"],
+      "e2e": ["tests/e2e/search-overlay.spec.ts", "tests/e2e/search-open.spec.ts", "tests/e2e/search-transcripts.spec.ts", "tests/e2e/search-view.spec.ts", "tests/e2e/search-sidebar.spec.ts", "tests/e2e/thread-paging.spec.ts", "tests/e2e/palette.spec.ts"],
       "int": ["tests/integration/search-local.int.test.ts", "tests/integration/search-remote.int.test.ts"],
       "accept": ["tests/acceptance/search.accept.spec.ts", "tests/acceptance/search-transcripts.accept.spec.ts"]
     },
-    { "files": ["src/main/search/worker.ts"], "unit": ["tests/unit/build-scan-worker.test.ts"] }
+    { "files": ["src/main/search/search-worker.ts"], "unit": ["tests/unit/build-scan-worker.test.ts"] }
   ]
 }
