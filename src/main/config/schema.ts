@@ -62,7 +62,6 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('notify.quiet.from', 'string', 'Notifications', 'When quiet hours start, as HH:MM.'),
   spec('notify.quiet.to', 'string', 'Notifications', 'When quiet hours end, as HH:MM.'),
   spec('notify.soundsOn', 'boolean', 'Notifications', 'Play sounds.'),
-<<<<<<< HEAD
   spec('retentionDays', 'number', 'Storage', 'Days to keep the threads of inactive sessions. Checked at launch and once a day.'),
   // 'anthropic' (the Anthropic API) is coming soon: it stays valid so a file naming it reads cleanly, and means rules only.
   spec('classifier.provider', 'enum', 'Model settings', 'Which model reads agent messages for questions: ollama, bedrock, gateway (OpenAI-compatible) or off.', [
@@ -75,17 +74,8 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('classifier.baseUrl', 'string', 'Model settings', 'The OpenAI-compatible gateway, http or https, such as https://gateway.example.com/v1.'),
   spec('classifier.gatewayModel', 'string', 'Model settings', 'The model the OpenAI-compatible gateway is asked for.'),
   spec('classifier.model', 'string', 'Model settings', 'The Ollama model, as Ollama names it.'),
-  spec('hosts', 'map', 'Machines', 'Remote machines from ~/.ssh/config: host -> whether it is on.', undefined, { additionalProperties: { type: 'boolean' } }),
-=======
-  spec('retentionDays', 'number', 'Storage', 'Days to keep the threads of inactive sessions.'),
-  spec('classifier.provider', 'enum', 'Ask detection', 'Which model reads agent messages for questions.', ['ollama', 'bedrock', 'gateway', 'anthropic', 'off']),
-  spec('classifier.region', 'string', 'Ask detection', 'The AWS region, for Bedrock.'),
-  spec('classifier.profile', 'string', 'Ask detection', 'The AWS profile, for Bedrock.'),
-  spec('classifier.baseUrl', 'string', 'Ask detection', 'The base URL, for a gateway or Ollama somewhere else.'),
-  spec('classifier.model', 'string', 'Ask detection', 'The Ollama model, as Ollama names it.'),
   spec('claude.insights.model', 'string', 'Claude settings', "The local Ollama model that groups permission insights. Empty: the ask-detection model if it's local, else qwen3."),
-  spec('hosts', 'map', 'Machines', 'Remote machines from ~/.ssh/config: host -> whether it is on.'),
->>>>>>> cse-t11
+  spec('hosts', 'map', 'Machines', 'Remote machines from ~/.ssh/config: host -> whether it is on.', undefined, { additionalProperties: { type: 'boolean' } }),
   spec('launchAtLogin', 'boolean', 'General', 'Open Switchboard when you log in.'),
   spec('launch.settingsFile', 'string', 'New session', "The ~/.claude settings file new sessions on this Mac add with --settings; empty for settings.json alone."),
   spec('cli.installed', 'boolean', 'Terminal command', 'Whether the switchboard command is installed: off removes it, on installs it again.'),
