@@ -1,9 +1,9 @@
 // An OpenAI-compatible gateway (spec 6.4.1): LiteLLM, vLLM, LM Studio, Ollama's /v1 and the like. The classifier's
 // Messages-style call becomes a `{baseUrl}/chat/completions` request with plain fetch, and the reply comes back in the
-// shape the classifier reads. Two extras go with it: structured output as a JSON schema, and `reasoning_effort: "none"`
-// (a reasoning model answers at once, as Haiku does at low effort; Ollama's qwen3 otherwise thinks for minutes). A
-// server that refuses either (a 400 or 422) gets the call again without both, from then on, and the classifier's
-// lenient JSON reading takes the answer.
+// shape the classifier reads. Three extras go with it: structured output as a JSON schema, `reasoning_effort: "none"`
+// (a reasoning model answers at once, as Haiku does at low effort; Ollama's qwen3 otherwise thinks for minutes), and
+// the call's temperature (OpenAI's reasoning models take none but 1). A server that refuses any (a 400 or 422) gets
+// the call again without them, from then on, and the classifier's lenient JSON reading takes the answer.
 import type { MessagesClient } from './classifier';
 
 /**
@@ -38,7 +38,7 @@ export function openAiCompatible(baseUrl: string, apiKey?: string): MessagesClie
         };
         const schema = p.output_config?.format?.schema;
         const extras = extrasOk
-          ? { ...body, reasoning_effort: 'none', ...(schema && { response_format: { type: 'json_schema', json_schema: { name: 'verdict', strict: true, schema } } }) }
+          ? { ...body, ...(p.temperature !== undefined && { temperature: p.temperature }), reasoning_effort: 'none', ...(schema && { response_format: { type: 'json_schema', json_schema: { name: 'verdict', strict: true, schema } } }) }
           : body;
         let res = await post(extras, options?.signal);
         if (extras !== body && (res.status === 400 || res.status === 422)) {

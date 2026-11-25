@@ -32,7 +32,7 @@ afterEach(() => {
 
 const reply = (content: string, finish = 'stop') => ({ status: 200, json: { choices: [{ message: { role: 'assistant', content }, finish_reason: finish }] } });
 const SCHEMA = { type: 'object', properties: { is_ask: { type: 'boolean' } }, required: ['is_ask'], additionalProperties: false };
-const params = { model: 'm1', max_tokens: 256, system: 'Classify.', messages: [{ role: 'user', content: 'Ship it?' }], output_config: { format: { type: 'json_schema', schema: SCHEMA } } };
+const params = { model: 'm1', max_tokens: 256, temperature: 0, system: 'Classify.', messages: [{ role: 'user', content: 'Ship it?' }], output_config: { format: { type: 'json_schema', schema: SCHEMA } } };
 
 describe('openAiCompatible', () => {
   it('posts a chat completion with the system prompt, the key, a JSON schema and no reasoning, and answers like the Messages API', async () => {
@@ -46,6 +46,7 @@ describe('openAiCompatible', () => {
       model: 'm1',
       max_tokens: 256,
       messages: [{ role: 'system', content: 'Classify.' }, { role: 'user', content: 'Ship it?' }],
+      temperature: 0,
       reasoning_effort: 'none',
       response_format: { type: 'json_schema', json_schema: { name: 'verdict', strict: true, schema: SCHEMA } }
     });
@@ -57,12 +58,13 @@ describe('openAiCompatible', () => {
     expect(seen[0]!.auth).toBeUndefined();
   });
 
-  it.each(['response_format', 'reasoning_effort'])('a server that refuses %s gets the call again without the extras, and from then on', async (refused) => {
-    answer = (body) => (body[refused] ? { status: 400, json: { error: { message: `${refused} is not supported` } } } : reply('{"is_ask":false}'));
+  // OpenAI's reasoning models take no temperature but 1, so it goes with the extras.
+  it.each(['response_format', 'reasoning_effort', 'temperature'])('a server that refuses %s gets the call again without the extras, and from then on', async (refused) => {
+    answer = (body) => (refused in body ? { status: 400, json: { error: { message: `${refused} is not supported` } } } : reply('{"is_ask":false}'));
     const client = openAiCompatible(base, 'k');
     expect((await client.messages.create(params)).content[0].text).toBe('{"is_ask":false}');
     await client.messages.create(params);
-    expect(seen.map((s) => [!!s.body.response_format, !!s.body.reasoning_effort])).toEqual([[true, true], [false, false], [false, false]]);
+    expect(seen.map((s) => [!!s.body.response_format, !!s.body.reasoning_effort, 'temperature' in s.body])).toEqual([[true, true, true], [false, false, false], [false, false, false]]);
   });
 
   it('a content filter is a refusal; other failures throw with the status, never the key', async () => {

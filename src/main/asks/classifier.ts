@@ -126,6 +126,9 @@ export function createClassifier(
           output_config: { ...(model.includes('haiku-4-5') ? {} : { effort: 'low' }), format: { type: 'json_schema', schema: SCHEMA } },
         };
         if (local) params.thinking = { type: 'disabled' }; // qwen3 and other thinking models: fast, and no prose first
+        // A model of the user's own, at its default temperature, can break the JSON (the insights refiner saw it too).
+        // Not Bedrock: Haiku 5.5 refuses a temperature other than its default, as API version 2026-10-21 does for all.
+        if (own) params.temperature = 0;
         return withTimeout((signal) => clientFor(c).messages.create(params, { signal }), deps?.timeoutMs);
       };
 
