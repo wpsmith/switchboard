@@ -1,7 +1,7 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { Session } from '../../shared/types';
 import { sinceMs, type SearchFilters, type SearchHit } from '../../shared/search';
-import { matchText, snippet, wordScore } from '../../shared/search-match';
+import { matchText, queryWords, snippet, wordScore } from '../../shared/search-match';
 
 /** The newest candidate rows one stored search scores (plan Global Constraints). */
 export const STORED_CAP = 2000;
@@ -24,9 +24,10 @@ const quote = (s: string) => `"${s.replaceAll('"', '""')}"`;
  * their FTS terms; the raw word is always added as a prefix term too. The newest STORED_CAP candidates are then scored and marked with `matchText`, exactly as transcripts are.
  */
 export class MessageSearch {
-  private vocab: { term: string; doc: number }[] = [];
+  /** term → number of documents, from items_vocab and then kept up to date from new items. */
+  private vocab = new Map<string, number>();
   private vocabAt = -Infinity;
-  /** `max(rowid)` of items when the vocabulary was read. */
+  /** `max(rowid)` of items the vocabulary has seen. */
   private vocabTop: number | null = null;
   /** Each word's kept terms, for the current vocabulary. */
   private expanded = new Map<string, string[]>();
@@ -91,16 +92,32 @@ export class MessageSearch {
   }
 
   /**
-   * Reads the vocabulary again when items were added since the last read (one cheap `max(rowid)`), so a typo of a word
-   * stored seconds ago matches, and at least once per VOCAB_TTL_MS (retention's deletes don't move `max(rowid)`).
+   * Scans items_vocab at most once per VOCAB_TTL_MS (spec 5.11). In between, items added since the last look (one cheap
+   * `max(rowid)`) are split with `queryWords` (unicode61's split) and counted in, so a typo of a word stored seconds ago
+   * matches. Only a new term clears an expansion, and only of the words it scores for.
+   * ponytail: the counts of known terms drift from FTS (deletes, a term's new documents not re-ranked in a kept 64) until
+   * the next full scan; fine for ranking terms, rescan sooner if that ever matters.
    */
   private refreshVocab(now: number): void {
     const { top } = this.statement('SELECT max(rowid) AS top FROM items').get() as { top: number | null };
-    if (now - this.vocabAt < VOCAB_TTL_MS && top === this.vocabTop) return;
-    this.vocab = this.statement('SELECT term, doc FROM items_vocab').all() as { term: string; doc: number }[];
-    this.vocabAt = now;
+    if (now - this.vocabAt >= VOCAB_TTL_MS) {
+      const rows = this.statement('SELECT term, doc FROM items_vocab').all() as { term: string; doc: number }[];
+      this.vocab = new Map(rows.map((r) => [r.term, r.doc]));
+      this.vocabAt = now;
+      this.vocabTop = top;
+      this.expanded.clear();
+      return;
+    }
+    if (top === this.vocabTop) return;
+    const added = this.statement(`SELECT text FROM items WHERE rowid > ? AND kind IN ('agent', 'user')`).all(this.vocabTop ?? 0) as { text: string }[];
     this.vocabTop = top;
-    this.expanded.clear();
+    for (const { text } of added) {
+      for (const term of queryWords(text)) {
+        const doc = this.vocab.get(term);
+        this.vocab.set(term, (doc ?? 0) + 1);
+        if (doc === undefined) for (const w of this.expanded.keys()) if (wordScore(w, term) > 0) this.expanded.delete(w);
+      }
+    }
   }
 
   /** The vocabulary terms `w` matches: best score first, then most documents, at most TERMS_PER_WORD. */
@@ -108,7 +125,7 @@ export class MessageSearch {
     let kept = this.expanded.get(w);
     if (!kept) {
       const scored: { term: string; score: number; doc: number }[] = [];
-      for (const { term, doc } of this.vocab) {
+      for (const [term, doc] of this.vocab) {
         const score = wordScore(w, term);
         if (score > 0) scored.push({ term, score, doc });
       }

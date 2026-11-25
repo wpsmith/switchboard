@@ -11,9 +11,17 @@ export interface LinePart {
 /**
  * A transcript line split into its searchable parts (search spec 5.3). `parseLine` gives the flags (sidechain, system
  * origin, tool results); the blocks come from the line itself. Null for a line that doesn't parse, or of a type that
- * holds nothing to search. The text is untrusted data: it is only ever matched and shown as text.
+ * holds nothing to search, or anything that throws. The text is untrusted data: it is only ever matched and shown as text.
  */
 export function linePartsOf(json: string): { uuid: string; sessionId: string; ts: number; parts: LinePart[] } | null {
+  try {
+    return partsOf(json);
+  } catch {
+    return null;
+  }
+}
+
+function partsOf(json: string): { uuid: string; sessionId: string; ts: number; parts: LinePart[] } | null {
   const e = parseLine(json);
   if (!e || !['assistant', 'user', 'system'].includes(e.type)) return null;
   const obj = JSON.parse(json.trim());

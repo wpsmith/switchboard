@@ -2,6 +2,8 @@
 export const PER_FILE = 200;
 /** The files one grep runs on (`xargs -n`); each batch ends with `@@done K`. */
 export const BATCH_FILES = 64;
+/** Longer words get no variants: the pattern grows as letters², and Linux caps one argument at 128 KB. */
+export const MAX_VARIANT_LETTERS = 32;
 
 /**
  * The grep pre-filter for one query word (search spec 5.9): an ERE alternation of the word and, for 4 letters or more,
@@ -10,11 +12,13 @@ export const BATCH_FILES = 64;
  * syntax. It reaches the shell only as a positional argument.
  * ponytail: "letters dropped" beyond one letter (wordScore 1) isn't in the pre-filter, so in transcripts only the
  * one-typo rule finds it; add a subsequence pattern (`m.*g.*r…`) if that recall matters more than grep's speed.
+ * Words over MAX_VARIANT_LETTERS letters match only exactly. And grep runs with LC_ALL=C, so `.` is one byte and `-i`
+ * folds ASCII only: a non-ASCII word's case or typo variants can be missed (never a false hit; the worker re-checks).
  */
 export function grepPattern(word: string): string {
   const c = Array.from(word);
   const alts = new Set([word]);
-  if (c.length >= 4) {
+  if (c.length >= 4 && c.length <= MAX_VARIANT_LETTERS) {
     const join = (a: string[]) => a.join('');
     for (let i = 0; i <= c.length; i++) {
       alts.add(join([...c.slice(0, i), '.', ...c.slice(i)]));

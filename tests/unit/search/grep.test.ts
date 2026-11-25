@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { BATCH_FILES, PER_FILE, SEARCH_SH, grepPattern, parseGrepLine, parseMarker } from '../../../src/main/search/grep';
+import { BATCH_FILES, MAX_VARIANT_LETTERS, PER_FILE, SEARCH_SH, grepPattern, parseGrepLine, parseMarker } from '../../../src/main/search/grep';
 import { queryWords } from '../../../src/shared/search-match';
 
 const FIXTURES = path.join(__dirname, '../../fixtures/search');
@@ -55,6 +55,15 @@ describe('grepPattern', () => {
     expect(grepPattern('cat')).toBe('cat');
     // Doubled letters give the same deletion or swap once.
     expect(grepPattern('aabb').split('|').filter((a) => a === 'abb')).toHaveLength(1);
+  });
+
+  test('a word over MAX_VARIANT_LETTERS letters is only itself, so the argument stays far under 128 KB', () => {
+    expect(MAX_VARIANT_LETTERS).toBe(32);
+    const w32 = 'a1'.repeat(16);
+    expect(grepPattern(w32).split('|').length).toBeGreaterThan(100);
+    expect(grepPattern(w32).length).toBeLessThan(8 * 1024);
+    const long = 'x7'.repeat(100);
+    expect(grepPattern(long)).toBe(long);
   });
 });
 

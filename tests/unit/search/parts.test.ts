@@ -60,4 +60,9 @@ describe('linePartsOf', () => {
     expect(linePartsOf(lines[7])).toBeNull(); // file-history-snapshot
     expect(linePartsOf('')).toBeNull();
   });
+
+  test('a line that makes parsing throw is null (transcripts are untrusted)', () => {
+    expect(linePartsOf('{"type":"assistant","message":{"content":[null]}}')).toBeNull();
+    expect(linePartsOf('{"type":"user","message":{"content":[null]}}')).toBeNull();
+  });
 });
