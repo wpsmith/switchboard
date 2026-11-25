@@ -28,6 +28,8 @@ export const TEST_PATH = [STUBS, ...(process.env.PATH ?? '').split(':')
   .filter((d) => d && d !== STUBS && !fs.existsSync(path.join(d, 'claude')))].join(':');
 const LAVISH_LIST = fs.readFileSync(path.join(REPO, 'tests/fixtures/lavish-list.txt'), 'utf8');
 const LAVISH_POLL = fs.readFileSync(path.join(REPO, 'tests/fixtures/lavish-poll.txt'), 'utf8');
+// A ceiling, not a sleep: a busy Mac (load 100+) has taken seconds just to start the stub's bash.
+const STUB_READY_MS = 15_000;
 const LAVISH_FIXTURE_FILE = '/private/tmp/pa-fx/review.html';   // the captured review's path, swapped for ours
 /** The bundled terminal command's Node entry, built by `npm run build` (spec 5.6). */
 export const CLI = path.join(REPO, 'out/cli/switchboard.js');
@@ -109,9 +111,9 @@ export interface SeedFile {
 
 interface AgentRow { pid: number; cwd: string; kind: 'interactive'; startedAt: number; sessionId: string; name: string; status: Status }
 
-async function waitFor(what: string, ok: () => boolean, ms = 5000): Promise<void> {
+async function waitFor(what: string, ok: () => boolean | Promise<boolean>, ms = 5000): Promise<void> {
   const end = Date.now() + ms;
-  while (!ok()) {
+  while (!(await ok())) {
     if (Date.now() > end) throw new Error(`harness: timed out waiting for ${what}`);
     await new Promise((r) => setTimeout(r, 50));
   }
@@ -336,7 +338,11 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
         loose.push(child);
         pid = child.pid!;
       }
-      await waitFor(`the stub in ${name} to start`, () => fs.existsSync(path.join(state, 'argv.log')));
+      // Ready, not just started: the app types only once the pane shows Claude's screen (spec 6.5), and a send made
+      // before then is held, never retried. So wait for the stub's ready mark and for tmux to show what it drew.
+      await waitFor(`the stub in ${name} to be ready`, () => fs.existsSync(path.join(state, 'ready')), STUB_READY_MS);
+      if (inTmux) await waitFor(`the pane ${name} to show the stub's screen`,
+        async () => (await tmux('capture-pane', '-p', '-t', name)).trim() !== '', STUB_READY_MS);
       const row: AgentRow = { pid, cwd, kind: 'interactive', startedAt: Date.now(), sessionId: id, name, status: 'busy' };
       agents.push(row);
       writeAgents();
@@ -445,8 +451,8 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     await box.exec(['tmux', 'new-session', '-d', '-s', name, '-x', '120', '-y', '50', '-c', cwd,
       '-e', `STUB_STATE=${state}`, '-e', `STUB_TRANSCRIPT=${transcript}`, 'claude', '--dangerously-skip-permissions', '--verbose', '--chrome']);
     const pid = Number((await box.exec(['tmux', 'display-message', '-p', '-t', name, '#{pane_pid}'])).trim());
-    const end = Date.now() + 5000;
-    while ((await box.exec(['sh', '-c', `test -f ${state}/argv.log && echo yes; true`])).trim() !== 'yes') {
+    const end = Date.now() + STUB_READY_MS;
+    while ((await box.exec(['sh', '-c', `test -f ${state}/ready && tmux capture-pane -p -t "$0" | grep -q . && echo yes; true`, name])).trim() !== 'yes') {
       if (Date.now() > end) throw new Error(`harness: timed out waiting for the stub in ${name} to start on testbox`);
       await new Promise((r) => setTimeout(r, 100));
     }

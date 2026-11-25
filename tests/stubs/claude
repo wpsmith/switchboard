@@ -5,6 +5,7 @@
 #   claude agents --json   prints $STUB_STATE/agents.json
 #   claude <anything else> acts as an interactive session:
 #     - appends its argv to $STUB_STATE/argv.log
+#     - touches $STUB_STATE/ready once its first screen is drawn: from then on it can be typed into
 #     - shows tests/fixtures/screens/<name>.txt, where <name> is read from $STUB_STATE/screen
 #       (default idle), and reprints it whenever that file changes
 #     - shows the message being pasted or typed in the input box (the last line starting with ❯),
@@ -70,17 +71,18 @@ watch_screen() {
       printf '\033[H\033[2J'
       draw "$SCREENS/${want%%:*}.txt"
       shown=$want
+      [ -e "$STATE/ready" ] || : > "$STATE/ready"   # first screen drawn, terminal already raw: safe to type
     fi
     sleep 0.2
   done
 }
 
+stty -icanon -echo 2>/dev/null   # before the first draw, so nothing typed once it shows is held in a cooked line
 printf '\033[?2004h'   # ask the terminal for bracketed paste, as Claude Code does
 watch_screen &
 watcher=$!
 trap 'kill $watcher 2>/dev/null' EXIT
 trap 'exit 0' HUP TERM INT
-stty -icanon -echo 2>/dev/null
 
 buf='' pasting=0
 while IFS= read -r -n 1 -d '' c; do
