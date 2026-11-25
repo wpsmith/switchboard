@@ -1,6 +1,6 @@
 // The home feed's e2e fixture (plan Task 5): seven open asks, busy and idle agents, a remote and a muted one,
-// and feed entries now, earlier today and yesterday. Times are relative to `now` and its local midnight, so a `now`
-// just after midnight squeezes "earlier today" into a few minutes and the groups break: specs launch with launchHome.
+// and feed entries now, earlier today and yesterday. Times are relative to `now` and its local midnight, and squeeze
+// to fit when `now` is just after midnight. Specs launch with launchHome, so the window and FakeCore share that `now`.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,8 +10,11 @@ import type { Ask, DeepPartial, FeedEntry, Machine, Review, SendResult, Session,
 
 const MIN = 60_000;
 
-/** One fixed afternoon for the fixture and the window's clock, so results never depend on when the suite runs. */
-export const HOME_NOW = new Date(2026, 10, 18, 15, 0).getTime();
+// One fixed afternoon for the fixture, the window's clock and FakeCore's, so results never depend on when the suite
+// runs. SB_HOME_NOW=HH:MM pins another time that day (23:59, 00:01, ...) and SB_HOME_NOW=real uses the real clock.
+const pin = process.env.SB_HOME_NOW;
+const [h, m] = (pin && pin !== 'real' ? pin : '15:00').split(':').map(Number);
+export const HOME_NOW = pin === 'real' ? Date.now() : new Date(2026, 10, 18, h!, m!).getTime();
 
 /** FakeCore on a homeFixture at `now` (HOME_NOW by default), with the window's clock started at the same instant. */
 export async function launchHome(o: Parameters<typeof homeFixture>[0] = {}): Promise<FakeApp> {
@@ -45,8 +48,9 @@ export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>;
   yesterday.setDate(yesterday.getDate() - 1);
   const y12 = yesterday.getTime() + 12 * 60 * MIN;
   // `fresh` is at most 100 minutes ago, so api-7a's update exchange always comes after its ask (112 minutes ago)
-  // and never among the 3 items Focus shows before it.
-  const seen = d0 + t / 2, fresh = now - Math.min(t / 4, 100 * MIN), early = d0 + t / 4;
+  // and never among the 3 items Focus shows before it. `step` spaces runs of entries: a minute, or less just after
+  // midnight, so the eval runs stay before `seen` and the new entries before `now`.
+  const seen = d0 + t / 2, fresh = now - Math.min(t / 4, 100 * MIN), early = d0 + t / 4, step = Math.min(MIN, t / 16);
   const ago = (m: number) => now - m * MIN;
 
   const machines: Machine[] = [
@@ -72,7 +76,7 @@ export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>;
   const apiAsk = item('api-7a', 'agent', ago(112), 'Should I exclude the rows with a null customer, or include them? I will exclude them for now and carry on.', { askId: 'k-api' });
   item('api-7a', 'tools', ago(100), 'Ran 5 commands');
   item('api-7a', 'agent', ago(60), 'Orders and customers are done.');
-  item('api-7a', 'tools', ago(2), 'Exporting invoices');
+  item('api-7a', 'tools', now - 2 * step, 'Exporting invoices');
 
   const askItem = (n: Name, m: number, text: string, askId: string) => item(n, 'agent', ago(m), text, { askId });
   const songAsk = askItem('song-7e', 22, 'Which key should the chorus use?', 'k-song');
@@ -83,13 +87,13 @@ export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>;
 
   // The feed: new (after homeSeenAt), earlier today and yesterday.
   const feed: FeedEntry[] = [];
-  const asked = item('api-7a', 'user', fresh - MIN, 'Give me an update on the export.', { source: 'app' });
+  const asked = item('api-7a', 'user', fresh - step, 'Give me an update on the export.', { source: 'app' });
   feed.push({ item: item('api-7a', 'agent', fresh, TABLE, { mark: 'update' }), asked });
-  const docsAsked = item('docs-91', 'user', fresh - 2 * MIN, 'How far along are the docs?', { source: 'terminal' });
-  feed.push({ item: item('docs-91', 'agent', fresh + MIN, 'Two of the five pages are written; the API page is next.', { mark: 'update' }), asked: docsAsked });
-  feed.push({ item: item('old-3d', 'agent', fresh + 2 * MIN, 'Cleaned up the old branches.', { mark: 'turn-end' }) });
-  for (let i = 0; i < 3; i++) feed.push({ item: item('eval-12', 'agent', early + i * MIN, `Eval run ${i + 1} finished: ${90 + i}% pass.`, { mark: 'turn-end' }) });
-  item('eval-12', 'tools', ago(1), 'Running eval run 4');
+  const docsAsked = item('docs-91', 'user', fresh - 2 * step, 'How far along are the docs?', { source: 'terminal' });
+  feed.push({ item: item('docs-91', 'agent', fresh + step, 'Two of the five pages are written; the API page is next.', { mark: 'update' }), asked: docsAsked });
+  feed.push({ item: item('old-3d', 'agent', fresh + 2 * step, 'Cleaned up the old branches.', { mark: 'turn-end' }) });
+  for (let i = 0; i < 3; i++) feed.push({ item: item('eval-12', 'agent', early + i * step, `Eval run ${i + 1} finished: ${90 + i}% pass.`, { mark: 'turn-end' }) });
+  item('eval-12', 'tools', now - step, 'Running eval run 4');
   feed.push({ item: item('web-b8', 'agent', y12, 'The landing page builds again.', { mark: 'turn-end' }) });
   const yAsked = item('ingest-4c', 'user', y12 + 10 * MIN, 'Status?', { source: 'app' });
   feed.push({ item: item('ingest-4c', 'agent', y12 + 11 * MIN, 'The nightly import is at 60%.', { mark: 'update' }), asked: yAsked });
@@ -97,7 +101,7 @@ export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>;
   feed.sort((a, b) => b.item.ts - a.item.ts);
 
   // Seen up to the last item, except eval-12 (2 unread) and the two agents whose updates are new.
-  const unseen: Partial<Record<Name, number>> = { 'eval-12': early + MIN / 2, 'api-7a': seen, 'docs-91': seen };
+  const unseen: Partial<Record<Name, number>> = { 'eval-12': early + step / 2, 'api-7a': seen, 'docs-91': seen };
   const last = (n: Name) => Math.max(...threads[n].map((i) => i.ts), ago(240));
   const sessions: Session[] = NAMES.map((n) => {
     const word = n.split('-')[0];
@@ -137,7 +141,7 @@ export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>;
 
   const s = o.settings ?? {};
   const settings = { ...DEFAULT_SETTINGS, hooksOffered: true, ...s, home: { ...DEFAULT_SETTINGS.home, ...s.home }, homeSeenAt: s.homeSeenAt ?? seen } as Settings;
-  const snap: Snapshot & { threads: typeof threads; feed: FeedEntry[]; sendResult: SendResult; closeOnAnswer: boolean } = {
+  const snap: Snapshot & { threads: typeof threads; feed: FeedEntry[]; sendResult: SendResult; closeOnAnswer: boolean; now: number } = {
     version: '0.0.0-test',
     machines,
     sessions: o.empty ? [] : sessions,
@@ -150,7 +154,8 @@ export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>;
     threads: o.empty ? {} : threads,
     feed: o.empty ? [] : feed,
     sendResult: o.sendResult ?? { ok: true, receipt: 'Typed "Exclude them" into tmux pane api:0 at 11:42' },
-    closeOnAnswer: true
+    closeOnAnswer: true,
+    now
   };
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-home-')), 'home.json');
   fs.writeFileSync(file, JSON.stringify(snap));
