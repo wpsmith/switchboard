@@ -139,7 +139,8 @@
         "reminder": "panel",
         "failed": "panel+sound",
         "machine": "panel",
-        "turn-finished": "badge"
+        "turn-finished": "badge",
+        "not-sent": "panel+sound"
       },
       "reminderEveryMin": 30,
       "reminderMax": 3,
