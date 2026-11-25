@@ -1,7 +1,7 @@
 // Which view the main pane shows, plus the latest Snapshot every view reads. Views register themselves
 // (views/*.ts, loaded by main.ts), so adding a view never touches main.ts (Ruling 4).
 import type { Machine, MachineState, Session, Snapshot } from '../shared/types';
-import { stop as stopSearch } from './search/state';
+import { setRemovedOf, stop as stopSearch } from './search/state';
 
 export type View =
   | { kind: 'session'; id: string; tab: 'thread' | string }
@@ -126,6 +126,7 @@ export const mainView = (): View | null => view;
 
 /** The latest Snapshot. Views only run after the first one has arrived. */
 export const snapshot = (): Snapshot => snap!;
+setRemovedOf((id) => snap?.sessions.find((s) => s.id === id)?.trashedAt != null);
 
 export function setSnapshot(s: Snapshot): void {
   snap = s;

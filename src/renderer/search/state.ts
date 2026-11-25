@@ -70,11 +70,17 @@ const ipc = {
   },
 };
 
+// Which sessions are in the Trash, for the groups transcript events add (the router sets it from the Snapshot)
+let removedOf: (sessionId: string) => boolean = () => false;
+export function setRemovedOf(f: (sessionId: string) => boolean): void {
+  removedOf = f;
+}
+
 // Listen for search events
 ipc.onSearchEvent((e: SearchEvent) => {
   // e.id must also be the live id: stop() bumps state.id but keeps results (whose id is the stopped search)
   if (e.id === state.id && state.results && state.results.id === e.id) {
-    state.results = mergeEvent(state.results, e, state.sel ?? undefined);
+    state.results = mergeEvent(state.results, e, state.sel ?? undefined, removedOf);
     notify();
   }
 });

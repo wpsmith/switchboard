@@ -12,13 +12,13 @@ import { savedAnswers } from './saved';
 import { headTrash, removed } from './trash';
 import { execute } from '../commands';
 import { GEAR } from './claude-settings';
-import { clearFind, findBar, findKey, findState, markCurrent, markThread } from '../search/find';
+import { cards, clearFind, findBar, findKey, findState, markCurrent, markThread, txCard } from '../search/find';
 
 // The thread shown: its newest page, refetched whenever a new Snapshot arrives (the store changed), after any earlier
 // pages the user loaded. more: the oldest loaded item isn't the session's first.
 let thread: { id: string; snap: Snapshot | null; items: ThreadItem[]; html: string; more: boolean; loading: boolean } =
   { id: '', snap: null, items: [], html: '', more: false, loading: false };
-type Target = { sessionId: string; id?: string; ts?: number };
+type Target = { sessionId: string; id?: string; ts?: number; el?: string }; // el: the element to show, when not #msg-<id>
 let flash: Target | null = null;
 let bar: string | null = null; // the find bar last drawn in the .find slot
 let marked: string | null = null; // the find key the marks were drawn for; null once the messages are redrawn
@@ -87,7 +87,8 @@ function paintThread(root: HTMLElement, prepended = false): void {
   const box = root.querySelector<HTMLElement>('.msgs');
   if (!box) return;
   const earlier = thread.more ? `<button class="linkbtn earlier" data-earlier ${thread.loading ? 'disabled' : ''}>Earlier messages</button>` : '';
-  const html = earlier + thread.items.map((i) => itemHtml(i, snapshot())).join('');
+  // The find state's transcript hits show as cards among the items, and go with it (search spec 5.6)
+  const html = earlier + cards(thread.items, thread.more).map((i) => ('key' in i ? txCard(i) : itemHtml(i, snapshot()))).join('');
   if (html !== thread.html || !box.childElementCount) {
     const atEnd = !thread.html || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
     const fromBottom = box.scrollHeight - box.scrollTop;
@@ -103,7 +104,7 @@ function paintThread(root: HTMLElement, prepended = false): void {
   const at = pageTarget(flash, thread.items, thread.more);
   if (at === 'older') return loadEarlier(root);
   if (at === 'wait') return;
-  const el = at === 'here' && flash.id ? box.querySelector(`#msg-${CSS.escape(flash.id)}`) : null;
+  const id = flash.el ?? (flash.id && `msg-${flash.id}`), el = at === 'here' && id ? box.querySelector(`#${CSS.escape(id)}`) : null;
   flash = null;
   if (!el) return;
   el.classList.add('flash');

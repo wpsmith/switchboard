@@ -18,7 +18,7 @@
     {
       "id": "gpu-box",
       "label": "gpu-box",
-      "state": "signed-out",
+      "state": "unreachable",
       "since": 1700000000000,
       "enabled": true
     }
@@ -8697,5 +8697,62 @@
   },
   "configProblems": [],
   "reviews": [],
-  "todos": []
+  "todos": [],
+  "search": {
+    "transcripts": {
+      "local": {
+        "lines": [
+          {
+            "file": "/Users/me/.claude/projects/-Users-me-Projects-demo-api/api-7a.jsonl",
+            "line": 12,
+            "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/api\",\"sessionId\":\"api-7a\",\"uuid\":\"tx-api-12\",\"timestamp\":\"2023-11-14T22:17:30.000Z\",\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_demo\",\"name\":\"Bash\",\"input\":{\"command\":\"kubectl rollout status deploy/api\"}}]}}"
+          },
+          {
+            "file": "/Users/me/.claude/projects/-Users-me-Projects-demo-api/api-7a.jsonl",
+            "line": 13,
+            "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/api\",\"sessionId\":\"api-7a\",\"uuid\":\"tx-api-13\",\"timestamp\":\"2023-11-14T22:17:31.000Z\",\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":[{\"tool_use_id\":\"toolu_demo\",\"type\":\"tool_result\",\"content\":[{\"type\":\"text\",\"text\":\"deployment api rollout complete: 3 of 3 updated\"}]}]},\"toolUseResult\":{}}"
+          },
+          {
+            "file": "/Users/me/.claude/projects/-Users-me-Projects-demo-api/api-7a.jsonl",
+            "line": 14,
+            "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/api\",\"sessionId\":\"api-7a\",\"uuid\":\"api-7a-msg-4\",\"timestamp\":\"2023-11-14T22:20:00.000Z\",\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"The rollout uses a token bucket\"}]}}"
+          },
+          {
+            "file": "/Users/me/.claude/projects/-Users-me-Projects-demo-docs/docs-91.jsonl",
+            "line": 5,
+            "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/docs\",\"sessionId\":\"docs-91\",\"uuid\":\"tx-docs-5\",\"timestamp\":\"2023-11-15T03:49:10.000Z\",\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"The rollout notes need a changelog entry\"}]}}"
+          },
+          {
+            "file": "/Users/me/.claude/projects/-Users-me-Projects-demo-old/old-3d.jsonl",
+            "line": 51,
+            "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/old\",\"sessionId\":\"old-3d\",\"uuid\":\"tx-old-51\",\"timestamp\":\"2023-11-16T02:02:30.500Z\",\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_demo\",\"name\":\"Bash\",\"input\":{\"command\":\"git log --grep rollout\"}}]}}"
+          }
+        ]
+      },
+      "build-box": {
+        "delayMs": 800,
+        "lines": [
+          {
+            "file": "/home/me/.claude/projects/-Users-me-Projects-demo-eval/eval-12.jsonl",
+            "line": 7,
+            "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/eval\",\"sessionId\":\"eval-12\",\"uuid\":\"tx-eval-7\",\"timestamp\":\"2023-11-15T09:24:10.000Z\",\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_demo\",\"name\":\"Bash\",\"input\":{\"command\":\"./eval.sh --rollout canary\"}}]}}"
+          },
+          {
+            "file": "/home/me/.claude/projects/-Users-me-Projects-demo-ingest/ingest-4c.jsonl",
+            "line": 9,
+            "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/ingest\",\"sessionId\":\"ingest-4c\",\"uuid\":\"tx-ingest-9\",\"timestamp\":\"2023-11-15T14:59:10.000Z\",\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"The kafka rollout finished on every broker\"}]}}"
+          }
+        ]
+      },
+      "gpu-box": {
+        "lines": [
+          {
+            "file": "/home/me/.claude/projects/-Users-me-Projects-demo-web/web-b8.jsonl",
+            "line": 3,
+            "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/web\",\"sessionId\":\"web-b8\",\"uuid\":\"tx-web-3\",\"timestamp\":\"2023-11-15T20:29:10.000Z\",\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"The dashboard rollout is live\"}]}}"
+          }
+        ]
+      }
+    }
+  }
 }

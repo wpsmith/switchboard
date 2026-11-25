@@ -58,6 +58,10 @@ export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot,
   if (!st.results) {
     return renderEmpty(st, form);
   }
+  // Nothing matched (yet): the machines searched, then why
+  if (!st.results.groups.length && st.query.trim()) {
+    return (form === 'flat' ? '' : renderMachineStrip(st.results.machines, snap)) + renderNoMatches(st, snap);
+  }
 
   const allRows = buildRows(st.results, st.expanded, form, seeAll);
   const snippetLen = SNIPPET_LENGTHS[form];
@@ -125,10 +129,10 @@ function renderEmpty(st: SearchState, form: SearchForm): string {
     return html;
   }
 
-  return renderNoMatches(st);
+  return renderNoMatches(st, null);
 }
 
-function renderNoMatches(st: SearchState): string {
+function renderNoMatches(st: SearchState, snap: Snapshot | null): string {
   const results = st.results;
   const hasFilters = !isDefaultFilters(st.filters);
 
@@ -138,16 +142,16 @@ function renderNoMatches(st: SearchState): string {
   if (hasFilters) {
     html += `<p>Filters are on.</p>`;
     html += `<button class="chip" data-clear-filters>Clear filters</button>`;
-  } else if (results) {
-    const sessionCount = results.groups.length;
+  } else if (results && snap) {
+    const sessionCount = snap.sessions.filter((s) => s.trashedAt == null).length;
     html += `<p>Searched messages and transcripts in ${sessionCount} sessions.</p>`;
   }
 
   // Offline machines note
-  if (results) {
+  if (results && snap) {
     for (const [machineId, status] of Object.entries(results.machines)) {
       if (status.state === 'offline') {
-        html += `<p><b>${esc(machineId)}</b> is offline, so its transcripts weren't searched.</p>`;
+        html += `<p><b>${esc(getMachineLabel(machineId, snap))}</b> is offline, so its transcripts weren't searched.</p>`;
       }
     }
   }
@@ -194,11 +198,9 @@ function renderMachineStrip(machines: Record<MachineId, MachineSearch>, snap: Sn
     } else if (status.state === 'searching') {
       const pct = status.total ? Math.round((status.done / status.total) * 100) : 0;
       html += `<span class="mchip busy">`;
-      html += `<b>${esc(label)}</b>`;
-      html += `<span class="spin" role="img" aria-label="Searching"></span>`;
-      html += `<span>searching</span>`;
-      html += `<span class="bar2"><i style="width:${pct}%"></i></span>`;
-      html += `<span>${pct}%</span>`;
+      // "<label> … searching … p%": the spinner and the bar between the words
+      html += `<b>${esc(label)}</b> <span class="spin" role="img" aria-label="Searching"></span> searching `;
+      html += `<span class="bar2"><i style="width:${pct}%"></i></span> ${pct}%`;
       html += `</span>`;
     } else if (status.state === 'offline') {
       const storedTo = status.storedTo ? hhmm(status.storedTo) : 'unknown time';
@@ -310,7 +312,7 @@ export function filterRow(
   html += `<span>Messages</span>`;
   html += `</label>`;
 
-  // Transcripts checkbox (hidden in Stage 1)
+  // Transcripts and Tool output: only while transcript search is on (dark launch, R6)
   if (options.transcripts) {
     html += `<label class="tog" title="Tool calls, thinking and history from the transcript files">`;
     html += `<input type="checkbox" data-filter="transcripts"${filters.transcripts ? ' checked' : ''}>`;
@@ -362,6 +364,23 @@ function getSessionName(id: string, snap: Snapshot): string {
   return session?.name ?? 'Unknown';
 }
 
+/**
+ * Redraws `list` with `draw`, scrolling it so the row `key` keeps its place on screen (spec 5.5: as hits stream in,
+ * the selection doesn't jump), and keeping focus on a button in it. Returns how far up the row still moved, when the
+ * list couldn't scroll that far.
+ */
+export function keepPlace(list: HTMLElement, key: string | null, draw: () => void): number {
+  const row = (): HTMLElement | null => (key ? list.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) : null);
+  const buttons = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>('button')];
+  const top = row()?.getBoundingClientRect().top, focused = buttons().indexOf(document.activeElement as HTMLElement);
+  draw();
+  if (focused >= 0) buttons()[focused]?.focus({ preventScroll: true });
+  const now = row();
+  if (top === undefined || !now) return 0;
+  list.scrollTop += now.getBoundingClientRect().top - top;
+  return top - now.getBoundingClientRect().top;
+}
+
 export function handleRestore(target: HTMLElement): void {
   const id = target.getAttribute('data-restore');
   if (id) restoreAgent(id);
@@ -390,6 +409,8 @@ export function filterClick(target: HTMLElement): void {
   if (whereBtn) return setFilters({ where: whereBtn.dataset.where as SearchFilters['where'] });
   if (target instanceof HTMLInputElement && target.type === 'checkbox') {
     if (target.dataset.filter === 'messages') setFilters({ messages: target.checked });
+    else if (target.dataset.filter === 'transcripts') setFilters({ transcripts: target.checked });
+    else if (target.dataset.filter === 'toolOutput') setFilters({ toolOutput: target.checked });
     else if (target.dataset.filter === 'removed') setFilters({ removed: target.checked });
     return;
   }

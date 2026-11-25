@@ -1,7 +1,7 @@
 // The ⇧⌘F search overlay (spec 5.1)
 import type { SearchState } from './state.js';
 import { getState, onChange, setQuery, setSel, setOrigin, stop, resume, refresh, expandMore, rows as buildRows, move } from './state.js';
-import { renderResults, filterRow, replaceFilters, filterClick, filterChange } from './results.js';
+import { renderResults, filterRow, replaceFilters, filterClick, filterChange, keepPlace } from './results.js';
 import { openHit } from './find.js';
 import { openSearchView, focusSearchView } from './view.js';
 import { snapshot } from '../router.js';
@@ -38,14 +38,15 @@ function paint(): void {
   const snap = snapshot();
 
   const machines = snap.machines.map(m => ({ id: m.id, label: m.label }));
-  const filterHTML = filterRow(st.filters, machines, { transcripts: false }); // R3: transcripts hidden in Stage 1
+  const filterHTML = filterRow(st.filters, machines, { transcripts: !!snap.transcriptSearch }); // the Transcripts ticks: R6
   if (filterHTML !== overlay.filters) {
     replaceFilters(overlay.wrap.querySelector('.pal .field')!, filterHTML);
     overlay.filters = filterHTML;
   }
 
   // renderResults returns count + mstrip + rows
-  overlay.list.innerHTML = renderResults('full', st, snap);
+  const list = overlay.list;
+  keepPlace(list, st.sel, () => (list.innerHTML = renderResults('full', st, snap)));
   updateSelection(st);
 }
 

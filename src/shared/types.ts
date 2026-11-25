@@ -240,6 +240,8 @@ export interface Snapshot {
   configProblems: ConfigProblem[];
   /** What installing the `switchboard` command last did or found in the way (spec 5.5); `undo` offers Undo. */
   cliNote?: { text: string; undo: boolean };
+  /** Transcript search is on, so the search filters show Transcripts and Tool output. Dark launch (rule R6): S2 removes it. */
+  transcriptSearch?: true;
 }
 
 /** One entry of keybindings.json (spec 5.4). `command: "-id"` removes the earlier bindings of `id` (of `key` only, if given). */

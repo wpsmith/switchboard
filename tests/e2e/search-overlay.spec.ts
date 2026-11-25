@@ -251,5 +251,6 @@ test('dark theme screenshot is readable', async () => {
   await w.emulateMedia({ colorScheme: 'dark' }); // styles.css follows prefers-color-scheme
   const overlay = await search(w, 'migration');
   await expect.poll(() => heads(overlay)).toEqual(expect.arrayContaining(['api-7a', 'docs-91', 'eval-12']));
+  await expect(overlay.locator('.mchip.busy')).toHaveCount(0); // build-box's transcripts are in (its spinner moves)
   await expect(overlay).toHaveScreenshot('search-overlay-dark.png', { threshold: 0.2 });
 });

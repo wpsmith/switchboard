@@ -155,79 +155,43 @@ export function groupHits(
 }
 
 /**
- * Merges a search event into results.
+ * Merges a search event into results (spec 5.5, streaming).
  * - Ignores events with different id
- * - Adds hits to their groups or creates new groups
- * - keep: selected hit key; groups at or above that hit keep position, new groups go below
+ * - Adds hits to their groups or creates new groups; `removed` says which sessions are in the Trash, so a new group
+ *   of a removed session (Include removed on) is tagged like groupHits' are
+ * - keep: the selected hit's key. Its group and the groups above it keep their place and their rows' order (new hits
+ *   go after their rows), so the rows above the selection don't jump; new groups go below, in rank order
  */
 export function mergeEvent(
   r: SearchResults,
   e: SearchEvent,
-  keep?: string
+  keep?: string,
+  removed: (sessionId: string) => boolean = () => false
 ): SearchResults {
   if (r.id !== e.id) return r;
 
-  // Find keep group index if keep is specified
-  let keepIdx = -1;
-  if (keep) {
-    keepIdx = r.groups.findIndex(g => g.hits.some(h => h.key === keep));
-  }
-
-  // Add new hits to existing groups or create new groups
-  const groupMap = new Map<string, SearchGroup>();
-  for (const group of r.groups) {
-    groupMap.set(group.sessionId, group);
-  }
-
+  const keepIdx = keep ? r.groups.findIndex((g) => g.hits.some((h) => h.key === keep)) : -1;
+  const held = new Set(r.groups.slice(0, keepIdx + 1));
+  const groupMap = new Map<string, SearchGroup>(r.groups.map((g) => [g.sessionId, g]));
   const newGroups: SearchGroup[] = [];
   for (const hit of e.hits) {
     let group = groupMap.get(hit.sessionId);
     if (!group) {
-      group = {
-        sessionId: hit.sessionId,
-        machine: hit.machine,
-        removed: false,
-        best: 0,
-        latest: 0,
-        hits: [],
-      };
+      group = { sessionId: hit.sessionId, machine: hit.machine, removed: removed(hit.sessionId), best: 0, latest: 0, hits: [] };
       groupMap.set(hit.sessionId, group);
       newGroups.push(group);
     }
-
     group.hits.push(hit);
     group.best = Math.max(group.best, hit.score);
     group.latest = Math.max(group.latest, hit.ts);
   }
 
-  // Sort hits within each affected group
-  for (const group of [...r.groups, ...newGroups]) {
-    group.hits.sort((a, b) => {
-      if (a.score !== b.score) return b.score - a.score;
-      return b.ts - a.ts;
-    });
+  const rank = (a: SearchGroup, b: SearchGroup) => (a.best !== b.best ? b.best - a.best : b.latest - a.latest);
+  for (const group of groupMap.values()) {
+    if (!held.has(group)) group.hits.sort((a, b) => (a.score !== b.score ? b.score - a.score : b.ts - a.ts));
   }
-
-  // Merge groups: keep groups above keepIdx, insert new groups, then sort rest
-  let groups: SearchGroup[];
-  if (keepIdx >= 0) {
-    const above = r.groups.slice(0, keepIdx + 1);
-    const below = [...r.groups.slice(keepIdx + 1), ...newGroups];
-
-    // Sort below groups
-    below.sort((a, b) => {
-      if (a.best !== b.best) return b.best - a.best;
-      return b.latest - a.latest;
-    });
-
-    groups = [...above, ...below];
-  } else {
-    groups = Array.from(groupMap.values());
-    groups.sort((a, b) => {
-      if (a.best !== b.best) return b.best - a.best;
-      return b.latest - a.latest;
-    });
-  }
+  const below = [...r.groups.slice(keepIdx + 1), ...newGroups].sort(rank);
+  const groups = [...r.groups.slice(0, keepIdx + 1), ...below];
 
   return {
     id: r.id,

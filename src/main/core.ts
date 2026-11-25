@@ -555,6 +555,7 @@ export class Core {
       settings: this.settings(),
       configProblems: [...this.deps.settings.problems(), ...this.keys.problems],
       ...(this.cliNote && { cliNote: this.cliNote }),
+      ...(transcriptsEnabled() && { transcriptSearch: true as const }),
       classifierStatus: this.modelReady() ? 'model' : 'rules-only',
       ...(classifierModel && { classifierModel }),
       ...(bedrockAuth && { bedrockAuth }),

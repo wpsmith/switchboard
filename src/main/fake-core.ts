@@ -8,15 +8,49 @@ import { DEFAULT_KEYBINDINGS } from './config/keybindings';
 import { isDeepStrictEqual } from 'node:util';
 import { parseJsonc } from './config/jsonc';
 import { BUILTIN_SETTINGS, configTextError, fromFlat, keybindingsJsonSchema, settingsJsonSchema, toFlat } from './config/schema';
-import type { FeedEntry, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
+import type { CommandRunner, FeedEntry, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
 import { settingsFileNames } from './launch/settings-files';
 import { appState, deepMerge, FEED_MAX, Repo } from './store/repo';
 import { openDb } from './store/db';
-import { Search } from './search';
+import { Search, transcriptsEnabled } from './search';
+import { TranscriptSearch } from './search/transcripts';
 import { INSTALLED } from './cli/install';
+
+/** One machine's transcript lines in a fixture: what its grep stream prints, `delayMs` after it starts. */
+export interface TranscriptLines {
+  delayMs?: number;
+  lines: { file: string; line: number; json: string }[];
+}
+
+/**
+ * MOCK: a machine's runner whose stream prints SEARCH_SH's output for these lines: `@@total` at once, then after
+ * `delayMs` every line as `file:line:json` and `@@done`. It doesn't pre-filter as grep would; the worker checks every line.
+ */
+function fakeRunner(machine: MachineId, t: TranscriptLines): CommandRunner {
+  return {
+    machine,
+    run: async () => ({ code: 1, stdout: '', stderr: 'FakeCore runs no commands' }),
+    stream: (_argv, onData) => {
+      const files = new Set(t.lines.map((l) => l.file)).size;
+      let timer: NodeJS.Timeout | undefined, stopped = false, end = (): void => {};
+      const done = new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
+        end = () => resolve({ code: 0, stdout: '', stderr: '' });
+        setImmediate(() => {
+          if (stopped) return;
+          onData(`@@total ${files}\n`);
+          timer = setTimeout(() => {
+            onData(t.lines.map((l) => `${l.file}:${l.line}:${l.json}\n`).join('') + `@@done ${files}\n`);
+            end();
+          }, t.delayMs ?? 0);
+        });
+      });
+      return { done, stop: () => { stopped = true; clearTimeout(timer); end(); } };
+    }
+  };
+}
 
 export interface FakeCall {
   method: keyof CoreApi;
@@ -48,7 +82,9 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * a cli.shortName found in the optional `cliConflicts` (name -> what it is) notes the conflict, as Core's shell check does.
  * Search (search spec 5.9) is the real Search and MessageSearch over an in-memory Repo, seeded with the Snapshot's
  * sessions and the `threads` items; removed sessions and offline machines come from the live Snapshot.
- * The fixture's optional `search.transcripts` is read but not yet served (Task 12).
+ * The fixture's optional `search.transcripts` (machine -> transcript lines) is served by the real TranscriptSearch,
+ * through its worker, deduplication and session mapping: each machine's runner streams its lines as SEARCH_SH would,
+ * after `delayMs`. Like Core, transcripts are searched only with SWITCHBOARD_TRANSCRIPTS=1 (dark launch, R6).
  * readConfigFile serves settings.json as the settings that differ from the defaults (or, until a form edit, the text
  * writeConfigFile last saved, comments and all), and keybindings.json as the bindings added after the defaults.
  */
@@ -74,8 +110,10 @@ export class FakeCore {
     models: { setups?: ModelSetup[]; hfModels?: HfModel[]; quants?: Record<string, string[]> } = {},
     claudeFiles: string[] = [],
     home: { feed?: FeedEntry[]; closeOnAnswer?: boolean } = {},
-    cliConflicts: Record<string, string> = {}
+    cliConflicts: Record<string, string> = {},
+    transcripts?: Record<MachineId, TranscriptLines>
   ) {
+    if (transcriptsEnabled()) this.snap = { ...snap, transcriptSearch: true };
     registerClaudeCommands(this.commands);
     registerHomeCommands(this.commands);
     const setCli = (installed: boolean, cliNote: Snapshot['cliNote']): void =>
@@ -95,7 +133,12 @@ export class FakeCore {
     const repo = new Repo(openDb(':memory:'));
     for (const s of snap.sessions) repo.upsertSession(s);
     repo.addItems(Object.values(threads).flat());
-    const search = new Search({ db: repo.db, repo, sessions: () => this.snap.sessions, machines: () => this.snap.machines, runners: new Map(), projectsDir: '' });
+    const sessions = () => this.snap.sessions;
+    const runners = new Map(Object.entries(transcripts ?? {}).map(([m, t]) => [m, fakeRunner(m, t)]));
+    const search = new Search({
+      db: repo.db, repo, sessions, machines: () => this.snap.machines, runners, projectsDir: '',
+      ...(transcripts && { transcripts: new TranscriptSearch({ repo, runners, projectsDir: '', sessions }) })
+    });
     const impl: CoreApi = {
       getSnapshot: async () => this.snap,
       getThread: async (id, beforeId) => {
@@ -232,7 +275,7 @@ export class FakeCore {
         this.emitter.on('snapshot', cb);
         return () => this.emitter.off('snapshot', cb);
       },
-      search: async (id, q, f) => search.run(id, q, f),
+      search: async (id, q, f) => search.run(id, q, transcriptsEnabled() ? f : { ...f, transcripts: false }),
       cancelSearch: async (id) => search.cancel(id),
       getAround: async (sid, itemId) => search.around(sid, itemId),
       onSearchEvent: (cb) => search.on('event', cb)
@@ -289,10 +332,9 @@ export class FakeCore {
       feed?: FeedEntry[];
       closeOnAnswer?: boolean;
       cliConflicts?: Record<string, string>;
-      /** Served from Task 12: machine -> transcript lines, emitted as events after delayMs. */
-      search?: { transcripts?: Record<MachineId, { delayMs?: number; lines: { file: string; line: number; json: string }[] }> };
+      search?: { transcripts?: Record<MachineId, TranscriptLines> };
     };
-    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, cliConflicts, search: _search, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer }, cliConflicts);
+    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, cliConflicts, search, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer }, cliConflicts, search?.transcripts);
   }
 }
