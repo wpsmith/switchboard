@@ -91,9 +91,17 @@ spec globs, and a selected spec adds a build. Changed test files always run. Cha
 `*.md` run the typecheck alone. It runs everything instead, and says why, when a risky shared file changes
 (`src/shared/types.ts`, `src/shared/ipc.ts`, `src/preload/`, `src/main/index.ts`, `core.ts`, `fake-core.ts`,
 `store/db.ts`, `send/`, `transcript/parse.ts`, `package.json`, the lockfile, the build and test configs, the
-e2e and acceptance harnesses or stubs), or when a changed file matches no rule in the map. The heavy steps run
-through the shared gate lock (`/tmp/sb-gate-lock.sh`) when it exists. A new spec, or a new file under `src/`,
-needs a rule in the map: `tests/unit/test-impact.test.ts` fails until it has one.
+e2e and acceptance harnesses or stubs), or when a changed file matches no rule in the map. A new spec, or a new
+file under `src/`, needs a rule in the map: `tests/unit/test-impact.test.ts` fails until it has one.
+
+The heavy steps (integration, build, e2e, acceptance, a whole unit run) go through the gate lock,
+`scripts/gate-lock.sh`: at most 2 heavy runs on this Mac at once, across every checkout (`SB_GATE_SLOTS` changes
+the 2). Wrap any heavy command you run by hand the same way, `sh scripts/gate-lock.sh npm run test:e2e`. It is
+re-entrant: what it runs gets `SB_GATE_HELD=1`, and a nested call just runs its command, so
+`sh scripts/gate-lock.sh npm run test:impact` holds one slot for the whole run instead of a second one per step
+(two such runs used to deadlock). `SB_GATE_WAIT_MAX=<seconds>` gives up with exit 75 instead of waiting for good.
+Agents call `/tmp/sb-gate-lock.sh`, which should only hand over to the main checkout's copy:
+`exec sh <main checkout>/scripts/gate-lock.sh "$@"`.
 
 A failing integration, e2e or acceptance test gets one retry, because a busy Mac fails a few on load alone. Unit
 tests, the typecheck and the build get none. A pass on the retry counts as a pass, but the run ends with a
