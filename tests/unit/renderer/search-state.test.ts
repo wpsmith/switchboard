@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { SearchResults, SearchGroup, SearchHit, SearchEvent } from '../../../src/shared/search.js';
-import { rows, move, rememberPure as remember, setSearch, getState, onChange, cancel, type Row } from '../../../src/renderer/search/state.js';
+import { rows, move, rememberPure as remember, setSearch, getState, onChange, type Row } from '../../../src/renderer/search/state.js';
 import { DEFAULT_FILTERS } from '../../../src/shared/search.js';
 
 describe('search state pure functions', () => {
@@ -234,7 +234,6 @@ describe('setSearch', () => {
   it('sets the filters and the query, and searches once, 150 ms later', async () => {
     vi.useFakeTimers();
     try {
-      cancel();
       const ids: number[] = [];
       const off = onChange((st) => { if (st.results) ids.push(st.results.id); });
       const filters = { ...DEFAULT_FILTERS, machine: 'build-box' };
@@ -245,10 +244,9 @@ describe('setSearch', () => {
       await vi.advanceTimersByTimeAsync(149);
       expect(ids).toEqual([]);
       await vi.advanceTimersByTimeAsync(1);
-      expect(ids).toEqual([1]);
+      expect(ids).toEqual([getState().id]);
       off();
     } finally {
-      cancel();
       vi.useRealTimers();
     }
   });
@@ -304,18 +302,6 @@ describe('stop', () => {
     expect(after.query).toBe(query);
     expect(after.filters).toEqual(filters);
     expect(after.sel).toBe(sel);
-  });
-
-  it('cancel clears query, filters, results and sel', async () => {
-    const st = await import('../../../src/renderer/search/state.js');
-    st.setQuery('migration');
-    st.setFilters({ machine: 'build-box' });
-    await vi.advanceTimersByTimeAsync(150);
-    st.setSel('h1');
-    st.cancel();
-    const after = st.getState();
-    expect(after).toMatchObject({ id: 0, query: '', results: null, sel: null });
-    expect(after.filters.machine).toBe('all');
   });
 
   it('a filter set while the typed query waits searches once, with both: the pending debounce goes', async () => {
@@ -381,6 +367,25 @@ describe('stop', () => {
     release();
     await vi.advanceTimersByTimeAsync(0);
     expect(inbox.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('an event Core sends inside start(), before the results land (a machine with no runner), is merged when they do', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    const failed = { state: 'failed', n: 0, error: 'This machine has no connection.' } as const;
+    inbox.search.mockImplementationOnce(async (id: number): Promise<SearchResults> => {
+      emit({ id, machine: 'build-box', hits: [], removedHits: 0, status: failed }); // over IPC this lands first
+      return {
+        id, groups: [{ sessionId: 's1', machine: 'local', removed: false, best: 1, latest: 1, hits: [hit('s1', 'h1')] }], removedHits: 0, capped: false,
+        machines: { local: { state: 'done', n: 1 }, 'build-box': { state: 'searching', n: 0, done: 0, total: null } },
+      };
+    });
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    expect(st.getState().results?.machines['build-box']).toEqual(failed);
+    // The next search starts with nothing held over
+    st.setQuery('database');
+    await vi.advanceTimersByTimeAsync(150);
+    expect(st.getState().results?.machines).toEqual({});
   });
 
   it('expandMore shows the whole group and selects its first new hit', async () => {

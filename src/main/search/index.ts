@@ -84,6 +84,11 @@ export class Search {
     c.stop();
   }
 
+  /** Stops whatever search is running (Core.stop, quitting): its streams end and its worker goes. */
+  stopAll(): void {
+    if (this.current) this.cancel(this.current.id);
+  }
+
   around(sessionId: string, itemId: string): ThreadItem[] {
     return this.deps.repo.around(sessionId, itemId);
   }

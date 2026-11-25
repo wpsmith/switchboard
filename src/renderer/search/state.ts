@@ -22,7 +22,6 @@ export interface SearchState {
   results: SearchResults | null;
   sel: string | null; // hit key, or null for the field or See all row
   expanded: Set<string>; // session IDs with expanded "N more" rows
-  origin: 'overlay' | 'view' | 'sidebar' | 'quick' | null;
 }
 
 // Module-level state
@@ -33,7 +32,6 @@ let state: SearchState = {
   results: null,
   sel: null,
   expanded: new Set(),
-  origin: null,
 };
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -41,6 +39,8 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let stale = false;
 // The id of the search whose results haven't landed yet, or null
 let inflight: number | null = null;
+// Its events that came before its results (Core emits some inside start: no runner, no worker); merged when they land
+let early: SearchEvent[] = [];
 const listeners: Array<(st: SearchState) => void> = [];
 
 // IPC accessors; outside the window (unit tests) there is no window.inbox
@@ -78,6 +78,7 @@ export function setRemovedOf(f: (sessionId: string) => boolean): void {
 
 // Listen for search events
 ipc.onSearchEvent((e: SearchEvent) => {
+  if (e.id === inflight && e.id === state.id) return void early.push(e);
   // e.id must also be the live id: stop() bumps state.id but keeps results (whose id is the stopped search)
   if (e.id === state.id && state.results && state.results.id === e.id) {
     state.results = mergeEvent(state.results, e, state.sel ?? undefined, removedOf);
@@ -152,11 +153,6 @@ export function toggleExpanded(sessionId: string): void {
   notify();
 }
 
-export function setOrigin(origin: SearchState['origin']): void {
-  state.origin = origin;
-  notify();
-}
-
 async function search(): Promise<void> {
   const id = ++state.id;
   const words = queryWords(state.query);
@@ -169,6 +165,7 @@ async function search(): Promise<void> {
 
   stale = false;
   inflight = id;
+  early = [];
   // Cancel previous search
   if (state.id > 1) {
     await ipc.cancelSearch(id - 1).catch(() => {
@@ -179,12 +176,13 @@ async function search(): Promise<void> {
   if (id !== state.id) return;
 
   const results = await ipc.search(id, state.query, state.filters);
-  if (inflight === id) inflight = null;
-
+  if (inflight !== id) return;
+  inflight = null;
   if (results.id === state.id) {
-    state.results = results;
+    state.results = early.reduce((r, e) => mergeEvent(r, e, undefined, removedOf), results);
     notify();
   }
+  early = [];
 }
 
 export function stop(): void {
@@ -224,32 +222,6 @@ export function expandMore(sessionId: string, form: SearchForm): void {
   if (!g) return;
   state.expanded.add(sessionId);
   state.sel = g.hits[HITS_PER_GROUP[form]]?.key ?? state.sel;
-  notify();
-}
-
-export function cancel(): void {
-  stale = false;
-  inflight = null;
-  if (debounceTimer) {
-    clearTimeout(debounceTimer);
-    debounceTimer = null;
-  }
-
-  if (state.id > 0) {
-    void ipc.cancelSearch(state.id).catch(() => {
-      // Ignore
-    });
-  }
-
-  state = {
-    id: 0,
-    query: '',
-    filters: { ...DEFAULT_FILTERS },
-    results: null,
-    sel: null,
-    expanded: new Set(),
-    origin: null,
-  };
   notify();
 }
 

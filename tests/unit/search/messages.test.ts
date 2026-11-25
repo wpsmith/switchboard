@@ -303,4 +303,30 @@ describe('MessageSearch', () => {
       `(${r.hits.length} hits, capped ${r.capped}), warm narrow ${warm2.toFixed(1)} ms, after 2 inserts (best of 5) ${afterInsert.toFixed(1)} ms`);
     expect(r.hits.length).toBeGreaterThan(0);
   }, 120_000);
+
+  test.skipIf(!process.env.SB_PERF)('timing: 2000 candidate rows of ~200 words (logged, not asserted)', () => {
+    const { repo, search } = setup([session('s0')]);
+    const vocab = ['migration', 'deployment', 'configuration', 'environment', 'repository', 'authentication', 'performance',
+      'the', 'and', 'with', 'before', 'after', 'lockfile', 'transaction', 'database', 'connection', 'timeout', 'retrying',
+      'implementation', 'dependencies', 'integration', 'serialization', 'background', 'worker', 'thread', 'listener'];
+    let seed = 11;
+    const rnd = (k: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 16) % k;
+    const items: ThreadItem[] = [];
+    for (let n = 0; n < 2000; n++) {
+      const text = ['migration', 'lock', ...Array.from({ length: 198 }, () => vocab[rnd(vocab.length)])].join(' ');
+      items.push(item(`i${n}`, 's0', 'agent', NOW - n * 1000, text));
+    }
+    repo.addItems(items);
+    search('migratoin lock'); // the vocabulary, cold
+    const time = (q: string) => {
+      let best = Infinity, hits = 0;
+      for (let k = 0; k < 3; k++) {
+        const t = performance.now();
+        hits = search(q).hits.length;
+        best = Math.min(best, performance.now() - t);
+      }
+      return `${q}: ${best.toFixed(0)} ms (${hits} hits)`;
+    };
+    console.info(`[search timing] 2000 rows x 200 words, best of 3: ${['migratoin lock', 'migration', 'deploymnet configuraiton'].map(time).join('; ')}`);
+  }, 300_000);
 });

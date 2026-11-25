@@ -33,6 +33,12 @@ export function openHit(hit: SearchHit, group: SearchGroup, words: string[], fro
   if (from !== 'sidebar') remember(getState().query); // a search that was used: "Recent searches" (spec 5.1); a preview isn't yet
   target(hits[find.cur]);
   navigate({ kind: 'session', id: group.sessionId, tab: 'thread' }, false, find.preview);
+  // A guard kept the main pane (unsaved work): nothing waits for that session's next open
+  const v = mainView();
+  if (v?.kind !== 'session' || v.id !== group.sessionId) {
+    find = null;
+    flashAt(null);
+  }
 }
 
 /** The find state while its session's thread is on screen. */

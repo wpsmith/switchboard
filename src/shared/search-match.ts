@@ -18,22 +18,28 @@ export function queryWords(q: string): string[] {
   return [...new Set(words)];
 }
 
+/** Whether a from i equals b from j, to a's end and b's first lb letters' end. */
+function sameTail(a: string, i: number, b: string, j: number, lb: number): boolean {
+  if (a.length - i !== lb - j) return false;
+  while (i < a.length) if (a.charCodeAt(i++) !== b.charCodeAt(j++)) return false;
+  return true;
+}
+
 /**
- * Optimal string alignment distance (for one-typo matching).
+ * Whether a and b are at most one edit apart (optimal string alignment distance ≤ 1): equal, or one substitution,
+ * insertion, deletion or swap of neighbours. Only b's first lb letters count. No allocation, and it stops at the first
+ * mismatch's one way out.
  */
-function osa(a: string, b: string): number {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      const c = a[i - 1] === b[j - 1] ? 0 : 1;
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
-        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-      }
-    }
-  }
-  return d[a.length][b.length];
+export function withinOneEdit(a: string, b: string, lb = b.length): boolean {
+  const la = a.length;
+  if (la - lb > 1 || lb - la > 1) return false;
+  let i = 0;
+  while (i < la && i < lb && a.charCodeAt(i) === b.charCodeAt(i)) i++;
+  if (la > lb) return sameTail(a, i + 1, b, i, lb); // a letter deleted
+  if (lb > la) return sameTail(a, i, b, i + 1, lb); // a letter inserted
+  if (i === la) return true;
+  return sameTail(a, i + 1, b, i + 1, lb) // a letter replaced
+    || (i + 1 < la && a.charCodeAt(i) === b.charCodeAt(i + 1) && a.charCodeAt(i + 1) === b.charCodeAt(i) && sameTail(a, i + 2, b, i + 2, lb));
 }
 
 /**
@@ -51,7 +57,7 @@ function subseq(q: string, w: string): boolean {
  * Scores a query word against a text word (both already normalised).
  * Returns:
  * - 3: substring match (for <3 letters, must be at start)
- * - 2: one-typo match (OSA distance ≤ 1, q has ≥4 letters)
+ * - 2: one-typo match (within one edit of w or of w's first |q| letters, q has ≥4 letters)
  * - 1: dropped letters (q ≥3 letters, same first letter, subsequence, |q| ≥ 0.6·|w|)
  * - 0: no match
  */
@@ -65,15 +71,9 @@ export function wordScore(q: string, w: string): 0 | 1 | 2 | 3 {
 
   // One-typo: OSA distance ≤ 1
   if (q.length >= 4) {
-    // Skip when length difference > 1 (OSA can't be ≤ 1)
-    const prefix = w.slice(0, q.length);
-    if (Math.abs(q.length - w.length) <= 1 && osa(q, w) <= 1) {
-      return 2;
-    }
-    // Check prefix only if it's different from w (avoid duplicate OSA call)
-    if (prefix !== w && osa(q, prefix) <= 1) {
-      return 2;
-    }
+    if (withinOneEdit(q, w)) return 2;
+    // Or within one edit of w's first q.length letters (when w is longer than q)
+    if (w.length > q.length && withinOneEdit(q, w, q.length)) return 2;
   }
 
   // Dropped letters: subsequence with ratio check
@@ -93,9 +93,13 @@ export function matchText(
 ): { score: number; ranges: [number, number][] } | null {
   if (!words.length) return null;
 
-  const normalized = normalize(text);
   const textWords = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
-  const normalizedWords = textWords.map(m => normalize(m[0]));
+  const norms = new Map<string, string>(); // and normalises each distinct one once
+  const normalizedWords = textWords.map((m) => {
+    let n = norms.get(m[0]);
+    if (n === undefined) norms.set(m[0], (n = normalize(m[0])));
+    return n;
+  });
 
   let totalScore = 0;
   const allRanges: [number, number, number][] = [];
@@ -103,10 +107,12 @@ export function matchText(
   for (const q of words) {
     let bestScore = 0;
     const ranges: [number, number, number][] = [];
+    const scores = new Map<string, number>(); // a text repeats its words: each distinct one is scored once
 
     for (let i = 0; i < normalizedWords.length; i++) {
       const nw = normalizedWords[i];
-      const score = wordScore(q, nw);
+      let score = scores.get(nw);
+      if (score === undefined) scores.set(nw, (score = wordScore(q, nw)));
       if (score > 0) {
         const match = textWords[i];
         const start = match.index!;
@@ -115,7 +121,7 @@ export function matchText(
         // For substring matches, try to mark just the matched part if lengths match after normalization
         if (score === 3) {
           const k = nw.indexOf(q);
-          if (k >= 0 && normalize(match[0]).length === match[0].length) {
+          if (k >= 0 && nw.length === match[0].length) {
             // Simple case: no combining marks
             ranges.push([start + k, start + k + q.length, score]);
           } else {

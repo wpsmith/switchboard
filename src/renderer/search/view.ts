@@ -11,7 +11,7 @@ import { currentView, mainView, navigate, registerView, snapshot, type View } fr
 import { where } from '../views/sidebar.js';
 import { markText, openHit } from './find.js';
 import { filterChange, filterClick, filterRow, getMachineLabel, keepPlace, renderResults, replaceFilters } from './results.js';
-import { expandMore, getState, move, onChange, refresh, resume, rows, setOrigin, setQuery, setSel, type SearchState } from './state.js';
+import { expandMore, getState, move, onChange, refresh, resume, rows, setQuery, setSel, type SearchState } from './state.js';
 
 const PLACEHOLDER = 'The match you select shows here with the messages around it.';
 
@@ -36,7 +36,6 @@ const trashedOf = (s: Snapshot): string => s.sessions.filter((x) => x.trashedAt 
 export function openSearchView(query?: string): void {
   const v = mainView();
   if (v?.kind !== 'search') back = v;
-  setOrigin('view');
   if (query !== undefined && query !== getState().query) setQuery(query);
   else resume();
   navigate({ kind: 'search' });
@@ -192,7 +191,10 @@ function previewHtml(hit: SearchHit, group: SearchGroup, items: ThreadItem[] | n
 }
 
 registerView('search', (root) => {
-  if (!ui || !root.contains(ui.box)) build(root);
+  if (!ui || !root.contains(ui.box)) {
+    build(root);
+    resume(); // back from a sidebar preview whose Esc stopped the search, say
+  }
   const t = trashedOf(snapshot());
   if (t !== ui!.trashed) {
     ui!.trashed = t;
