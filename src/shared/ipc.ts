@@ -226,6 +226,8 @@ export interface OpenedFile {
   schemaDate: number | null;
   /** Its source, for the rule completion. */
   rulePattern: string | null;
+  /** Where this file's backups go in the data folder, for Previous versions. */
+  backupsFolder: string;
 }
 export type ClaudeEvent = { kind: 'changed'; path: string; hash: string | null } | { kind: 'refined'; path: string };
 export interface ClaudeFilesApi {

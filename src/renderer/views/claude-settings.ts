@@ -385,7 +385,8 @@ function anywayDialog(errs: { line: number; message: string }[], fromRules = fal
             errs = r.errs;
             if (!errs.length) return d.close(); // nothing left: Save is a plain save again
           }
-          refreshed = `${r.ok ? 'Fetched the schema again just now.' : "Couldn't fetch the schema just now; this is the copy from " + day(r.date) + '.'} It still reports ${plural(errs.length, 'problem')}.`;
+          const tail = r.errs || fromRules ? `It still reports ${plural(errs.length, 'problem')}.` : "The JSON check didn't answer, so this list is from before the refresh.";
+          refreshed = `${r.ok ? 'Fetched the schema again just now.' : "Couldn't fetch the schema just now; this is the copy from " + day(r.date) + '.'} ${tail}`;
           d.innerHTML = html();
         });
       }

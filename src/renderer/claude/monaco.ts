@@ -48,7 +48,7 @@ export interface JsonEditor {
   onMarkers(cb: (m: Marker[]) => void): () => void;
   reveal(line: number, column: number): void;
   /** Hides the editor behind a read-only diff (or, with showText, a read-only second model) until closeDiff or open. */
-  showDiff(left: { text: string; label: string }, right: { text: string; label: string }): void;
+  showDiff(left: { text: string; label: string }, right: { text: string; label: string }, onCounts?: (left: number, right: number) => void): void;
   showText(t: { text: string; label: string }): void;
   closeDiff(): void;
   focused(): boolean;
@@ -197,10 +197,16 @@ export async function createJsonEditor(host: HTMLElement, o: { onSave(): void })
       ed.setPosition({ lineNumber: line, column });
       ed.focus();
     },
-    showDiff(left, right) {
+    showDiff(left, right, onCounts) {
       const box = altBox(`${left.label} compared with ${right.label}`);
       const d = monaco.editor.createDiffEditor(box, { ...opts, readOnly: true, originalEditable: false });
       const models = [monaco.editor.createModel(left.text, 'json'), monaco.editor.createModel(right.text, 'json')];
+      // The lines only on each side, once the diff is computed (an end of 0 is an insertion or deletion: no lines).
+      const n = (s: number, e: number) => (e ? e - s + 1 : 0);
+      if (onCounts) d.onDidUpdateDiff(() => {
+        const ch = d.getLineChanges() ?? [];
+        onCounts(ch.reduce((t, c) => t + n(c.originalStartLineNumber, c.originalEndLineNumber), 0), ch.reduce((t, c) => t + n(c.modifiedStartLineNumber, c.modifiedEndLineNumber), 0));
+      });
       d.setModel({ original: models[0], modified: models[1] });
       diff = { ed: d, host: box, models };
     },
