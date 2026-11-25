@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.57.0] - 2026-11-25
+
+### Fixed
+
+- **classifier:** Temperature 0 for a model of the user's own (Ollama, gateway), not Bedrock
+
 ## [0.56.0] - 2026-11-25
 
 ### Changed
