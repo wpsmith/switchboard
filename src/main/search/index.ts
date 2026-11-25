@@ -6,9 +6,6 @@ import { queryWords } from '../../shared/search-match';
 import type { Repo } from '../store/repo';
 import { MessageSearch } from './messages';
 
-/** Dark launch until Stage 1 is complete (Task 9 removes this): the search commands and keys exist only with SWITCHBOARD_SEARCH=1. */
-export const searchEnabled = (): boolean => process.env.SWITCHBOARD_SEARCH === '1';
-
 /** Transcript search on the given machines (Task 11 implements it); `emit` takes its events, `stop` ends them. */
 export interface TranscriptSource {
   start(id: number, words: string[], f: SearchFilters, machines: MachineId[], emit: (e: SearchEvent) => void): { stop(): void };

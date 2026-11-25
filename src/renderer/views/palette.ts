@@ -183,8 +183,8 @@ function snipHtml(sn: SearchHit['snippet'], max: number): string {
   return out + esc(text.slice(pos)) + (sn.after || sn.text.length > max ? ' …' : '');
 }
 
-/** True when text starting with "%" searches messages: only with search on (rule R4, the dark launch). */
-const searchMode = (text: string): boolean => !!pal?.cmds.some((c) => c.id === 'search.open') && text.startsWith('%');
+/** True when text starting with "%" searches messages. */
+const searchMode = (text: string): boolean => text.startsWith('%');
 
 /**
  * Hands what follows "%" to the shared search state: the words and, from its tokens, the filters. The filters
@@ -212,7 +212,6 @@ function paint(): void {
   pal.list.setAttribute('aria-label', search ? 'Search results' : commands ? 'Commands' : 'Agents');
   pal.list.classList.toggle('srch', search); // the search styles' root (styles.css, % in ⌘P)
   pal.items = search ? searchItems() : commands ? commandItems(q) : agentItems(q, snapshot());
-  const hasSearch = pal.cmds.some((c) => c.id === 'search.open');
   const st = getState();
   const none = search
     ? !q ? `<div class="none">${TIPS.map(esc).join('<br>')}</div>`
@@ -220,8 +219,7 @@ function paint(): void {
       : '' // the first results are on their way
     : `<div class="none">${commands ? 'No matching commands'
       : pal.ids ? 'No matching agents in that folder'
-      : hasSearch ? 'No matching agents. Type % to search messages, &gt; for commands.'
-      : 'No matching agents. Type &gt; for commands.'}</div>`;
+      : 'No matching agents. Type % to search messages, &gt; for commands.'}</div>`;
   pal.list.innerHTML = pal.items.length
     ? pal.items.map((it, i) => `<div class="row" role="option" id="pal-${i}" data-i="${i}" aria-selected="${i === 0}">${it.html}</div>`).join('')
     : none;
@@ -259,16 +257,10 @@ export async function openPalette(text: string, ids?: string[]): Promise<void> {
   const cmds = (await window.inbox.listCommands()).filter((c) => !c.args?.some((a) => a.required) && evalWhen(c.when, ctx));
   close(false); // a second open while this one waited
 
-  // Check if search is available
-  const hasSearch = cmds.some(c => c.id === 'search.open');
-  const placeholder = hasSearch
-    ? 'Search agents by name, or start with % to search messages'
-    : 'Search agents by name';
-
   const wrap = document.createElement('div');
   wrap.className = 'pal-wrap';
   wrap.innerHTML = `<div class="pal" role="dialog" aria-label="Command palette">
-    <input type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="${esc(placeholder)}">
+    <input type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search agents by name, or start with % to search messages">
     <div class="pal-list" id="pal-list" role="listbox"></div></div>`;
   const input = wrap.querySelector('input')!, list = wrap.querySelector<HTMLElement>('.pal-list')!;
 

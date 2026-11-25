@@ -14,8 +14,8 @@ test.afterEach(async () => {
   if (app) await app.close();
   app = undefined;
 });
-async function launch(env: Record<string, string> = {}): Promise<Page> {
-  app = await launchFake(SEARCH_CORE, [], env);
+async function launch(): Promise<Page> {
+  app = await launchFake(SEARCH_CORE);
   await app.window.locator('#side-list .grp').first().waitFor();
   return app.window;
 }
@@ -240,15 +240,6 @@ test('with ⌘B the field hides with the sidebar, and ⇧⌘F still opens the ov
   expect(await input.evaluate((el) => { el.focus(); return document.activeElement === el; })).toBe(false);
   await w.keyboard.press('Shift+Meta+f');
   await expect(w.locator('[role="dialog"][aria-label="Search all sessions"]')).toBeVisible();
-});
-
-test('without the search.open command (search not switched on), there is no field (R4)', async () => {
-  const w = await launch({ SWITCHBOARD_SEARCH: '0' });
-  type Api = { listCommands(): Promise<{ id: string }[]> };
-  const ids = await w.evaluate(async () => (await (window as unknown as { inbox: Api }).inbox.listCommands()).map((c) => c.id));
-  expect(ids).not.toContain('search.open');
-  await expect(listOf(w).locator('.grp').first()).toBeVisible();
-  await expect(w.locator('.side-search')).toHaveCount(0);
 });
 
 test('with the Search view showing, a search typed in the sidebar is the sidebar\'s own: previews never stop it', async () => {
