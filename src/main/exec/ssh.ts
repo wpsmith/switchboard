@@ -13,6 +13,8 @@ export interface SshOpts {
   master?: boolean;
   /** true: for a terminal window, where ssh may ask for a password or host key (no BatchMode). */
   interactive?: boolean;
+  /** Where the ssh commands run; a unit test passes one that records them instead of spawning ssh. */
+  local?: CommandRunner;
 }
 
 /**
@@ -117,7 +119,7 @@ const TURNED_OFF: RunResult = { code: 255, stdout: '', stderr: 'This machine is 
 /** Runs argv on a remote host as one shell command line: the command word, then each argument shq-quoted. */
 export class SshRunner implements CommandRunner {
   readonly machine: MachineId;
-  private readonly local = new LocalRunner();
+  private readonly local: CommandRunner;
   private readonly base: string[];
   private readonly limit: ChannelLimit;
   private readonly key: string;
@@ -127,6 +129,7 @@ export class SshRunner implements CommandRunner {
   /** off.closed: the host was turned off; shared with the prober. */
   constructor(private readonly opts: SshOpts, private readonly off = { closed: false }) {
     this.machine = opts.host;
+    this.local = opts.local ?? new LocalRunner();
     this.base = sshBaseArgs(opts);
     this.limit = ChannelLimit.for(opts.controlDir, opts.host);
     this.key = `${opts.controlDir}\0${opts.host}`;
