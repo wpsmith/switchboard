@@ -20,6 +20,14 @@ export function when(ts: number): string {
   return ts < midnight.getTime() ? `yesterday ${hhmm(ts)}` : agoShort(minsSince(ts));
 }
 
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A backup's time (the Claude settings mockup's `when`): "Today 14:03", "Yesterday 14:03" or "21 Nov 14:03". */
+export function stamp(ts: number, now = Date.now()): string {
+  const day = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+  const dd = Math.round((day(now) - day(ts)) / 864e5), d = new Date(ts);
+  return dd === 0 ? `Today ${hhmm(ts)}` : dd === 1 ? `Yesterday ${hhmm(ts)}` : `${d.getDate()} ${MON[d.getMonth()]} ${hhmm(ts)}`;
+}
+
 /** A path under the home folder, shown with ~. */
 export const home = (p: string): string => p.replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
 

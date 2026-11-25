@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launchFake, type FakeApp } from './app';
 import { claudeFixture, type ClaudeFixture } from './claude-fixture';
+import { stableId } from '../../src/main/claude-settings/write';
 
 let f: FakeApp | undefined;
 let fx: ClaudeFixture;
@@ -154,6 +155,53 @@ test('with no backups: the empty line', async () => {
   await expect(lines(w)).toContainText('git status');
   await versionsBtn(w).click();
   await expect(right(w)).toContainText('No backups yet. Switchboard makes one each time it saves over this file.');
+  // The footer names the folder the first backup will go to, not a fragment.
+  await expect(right(w).locator('.vfoot .mono').first()).toHaveText(folderOf('claude-local', local('api-7a')).replace(/^\/Users\/[^/]+/, '~'));
+});
+
+/** The data folder's backup folder for a file, as main names it. */
+const folderOf = (kind: string, file: string) => path.join(f!.dataDir, 'backups', kind, stableId(file));
+/** A backup in the data folder, made here rather than by a save. */
+function seedBackup(text: string, stamp = '2026-11-20T10-00-00.000Z'): void {
+  const dir = folderOf('claude-user', fx.paths.user);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `settings.json.${stamp}.bak`), text);
+}
+
+test("a backup list that can't be read says so, not that there are none", async () => {
+  const w = await launch();
+  const dir = folderOf('claude-user', fx.paths.user);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.symlinkSync(path.join(fx.root, 'gone'), path.join(dir, 'settings.json.2026-11-20T10-00-00.000Z.bak')); // stat fails
+  await openUser(w);
+  await versionsBtn(w).click();
+  await expect(right(w).locator('.vnone')).toHaveText("Couldn't list the backups.");
+  await expect(right(w)).not.toContainText('No backups yet');
+});
+
+test('Compare with current counts the lines only in each; a backup the same as the file says so', async () => {
+  const w = await launch();
+  seedBackup(JSON.stringify({ permissions: { allow: ['Bash(ls)', 'Bash(pwd)'] } }, null, 2) + '\n', '2026-11-20T10-00-00.000Z');
+  seedBackup(ORIGINAL, '2026-11-19T10-00-00.000Z');
+  await openUser(w);
+  await versionsBtn(w).click();
+  await expect(rows(w)).toHaveCount(2);
+  const cmp = cs(w).locator('.bnr', { hasText: 'Comparing the backup from' });
+  await rows(w).nth(0).getByRole('button', { name: 'Compare with current' }).click();
+  await expect(cmp.locator('.bt span')).toHaveText('2 lines only in the backup, 1 line only in the current file.');
+  await rows(w).nth(1).getByRole('button', { name: 'Compare with current' }).click();
+  await expect(cmp.locator('.bt span')).toHaveText('No differences: the backup is the same as the current file.');
+});
+
+test("restoring a backup the same as the editor's text says so, and offers no Save", async () => {
+  const w = await launch();
+  seedBackup(ORIGINAL);
+  await openUser(w);
+  await versionsBtn(w).click();
+  await rows(w).first().getByRole('button', { name: 'Restore' }).click();
+  await expect(cs(w).locator('.bnr[role="status"]', { hasText: "This backup is the same as the editor's text." })).toBeVisible();
+  await expect(cs(w).locator('.bnr', { hasText: 'Restored from' })).toHaveCount(0);
+  await expect(saveBtn(w)).toBeDisabled();
 });
 
 test("the receipt's Previous versions link opens the panel", async () => {

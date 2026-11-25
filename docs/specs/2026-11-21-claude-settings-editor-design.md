@@ -158,6 +158,8 @@ The editor is a screen in the main window. On the left is a list of files with a
   - With only schema errors left, Save becomes **"Save anyway…"**. It opens a warning listing each error with its line: "Claude Code's schema reports N problems. Claude Code may ignore or reject these settings." The buttons are **Save anyway** and **Cancel**.
   - Saving anyway is a normal save: the backup is made first, as always.
   - The schema lags Claude Code, so a valid rule can fail it: a rule for a tool newer than the schema, or a `)` inside a rule (section 3). The warning also has **"Refresh schema"**, which fetches it again at once and re-checks.
+  - After a refresh the warning says "Fetched the schema again just now." or "Couldn't fetch the schema just now; this is the copy from <date>.", then "It still reports N problems." When the JSON check doesn't answer after the refresh, it keeps the list and says "The JSON check didn't answer, so this list is from before the refresh." instead.
+  - When the JSON check doesn't answer at Save, nothing is written: "The JSON check didn't answer, so nothing was saved. Try again."
   - Warnings, such as deprecated keys, never need "Save anyway".
 - **The other files:** at each schema refresh, the main process checks the schemastore catalog (`https://www.schemastore.org/api/json/catalog.json`) for an entry whose `fileMatch` covers a Claude Desktop configuration, `.mcp.json` or `claude_desktop_config.json`. If one is found, it's cached and used like the settings schema. None exists today (section 3), so these files get JSON syntax checks only.
 - **The main process checks again before writing.** It doesn't trust the renderer's markers alone, and it needs no `ajv`:
@@ -199,10 +201,11 @@ The editor is a screen in the main window. On the left is a list of files with a
   - Only `*.bak` files that Switchboard wrote in its own data folder are deleted. Never the one just made, never a file next to the original.
 
 **Previous versions** (a button on every editable file):
-- It lists the file's backups newest first, with date and size.
+- It lists the file's backups newest first, with date and size. Its footer names that file's backup folder in the data folder, even before the first backup. If the list can't be read, it says "Couldn't list the backups." (never the empty line).
 - **View** opens a backup read-only.
-- **Compare** opens Monaco's diff view: the backup against the current file.
+- **Compare** opens Monaco's diff view: the backup against the current file. Its bar counts the lines, "N lines only in the backup, M lines only in the current file.", or says "No differences: the backup is the same as the current file." when they match.
 - **Restore** loads the backup's text into the buffer, marked "Restored from <date>. Save to apply." Saving it is a normal save, so the current file is backed up first and the text is checked.
+  - A backup that's the same as the editor's text changes nothing, and says "This backup is the same as the editor's text."
 
 ### 5.6 Insights: shared parts
 
@@ -215,7 +218,7 @@ The editor is a screen in the main window. On the left is a list of files with a
   - Suggestions are recomputed against the buffer after each edit and each save, so an applied rule leaves the list and a saved promotion reappears as "Covered" (5.9).
 - **Each suggestion shows its evidence:** the rule, the uses it covers, and a count (for example "Bash(npm test:*) — 41 uses in 6 sessions"). Expanding it lists up to 10 matching commands or paths, read live from the transcripts, never from a cache.
 - **A rule is never called "safe".** Each shows a **low, medium or high** risk and a one-line "what this lets Claude do".
-  - A wildcard rule that also matches things that never ran says so: "Also allows commands that never ran here."
+  - A wildcard rule that also matches things that never ran says so: "Also allows commands that never ran here." The word is "commands" for Bash, "files" for path rules, "domains" for `WebFetch`, "tools" for `mcp__` rules, and "uses" for anything else (the first user approved "domains" and "tools").
 - **The rule matcher.** One matcher, in the main process, decides whether a rule covers a use. It's used for counting, coverage, conflicts, clean-up and checking the model's output.
   - **Bash:** an exact command, the `:*` prefix form, and `*` wildcards anywhere. A compound command (`&&`, `||`, `;`, `|`) is covered only when every part is.
   - **Paths:** the gitignore-style rules and the `//`, `~/`, `/` and `./` prefixes, as the Claude Code docs define them. The builder confirms each prefix against the docs link in the schema before writing the matcher, using `path.matchesGlob` (Node's own).
@@ -244,7 +247,7 @@ The editor is a screen in the main window. On the left is a list of files with a
 
 ### 5.8 Project insights (`.claude/settings.json`, `.claude/settings.local.json`)
 
-- **Suggested allow rules.** Approved uses not covered by an existing rule are grouped into rules, such as `Bash(npm test:*)`, `Edit(src/**)` and `WebFetch(domain:…)`, each with its use count. They're ranked by prompts saved. The list starts with the framing: **"These N rules cover X% of what ran here."**
+- **Suggested allow rules.** Approved uses not covered by an existing rule are grouped into rules, such as `Bash(npm test:*)`, `Edit(src/**)` and `WebFetch(domain:…)`, each with its use count. They're ranked by prompts saved. The list starts with the framing: **"These N rules cover X% of what ran here."** (for one rule, "This 1 rule covers X% of what ran here.")
 - **Suggested deny rules** come from rejected uses, grouped the same way but kept narrow.
   - A deny suggestion says how many approved uses it would also have blocked.
   - It's offered only if that number is 0. Otherwise a narrower rule is offered: the exact command.
@@ -263,6 +266,7 @@ The editor is a screen in the main window. On the left is a list of files with a
 - **Promote:** a rule found in **3 or more projects** is suggested as Add to allow (or deny) for the user file, with the projects named.
   - Two rules count as the same when they're the same string, or the same apart from `:*` against ` *`.
   - After the user file is saved with the promoted rule, the suggestion becomes **"Remove from N projects"**. It shows each file and the line that would go, and on confirm writes each one through `writeSettingsFile`, with its own backup. (The builder's call: the open buffer is still only saved by Save, and other files change only after a confirm that lists them.)
+    - The results are titled "Removed <rule> from N files", with one row per file: "<project> · <name>: removed. The version that was there was backed up first:" and the backup's path, or "<project> · <name>: not written. <reason>.", for example "<name> has none of those lines now" or "<name> changed on disk".
 - **Conflicts:** a rule allowed in one place and denied in another, user against project, or within the user file. It says which wins (deny), and where.
 - **Covered:** project rules that a user rule already covers, with the same "Remove from N projects" action.
 - **Managed settings:** a suggestion a managed deny would block is dropped. User rules that managed settings override are flagged.

@@ -213,7 +213,7 @@ test('removeRuleFromProjects writes nothing for a line the saved user rule does 
   const text = json({ permissions: { allow: ['Bash(git status:*)', 'Bash(rm -rf:*)'] } });
   write(local('api-7a'), text);
   const [r] = await svc.api.removeRuleFromProjects('Bash(git status:*)', 'allow', [{ path: local('api-7a'), hash: hashText(text), rule: 'Bash(rm -rf:*)' }]);
-  expect(r.result).toMatchObject({ ok: false, reason: 'unchanged' });
+  expect(r.result).toEqual({ ok: false, reason: 'unchanged', message: 'settings.local.json has none of those lines now' });
   const [g] = await svc.api.removeRuleFromProjects('Bash(git status:*)', 'allow', [{ path: local('api-7a'), hash: hashText(text), rule: 'Bash(git diff:*)' }]);
   expect(g.result).toMatchObject({ ok: false, reason: 'unchanged' });
   expect(fs.readFileSync(local('api-7a'), 'utf8')).toBe(text);

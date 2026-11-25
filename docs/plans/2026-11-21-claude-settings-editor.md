@@ -104,7 +104,8 @@ Commands stage 1 Tasks 4–8 and the home feed plan may be in flight; see "Where
     - "Claude Code's schema reports N problems. Claude Code may ignore or reject these settings.", then one "Line L" row per error;
     - the note "The schema can lag Claude Code: a rule for a tool newer than the schema, or a ")" inside a rule, fails it even though Claude Code accepts it. The backup is made first, as always.";
     - the buttons **Refresh schema** ("Refreshing…" while it works), **Cancel** and **Save anyway**;
-    - after a refresh, "Fetched the schema again just now. It still reports N problems."
+    - after a refresh, "Fetched the schema again just now." or "Couldn't fetch the schema just now; this is the copy from <date>.", then "It still reports N problems.", or, when the JSON check didn't answer, "The JSON check didn't answer, so this list is from before the refresh."
+  - **The JSON check not answering at Save:** "The JSON check didn't answer, so nothing was saved. Try again."
   - **Unsaved changes:**
     - "Save changes to <name>?", then "Your changes are lost if you don't save them." (or "This new file has not been written yet.");
     - the buttons **Don't save**, **Cancel** and **Save**.
@@ -114,15 +115,17 @@ Commands stage 1 Tasks 4–8 and the home feed plan may be in flight; see "Where
     - each row shows the date and size, with **View**, **Compare with current** and **Restore**;
     - the tag "Older backup, next to the file";
     - with no backups: "No backups yet. Switchboard makes one each time it saves over this file.";
+    - when the list can't be read: "Couldn't list the backups.";
     - the footer: "Newest first. Backups are kept in Switchboard's data folder, never next to the file or inside a project:", the folder, then "Folder 0700, files 0600, with path.txt naming the original. Switchboard keeps the last 50, plus everything from the last 30 days.";
     - viewing a backup: "Viewing the backup from <when> · read only";
-    - comparing: "Comparing the backup from <when> with the current file", and "No differences: the backup is the same as the current file." when they match.
+    - comparing: "Comparing the backup from <when> with the current file", then "N lines only in the backup, M lines only in the current file." ("line" for 1), or "No differences: the backup is the same as the current file." when they match;
+    - restoring a backup that's the same as the editor's text: "This backup is the same as the editor's text."
   - **Insights:**
     - the headings "Permission insights" and "Permission insights · user";
-    - "These N rules cover X% of what ran here.", then "Your current rules cover Y%. Suggestions are ranked by prompts saved.";
+    - "These N rules cover X% of what ran here." ("This 1 rule covers X% of what ran here." for one), then "Your current rules cover Y%. Suggestions are ranked by prompts saved.";
     - a suggestion's counts: "<uses> uses in <sessions> sessions · <saved> prompts saved", with "use", "session" and "prompt" in the singular for 1 (the mockup's `plural`);
     - the risk tags `low`, `medium` and `high`;
-    - "Also allows commands that never ran here." ("files" for path rules);
+    - "Also allows commands that never ran here." ("files" for path rules, "domains" for WebFetch, "tools" for mcp__ rules, "uses" otherwise);
     - the actions **Add to allow**, **Add to deny**, **Remove**, "Replace with <a> and <b>", and "Remove from N projects";
     - an applied suggestion: "Added to allow" (or "Added to deny", "Removed", "Replaced"), then the rule, then "Unsaved: in the editor only, until you save.", with **Undo**;
     - "Fix the JSON errors to apply suggestions.";
@@ -132,7 +135,8 @@ Commands stage 1 Tasks 4–8 and the home feed plan may be in flight; see "Where
     - a stale rule with less history: "No use in the last N days (history starts <date>)."; with full history: "No use in the last 90 days.";
     - a deny suggestion: "You rejected it N times in M sessions · would have blocked 0 approved uses", singular for 1;
     - the examples' links "Show uses" and "Show rejected uses" ("Hide …" when open), with the note "Read just now from this folder's transcripts.";
-    - the Remove dialog: "Remove <rule> from N projects?", "Your user settings already allow it. These lines would go:" ("deny" for deny rules), and the note "Each file is backed up into Switchboard's data folder first, then written. The file open in the editor isn't touched.", with **Cancel** and "Remove from N files".
+    - the Remove dialog: "Remove <rule> from N projects?", "Your user settings already allow it. These lines would go:" ("deny" for deny rules), and the note "Each file is backed up into Switchboard's data folder first, then written. The file open in the editor isn't touched.", with **Cancel** and "Remove from N files";
+    - its results: "Removed <rule> from N files", with one row per file, "<project> · <name>: removed. The version that was there was backed up first:" and the backup's path, or "<project> · <name>: not written. <reason>." (for example "<name> has none of those lines now").
   - **Opening it:**
     - the sidebar item "Claude settings" in the Settings section;
     - the agent header's gear, with `aria-label` and `title` "Claude settings for this project".

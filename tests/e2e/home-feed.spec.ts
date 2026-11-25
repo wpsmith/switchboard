@@ -2,7 +2,7 @@
 // toggle, and Review Focus 1, 3 and 4. MOCK: FakeCore stands in for Core (see ./app.ts).
 import { test, expect, type Page } from '@playwright/test';
 import { fakeCalls, launchFake, patchSnapshot, type FakeApp } from './app';
-import { homeFixture } from './home-fixture';
+import { HOME_NOW, homeFixture, launchHome } from './home-fixture';
 import type { Ask, FeedEntry, Snapshot } from '../../src/shared/types';
 
 let f: FakeApp;
@@ -17,8 +17,8 @@ const card = (w: Page, askId: string) => w.locator(`.feed [data-card="${askId}"]
 const group = (w: Page, name: string) => w.getByRole('region', { name, exact: true });
 const cardOrder = (w: Page) => w.locator('.feed [data-card]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.card));
 
-async function openHome(fixture = homeFixture()): Promise<Page> {
-  f = await launchFake(fixture);
+async function openHome(o: Parameters<typeof homeFixture>[0] = {}): Promise<Page> {
+  f = await launchHome(o);
   await expect(f.window.locator('.hpane .hhead')).toBeVisible();
   await f.window.keyboard.press('Meta+1');
   await expect(f.window.locator('.hpane .hhead .name')).toHaveText('Home');
@@ -82,7 +82,7 @@ test('Reply…: Shift+Enter adds a line, Enter sends', async () => {
 });
 
 test('a held send keeps the card, the reason and the draft', async () => {
-  const w = await openHome(homeFixture({ sendResult: { ok: false, held: 'menu-showing', detail: 'A menu is showing in the pane' } }));
+  const w = await openHome({ sendResult: { ok: false, held: 'menu-showing', detail: 'A menu is showing in the pane' } });
   await card(w, 'k-api').getByRole('button', { name: 'Reply…' }).click();
   const box = card(w, 'k-api').locator('textarea');
   await box.fill('Use 2525');
@@ -211,15 +211,15 @@ test('Open thread leaves the home pane for the agent, and ⌘1 comes back', asyn
 });
 
 test('the calm line', async () => {
-  const now = Date.now();
-  const w = await openHome(homeFixture({ settings: { homeSeenAt: now } }));
+  const now = HOME_NOW;
+  const w = await openHome({ settings: { homeSeenAt: now } });
   await patchSnapshot(f.app, { asks: [] });
   await expect(w.locator('.feed .calm')).toContainText('Nothing needs you.');
   await expect(w.locator('.feed .calm')).toContainText(`Nothing new since ${await hm(w, now)}. 4 agents are running.`);
 });
 
 test('Review Focus 1: a redraw keeps the draft, the caret and the focus; no change, no rewrite', async () => {
-  const now = Date.now();
+  const now = HOME_NOW;
   f = await launchFake(homeFixture({ now }));
   const w = f.window;
   await w.clock.install({ time: now });
@@ -252,7 +252,7 @@ test('Review Focus 3: an ask closed elsewhere leaves with no receipt', async () 
   await expect(w.locator('.feed .fr.rc')).toHaveCount(0);
   await expect(w.locator('.feed')).not.toContainText('web-b8');
 
-  const asks: Ask[] = (await snap(w)).asks.map((a) => (a.id === 'k-infra' ? { ...a, state: 'answered-in-terminal', closedAt: Date.now() } : a));
+  const asks: Ask[] = (await snap(w)).asks.map((a) => (a.id === 'k-infra' ? { ...a, state: 'answered-in-terminal', closedAt: HOME_NOW } : a));
   await patchSnapshot(f.app, { asks });
   await expect(card(w, 'k-infra')).toHaveCount(0);
   await expect(w.locator('.feed .fr.rc')).toHaveCount(0);
