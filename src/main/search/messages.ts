@@ -1,7 +1,7 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite';
 import type { Session } from '../../shared/types';
 import { sinceMs, type SearchFilters, type SearchHit } from '../../shared/search';
-import { matchText, queryWords, snippet, wordScore } from '../../shared/search-match';
+import { matchSnippet, queryWords, wordScore } from '../../shared/search-match';
 
 /** The newest candidate rows one stored search scores (plan Global Constraints). */
 export const STORED_CAP = 2000;
@@ -21,7 +21,7 @@ const quote = (s: string) => `"${s.replaceAll('"', '""')}"`;
  * Stored-message search (search spec 5.9): the agent and user items, through the items_fts index of migration 6.
  *
  * Each query word expands through the index's vocabulary with the shared matcher, so typos and dropped letters find
- * their FTS terms; the raw word is always added as a prefix term too. The newest STORED_CAP candidates are then scored and marked with `matchText`, exactly as transcripts are.
+ * their FTS terms; the raw word is always added as a prefix term too. The newest STORED_CAP candidates are then scored and marked with `matchSnippet` (matchText's rule and snippet, as transcripts are).
  */
 export class MessageSearch {
   /** term → number of documents, from items_vocab and then kept up to date from new items. */
@@ -74,7 +74,7 @@ export class MessageSearch {
     const hits: SearchHit[] = [];
     for (const r of capped ? rows.slice(0, STORED_CAP) : rows) {
       if (!sessions.has(r.session_id)) continue;
-      const m = matchText(ws, r.text);
+      const m = matchSnippet(ws, r.text, SNIP_WINDOW);
       if (!m) continue;
       hits.push({
         key: r.id,
@@ -85,7 +85,7 @@ export class MessageSearch {
         role: r.kind === 'user' ? 'you' : 'claude',
         ts: r.ts,
         score: m.score,
-        snippet: snippet(r.text, m.ranges, SNIP_WINDOW)
+        snippet: m.snippet
       });
     }
     return { hits, capped };
