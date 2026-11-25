@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.48.0] - 2026-11-25
+
+### Fixed
+
+- **claude-settings:** Review follow-ups (versions, compare counts, refresh and results copy)
+
 ## [0.47.0] - 2026-11-25
 
 Maintenance only: no changes to the app.
