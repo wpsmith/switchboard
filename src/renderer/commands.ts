@@ -13,6 +13,7 @@ import { runHomeCommand } from './views/home';
 import { openPalette } from './views/palette';
 import { openSearchView } from './search/view';
 import { openSearchOverlay } from './search/overlay';
+import { closeFind, findState, step } from './search/find';
 
 /** The agent on screen, if any. */
 export function openAgent(): string | undefined {
@@ -41,7 +42,8 @@ export function context(): Record<string, boolean> {
     dialogOpen: !!document.querySelector('dialog[open]'),
     undoRemoveAvailable: undoAvailable(),
     trashNotEmpty: snap.sessions.some(removed),
-    jsonEditorFocus: jsonEditorFocus() || allJsonFocus()
+    jsonEditorFocus: jsonEditorFocus() || allJsonFocus(),
+    searchMarks: !!findState()
   };
 }
 
@@ -129,5 +131,16 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
       return openSearchView(str(args.query));
     case 'search.open':
       return openSearchOverlay(str(args.query));
+    case 'search.nextMatch':
+      return step(1);
+    case 'search.previousMatch':
+      return step(-1);
   }
 }
+
+// Esc clears a search's marks and find bar, unless something else took it: a field, the palette, a dialog (spec 5.6).
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || !findState()) return;
+  const c = context();
+  if (!c.textInputFocus && !c.paletteOpen && !c.dialogOpen) closeFind();
+});

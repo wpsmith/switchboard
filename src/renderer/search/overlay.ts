@@ -1,12 +1,11 @@
 // The ⇧⌘F search overlay (spec 5.1)
 import type { SearchState } from './state.js';
-import { getState, onChange, setQuery, setFilters, setSel, setOrigin, stop, resume, refresh, expandMore, rows as buildRows, move } from './state.js';
-import { renderResults, filterRow } from './results.js';
+import { getState, onChange, setQuery, setSel, setOrigin, stop, resume, refresh, expandMore, rows as buildRows, move } from './state.js';
+import { renderResults, filterRow, replaceFilters, filterClick, filterChange } from './results.js';
 import { openHit } from './find.js';
-import { openSearchView } from './view.js';
+import { openSearchView, focusSearchView } from './view.js';
 import { snapshot } from '../router.js';
 import { queryWords } from '../../shared/search-match.js';
-import { DEFAULT_FILTERS } from '../../shared/search.js';
 import type { Snapshot } from '../../shared/types.js';
 import { keyOf } from '../keys.js';
 
@@ -33,14 +32,6 @@ function close(restore = true): void {
   if (restore && back instanceof HTMLElement && back.isConnected) back.focus();
 }
 
-/** A selector that finds the same filter control after the row is rebuilt. */
-function controlOf(el: Element | null): string | null {
-  if (!(el instanceof HTMLElement)) return null;
-  if (el.dataset.filter) return `[data-filter="${el.dataset.filter}"]`;
-  if (el.dataset.where) return `[data-where="${el.dataset.where}"]`;
-  return null;
-}
-
 function paint(): void {
   if (!overlay) return;
   const st = getState();
@@ -49,13 +40,8 @@ function paint(): void {
   const machines = snap.machines.map(m => ({ id: m.id, label: m.label }));
   const filterHTML = filterRow(st.filters, machines, { transcripts: false }); // R3: transcripts hidden in Stage 1
   if (filterHTML !== overlay.filters) {
-    const pal = overlay.wrap.querySelector('.pal')!;
-    const old = pal.querySelector('.filters');
-    const focused = old?.contains(document.activeElement) ? controlOf(document.activeElement) : null;
-    old?.remove();
-    pal.querySelector('.field')!.insertAdjacentHTML('afterend', filterHTML);
+    replaceFilters(overlay.wrap.querySelector('.pal .field')!, filterHTML);
     overlay.filters = filterHTML;
-    if (focused) pal.querySelector<HTMLElement>(`.filters ${focused}`)?.focus();
   }
 
   // renderResults returns count + mstrip + rows
@@ -163,47 +149,20 @@ function handleClick(e: MouseEvent): void {
     return;
   }
 
-  // Click on filter controls
-  const whereBtn = target.closest<HTMLElement>('[data-where]');
-  if (whereBtn) {
-    const where = whereBtn.dataset.where as 'all' | 'local' | 'remote';
-    setFilters({ where });
+  // A recent search runs again
+  const rec = target.closest<HTMLElement>('[data-recent]');
+  if (rec && overlay) {
+    overlay.input.value = rec.dataset.recent!;
+    setQuery(overlay.input.value);
     return;
   }
 
-  const filterCheck = target as HTMLInputElement;
-  if (filterCheck.type === 'checkbox') {
-    if (filterCheck.dataset?.filter === 'messages') {
-      setFilters({ messages: filterCheck.checked });
-    } else if (filterCheck.dataset?.filter === 'removed') {
-      setFilters({ removed: filterCheck.checked });
-    }
-    return;
-  }
-
-  if (target.dataset.clearFilters !== undefined) {
-    setFilters({ ...DEFAULT_FILTERS });
-    return;
-  }
-
-  // Restore buttons ([data-restore]) are handled by trash.ts's window click listener (agent.restore); the
-  // Snapshot that follows runs the search again.
-
-  if (target.dataset.includeRemoved !== undefined) {
-    setFilters({ removed: true });
-    return;
-  }
-
-  if (target.dataset.toggleRemoved !== undefined) {
-    setFilters({ removed: !getState().filters.removed });
-  }
+  filterClick(target);
 }
 
-/**
- * Opens the search overlay with an optional initial query.
- * (Focusing the Search view's field when it shows is Task 7's.)
- */
+/** Opens the search overlay with an optional initial query; with the Search view showing, focuses its field instead. */
 export function openSearchOverlay(query?: string): void {
+  if (focusSearchView(query)) return;
   const back = overlay?.back ?? document.activeElement;
   if (overlay) close(false);
 
@@ -264,11 +223,7 @@ export function openSearchOverlay(query?: string): void {
 
   wrap.addEventListener('click', handleClick);
   // Selects report their new value on change, not click
-  wrap.addEventListener('change', (e) => {
-    const sel = e.target as HTMLSelectElement;
-    if (sel.dataset?.filter === 'machine') setFilters({ machine: sel.value as any });
-    else if (sel.dataset?.filter === 'since') setFilters({ since: sel.value as any });
-  });
+  wrap.addEventListener('change', (e) => filterChange(e.target as HTMLElement));
 
   document.querySelector('.body')!.append(wrap);
   paint();
