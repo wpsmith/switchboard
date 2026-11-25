@@ -480,6 +480,8 @@ export class Core {
 
   async stop(): Promise<void> {
     this.running = false;
+    // First: quitting gives stop() a few seconds, and a call stuck on ssh must not keep a master (and its plugin) alive.
+    for (const r of this.deps.runners.values()) if (r instanceof SshRunner) void r.close();
     this.search.stopAll(); // a transcript search's grep streams and worker would outlive the app
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
@@ -747,7 +749,7 @@ export class Core {
   private hostOff(id: MachineId): void {
     const runner = this.deps.runners.get(id);
     void this.reviews.get(id)?.close(); // its review tunnels
-    if (runner instanceof SshRunner) void runner.close().catch(report); // else ControlPersist keeps the connection 10 minutes
+    if (runner instanceof SshRunner) void runner.close().catch(report); // its master, with its ProxyCommand
     const mon = this.monitor(id);
     if (mon) this.monitors.splice(this.monitors.indexOf(mon), 1);
     clearTimeout(this.timers.get(`machine:${id}`));
