@@ -509,8 +509,123 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .side .undo { position: sticky; bottom: 0; z-index: 2; padding: 8px 14px; background: var(--side); border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px; }
 /* The Claude settings screen (docs/designs/claude-settings-editor.html). Monaco's colours come from these
    variables too, at runtime (claude/theme.ts). */
-.cs { grid-row: 2 / -1; display: flex; flex-direction: column; height: 100%; min-height: 0; } /* under the header: an auto row would leave Monaco 5 px tall */
-.cs-ed, .cs-diff { flex: 1; min-height: 0; }
+/* Claude settings */
+/* Under the header: an auto row would leave Monaco 5 px tall. The file list, the editor column, then (Tasks 9, 12) the right column. */
+.cs { grid-row: 2 / -1; display: grid; grid-template-columns: 236px minmax(0, 1fr); height: 100%; min-height: 0; min-width: 0; position: relative; }
+.cs.wide { grid-template-columns: 236px minmax(0, 1fr) 300px; }
+.cs:not(.wide) > .right { display: none; }
+.cs > .right { min-height: 0; overflow-y: auto; border-left: 1px solid var(--line); background: var(--card); }
+.cs .chip { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+.cs .chip.warnb { background: var(--wait-soft); color: var(--wait); border-color: var(--wait); font-weight: 600; }
+.cs .chip.sm { font-size: 11px; padding: 1px 7px; }
+.cs .chip[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); }
+.cs .chip kbd, .dlg .chip kbd { font: 10.5px var(--ui); opacity: .8; border: 0; background: none; padding: 0; color: inherit; }
+.cs .lnk { font: inherit; font-size: 12px; border: 0; background: none; color: var(--ink-2); padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
+.cs .lnk:hover { background: var(--tint-2); color: var(--ink); }
+.cs .lnk.t { color: var(--teal); }
+.cs .tag { font-size: 10.5px; white-space: nowrap; color: var(--ink-2); background: var(--tint-2); }
+.cs .tag.t { color: var(--teal); background: var(--teal-soft); }
+.cs .sp, .dlg .sp { flex: 1; }
+.cs .mono { font-family: var(--mono); }
+.cs .ie, .dlg .ie { color: var(--late); }
+.cs .iw, .dlg .iw { color: var(--wait); }
+/* the file list */
+.flist { min-height: 0; overflow-y: auto; background: var(--side); border-right: 1px solid var(--line); }
+.flist .search { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--field-line); background: var(--field); border-radius: 7px; color: var(--ink-3); box-shadow: 0 0 0 8px var(--side); margin: 8px 10px 4px; }
+.flist .search input { border: 0; background: none; color: var(--ink); font: 12.5px var(--ui); padding: 6px 0; flex: 1; min-width: 0; outline: none; }
+.flist .search:focus-within { border-color: var(--teal); }
+.fgh { font: 600 11px var(--ui); color: var(--ink-3); padding: 12px 12px 4px; letter-spacing: .02em; }
+.fgh ~ .fgh { border-top: 1px solid var(--divider); margin-top: 6px; }
+.phd { display: grid; width: 100%; text-align: left; border: 0; background: none; padding: 6px 12px 3px; font: inherit; color: var(--ink); min-width: 0; }
+.phd:hover { background: var(--hover); }
+.phd.sel { background: var(--teal-soft); box-shadow: inset 3px 0 0 var(--teal); }
+.phd b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; gap: 6px; align-items: center; }
+.phd .pp { font: 11px var(--mono); color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frow { display: flex; align-items: center; gap: 6px; padding-right: 10px; min-width: 0; }
+.frow:hover { background: var(--hover); }
+.frow.sel { background: var(--teal-soft); box-shadow: inset 3px 0 0 var(--teal); }
+.frow.in { padding-left: 10px; }
+.fbtn { flex: 1; min-width: 0; display: grid; text-align: left; border: 0; background: none; padding: 5px 0 5px 12px; line-height: 1.3; font: inherit; color: var(--ink); }
+.fbtn .fn { font: 12px var(--mono); display: flex; gap: 5px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fbtn .fs { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frow.missing .fn { color: var(--ink-3); }
+.udot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); flex: none; }
+.flist .none { padding: 14px 12px; color: var(--ink-3); font-size: 12px; }
+/* the editor column */
+.edcol { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.cs-ed, .cs-alt { flex: 1; min-height: 0; }
+.cs-ed:has(+ .cs-alt) { display: none; } /* a backup or the disk text shown instead (claude/monaco.ts) */
+.tb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); min-width: 0; }
+.tb:empty, .pb:empty, .bn:empty { display: none; }
+.tbl { display: grid; min-width: 0; line-height: 1.3; flex: 1 1 200px; }
+.tpath { font: 12px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.tgrp { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tgrp .uns { color: var(--ink); font-weight: 600; }
+.tb .ro { font-size: 12px; color: var(--ink-2); display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
+.pb { border-bottom: 1px solid var(--line); }
+.pbr { display: flex; align-items: center; gap: 8px; padding: 4px 12px; min-width: 0; }
+.pcount { font: inherit; font-size: 12px; border: 0; background: none; padding: 2px 6px; margin-left: -6px; border-radius: 5px; display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; color: var(--ink-2); }
+.pcount:hover:not(:disabled) { background: var(--tint-2); }
+.pcount.e { color: var(--late); font-weight: 600; }
+.pcount.w { color: var(--wait); font-weight: 600; }
+.pcount.ok { color: var(--teal); }
+.schemaln { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pmsg { display: flex; gap: 6px; align-items: flex-start; padding: 2px 12px 6px; color: var(--late); font-size: 12px; }
+.pmsg svg { flex: none; margin-top: 2px; }
+.plist { max-height: 132px; overflow-y: auto; border-top: 1px solid var(--line); background: var(--bar-2); }
+.prow { display: grid; grid-template-columns: 16px 118px minmax(0, 1fr); gap: 6px; width: 100%; text-align: left; border: 0; background: none; padding: 3px 12px; font: inherit; font-size: 12px; color: var(--ink); align-items: baseline; }
+.prow:hover { background: var(--tint-2); }
+.prow .pl { color: var(--ink-3); font: 11.5px var(--mono); white-space: nowrap; }
+.prow .pm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bnr { display: flex; flex-wrap: wrap; gap: 9px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.bnr > svg { flex: none; margin-top: 2px; }
+.bnr .bt { flex: 1 1 160px; min-width: 0; display: grid; gap: 3px; }
+.bnr.ok { background: var(--teal-soft); }
+.bnr.ok > svg { color: var(--teal); }
+.bnr.warn { background: var(--wait-soft); border-bottom-color: var(--wait-line); }
+.bnr.warn > svg { color: var(--wait); }
+.bnr.info { background: var(--bar-2); color: var(--ink-2); }
+.bnr .bpath { font: 11.5px/1.45 var(--mono); color: var(--ink); word-break: break-all; }
+.bnr .x { font: inherit; border: 0; background: none; color: var(--ink-3); padding: 0 4px; font-size: 16px; line-height: 1; }
+.cs-empty { flex: 1; display: grid; place-content: center; justify-items: start; gap: 10px; padding: 30px; color: var(--ink-2); max-width: 520px; margin: 0 auto; font-size: 13px; }
+.cs-empty h3 { margin: 0; color: var(--ink); font-size: 15px; }
+.cs-empty .btns { display: flex; gap: 8px; }
+/* Previous versions: the right column; a viewed or compared backup is Monaco's own (.cs-alt) */
+.cs .tag.w { color: var(--wait); background: var(--wait-soft); }
+.bnr > .chip, .bnr > .lnk { flex: none; }
+.vh { padding: 12px 14px; display: flex; gap: 8px; align-items: flex-start; border-bottom: 1px solid var(--line); background: var(--win); }
+.vh .vt { display: grid; min-width: 0; }
+.vh b { font-size: 14px; }
+.vh .mono { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vrow { margin: 8px 12px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); display: grid; gap: 5px; }
+.vrow .vr1 { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.vrow .vr1 b { font-size: 13px; }
+.vrow .vr1 .sz { color: var(--ink-3); font-size: 12px; }
+.vrow .vn { font: 11px var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+.vrow .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.vrow.on { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+.vnone { padding: 12px 14px 0; color: var(--ink-3); font-size: 12px; }
+.vfoot { margin: 12px 14px; font-size: 11.5px; color: var(--ink-3); }
+.vfoot .mono { word-break: break-all; }
+/* its dialogs: Save anyway and unsaved changes, over the Settings modal */
+dialog.dlg { width: 560px; max-width: 92vw; border: 0; border-radius: 12px; box-shadow: 0 24px 60px -18px var(--shadow), 0 0 0 .5px var(--edge); padding: 16px 18px 14px; font-size: 13px; color: var(--ink); background: var(--win); }
+dialog.dlg[open] { display: grid; gap: 10px; }
+dialog.dlg::backdrop { background: var(--backdrop); }
+.dlg h3 { margin: 0; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+.dlg h3 svg { flex: none; }
+.dlg p { margin: 0; color: var(--ink-2); }
+.dlg .dl { margin: 0; padding: 6px 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; background: var(--bar-2); max-height: 220px; overflow-y: auto; }
+.dlg .dl li { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px; padding: 3px 10px; font-size: 12.5px; }
+.dlg .dl li .pl { font: 11.5px var(--mono); color: var(--ink-3); }
+.dlg .btns { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.dlg .chip { font-size: 12.5px; padding: 5px 12px; }
+.dlg .chip.warnb { background: var(--wait-soft); color: var(--wait); border-color: var(--wait); font-weight: 600; }
+.dlg .note { font-size: 12px; color: var(--ink-3); }
+.dlg .note.bad { color: var(--late); }
+.dlg .stat { font-size: 12px; color: var(--teal); display: flex; gap: 6px; align-items: center; }
+/* the agent header's gear */
+.hbtn.gear { border: 0; background: none; color: var(--ink-2); padding: 3px; border-radius: 6px; display: grid; place-items: center; line-height: 0; margin-left: 6px; }
+.hbtn.gear:hover { background: var(--tint-2); color: var(--ink); }
 
 /* The home pane (home feed spec 5.1, 5.2): the view switcher at the far right of the title bar, and the pane. */
 .views { margin-left: auto; display: inline-flex; gap: 1px; padding: 2px; border-radius: 8px; background: var(--fill-2); }
@@ -1030,3 +1145,23 @@ dialog.smodal::backdrop { background: var(--backdrop); }
 .ped .io textarea { width: 100%; box-sizing: border-box; height: 160px; font: 11px/1.45 var(--mono); background: var(--code-bg); color: var(--code-ink); border: 0; border-radius: 8px; padding: 8px 10px; resize: vertical; }
 .ped .io .r { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ped .io a { color: var(--teal); }
+/* Search overlay (⇧⌘F). Its .pal-wrap is the search root (.srch); the rules below also undo the ⌘P rules
+   (.pal input, .pal .tag, .pal .none, .pal-list) that would otherwise reach inside it. */
+.pal-wrap.srch { background: color-mix(in srgb, var(--win) 30%, transparent); }
+.srch .pal { width: min(640px, calc(100% - 32px)); display: flex; flex-direction: column; max-height: calc(100% - 20px); }
+.srch .pal-list { max-height: none; min-height: 0; }
+.srch .field { display: flex; align-items: center; gap: 6px; margin: 8px; padding: 0 8px; border: 1px solid var(--field-line); border-radius: 7px; background: var(--field); color: var(--ink-3); }
+.srch .field:focus-within { outline: 2px solid var(--focus); }
+.srch .field input { display: block; flex: 1; width: auto; min-width: 0; margin: 0; font: inherit; font-size: 13.5px; color: var(--ink); background: none; border: 0; border-radius: 0; padding: 6px 2px; outline: none; }
+.srch .field input:focus-visible { outline: none; }
+.srch .field .sc { font-size: 11px; }
+.srch .filters input { display: inline-block; width: auto; margin: 0; padding: 0; }
+.srch .tog { white-space: nowrap; }
+.srch .pal .tag { margin-left: 0; }
+.srch .pal .none { padding: 18px 14px; text-align: center; color: var(--ink-2); }
+.srch .count .linkbtn { font-size: inherit; }
+.srch .restore { font: inherit; font-size: 11px; border: 1px solid var(--chip-line); background: var(--field); color: var(--ink); border-radius: 5px; padding: 1px 7px; }
+.srch .restore:hover { border-color: var(--teal); background: var(--teal-soft); color: var(--teal); }
+.srch .pfoot { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--line); padding: 6px 12px; font-size: 11.5px; color: var(--ink-3); }
+.srch .pfoot .sp { flex: 1; }
+/* end search */

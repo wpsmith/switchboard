@@ -2,6 +2,7 @@
 // lands under <data>/test-home/ and nothing is fetched. Real files and a real fs.watch; nothing is mocked.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
+import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { appPaths, type AppPaths } from '../../../src/main/app-paths';
@@ -79,6 +80,7 @@ test('opening the user file gives its text, hash, the schema and the rule patter
   const m = await svc.api.openSettingsFile(path.join(project, '.mcp.json'));
   expect(m.ref.kind).toBe('project-mcp');
   expect(m.schema).toBeNull();
+  expect(m.rulePattern).toBeNull(); // tool-name completion only in Claude Code's own settings files
   expect(m.text).toBe('{ "mcpServers": {} }\n');
 });
 
@@ -228,4 +230,30 @@ test('no file text reaches the console across a save', async () => {
     vi.restoreAllMocks();
   }
   expect(JSON.stringify(seen.map(String))).not.toContain('s3cret');
+});
+
+// Two opens close together, or a close while an open is in flight: main watches what the window last asked for.
+test('the latest open or close wins, whatever order the reads finish in', async () => {
+  const user = paths.claudeSettings, mcp = path.join(project, '.mcp.json');
+  const watched = () => (svc as unknown as { watched: { path: string } | null }).watched?.path ?? null;
+  const read = fsp.readFile.bind(fsp);
+  let release = () => {};
+  vi.spyOn(fsp, 'readFile').mockImplementation((async (p: Parameters<typeof read>[0], ...a: unknown[]) => {
+    if (p === user) await new Promise<void>((r) => (release = r));
+    return (read as (...x: unknown[]) => Promise<unknown>)(p, ...a);
+  }) as typeof fsp.readFile);
+
+  const first = svc.api.openSettingsFile(user);
+  await sleep(50);
+  await svc.api.openSettingsFile(mcp);
+  release();
+  await first;
+  expect(watched()).toBe(mcp);
+
+  const again = svc.api.openSettingsFile(user);
+  await sleep(50);
+  await svc.api.closeSettingsFile();
+  release();
+  await again;
+  expect(watched()).toBeNull();
 });
