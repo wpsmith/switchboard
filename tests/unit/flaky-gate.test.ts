@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { flakyReport, INT_NEEDS_BUILD, ORDER, recordFullGate, steps } from '../../scripts/test-impact.mjs';
+import { flakyReport, NEEDS_BUILD, ORDER, recordFullGate, steps } from '../../scripts/test-impact.mjs';
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -66,20 +66,21 @@ describe('step order', () => {
   const one = (f: string) => new Map([[f, new Set(['changed'])]]);
   const none = () => new Map();
 
-  test('a full run builds before int (cli.int.test.ts runs the built out/cli), and keeps every step in ORDER', () => {
+  test('a full run builds before unit and int (tests in both read out/), and keeps every step in ORDER', () => {
     const s = names({ full: true });
     expect(s.indexOf('build')).toBeGreaterThan(-1);
+    expect(s.indexOf('build')).toBeLessThan(s.indexOf('unit'));
     expect(s.indexOf('build')).toBeLessThan(s.indexOf('int'));
     expect(s.every((n: string) => ORDER.includes(n))).toBe(true);
     expect(s).toEqual([...s].sort((a: string, b: string) => ORDER.indexOf(a) - ORDER.indexOf(b)));
   });
 
-  test('ORDER: typecheck and unit first, build before int, a model int step right after int, then e2e and accept', () => {
-    expect(ORDER).toEqual(['typecheck', 'unit', 'build', 'int', 'int-model', 'e2e', 'accept']);
+  test('ORDER: typecheck, then build, then unit and int, a model int step right after int, then e2e and accept', () => {
+    expect(ORDER).toEqual(['typecheck', 'build', 'unit', 'int', 'int-model', 'e2e', 'accept']);
   });
 
   test('selecting an int test that needs the build adds it, before int', () => {
-    expect(INT_NEEDS_BUILD).toContain('tests/integration/cli.int.test.ts');
+    expect(NEEDS_BUILD).toContain('tests/integration/cli.int.test.ts');
     const p = { full: false, build: false, unit: none(), int: one('tests/integration/cli.int.test.ts'), e2e: none(), accept: none() };
     expect(names(p)).toEqual(['typecheck', 'build', 'int']);
   });
@@ -91,7 +92,24 @@ describe('step order', () => {
 
   test('with specs selected too, the build still comes before int', () => {
     const p = { full: false, build: true, unit: one('tests/unit/ship.test.ts'), int: one('tests/integration/tunnel.int.test.ts'), e2e: one('tests/e2e/launch.spec.ts'), accept: none() };
-    expect(names(p)).toEqual(['typecheck', 'unit', 'build', 'int', 'e2e']);
+    expect(names(p)).toEqual(['typecheck', 'build', 'unit', 'int', 'e2e']);
+  });
+
+  test('selecting a unit test that reads the build adds it, before unit', () => {
+    for (const f of ['tests/unit/build-scan-worker.test.ts', 'tests/unit/build-monaco.test.ts']) {
+      expect(NEEDS_BUILD).toContain(f);
+      const p = { full: false, build: false, unit: one(f), int: none(), e2e: none(), accept: none() };
+      expect(names(p)).toEqual(['typecheck', 'build', 'unit']);
+    }
+  });
+
+  test('any other unit test alone needs no build', () => {
+    const p = { full: false, build: false, unit: one('tests/unit/ship.test.ts'), int: none(), e2e: none(), accept: none() };
+    expect(names(p)).toEqual(['typecheck', 'unit']);
+  });
+
+  test('every NEEDS_BUILD file exists', () => {
+    for (const f of NEEDS_BUILD) expect(fs.existsSync(path.join(ROOT, f)), f).toBe(true);
   });
 });
 
