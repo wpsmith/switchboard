@@ -56,7 +56,7 @@ import { openTunnel } from './machines/tunnel';
 import { composeMessage, copyToRemote, saveAttachments } from './send/attachments';
 import type { LocalModels } from './models/setup';
 import type { Secrets } from './config/secrets';
-import { Search, transcriptsEnabled } from './search';
+import { Search } from './search';
 import { TranscriptSearch } from './search/transcripts';
 
 export interface NotifyRequest {
@@ -283,7 +283,7 @@ export class Core {
         this.emitter.on('snapshot', cb);
         return () => this.emitter.off('snapshot', cb);
       },
-      search: async (id, q, f) => search.run(id, q, transcriptsEnabled() ? f : { ...f, transcripts: false }),
+      search: async (id, q, f) => search.run(id, q, f),
       cancelSearch: async (id) => search.cancel(id),
       getAround: async (sid, itemId) => search.around(sid, itemId),
       onSearchEvent: (cb) => search.on('event', cb),
@@ -555,7 +555,6 @@ export class Core {
       settings: this.settings(),
       configProblems: [...this.deps.settings.problems(), ...this.keys.problems],
       ...(this.cliNote && { cliNote: this.cliNote }),
-      ...(transcriptsEnabled() && { transcriptSearch: true as const }),
       classifierStatus: this.modelReady() ? 'model' : 'rules-only',
       ...(classifierModel && { classifierModel }),
       ...(bedrockAuth && { bedrockAuth }),

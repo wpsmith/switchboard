@@ -39,7 +39,7 @@ function paint(): void {
   const snap = snapshot();
 
   const machines = snap.machines.map(m => ({ id: m.id, label: m.label }));
-  const filterHTML = filterRow(st.filters, machines, { transcripts: !!snap.transcriptSearch }); // the Transcripts ticks: R6
+  const filterHTML = filterRow(st.filters, machines);
   if (filterHTML !== overlay.filters) {
     replaceFilters(overlay.wrap.querySelector('.pal .field')!, filterHTML);
     overlay.filters = filterHTML;

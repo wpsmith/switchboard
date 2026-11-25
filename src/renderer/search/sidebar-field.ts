@@ -117,7 +117,7 @@ function paintField(): void {
   ui.tog.setAttribute('aria-pressed', String(showFilters));
   ui.tog.lastElementChild!.textContent = isDefaultFilters(st.filters) ? 'Filters' : 'Filters · on';
   const machines = snapshot()?.machines.map((m) => ({ id: m.id, label: m.label })) ?? [];
-  const f = on && showFilters ? filterRow(st.filters, machines, { transcripts: !!snapshot()?.transcriptSearch }) : ''; // the ticks: R6
+  const f = on && showFilters ? filterRow(st.filters, machines) : '';
   if (f !== ui.filters) {
     replaceFilters(ui.tog.parentElement!, f);
     ui.filters = f;
