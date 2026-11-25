@@ -6,7 +6,7 @@
 // WatchedSsh is the real SshRunner; it only records what ssh printed to stderr.
 // Real sshd and tmux in a Testcontainers container (tests/integration/harness).
 // MOCK: the container's `claude` (tests/stubs/claude) stands in for the `claude` CLI (spec 7).
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, onTestFailed, test } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -107,21 +107,24 @@ describe('six sessions on one remote host', () => {
   });
 
   test('the machine stays connected for 30 s and all six threads update', async () => {
+    // A retry is judged on its own run: its own lines (tagged), and only the stderr and notifies after the failure.
+    const tag = randomUUID().slice(0, 8);
+    onTestFailed(() => { stderrs.length = 0; notes.length = 0; });
     const ids = new Set(sessions.map((s) => s.id));
     await until(() => core.snapshot().sessions.filter((s) => ids.has(s.id) && s.status !== 'ended').length === N, 30_000);
     const states = new Set<string>();
     const sample = setInterval(() => states.add(core.snapshot().machines.find((m) => m.id === host)?.state ?? 'missing'), 100);
     try {
       for (let round = 0; round < 10; round++) {
-        for (const s of sessions) await h.exec(['sh', '-c', 'printf %s "$1" >> "$0"', s.transcript, line(s, `${s.name} round ${round}`)]);
+        for (const s of sessions) await h.exec(['sh', '-c', 'printf %s "$1" >> "$0"', s.transcript, line(s, `${s.name} round ${round} ${tag}`)]);
         await new Promise((r) => setTimeout(r, 3000));
       }
       for (const s of sessions) {
         const texts = await until(() => {
-          const t = repo.thread(s.id).filter((i) => i.kind === 'agent').map((i) => i.text);
+          const t = repo.thread(s.id).filter((i) => i.kind === 'agent' && i.text.endsWith(tag)).map((i) => i.text);
           return t.length >= 10 && t;
         }, 10_000).catch(() => repo.thread(s.id).map((i) => i.text));
-        expect(texts, s.name).toEqual(Array.from({ length: 10 }, (_, r) => `${s.name} round ${r}`));
+        expect(texts, s.name).toEqual(Array.from({ length: 10 }, (_, r) => `${s.name} round ${r} ${tag}`));
       }
     } finally {
       clearInterval(sample);

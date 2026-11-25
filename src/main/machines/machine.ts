@@ -46,7 +46,8 @@ export class MachineMonitor {
       } else if (classification === 'unreachable') {
         newState = 'unreachable';
       } else {
-        newState = 'unreachable'; // Default to unreachable for 'other' errors
+        // An error ssh didn't name (our own timeout, say, on a busy Mac) says nothing new about a sign-in that expired.
+        newState = this.state === 'signed-out' ? 'signed-out' : 'unreachable';
       }
     }
 

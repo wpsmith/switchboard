@@ -16,24 +16,17 @@ test.describe.fixme('search', () => {
     const s = await acc.addSession('api-7a');
     await s.say('The migration lock timed out after 30 s.');
 
-    // Wait for the message to be stored
-    await acc.window.waitForTimeout(1000);
-
     // Poll for search results with a typo
     const filters = { machine: 'all', where: 'all', since: 'any', messages: true, transcripts: false, toolOutput: false, removed: false };
-    const result = await expect.poll(async () => {
-      return acc.window.evaluate((query: string, filters: any) => {
+    await expect.poll(async () => {
+      const result = await acc.window.evaluate((query: string, filters: any) => {
         return (window as any).inbox.search(1, query, filters);
       }, 'migratoin lock', filters);
-    }, { timeout: 10_000 }).resolves.toBeDefined();
-
-    // Should have one group for that session
-    expect(result.groups).toHaveLength(1);
-    expect(result.groups[0].sessionId).toBe(s.id);
-
-    // Should have a hit whose snippet contains "migration"
-    expect(result.groups[0].hits.length).toBeGreaterThan(0);
-    expect(result.groups[0].hits[0].snippet.text).toContain('migration');
+      return result.groups.length === 1
+        && result.groups[0].sessionId === s.id
+        && result.groups[0].hits.length > 0
+        && result.groups[0].hits[0].snippet.text.includes('migration');
+    }, { timeout: 10_000 }).toBe(true);
   });
 
   test('a paused remote\'s stored messages are still found', async () => {
@@ -41,8 +34,14 @@ test.describe.fixme('search', () => {
     const s = await acc.addSession('web-b8', { machine: 'testbox' });
     await s.say('Rate limit reached on the search API.');
 
-    // Wait for the message to be stored
-    await acc.window.waitForTimeout(1000);
+    // Poll until the message is stored (search finds it)
+    const filters = { machine: 'all', where: 'all', since: 'any', messages: true, transcripts: false, toolOutput: false, removed: false };
+    await expect.poll(async () => {
+      const result = await acc.window.evaluate((query: string, filters: any) => {
+        return (window as any).inbox.search(1, query, filters);
+      }, 'rate limt', filters);
+      return result.groups.length > 0 && result.groups[0].sessionId === s.id;
+    }, { timeout: 10_000 }).toBe(true);
 
     // Pause the remote
     await acc.remote!.pause();
@@ -50,11 +49,11 @@ test.describe.fixme('search', () => {
     // Poll until the machine isn't connected
     await expect.poll(async () => {
       const snapshot = await acc.window.evaluate(() => (window as any).inbox.getSnapshot());
-      return snapshot.machines.testbox?.state !== 'connected';
+      const machine = snapshot.machines.find((m: any) => m.id === 'testbox');
+      return machine?.state !== 'connected';
     }, { timeout: 10_000 }).toBe(true);
 
     // Search for it with a typo
-    const filters = { machine: 'all', where: 'all', since: 'any', messages: true, transcripts: false, toolOutput: false, removed: false };
     const result = await acc.window.evaluate((query: string, filters: any) => {
       return (window as any).inbox.search(1, query, filters);
     }, 'rate limt', filters);

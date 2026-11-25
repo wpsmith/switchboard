@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
-import type { SearchResults, SearchGroup, SearchHit } from '../../../src/shared/search.js';
-import { rows, move, rememberPure as remember, type Row } from '../../../src/renderer/search/state.js';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { SearchResults, SearchGroup, SearchHit, SearchEvent } from '../../../src/shared/search.js';
+import { rows, move, rememberPure as remember, setSearch, getState, onChange, cancel, type Row } from '../../../src/renderer/search/state.js';
+import { DEFAULT_FILTERS } from '../../../src/shared/search.js';
 
 describe('search state pure functions', () => {
   describe('rows', () => {
@@ -41,6 +42,14 @@ describe('search state pure functions', () => {
       expect(r[3].type).toBe('hit');
       expect(r[4].type).toBe('hit');
       expect(r[5].type).toBe('more');
+    });
+
+    it('the Search view\'s full form has no See all row: null is no selection, and ↓ goes to the first hit', () => {
+      const results: SearchResults = { id: 1, groups: [mockGroup('session1', 2)], removedHits: 0, capped: false, machines: {} };
+      const r = rows(results, new Set(), 'full', false);
+      expect(r.map((x) => x.type)).toEqual(['head', 'hit', 'hit']);
+      expect(move(null, 1, r)).toBe('session1-hit-0');
+      expect(move('session1-hit-1', 1, r)).toBe('session1-hit-0');
     });
 
     it('shows more row when hits exceed per-group limit', () => {
@@ -114,9 +123,13 @@ describe('search state pure functions', () => {
       { type: 'hit', key: 'hit-1-0', groupIdx: 1, hitIdx: 0 },
     ];
 
-    it('moves from null to first selectable row', () => {
-      const next = move(null, 1, testRows);
-      expect(next).toBe('see-all');
+    it('null is the See all row: down goes to the first hit, up wraps to the last', () => {
+      expect(move(null, 1, testRows)).toBe('hit-0-0');
+      expect(move(null, -1, testRows)).toBe('hit-1-0');
+    });
+
+    it('landing on the See all row gives null', () => {
+      expect(move('hit-0-0', -1, testRows)).toBe(null);
     });
 
     it('skips header rows when moving down', () => {
@@ -134,9 +147,15 @@ describe('search state pure functions', () => {
       expect(prev).toBe('hit-1-0');
     });
 
-    it('wraps to start when moving down from last', () => {
+    it('wraps to start (See all, null) when moving down from last', () => {
       const next = move('hit-1-0', 1, testRows);
-      expect(next).toBe('see-all');
+      expect(next).toBe(null);
+    });
+
+    it('without a See all row, null goes to the first or last row', () => {
+      const flat = testRows.slice(1);
+      expect(move(null, 1, flat)).toBe('hit-0-0');
+      expect(move(null, -1, flat)).toBe('hit-1-0');
     });
   });
 
@@ -206,5 +225,168 @@ describe('search state pure functions', () => {
         expect(moreRow.remaining).toBe(2); // 5 total, showing 3
       }
     });
+  });
+});
+
+// `%` in quick open types the words and the filters together (search spec 5.1). Outside a window the IPC is the
+// state's own empty stub, so this checks the state, not a search.
+describe('setSearch', () => {
+  it('sets the filters and the query, and searches once, 150 ms later', async () => {
+    vi.useFakeTimers();
+    try {
+      cancel();
+      const ids: number[] = [];
+      const off = onChange((st) => { if (st.results) ids.push(st.results.id); });
+      const filters = { ...DEFAULT_FILTERS, machine: 'build-box' };
+      setSearch('rat', filters);
+      setSearch('rate', filters);
+      filters.machine = 'local'; // the state keeps its own copy
+      expect(getState()).toMatchObject({ query: 'rate', filters: { ...DEFAULT_FILTERS, machine: 'build-box' }, results: null });
+      await vi.advanceTimersByTimeAsync(149);
+      expect(ids).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(ids).toEqual([1]);
+      off();
+    } finally {
+      cancel();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('stop', () => {
+  // MOCK: window.inbox is a stub of the search IPC (search, cancelSearch, onSearchEvent); the real one is
+  // Core or FakeCore over Electron IPC. state.ts subscribes at import, so each test re-imports it.
+  const hit = (sessionId: string, key: string): SearchHit => ({
+    key, sessionId, machine: 'local', source: 'message', role: 'you', ts: 1, score: 1,
+    snippet: { text: 'migration', ranges: [[0, 9]], before: false, after: false }, itemId: key,
+  });
+  let emit: (e: SearchEvent) => void;
+  let inbox: { search: ReturnType<typeof vi.fn>; cancelSearch: ReturnType<typeof vi.fn>; onSearchEvent: (cb: (e: SearchEvent) => void) => void };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    inbox = {
+      search: vi.fn(async (id: number): Promise<SearchResults> => ({
+        id, groups: [{ sessionId: 's1', machine: 'local', removed: false, best: 1, latest: 1, hits: [hit('s1', 'h1')] }],
+        removedHits: 0, capped: false, machines: {},
+      })),
+      cancelSearch: vi.fn(async () => {}),
+      onSearchEvent: (cb) => { emit = cb; },
+    };
+    (globalThis as { window?: unknown }).window = { inbox };
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  it('drops events for the stopped search, keeps query, filters and sel, and cancels it', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    expect(inbox.search).toHaveBeenCalledTimes(1);
+    const n = inbox.search.mock.calls[0][0] as number;
+    expect(st.getState().results?.id).toBe(n);
+    st.setSel('h1');
+
+    const before = st.getState();
+    const query = before.query, filters = { ...before.filters }, sel = before.sel, results = before.results;
+    st.stop();
+
+    expect(inbox.cancelSearch).toHaveBeenCalledWith(n);
+    emit({ id: n, machine: 'local', hits: [hit('s2', 'late')], removedHits: 0, status: { state: 'done', n: 1 } });
+    const after = st.getState();
+    expect(after.results).toBe(results);
+    expect(after.results?.groups.map((g) => g.sessionId)).toEqual(['s1']);
+    expect(after.query).toBe(query);
+    expect(after.filters).toEqual(filters);
+    expect(after.sel).toBe(sel);
+  });
+
+  it('cancel clears query, filters, results and sel', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    st.setQuery('migration');
+    st.setFilters({ machine: 'build-box' });
+    await vi.advanceTimersByTimeAsync(150);
+    st.setSel('h1');
+    st.cancel();
+    const after = st.getState();
+    expect(after).toMatchObject({ id: 0, query: '', results: null, sel: null });
+    expect(after.filters.machine).toBe('all');
+  });
+
+  it('type, stop before the search runs, reopen: resume() searches the new query', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    expect(inbox.search).toHaveBeenCalledTimes(1);
+
+    st.setQuery('database'); // Esc before the 150 ms debounce
+    st.stop();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(inbox.search).toHaveBeenCalledTimes(1);
+
+    st.resume();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.search).toHaveBeenCalledTimes(2);
+    expect(inbox.search.mock.calls[1][1]).toBe('database');
+    expect(st.getState().results?.id).toBe(inbox.search.mock.calls[1][0]);
+  });
+
+  it('resume() after a finished search does not search again, over two close and reopen cycles', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    for (let i = 0; i < 2; i++) {
+      st.stop(); // the previous stop() bumped state.id, so the finished results' id no longer matches it
+      st.resume();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(inbox.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('a search after stop() still merges its events', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    st.stop();
+    st.refresh();
+    await vi.advanceTimersByTimeAsync(0);
+    const m = inbox.search.mock.calls[1][0] as number;
+    emit({ id: m, machine: 'local', hits: [hit('s2', 'late')], removedHits: 0, status: { state: 'done', n: 1 } });
+    expect(st.getState().results?.groups.map((g) => g.sessionId).sort()).toEqual(['s1', 's2']);
+  });
+
+  it('stop() while the previous search is being cancelled: the new search is never sent', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    let release!: () => void;
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    inbox.cancelSearch.mockImplementationOnce(() => new Promise<void>((r) => { release = r; }));
+    st.setQuery('database');
+    await vi.advanceTimersByTimeAsync(150); // search() is now awaiting cancelSearch(id - 1)
+    st.stop();
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(inbox.search).toHaveBeenCalledTimes(1);
+  });
+
+  it('expandMore shows the whole group and selects its first new hit', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    inbox.search.mockImplementationOnce(async (id: number): Promise<SearchResults> => ({
+      id, groups: [{ sessionId: 's1', machine: 'local', removed: false, best: 1, latest: 1, hits: ['a', 'b', 'c', 'd', 'e'].map((k) => hit('s1', k)) }],
+      removedHits: 0, capped: false, machines: {},
+    }));
+    st.setQuery('migration');
+    await vi.advanceTimersByTimeAsync(150);
+    const more = st.rows(st.getState().results!, st.getState().expanded, 'full').find((r) => r.type === 'more')!;
+    expect(more.key).toBe('more-s1');
+    st.setSel(more.key);
+    st.expandMore('s1', 'full');
+    expect(st.getState().sel).toBe('d');
+    expect(st.rows(st.getState().results!, st.getState().expanded, 'full').some((r) => r.type === 'more')).toBe(false);
   });
 });

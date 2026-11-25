@@ -16,11 +16,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { startHarness } from '../integration/harness/container';
+import { killTmux, sweepTmux, tmuxSocket } from '../tmux-sweep';
 
 const run = promisify(execFile);
 const REPO = path.resolve(import.meta.dirname, '../..');
 const STUBS = path.join(REPO, 'tests/stubs');
-const STUB = path.join(STUBS, 'claude');
+export const STUB = path.join(STUBS, 'claude');
+// The test PATH: the stubs first, and no folder that holds any other `claude` (the real one is in ~/.local/bin), so
+// nothing the app or a pane runs can reach a real Claude Code.
+export const TEST_PATH = [STUBS, ...(process.env.PATH ?? '').split(':')
+  .filter((d) => d && d !== STUBS && !fs.existsSync(path.join(d, 'claude')))].join(':');
 const LAVISH_LIST = fs.readFileSync(path.join(REPO, 'tests/fixtures/lavish-list.txt'), 'utf8');
 const LAVISH_POLL = fs.readFileSync(path.join(REPO, 'tests/fixtures/lavish-poll.txt'), 'utf8');
 const LAVISH_FIXTURE_FILE = '/private/tmp/pa-fx/review.html';   // the captured review's path, swapped for ours
@@ -232,7 +237,8 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
   };
   writeAgents();
 
-  const socket = `switchboard-accept-${randomUUID().slice(0, 8)}`;
+  await sweepTmux();   // servers and sockets a crashed run left behind
+  const socket = tmuxSocket('switchboard-accept-');
   const tmuxArgs = ['-L', socket, '-f', '/dev/null'];
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
@@ -240,7 +246,8 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     env[k] = v;
   }
   Object.assign(env, {
-    PATH: `${STUBS}:${process.env.PATH ?? ''}`,
+    PATH: TEST_PATH,
+    SHELL: '/bin/sh',                         // tmux's default-shell: no zsh rc files in panes
     STUB_STATE: dirs.stub,
     SWITCHBOARD_DATA_DIR: dirs.data,
     SWITCHBOARD_PROJECTS_DIR: dirs.projects,
@@ -260,7 +267,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
 
   const tmux = async (...args: string[]) => (await run('tmux', [...tmuxArgs, ...args], { env })).stdout;
   // The server keeps the env above, so panes the app starts find the stub first on PATH.
-  await tmux('start-server', ';', 'set-option', '-g', 'exit-empty', 'off');
+  await tmux('start-server', ';', 'set-option', '-g', 'exit-empty', 'off', ';', 'set-option', '-g', 'default-shell', '/bin/sh');
 
   const loose: ChildProcess[] = [];
   // addSession's sessions, by name; remote ones run on testbox.
@@ -424,8 +431,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
       await box?.stop().catch(() => {});
       for (const s of servers) s.close();
       for (const c of loose) if (c.pid && c.exitCode === null) { try { process.kill(-c.pid, 'SIGTERM'); } catch { /* already gone */ } }
-      await tmux('kill-server').catch(() => {});
-      fs.rmSync(path.join(process.env.TMUX_TMPDIR ?? '/tmp', `tmux-${process.getuid!()}`, socket), { force: true });   // tmux leaves it behind
+      await killTmux(socket);
       fs.rmSync(root, { recursive: true, force: true });
     },
   };

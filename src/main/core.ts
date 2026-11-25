@@ -199,6 +199,7 @@ export class Core {
   private importing: Snapshot['importing'];
   private modelCheck: Promise<void> = Promise.resolve();
   private launched = new Map<string, { machine: MachineId; name: string; until: number }>(); // recently launched sessions for auto-open
+  private told = new Map<MachineId, Set<MachineState>>(); // the problems notified in each machine's current outage
   private kicks = new Map<MachineId, () => Promise<void>>(); // runs a remote machine's loop now
   private gaps = new Map<string, { n: number; ts: number }>(); // session -> messages read so far in a catch-up after an outage
   private keys: ReturnType<typeof loadKeybindings> = { bindings: DEFAULT_KEYBINDINGS, problems: [] };
@@ -723,6 +724,7 @@ export class Core {
     clearTimeout(this.timers.get(`machine:${id}`));
     this.timers.delete(`machine:${id}`);
     this.kicks.delete(id);
+    this.told.delete(id); // turned on again, a problem is news
     this.registries.get(id)?.stop();
     this.registries.delete(id);
     this.reviews.delete(id);
@@ -802,8 +804,14 @@ export class Core {
     // Followers stop with the connection; when it's back they carry on from the stored offsets, as a gap.
     if (m.state !== 'connected') this.registries.get(m.id)?.stop(true);
     else void this.kicks.get(m.id)?.();
+    // One notification per problem per outage: flapping between unreachable and signed-out doesn't repeat them.
+    const told = this.told.get(m.id) ?? this.told.set(m.id, new Set()).get(m.id)!;
+    if (m.state === 'connected') told.clear();
     const problem = MACHINE_PROBLEM[m.state]?.(m);
-    if (problem) this.notify({ event: 'machine', sessionId: null, askId: null, title: m.label, body: problem, options: [] });
+    if (problem && !told.has(m.state)) {
+      told.add(m.state);
+      this.notify({ event: 'machine', sessionId: null, askId: null, title: m.label, body: problem, options: [] });
+    }
     this.changed();
   }
 

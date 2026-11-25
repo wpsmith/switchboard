@@ -1,6 +1,7 @@
 // Which view the main pane shows, plus the latest Snapshot every view reads. Views register themselves
 // (views/*.ts, loaded by main.ts), so adding a view never touches main.ts (Ruling 4).
 import type { Machine, MachineState, Session, Snapshot } from '../shared/types';
+import { stop as stopSearch } from './search/state';
 
 export type View =
   | { kind: 'session'; id: string; tab: 'thread' | string }
@@ -15,7 +16,8 @@ export type View =
   | { kind: 'signin'; machine: string }
   | { kind: 'claude'; path?: string; project?: string }
   | { kind: 'keys' }
-  | { kind: 'home' }; // the home pane: Home, Overview or Focus (home feed spec 5.1)
+  | { kind: 'home' } // the home pane: Home, Overview or Focus (home feed spec 5.1)
+  | { kind: 'search' }; // the Search view (search spec 5.1)
 
 type Render = (root: HTMLElement, v: View) => void;
 
@@ -53,14 +55,19 @@ export function guardLeave(fn: ((next: View) => boolean) | null): void {
 
 /**
  * A settings screen opens the modal on it, unless `inMain`: the hook offer at launch shows in the main pane, so the
- * window stays usable. Any other view goes to the main pane and closes the modal.
+ * window stays usable. Any other view goes to the main pane and closes the modal. `preview`: the search sidebar's
+ * preview of a session, which doesn't mark it seen (ruling R1) until endPreview(); any other move to a view opens it.
  */
-export function navigate(v: View, inMain = false): void {
+export function navigate(v: View, inMain = false, preview = false): void {
   if (guard && !guard(v)) return;
   if (isSettings(v.kind) && !inMain) settings = v;
   else {
     settings = null;
+    // Leaving the Search view, by any way, stops its search (spec 5.11); a sidebar preview isn't leaving it: that
+    // search is the sidebar's own
+    if (view?.kind === 'search' && v.kind !== 'search' && !preview) stopSearch();
     view = v;
+    previewed = preview && v.kind === 'session' ? v.id : null;
   }
   refresh();
   tellViewing();
@@ -83,10 +90,20 @@ export function leaveSettings(): void {
 // Core needs to know whose thread is on screen: an update you're looking at gets no panel (Ruling 26).
 let focused = document.hasFocus();
 let told: string | null | undefined;
+let previewed: string | null = null;
+
+/** The session the main pane previews (search sidebar), or null. */
+export const previewing = (): string | null => previewed;
+
+/** The previewed session is opened now: Core hears it's on screen. */
+export function endPreview(): void {
+  previewed = null;
+  tellViewing();
+}
 
 function tellViewing(): void {
   const looking = focused && document.visibilityState === 'visible' && !settings && view?.kind === 'session' && view.tab === 'thread';
-  const id = looking && view?.kind === 'session' ? view.id : null;
+  const id = looking && view?.kind === 'session' && view.id !== previewed ? view.id : null;
   if (id === told) return;
   told = id;
   void window.inbox.setViewing(id).catch(console.error);

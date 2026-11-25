@@ -1,12 +1,14 @@
 // Renders search results as HTML
 import type { SearchResults, SearchGroup, SearchHit, SearchFilters, MachineSearch } from '../../shared/search.js';
 import type { SearchForm, Row, SearchState } from './state.js';
-import type { MachineId, Snapshot } from '../../shared/types.js';
+import type { MachineId, Session, Snapshot } from '../../shared/types.js';
 import { ROLE_WORDS } from '../../shared/search.js';
 import { esc } from '../format.js';
 import { hhmm } from '../format.js';
-import { rows as buildRows } from './state.js';
+import { rows as buildRows, recent, getState, setFilters } from './state.js';
+import { DEFAULT_FILTERS } from '../../shared/search.js';
 import { restoreAgent } from '../views/trash.js';
+import { where } from '../views/sidebar.js';
 
 const SNIPPET_LENGTHS: Record<SearchForm, number> = {
   full: 160,
@@ -50,12 +52,14 @@ function renderSnippet(hit: SearchHit, maxLen: number): string {
   return html;
 }
 
-export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot): string {
+// Renders search results as count + mstrip + rows. Caller must provide role="listbox" container.
+// `seeAll`: the overlay's "See all" row (full form); the Search view passes false.
+export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot, seeAll = form === 'full'): string {
   if (!st.results) {
-    return renderEmpty(st);
+    return renderEmpty(st, form);
   }
 
-  const allRows = buildRows(st.results, st.expanded, form);
+  const allRows = buildRows(st.results, st.expanded, form, seeAll);
   const snippetLen = SNIPPET_LENGTHS[form];
 
   let html = '';
@@ -70,16 +74,14 @@ export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot)
     html += renderMachineStrip(st.results.machines, snap);
   }
 
-  // Results list
-  html += `<div class="pal-list" role="listbox" aria-label="Search results">`;
-
+  // Results rows (no wrapper div, caller provides the container)
   for (let i = 0; i < allRows.length; i++) {
     const row = allRows[i];
     const isSelected = row.key === st.sel;
 
     if (row.type === 'see-all') {
       const total = st.results.groups.reduce((sum, g) => sum + g.hits.length, 0);
-      html += `<div class="rrow seeall" role="option" id="r-${i}" aria-selected="${isSelected}">`;
+      html += `<div class="rrow seeall" role="option" id="r-${i}" aria-selected="${isSelected}" data-key="see-all">`;
       html += `<span>See all ${total} results in Search view</span>`;
       html += `<kbd>⌘↵</kbd>`;
       html += `</div>`;
@@ -93,30 +95,26 @@ export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot)
       html += renderHitRow(hit, group, snippetLen, isSelected, i);
     } else if (row.type === 'more') {
       const group = st.results.groups[row.groupIdx];
-      html += `<button class="more" role="option" id="r-${i}" aria-selected="${isSelected}" data-expand="${esc(group.sessionId)}">${row.remaining} more in ${esc(getSessionName(group.sessionId, snap))}</button>`;
+      html += `<button class="more" role="option" id="r-${i}" aria-selected="${isSelected}" data-key="${esc(row.key)}" data-expand="${esc(group.sessionId)}">${row.remaining} more in ${esc(getSessionName(group.sessionId, snap))}</button>`;
     }
   }
-
-  html += `</div>`;
 
   return html;
 }
 
-function renderEmpty(st: SearchState): string {
+function renderEmpty(st: SearchState, form: SearchForm): string {
   if (!st.query.trim()) {
-    // Show recent searches and tips
-    const recentList = st.origin === 'sidebar' ? [] : []; // Will be populated from state.recent()
+    // Recent searches (the overlay and the Search view; the sidebar has its own "Recent:" line), then the tips
+    const recentList = form === 'full' ? recent() : [];
     let html = `<div class="empty">`;
 
     if (recentList.length > 0) {
       html += `<h4>Recent searches</h4>`;
       html += `<div class="recent">`;
       for (const q of recentList) {
-        html += `<button data-recent="${esc(q)}">${esc(q)}</button>`;
+        html += `<button type="button" data-recent="${esc(q)}">${esc(q)}</button>`;
       }
       html += `</div>`;
-    } else {
-      html += `<h4>Recent:</h4>`;
     }
 
     html += `<ul>`;
@@ -135,7 +133,7 @@ function renderNoMatches(st: SearchState): string {
   const hasFilters = !isDefaultFilters(st.filters);
 
   let html = `<div class="none">`;
-  html += `<b>No matches for "${esc(st.query)}"</b>`;
+  html += `<b>No matches for “${esc(st.query)}”</b>`;
 
   if (hasFilters) {
     html += `<p>Filters are on.</p>`;
@@ -171,7 +169,7 @@ function renderCount(results: SearchResults): string {
   html += `${totalHits} matches in ${sessionCount} ${sessionCount === 1 ? 'session' : 'sessions'}`;
 
   if (results.removedHits > 0) {
-    html += ` · <button data-toggle-removed>+${results.removedHits} in removed sessions</button>`;
+    html += ` · <button class="linkbtn" data-toggle-removed>+${results.removedHits} in removed sessions</button>`;
   }
 
   if (results.capped) {
@@ -227,12 +225,8 @@ function renderGroupHead(group: SearchGroup, session: any, snap: Snapshot): stri
 
   let html = `<div class="rhead">`;
 
-  // Icon
-  if (isRemote) {
-    html += `<span class="where remote" role="img" aria-label="Remote"></span>`;
-  } else {
-    html += `<span class="where" role="img" aria-label="Local"></span>`;
-  }
+  // The sidebar's local/remote icon (spec 5.5)
+  html += where(session ?? ({ machine: group.machine } as Session), machineLabel);
 
   html += `<span class="name">${esc(name)}</span>`;
 
@@ -260,7 +254,7 @@ function renderHitRow(hit: SearchHit, group: SearchGroup, snippetLen: number, is
   const roleWord = ROLE_WORDS[hit.role];
   const time = hhmm(hit.ts);
 
-  let html = `<div class="rrow ${isTx ? 'tx' : ''}" role="option" id="r-${idx}" aria-selected="${isSelected}" data-hit="${esc(hit.key)}">`;
+  let html = `<div class="rrow ${isTx ? 'tx' : ''}" role="option" id="r-${idx}" aria-selected="${isSelected}" data-key="${esc(hit.key)}" data-hit="${esc(hit.key)}">`;
 
   html += `<div class="meta">`;
   html += `<span class="kind ${hit.source === 'message' ? 'msg' : 'tx'}">${hit.source === 'message' ? 'message' : 'transcript'}</span>`;
@@ -345,7 +339,7 @@ export function filterRow(
   return html;
 }
 
-function isDefaultFilters(filters: SearchFilters): boolean {
+export function isDefaultFilters(filters: SearchFilters): boolean {
   return (
     filters.machine === 'all' &&
     filters.where === 'all' &&
@@ -357,7 +351,7 @@ function isDefaultFilters(filters: SearchFilters): boolean {
   );
 }
 
-function getMachineLabel(id: MachineId, snap: Snapshot): string {
+export function getMachineLabel(id: MachineId, snap: Snapshot): string {
   if (id === 'local') return 'This Mac';
   const machine = snap.machines.find(m => m.id === id);
   return machine?.label ?? id;
@@ -371,4 +365,44 @@ function getSessionName(id: string, snap: Snapshot): string {
 export function handleRestore(target: HTMLElement): void {
   const id = target.getAttribute('data-restore');
   if (id) restoreAgent(id);
+}
+
+/** A selector that finds the same filter control after the row is rebuilt. */
+function controlOf(el: Element | null): string | null {
+  if (!(el instanceof HTMLElement)) return null;
+  if (el.dataset.filter) return `[data-filter="${el.dataset.filter}"]`;
+  if (el.dataset.where) return `[data-where="${el.dataset.where}"]`;
+  return null;
+}
+
+/** Puts the filter row `html` right after `anchor`, in place of the one there, keeping focus on the same control. */
+export function replaceFilters(anchor: Element, html: string): void {
+  const old = anchor.nextElementSibling?.classList.contains('filters') ? anchor.nextElementSibling : null;
+  const focused = old?.contains(document.activeElement) ? controlOf(document.activeElement) : null;
+  old?.remove();
+  anchor.insertAdjacentHTML('afterend', html);
+  if (focused) anchor.parentElement?.querySelector<HTMLElement>(`.filters ${focused}`)?.focus();
+}
+
+/** A click on the filter row or on the results' filter buttons (Clear filters, include removed): applies it. */
+export function filterClick(target: HTMLElement): void {
+  const whereBtn = target.closest<HTMLElement>('[data-where]');
+  if (whereBtn) return setFilters({ where: whereBtn.dataset.where as SearchFilters['where'] });
+  if (target instanceof HTMLInputElement && target.type === 'checkbox') {
+    if (target.dataset.filter === 'messages') setFilters({ messages: target.checked });
+    else if (target.dataset.filter === 'removed') setFilters({ removed: target.checked });
+    return;
+  }
+  if (target.dataset.clearFilters !== undefined) return setFilters({ ...DEFAULT_FILTERS });
+  // Restore buttons ([data-restore]) are trash.ts's window click listener's (agent.restore); the Snapshot that
+  // follows runs the search again.
+  if (target.dataset.includeRemoved !== undefined) return setFilters({ removed: true });
+  if (target.dataset.toggleRemoved !== undefined) setFilters({ removed: !getState().filters.removed });
+}
+
+/** The filter row's selects report their new value on change, not click. */
+export function filterChange(target: HTMLElement): void {
+  if (!(target instanceof HTMLSelectElement)) return;
+  if (target.dataset.filter === 'machine') setFilters({ machine: target.value });
+  else if (target.dataset.filter === 'since') setFilters({ since: target.value as SearchFilters['since'] });
 }
