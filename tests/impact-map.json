@@ -29,6 +29,7 @@
     { "files": ["src/renderer/views/appearance.ts", "src/renderer/views/settings-modal.ts", "src/shared/appearance.ts", "build/logo-mark.svg"], "e2e": ["tests/e2e/appearance-screen.spec.ts", "tests/e2e/appearance-editor.spec.ts"] },
     { "files": ["src/renderer/views/appearance-editor.ts", "src/renderer/colour.ts", "src/renderer/palette-json.ts"], "e2e": ["tests/e2e/appearance-editor.spec.ts"] },
     { "files": ["src/shared/outcome.ts"], "e2e": ["tests/e2e/home-permission-outcome.spec.ts"] },
+    { "files": ["src/shared/status.ts"], "unit": ["tests/unit/shared/status.test.ts"] },
     {
       "files": ["src/renderer/home/**", "src/renderer/views/home.ts"],
       "e2e": ["tests/e2e/home-*.spec.ts"], "accept": ["tests/acceptance/home-feed.accept.spec.ts"]
@@ -103,6 +104,10 @@
     {
       "files": ["src/main/asks/**"],
       "accept": ["tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage2.accept.spec.ts", "tests/acceptance/stage3.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts", "tests/acceptance/home-feed.accept.spec.ts", "tests/acceptance/stage5-cli.accept.spec.ts"]
+    },
+    {
+      "files": ["src/main/status/facts.ts"],
+      "unit": ["tests/unit/status/facts.test.ts"]
     },
     {
       "files": ["src/renderer/views/signin-dialog.ts"],
