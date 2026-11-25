@@ -45,6 +45,11 @@ export interface InboxApi {
   cancelResend(id: string): Promise<string | null>;
   /** Send again: a given-up held message, sent now as a new send. */
   sendAgain(id: string): Promise<SendResult>;
+  /**
+   * Shows the agent context menu at the cursor (ask-for-status spec 5.5): Open, Ask for status, Show in terminal,
+   * Mute, Remove. Items run commands through the registry.
+   */
+  showAgentMenu(sessionId: string): Promise<void>;
   markHandled(askId: string): Promise<void>;
   reopen(askId: string): Promise<void>;
   toggleTodo(itemId: string): Promise<void>;
@@ -165,6 +170,7 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   askStatus: 'inbox:askStatus',
   cancelResend: 'inbox:cancelResend',
   sendAgain: 'inbox:sendAgain',
+  showAgentMenu: 'inbox:showAgentMenu',
   markHandled: 'inbox:markHandled',
   reopen: 'inbox:reopen',
   toggleTodo: 'inbox:toggleTodo',

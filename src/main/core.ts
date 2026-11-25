@@ -311,6 +311,7 @@ export class Core {
       },
       answerOption: (askId, i) => this.answerOption(askId, i),
       askStatus: (id, opts) => this.askStatus(id, opts ?? {}),
+      showAgentMenu: async () => { /* handled in ipc-handlers with window context */ },
       markHandled: async (id) => this.updateAsk(id, markHandled),
       reopen: async (id) => this.updateAsk(id, reopen),
       setMuted: async (id, muted) => {

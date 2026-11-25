@@ -2,7 +2,7 @@
 import type { Ask, ConfigProblem, Machine, MachineId, Session, Snapshot } from '../../shared/types';
 import { ago, agoShort, clock, esc, minsSince } from '../format';
 import { stripMarkdown } from '../markdown';
-import { currentView, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
+import { currentView, machineOf, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
 import { flashAsk } from './pins';
 import { savedAnswers } from './saved';
 import { flashAt } from './thread';
@@ -12,6 +12,8 @@ import { agentOrder, removed, swipeRow, trashRows, undoNote } from './trash';
 import { execute } from '../commands';
 import { cliNoteHtml } from './all-settings';
 import { sideResults } from '../search/sidebar-field';
+import { askIcon, ASKI } from './status';
+import { statusChoice } from '../../shared/status';
 
 let cliDismissed: string | null = null; // the install note's text the user dismissed: hidden until a new note comes
 
@@ -217,10 +219,18 @@ export function renderSidebar(root: HTMLElement): void {
         const sel = v?.kind === 'session' && v.id === s.id;
         const oldest = asks.find((a) => a.sessionId === s.id);
         const n = unreadCount(s, sel && v.tab === 'thread');
-        const end = oldest ? askEnd(oldest) : n ? `<span class="unread">${n}</span>` : `<span class="when">${agoShort(minsSince(s.lastActivity))}</span>`;
-        return swipeRow(s, `<button class="item compact ${sel ? 'sel' : ''}" data-go="${esc(s.id)}">
+        // Pending agents show the ask icon in place of time (spec 5.5); otherwise time shows and the icon appears on hover
+        const reuseMin = snap.settings.status?.reuseWithinMin ?? 5;
+        const c = statusChoice(snap.statusFacts?.[s.id], s, M, Date.now(), reuseMin);
+        const isPending = c.kind === 'pending';
+        const hhmm = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+        const pendingMark = isPending ? `<span class="askedmark" title="Asked for status at ${hhmm(c.askedAt)}; waiting for the reply">${ASKI(13)}</span>` : '';
+        const end = oldest ? askEnd(oldest) : n ? `<span class="unread">${n}</span>` : pendingMark || `<span class="when">${agoShort(minsSince(s.lastActivity))}</span>`;
+        const rowBtn = `<button class="item compact ${sel ? 'sel' : ''}" data-go="${esc(s.id)}">
         <span class="top"><span class="dot ${dotClass(s)}"></span>${where(s, M.label)}<span class="name ${n || oldest ? '' : 'dim'}">${esc(s.name)}</span><span class="end">${end}</span></span>
-      </button>`);
+      </button>`;
+        const icon = askIcon(s, 'row'); // hover icon: always present as sibling, shown on hover/focus
+        return swipeRow(s, rowBtn + icon);
       })
       .join(''));
   }
@@ -275,4 +285,13 @@ document.addEventListener('click', (e) => {
     if (b.dataset.msg) flashAt({ sessionId: b.dataset.go, id: b.dataset.msg });
     navigate({ kind: 'session', id: b.dataset.go, tab: b.dataset.rv ?? 'thread' });
   }
+});
+
+document.addEventListener('contextmenu', (e) => {
+  // Right-click on a sidebar row: show the agent menu (ask-for-status spec 5.5)
+  const row = (e.target as Element).closest<HTMLElement>('.swipe[data-swipe]');
+  if (!row) return;
+  e.preventDefault();
+  const id = row.dataset.swipe;
+  if (id) void window.inbox.showAgentMenu(id);
 });

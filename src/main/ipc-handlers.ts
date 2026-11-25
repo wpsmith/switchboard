@@ -1,12 +1,33 @@
-import { BrowserWindow, ipcMain } from 'electron';
+import { BrowserWindow, ipcMain, Menu } from 'electron';
 import { CHANNELS, CLAUDE_CHANNELS, CLAUDE_EVENT_CHANNEL, NAVIGATE_CHANNEL, RUN_COMMAND_CHANNEL, type ClaudeEvent, type CoreApi, type NavigateTo } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
 import type { ClaudeSettingsService } from './claude-settings/service';
+import { agentMenu } from './menu';
 
 /** Answers every InboxApi channel from `api`, and pushes each new Snapshot and search event to every window. */
 export function registerIpc(api: CoreApi): void {
   for (const k of Object.keys(CHANNELS) as (keyof CoreApi)[]) {
     if (k === 'onSnapshot' || k === 'onSearchEvent') continue;
+    if (k === 'showAgentMenu') {
+      // Special handling: needs window context to popup the menu (ask-for-status spec 5.5)
+      ipcMain.handle(CHANNELS.showAgentMenu, async (e, sessionId: string) => {
+        await api.showAgentMenu(sessionId); // Let FakeCore record the call
+        const win = BrowserWindow.fromWebContents(e.sender);
+        if (!win) return;
+        const snap = await api.getSnapshot();
+        const s = snap.sessions.find((x) => x.id === sessionId);
+        if (!s) return;
+        const m = snap.machines.find((x) => x.id === s.machine);
+        const reuseMin = snap.settings.status?.reuseWithinMin ?? 5;
+        const menu = Menu.buildFromTemplate(
+          agentMenu(s, m, snap.asks, snap.statusFacts[sessionId], snap.resends, Date.now(), reuseMin, (id, args) =>
+            void api.executeCommand(id, args)
+          )
+        );
+        menu.popup({ window: win });
+      });
+      continue;
+    }
     const f = api[k] as (...a: unknown[]) => unknown;
     ipcMain.handle(CHANNELS[k], (_e, ...args: unknown[]) => f(...args));
   }

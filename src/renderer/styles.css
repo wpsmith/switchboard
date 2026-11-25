@@ -1253,4 +1253,11 @@ dialog.stdlg { width: 560px; }
 .arow .pv .txt { display: block; font-size: 12.5px; }
 .arow .pv .warn { font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
 .arow .pv .warn:empty { display: none; }
+/* Sidebar row ask icon (ask-for-status spec 5.5): appears on hover/focus, replaces time; always shown when pending. */
+.swipe .aski { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); visibility: hidden; z-index: 1; }
+.swipe:hover .aski, .swipe:has(.item:focus) .aski { visibility: visible; }
+.swipe:hover .end .when, .swipe:has(.item:focus) .end .when { opacity: 0; pointer-events: none; }
+.swipe.open .aski { display: none; }
+.askedmark { display: inline-flex; align-items: center; color: var(--teal); }
+.askedmark .aski { position: static; visibility: visible; transform: none; }
 /* end ask for status */
