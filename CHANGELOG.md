@@ -2,6 +2,15 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.61.0] - 2026-11-25
+
+### Fixed
+
+- **ssh:** No orphaned session-manager-plugin: SshRunner runs its own master, and ends each ssh's whole process group
+- **ssh:** Review follow-ups for the owned master
+- **ssh:** Masters end on will-quit too; a control folder per Switchboard; tests for each review point
+- **ssh:** The master uses ControlMaster=auto, so a socket a SIGKILLed master left can't block the host (review I3)
+
 ## [0.60.0] - 2026-11-25
 
 Maintenance only: no changes to the app.
