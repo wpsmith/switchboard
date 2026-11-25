@@ -154,6 +154,18 @@ describe('Updater', () => {
     expect(marker(prev)).toBe('old');
   });
 
+  test('a failed copy whose moved-back app has no readable version says so, and does not reopen it', async () => {
+    publish('0.2.0');
+    const { u } = updater();
+    await u.check();
+    stub('ditto', 'mkdir -p "$2" && echo partial > "$2/partial"; exit 1');
+    stub('plutil', 'echo "plutil: Could not extract value" >&2; exit 1'); // only the script's check reads it from here on
+    u.install('now'); // Restart now asks for a reopen, so not reopening is the check's doing
+    expect(await installLog()).toBe(`failed: the copy failed, and the app moved back to ${bundle} has no readable version\n`);
+    expect(marker(bundle)).toBe('old');
+    expect(fs.existsSync(path.join(root, 'opened'))).toBe(false);
+  });
+
   test('Later hides the offer until the next check, which offers it again without downloading twice', async () => {
     publish('0.2.0');
     const { u } = updater();
