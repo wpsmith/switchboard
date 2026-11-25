@@ -33,7 +33,7 @@ export interface TranscriptEntry {
 /** Claude Code's tool_result text when the user rejects a tool use at its permission prompt. */
 export const REJECTED_TEXT = "doesn't want to proceed with this tool use";
 
-function resultText(content: unknown): string {
+export function resultText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
   return content.map((b) => (b?.type === 'text' && typeof b.text === 'string' ? b.text : '')).join('\n');
