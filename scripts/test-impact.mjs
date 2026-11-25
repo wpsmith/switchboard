@@ -200,6 +200,8 @@ async function main(argv) {
     console.log(`\ntest-impact: ${name}: ${run.join(' ')}`);
     const r = spawnSync(run[0], run.slice(1), { cwd: ROOT, stdio: 'inherit', env });
     if (r.status !== 0) { failed = { name, code: r.status || 1 }; break; }
+    // From here on out/ is this run's own: tests that read it must not skip it as stale (tests/helpers/build-fresh.ts).
+    if (name === 'build') env.SB_BUILD_FRESH = '1';
   }
   const flaky = flakyReport(fs.readFileSync(flakyFile, 'utf8'));
   if (flaky.length) console.log(`\n${flaky.join('\n')}`);
