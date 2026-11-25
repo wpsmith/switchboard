@@ -114,10 +114,44 @@ describe('Updater', () => {
     stub('ditto', 'mkdir -p "$2" && echo partial > "$2/partial"; echo "ditto: copy failed" >&2; exit 1');
     u.installOnQuit();
     appProc.kill(); // the app exits
-    expect(await installLog()).toMatch(/^restored/m);
+    expect(await installLog()).toBe('ditto: copy failed\nrestored: the copy failed, so the previous app is back\n');
     expect(marker(bundle)).toBe('old');
     expect(fs.existsSync(path.join(bundle, 'partial'))).toBe(false);
+    expect(fs.readdirSync(path.dirname(bundle))).toEqual(['Switchboard.app']); // the half copy is gone too
     expect(fs.existsSync(path.join(root, 'opened'))).toBe(false);
+  });
+
+  test('a failed copy whose half copy cannot be deleted still puts the old app back, and the log says where it is', async () => {
+    publish('0.2.0');
+    const { u } = updater();
+    await u.check();
+    u.install('quit');
+    stub('ditto', 'mkdir -p "$2/Contents" && echo partial > "$2/partial"; exit 1');
+    // rm refuses only the half copy, the way a file it can't remove would stop it part way.
+    stub('rm', 'case "$*" in *.failed-*) echo "rm: Permission denied" >&2; exit 1;; esac; exec /bin/rm "$@"');
+    u.installOnQuit();
+    appProc.kill();
+    const log = await installLog();
+    const aside = fs.readdirSync(path.dirname(bundle)).find((n) => n.startsWith('Switchboard.app.failed-'))!;
+    expect(log).toBe(`rm: Permission denied\nrestored: the copy failed, so the previous app is back; the half copy at ${path.join(path.dirname(bundle), aside)} could not be deleted\n`);
+    expect(marker(bundle)).toBe('old');
+    expect(fs.existsSync(path.join(bundle, 'partial'))).toBe(false);
+    expect(fs.existsSync(path.join(path.dirname(bundle), aside, 'partial'))).toBe(true);
+  });
+
+  test('a failed copy whose previous app cannot be moved back says so, and leaves the previous app intact', async () => {
+    publish('0.2.0');
+    const { u } = updater();
+    await u.check();
+    u.install('quit');
+    stub('ditto', 'mkdir -p "$2" && echo partial > "$2/partial"; exit 1');
+    // mv refuses only the move back from previous.app.
+    stub('mv', 'case "$1" in */previous.app) echo "mv: Operation not permitted" >&2; exit 1;; esac; exec /bin/mv "$@"');
+    u.installOnQuit();
+    appProc.kill();
+    const prev = path.join(dataDir, 'updates/previous.app');
+    expect(await installLog()).toBe(`mv: Operation not permitted\nfailed: the copy failed and the previous app could not be moved back; it is at ${prev}\n`);
+    expect(marker(prev)).toBe('old');
   });
 
   test('Later hides the offer until the next check, which offers it again without downloading twice', async () => {

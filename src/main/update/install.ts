@@ -17,10 +17,27 @@ if ! mv "$app" "$prev"; then
   exit 1
 fi
 if ! ditto "$new" "$app"; then
-  rm -rf "$app"
-  mv "$prev" "$app"
+  # Move the half copy aside (atomic on the same volume) rather than deleting it in place: a delete that stops part way
+  # would leave a folder for the previous app to be moved into, not over.
+  aside="$app.failed-$$"
+  if [ -e "$app" ] && ! mv "$app" "$aside"; then
+    printf 'failed: the copy failed and the half copy at %s could not be moved aside; the previous app is at %s\n' "$app" "$prev"
+    exit 1
+  fi
+  if ! mv "$prev" "$app"; then
+    printf 'failed: the copy failed and the previous app could not be moved back; it is at %s\n' "$prev"
+    exit 1
+  fi
+  if ! plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist" >/dev/null 2>&1; then
+    printf 'failed: the copy failed, and the app moved back to %s has no readable version\n' "$app"
+    exit 1
+  fi
   [ "$reopen" = 1 ] && open "$app"
-  echo "restored: the copy failed, so the previous app is back"
+  if [ -e "$aside" ] && ! rm -rf "$aside"; then
+    printf 'restored: the copy failed, so the previous app is back; the half copy at %s could not be deleted\n' "$aside"
+  else
+    echo "restored: the copy failed, so the previous app is back"
+  fi
   exit 1
 fi
 [ "$reopen" = 1 ] && open "$app"
