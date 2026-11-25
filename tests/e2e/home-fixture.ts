@@ -1,12 +1,27 @@
 // The home feed's e2e fixture (plan Task 5): seven open asks, busy and idle agents, a remote and a muted one,
-// and feed entries now, earlier today and yesterday. Times are relative to `now`, so the groups always hold.
+// and feed entries now, earlier today and yesterday. Times are relative to `now` and its local midnight, so a `now`
+// just after midnight squeezes "earlier today" into a few minutes and the groups break: specs launch with launchHome.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
+import { launchFake, type FakeApp } from './app';
 import type { Ask, DeepPartial, FeedEntry, Machine, Review, SendResult, Session, Settings, Snapshot, ThreadItem } from '../../src/shared/types';
 
 const MIN = 60_000;
+
+/** One fixed afternoon for the fixture and the window's clock, so results never depend on when the suite runs. */
+export const HOME_NOW = new Date(2026, 10, 18, 15, 0).getTime();
+
+/** FakeCore on a homeFixture at `now` (HOME_NOW by default), with the window's clock started at the same instant. */
+export async function launchHome(o: Parameters<typeof homeFixture>[0] = {}): Promise<FakeApp> {
+  const now = o.now ?? HOME_NOW;
+  const f = await launchFake(homeFixture({ ...o, now }));
+  await f.window.clock.install({ time: now });
+  await f.window.reload();
+  await f.window.locator('html[data-keys-ready]').waitFor({ state: 'attached' }); // as launchFake: shortcuts wait for the bindings
+  return f;
+}
 const NAMES = ['api-7a', 'docs-91', 'eval-12', 'ingest-4c', 'infra-5e', 'song-7e', 'web-b8', 'old-3d'] as const;
 type Name = (typeof NAMES)[number];
 
