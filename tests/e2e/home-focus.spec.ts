@@ -1,8 +1,8 @@
 // Focus (home feed plan Task 8): one waiting item at a time, its context, the answer area, the queue strip,
 // receipts, Later, All clear, and Review Focus 1 and 3. MOCK: FakeCore stands in for Core (see ./app.ts).
 import { test, expect, type Page } from '@playwright/test';
-import { fakeCalls, launchFake, patchSnapshot, type FakeApp } from './app';
-import { homeFixture } from './home-fixture';
+import { fakeCalls, patchSnapshot, type FakeApp } from './app';
+import { HOME_NOW, homeFixture, launchHome } from './home-fixture';
 import type { Ask, Snapshot } from '../../src/shared/types';
 
 let f: FakeApp;
@@ -18,14 +18,8 @@ const pick = (w: Page, askId: string) => w.locator(`.queue .qc[data-ask="${askId
 
 const QUEUE = ['k-gpu', 'k-song', 'k-docs', 'k-ingest', 'k-infra', 'k-web', 'k-api'];
 
-// One fixed instant for the fixture and the window's clock: the fixture places "new" and "earlier today" by the
-// time of day, so with the real clock the context test failed from 07:28 to 08:00.
-const NOW = new Date(2026, 10, 18, 15, 0).getTime();
-
 async function openFocus(o: Parameters<typeof homeFixture>[0] = {}): Promise<Page> {
-  f = await launchFake(homeFixture({ now: NOW, ...o }));
-  await f.window.clock.install({ time: NOW });
-  await f.window.reload();
+  f = await launchHome(o);
   await expect(f.window.locator('.hpane .hhead')).toBeVisible();
   await f.window.keyboard.press('Meta+3');
   await expect(fcard(f.window)).toBeVisible();
@@ -157,7 +151,7 @@ test('a new ask joins the strip and never replaces the current one', async () =>
   await pick(w, 'k-infra');
   await expect.poll(() => current(w)).toBe('k-infra');
   const s = await snap(w);
-  const old: Ask = { ...s.asks.find((a) => a.id === 'k-song')!, id: 'k-new', since: NOW - 300 * 60_000, sessionId: 'eval-12', itemId: null };
+  const old: Ask = { ...s.asks.find((a) => a.id === 'k-song')!, id: 'k-new', since: HOME_NOW - 300 * 60_000, sessionId: 'eval-12', itemId: null };
   await patchSnapshot(f.app, { asks: [...s.asks, old] });
   await expect.poll(() => strip(w)).toEqual(['k-new', ...QUEUE.filter((x) => x !== 'k-infra')]);
   expect(await current(w)).toBe('k-infra');
@@ -172,7 +166,7 @@ test("Review Focus 1: a redraw keeps the composer's draft, caret and focus", asy
   await fcard(w).evaluate((e) => ((e as HTMLElement & { mark?: number }).mark = 1));
   // A new ask changes the strip, so the pane is rewritten, not skipped as unchanged.
   const s = await snap(w);
-  const ask: Ask = { ...s.asks.find((a) => a.id === 'k-song')!, id: 'k-new', since: NOW - 300 * 60_000, sessionId: 'eval-12', itemId: null };
+  const ask: Ask = { ...s.asks.find((a) => a.id === 'k-song')!, id: 'k-new', since: HOME_NOW - 300 * 60_000, sessionId: 'eval-12', itemId: null };
   await patchSnapshot(f.app, { asks: [...s.asks, ask] });
   await expect(w.locator('.queue .qc[data-ask="k-new"]')).toBeVisible();
   expect(await fcard(w).evaluate((e) => (e as HTMLElement & { mark?: number }).mark)).toBeUndefined();
@@ -185,7 +179,7 @@ test('Review Focus 3: the current ask closed elsewhere moves on with no banner',
   const w = await openFocus();
   await pick(w, 'k-infra');
   await expect.poll(() => current(w)).toBe('k-infra');
-  const asks = (await snap(w)).asks.map((a) => (a.id === 'k-infra' ? { ...a, state: 'answered-in-terminal' as const, closedAt: NOW } : a));
+  const asks = (await snap(w)).asks.map((a) => (a.id === 'k-infra' ? { ...a, state: 'answered-in-terminal' as const, closedAt: HOME_NOW } : a));
   await patchSnapshot(f.app, { asks });
   await expect.poll(() => current(w)).toBe('k-gpu');
   await expect(w.locator('.hpane .banner')).toHaveCount(0);

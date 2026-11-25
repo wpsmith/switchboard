@@ -1,8 +1,8 @@
 // Overview (home feed plan Task 7): the four tiles, their filters, the reset and narrow windows, and Review
 // Focus 5 (Running caps its list). MOCK: FakeCore stands in for Core (see ./app.ts).
 import { test, expect, type Page } from '@playwright/test';
-import { launchFake, patchSnapshot, type FakeApp } from './app';
-import { homeFixture } from './home-fixture';
+import { patchSnapshot, type FakeApp } from './app';
+import { HOME_NOW, homeFixture, launchHome } from './home-fixture';
 
 let f: FakeApp;
 test.afterEach(async () => f?.close());
@@ -10,8 +10,8 @@ test.afterEach(async () => f?.close());
 const hm = (w: Page, ts: number) => w.evaluate((t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), ts);
 const tile = (w: Page, k: string) => w.locator(`.tiles [data-tile="${k}"]`);
 
-async function openOverview(fixture = homeFixture()): Promise<Page> {
-  f = await launchFake(fixture);
+async function openOverview(o: Parameters<typeof homeFixture>[0] = {}): Promise<Page> {
+  f = await launchHome(o);
   const w = f.window;
   await expect(w.locator('.hpane .hhead')).toBeVisible();
   await w.keyboard.press('Meta+2');
@@ -120,8 +120,8 @@ test('narrow windows: every tile header is one line', async () => {
 });
 
 test('empty: nothing waiting, and nothing new since HH:MM', async () => {
-  const now = Date.now();
-  const w = await openOverview(homeFixture({ settings: { homeSeenAt: now } }));
+  const now = HOME_NOW;
+  const w = await openOverview({ settings: { homeSeenAt: now } });
   await patchSnapshot(f.app, { asks: [] });
   await expect(tile(w, 'waiting').locator('.big > span').first()).toHaveText('0');
   await expect(tile(w, 'waiting').locator('.big small')).toHaveText('nothing waiting');
