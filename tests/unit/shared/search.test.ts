@@ -244,6 +244,29 @@ describe('mergeEvent', () => {
     expect(merged.groups[1].sessionId).toBe('s2');
   });
 
+  it('keeps the rows above the selection in place: held groups keep their order, new hits go after their rows', () => {
+    const g = (sessionId: string, keys: [string, number][]) => ({
+      sessionId, machine: 'local', removed: false, best: Math.max(...keys.map(([, s]) => s)), latest: 1000,
+      hits: keys.map(([key, score]) => makeHit({ key, sessionId, score, ts: 1000 })),
+    });
+    const results = makeResults({ id: 1, groups: [g('s1', [['a', 5]]), g('s2', [['keep-me', 4]]), g('s3', [['c', 3]])] });
+    const event = makeEvent({ id: 1, hits: [makeHit({ key: 'a2', sessionId: 's1', score: 9 }), makeHit({ key: 'c2', sessionId: 's3', score: 9 })] });
+    const merged = mergeEvent(results, event, 'keep-me');
+    expect(merged.groups.map((x) => x.sessionId)).toEqual(['s1', 's2', 's3']);
+    expect(merged.groups[0].hits.map((h) => h.key)).toEqual(['a', 'a2']); // held: appended, not ranked above 'a'
+    expect(merged.groups[2].hits.map((h) => h.key)).toEqual(['c2', 'c']); // below the selection: ranked
+    // With nothing selected, everything ranks
+    const free = mergeEvent(makeResults({ id: 1, groups: [g('s1', [['a', 5]])] }), makeEvent({ id: 1, hits: [makeHit({ key: 'a2', sessionId: 's1', score: 9 })] }));
+    expect(free.groups[0].hits.map((h) => h.key)).toEqual(['a2', 'a']);
+  });
+
+  it("tags a new group of a removed session (Include removed on), as groupHits' are", () => {
+    const event = makeEvent({ id: 1, hits: [makeHit({ key: 'x', sessionId: 'gone' }), makeHit({ key: 'y', sessionId: 'here' })] });
+    const merged = mergeEvent(makeResults({ id: 1 }), event, undefined, (id) => id === 'gone');
+    expect(merged.groups.map((x) => [x.sessionId, x.removed])).toEqual(expect.arrayContaining([['gone', true], ['here', false]]));
+    expect(mergeEvent(makeResults({ id: 1 }), event).groups.every((x) => !x.removed)).toBe(true);
+  });
+
   it('adds up removed hits counts', () => {
     const results = makeResults({ id: 1, removedHits: 5 });
     const event = makeEvent({ id: 1, removedHits: 3 });

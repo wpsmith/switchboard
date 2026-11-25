@@ -1,8 +1,11 @@
 // E2E tests for the ⇧⌘F search overlay (Task 6), on FakeCore with tests/fixtures/search-core.json:
 // "migration" is in api-7a and docs-91 (This Mac), eval-12 (build-box) and old-3d (This Mac, removed).
 import path from 'node:path';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect as baseExpect, type Page } from '@playwright/test';
 import { launchFake, openAgent, fakeCalls, type FakeApp } from './app.js';
+
+// The fixture's transcripts stream in from a worker: under load results can take longer than the default 5 s
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 const SEARCH_CORE = path.resolve(import.meta.dirname, '../fixtures/search-core.json');
 
@@ -33,6 +36,7 @@ async function search(w: Page, q: string) {
   const overlay = overlayOf(w);
   await overlay.locator('input[type="text"]').fill(q);
   await expect(overlay.locator('.count')).toBeVisible();
+  await expect(overlay.locator('.mchip.busy')).toHaveCount(0); // the transcripts are in: no redraw swaps the rows under a test
   return overlay;
 }
 

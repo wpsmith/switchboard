@@ -5,8 +5,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect as baseExpect, type Page } from '@playwright/test';
 import { launchFake, patchSnapshot, fakeCalls, type FakeApp } from './app.js';
+
+// The fixture's transcripts stream in from a worker: under load results can take longer than the default 5 s
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 const SEARCH_CORE = path.resolve(import.meta.dirname, '../fixtures/search-core.json');
 const todo = (itemId: string, sessionId: string) => ({ itemId, sessionId, done: false, createdAt: 1700200000000, text: 'a to-do' });

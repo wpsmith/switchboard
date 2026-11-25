@@ -1,9 +1,9 @@
 // The thread's find state (search spec 5.6): opening a hit pages the thread to it, marks every match in the
 // session's hit items, and shows the find bar; ⌘G / ⇧⌘G step through the hits, Esc clears them.
-import type { SearchHit, SearchGroup } from '../../shared/search.js';
+import { ROLE_WORDS, type SearchHit, type SearchGroup } from '../../shared/search.js';
 import type { Session, ThreadItem } from '../../shared/types.js';
 import { matchText } from '../../shared/search-match.js';
-import { esc } from '../format.js';
+import { esc, hhmm } from '../format.js';
 import { endPreview, mainView, navigate, previewing, refresh } from '../router.js';
 import { flashAt } from '../views/thread.js';
 import { openSearchView } from './view.js';
@@ -21,7 +21,11 @@ export interface FindState {
 
 let find: FindState | null = null;
 
-const target = (h: SearchHit): void => flashAt({ sessionId: h.sessionId, id: h.source === 'message' ? h.itemId : undefined, ts: h.ts });
+/** The element a hit is drawn as: its message, or its transcript card. */
+const elId = (h: SearchHit | undefined): string | null => (h?.itemId ? `msg-${h.itemId}` : h?.source === 'transcript' ? `tx-${h.key}` : null);
+
+const target = (h: SearchHit): void =>
+  flashAt({ sessionId: h.sessionId, id: h.source === 'message' ? h.itemId : undefined, ts: h.ts, el: elId(h) ?? undefined });
 
 export function openHit(hit: SearchHit, group: SearchGroup, words: string[], from: FindState['from']): void {
   const hits = [...group.hits].sort((a, b) => a.ts - b.ts);
@@ -99,7 +103,7 @@ export function markThread(box: HTMLElement): void {
   const f = findState();
   if (!f) return;
   for (const h of f.hits) {
-    const el = h.itemId ? box.querySelector<HTMLElement>(`#msg-${CSS.escape(h.itemId)}`) : null;
+    const id = elId(h), el = id ? box.querySelector<HTMLElement>(`#${CSS.escape(id)}`) : null;
     const txt = el?.querySelector('.txt');
     if (!txt) continue;
     const walk = document.createTreeWalker(txt, NodeFilter.SHOW_TEXT);
@@ -111,7 +115,7 @@ export function markThread(box: HTMLElement): void {
 
 /** Outlines the current hit (`.hit-cur`) and no other; a class change only, so a selection stays. */
 export function markCurrent(box: HTMLElement): void {
-  const f = findState(), id = f?.hits[f.cur]?.itemId, cur = id ? `msg-${id}` : null;
+  const f = findState(), cur = elId(f?.hits[f.cur]);
   for (const el of box.querySelectorAll('.hit-cur')) if (el.id !== cur) el.classList.remove('hit-cur');
   if (cur) box.querySelector(`#${CSS.escape(cur)}`)?.classList.add('hit-cur');
 }
@@ -140,9 +144,28 @@ export function markText(n: Text, words: string[]): void {
   n.replaceWith(...out);
 }
 
-/** Transcript hits as cards among the items, by `ts` (Task 12). Stage 1 has no transcript hits: the items as they are. */
-export function cards(items: ThreadItem[]): ThreadItem[] {
-  return items;
+/**
+ * The loaded items with the find state's transcript hits among them, oldest first, each at its time (spec 5.6). A hit
+ * older than every loaded item waits for its page, unless the session's first item is loaded (`more` false).
+ */
+export function cards(items: ThreadItem[], more: boolean): (ThreadItem | SearchHit)[] {
+  const tx = findState()?.hits.filter((h) => h.source === 'transcript' && (!more || (!!items[0] && h.ts >= items[0].ts))) ?? [];
+  if (!tx.length) return items;
+  const out: (ThreadItem | SearchHit)[] = [];
+  let j = 0;
+  for (const i of items) {
+    while (j < tx.length && tx[j].ts < i.ts) out.push(tx[j++]);
+    out.push(i);
+  }
+  return [...out, ...tx.slice(j)];
+}
+
+/** A transcript hit's card (`.txcard`): render-only, with its snippet window, which markThread marks. */
+export function txCard(h: SearchHit): string {
+  const src = `From the transcript · ${ROLE_WORDS[h.role]} · ${h.file?.split('/').pop() ?? ''}:${h.line ?? ''} · ${hhmm(h.ts)}`;
+  const { text, before, after } = h.snippet;
+  return `<div class="m tx" id="${esc(elId(h)!)}"><div class="txcard srch"><span class="src">${esc(src)}</span>`
+    + `<div class="txt">${before ? '… ' : ''}${esc(text)}${after ? ' …' : ''}</div></div></div>`;
 }
 
 document.addEventListener('click', (e) => {

@@ -13,7 +13,7 @@ test.afterEach(async () => { await f?.close(); });
 
 test('window.inbox.getSnapshot() returns the FakeCore fixture', async () => {
   f = await launchFake();
-  expect(await f.window.evaluate(() => (window as unknown as { inbox: { getSnapshot(): Promise<unknown> } }).inbox.getSnapshot())).toEqual(SNAPSHOT);
+  expect(await f.window.evaluate(() => (window as unknown as { inbox: { getSnapshot(): Promise<unknown> } }).inbox.getSnapshot())).toEqual({ ...SNAPSHOT, transcriptSearch: true }); // SWITCHBOARD_TRANSCRIPTS=1 (R6)
 });
 
 test('window.inbox.search finds a stored message on FakeCore, typo and all (search spec 5.9)', async () => {

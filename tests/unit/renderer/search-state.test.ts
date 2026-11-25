@@ -318,6 +318,15 @@ describe('stop', () => {
     expect(after.filters.machine).toBe('all');
   });
 
+  it('a filter set while the typed query waits searches once, with both: the pending debounce goes', async () => {
+    const st = await import('../../../src/renderer/search/state.js');
+    st.setQuery('migration');
+    st.setFilters({ removed: true }); // before the 150 ms debounce
+    await vi.advanceTimersByTimeAsync(500);
+    expect(inbox.search).toHaveBeenCalledTimes(1);
+    expect(inbox.search.mock.calls[0].slice(1)).toEqual(['migration', expect.objectContaining({ removed: true })]);
+  });
+
   it('type, stop before the search runs, reopen: resume() searches the new query', async () => {
     const st = await import('../../../src/renderer/search/state.js');
     st.setQuery('migration');
