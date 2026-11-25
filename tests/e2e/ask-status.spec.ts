@@ -15,7 +15,7 @@ const NOW = new Date(2026, 10, 25, 14, 5).getTime();
 const ago = (m: number) => NOW - m * MIN;
 
 const DOCS_UPDATE = 'Docs review is **80%** done. Found 12 outdated sections; fixing the install page next.';
-const SW_UPDATE = 'Dispatch routes are merged. Nothing is blocking me.';
+const ST_UPDATE = 'Dispatch routes are merged. Nothing is blocking me.';
 
 function fixture(): string {
   const machines: Machine[] = [
@@ -53,12 +53,12 @@ function fixture(): string {
     return { itemId: u.id, ts: u.ts, text: u.text, asked: { itemId: q.id, ts: q.ts, text: q.text } };
   };
   const docs = exchange('docs-91', ago(5), ago(3), DOCS_UPDATE);
-  const sw = exchange('stretch-3f', ago(13), ago(11), SW_UPDATE);
+  const st = exchange('stretch-3f', ago(13), ago(11), ST_UPDATE);
   item('eval-runner-12', 'user', ago(1), DEFAULT_STATUS_PROMPT, { source: 'app', mark: 'status' });
   const statusFacts: Record<string, StatusFacts> = {
     'eval-runner-12': { pending: { ts: ago(1) }, since: 0 },
     'docs-91': { last: docs, since: 2, idleAt: ago(2) },
-    'stretch-3f': { last: sw, since: 0, idleAt: ago(10) }
+    'stretch-3f': { last: st, since: 0, idleAt: ago(10) }
   };
   const settings = { ...DEFAULT_SETTINGS, hooksOffered: true } as Settings;
   const snap: Snapshot & { threads: typeof threads; now: number } = {
