@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { launchAccept, STUB, type Accept } from './harness';
+import { launchAccept, STUB, STUB_READY_MS, type Accept } from './harness';
 
 const run = promisify(execFile);
 let acc: Accept;
@@ -43,13 +43,20 @@ test.describe('harness', () => {
   test('a bracketed paste plus Enter arrives as one message, byte for byte', async () => {
     const s = await acc.addSession('paste');
     const text = 'It\'s "quoted" $HOME `x`; rm -rf / && echo hi\nsecond line 🚀';
-    // The sender's steps (spec 6.5), with set-buffer in place of load-buffer's stdin: a bracketed paste, then Enter.
+    // The sender's steps (spec 6.5), with set-buffer in place of load-buffer's stdin: a bracketed paste, Enter once the
+    // pasted text shows in the input box, as the sender waits for it. The bash stub forks per message, so on a busy Mac
+    // each one can take seconds to arrive: the polls wait for the stub's own signs, up to the harness's ceiling.
+    const screen = () => acc.tmux('capture-pane', '-p', '-t', 'paste');
+    const waits = { timeout: STUB_READY_MS };
     await acc.tmux('set-buffer', '-b', 'accept', text);
     await acc.tmux('paste-buffer', '-p', '-d', '-b', 'accept', '-t', 'paste');
+    await expect.poll(screen, waits).toContain('  second line 🚀');
     await acc.tmux('send-keys', '-t', 'paste', 'Enter');
+    await expect.poll(() => s.received(), waits).toEqual([text]);
     await acc.tmux('send-keys', '-t', 'paste', '-l', 'use 2525');
+    await expect.poll(screen, waits).toContain('❯\u00a0use 2525');
     await acc.tmux('send-keys', '-t', 'paste', 'Enter');
-    await expect.poll(() => s.received()).toEqual([text, 'use 2525']);
+    await expect.poll(() => s.received(), waits).toEqual([text, 'use 2525']);
 
     // Each message also becomes a typed user line in the transcript, next to the harness's own lines.
     await s.say('Pass 3 is done.');
