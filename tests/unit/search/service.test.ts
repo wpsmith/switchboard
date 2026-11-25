@@ -122,6 +122,19 @@ describe('Search', () => {
     expect(events.map((e) => e.id)).toEqual([2]);
   });
 
+  test('an event emitted inside start is kept, and its n counts the stored hits on that machine too', () => {
+    const source: TranscriptSource = {
+      start(id, _w, _f, _m, emit) {
+        emit({ id, machine: 'local', hits: [], removedHits: 0, status: { state: 'searching', n: 1, done: 0, total: 3 } });
+        return { stop() {} };
+      }
+    };
+    const { repo, search, events } = setup([session('api-7a')], [machine('local')], source);
+    repo.addItems([item('m1', 'api-7a', NOW, 'The migration finished.')]);
+    search.run(1, 'migration', DEFAULT_FILTERS);
+    expect(events.map((e) => e.status)).toEqual([{ state: 'searching', n: 2, done: 0, total: 3 }]);
+  });
+
   test('around gives the item with the one before and after it', () => {
     const { repo, search } = setup([session('api-7a')], [machine('local')]);
     repo.addItems([item('x1', 'api-7a', 1, 'one'), item('x2', 'api-7a', 2, 'two'), item('x3', 'api-7a', 3, 'three'), item('x4', 'api-7a', 4, 'four')]);

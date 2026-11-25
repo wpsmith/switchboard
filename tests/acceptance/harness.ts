@@ -252,6 +252,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     SWITCHBOARD_CLAUDE_SETTINGS: claudeSettings,
     SWITCHBOARD_CLASSIFIER: 'off',            // never the real model (Ruling 11)
     SWITCHBOARD_BACKGROUND: '1',              // never take focus from the user's apps
+    SWITCHBOARD_TRANSCRIPTS: '1',             // transcript search's dark launch (R6; Task 12 removes it)
   });
 
   const tmux = async (...args: string[]) => (await run('tmux', [...tmuxArgs, ...args], { env })).stdout;
