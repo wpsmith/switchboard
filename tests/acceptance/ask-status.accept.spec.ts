@@ -12,6 +12,8 @@ test.beforeEach(async () => { acc = await launchAccept(); });
 test.afterEach(async () => { await acc?.close(); });
 
 const DETECT_MS = 15_000;
+/** A held prompt is resent on Core's next screen check (SCREEN_MS, 5 s): the receipt can take longer than that. */
+const RECEIPT_MS = 15_000;
 
 const feed = () => acc.window.evaluate(() => (window as unknown as { inbox: Inbox }).inbox.getFeed(0));
 const snapshot = () => acc.window.evaluate(() => (window as unknown as { inbox: Inbox }).inbox.getSnapshot());
@@ -40,7 +42,7 @@ test('the header icon asks, the reply is marked', async () => {
 
   // Check for receipt
   const receipt = acc.window.locator('.receipt', { hasText: 'Asked for status at' });
-  await expect(receipt).toBeVisible({ timeout: 5000 });
+  await expect(receipt).toBeVisible({ timeout: RECEIPT_MS });
 
   // Check for status request user message with tag
   const statusMsg = acc.window.locator('.m.me', { hasText: 'Status request' });
@@ -80,7 +82,7 @@ test('asking again within 5 minutes shows the update', async () => {
   const askIcon = acc.window.locator('.head .aski');
   await askIcon.click();
 
-  await expect(acc.window.locator('.receipt', { hasText: 'Asked for status at' })).toBeVisible({ timeout: 5000 });
+  await expect(acc.window.locator('.receipt', { hasText: 'Asked for status at' })).toBeVisible({ timeout: RECEIPT_MS });
   // As test 1: Claude replies only after it has read the prompt (its echo in the transcript)
   await expect(acc.window.locator('.m.me', { hasText: 'Status request' })).toBeVisible();
 
@@ -105,7 +107,7 @@ test('asking again within 5 minutes shows the update', async () => {
   await askAnyway.click();
 
   // Now there should be a second receipt with "(Ask anyway)"
-  await expect(acc.window.locator('.receipt', { hasText: '(Ask anyway)' })).toBeVisible({ timeout: 5000 });
+  await expect(acc.window.locator('.receipt', { hasText: '(Ask anyway)' })).toBeVisible({ timeout: RECEIPT_MS });
 });
 
 // Spec 5.9: "| `agent.askStatus` | Agent: Ask for Status | `agentOpen` | ⇧⌘U (`cmd+shift+u`) |"
@@ -125,5 +127,5 @@ test('⇧⌘U does the same as the icon', async () => {
 
   // Check for receipt
   const receipt = acc.window.locator('.receipt', { hasText: 'Asked for status at' });
-  await expect(receipt).toBeVisible({ timeout: 5000 });
+  await expect(receipt).toBeVisible({ timeout: RECEIPT_MS });
 });

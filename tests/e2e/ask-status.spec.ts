@@ -221,6 +221,8 @@ test('a status prompt held in the resend queue: the tooltip and the pending card
   await expect(card().locator('.rh')).toContainText('Waiting to ask');
   await expect(card().locator('.rwhy')).toHaveText(WAITING);
   await expect(card().locator('.rmore')).toHaveText(`Asked at ${hhmm(ago(1))}. It's typed when the input box is back; Ask anyway adds no second copy.`);
+  await expect(card()).toHaveAttribute('aria-label', 'Waiting to ask for status');
+  await expect(card().getByRole('button', { name: 'Show my question' })).toHaveCount(0); // nothing was typed yet
   const before = await w.locator('.msgs .m.me').count();
   await card().getByRole('button', { name: 'Ask anyway' }).click();
   await expect.poll(async () => (await askCalls()).length).toBe(2);

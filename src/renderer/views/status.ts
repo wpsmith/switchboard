@@ -52,6 +52,9 @@ export function reuseCard(s: Session, c: Shown, inDialog: boolean): string {
     `<div class="acts"><button type="button" class="chip pri" data-ask-anyway="${id}">${ASKI(13)}Ask anyway</button>${
       inDialog ? `<button type="button" class="chip" data-ask-open="${id}">Open thread</button>` : link
     }<span class="chint">${esc(nothingTyped(s))}</span></div>`;
+  if (c.kind === 'pending' && c.queued) { // nothing typed yet: no question to show
+    return `<section class="reuse pend"${live} aria-label="Waiting to ask for status">${top(ASKI(13))}${acts('')}</section>`;
+  }
   if (c.kind === 'pending') {
     return `<section class="reuse pend"${live} aria-label="Status request waiting for a reply">${top(ASKI(13))}${acts(`<button type="button" class="linkbtn" data-ask-question="${id}">Show my question</button>`)}</section>`;
   }
@@ -117,7 +120,8 @@ function openDialog(s: Session, c: Shown): void {
   document.querySelector<HTMLDialogElement>('dialog.stdlg')?.close();
   const d = document.createElement('dialog');
   d.className = 'dlg stdlg';
-  d.setAttribute('aria-label', c.kind === 'pending' ? `Status request to ${s.name}, waiting for a reply` : `Previous status update from ${s.name}`);
+  const label = c.kind !== 'pending' ? `Previous status update from ${s.name}` : c.queued ? `Waiting to ask ${s.name} for status` : `Status request to ${s.name}, waiting for a reply`;
+  d.setAttribute('aria-label', label);
   d.innerHTML = `<div class="dlgh"><b>${esc(s.name)}</b><span class="sp"></span><button type="button" class="x" data-ask-close aria-label="Close">×</button></div>${reuseCard(s, c, true)}`;
   d.addEventListener('close', () => d.remove());
   document.body.append(d);

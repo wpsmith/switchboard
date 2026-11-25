@@ -533,6 +533,52 @@ describe('Core: ask for status through the held-send queue', () => {
     expect(w.facts()?.pending).toEqual({ ts: at });
   });
 
+  test('Send again on a still-queued status prompt: its queued record goes with it, so a later cancel undoes pending', async () => {
+    const w = local({ screenMs: 30 });
+    await w.start();
+    await held(w);
+    const first = queued(w)[0].id;
+    w.clock.t += 60_000;
+    const again = await w.core.api.sendAgain(first); // the box still isn't showing: held and queued again
+    expect(again).toMatchObject({ ok: false, resend: expect.any(String) });
+    expect(queued(w).map((p) => p.id)).toEqual([(again as { resend: string }).resend]);
+    expect(w.facts()?.pending).toEqual({ ts: w.clock.t });
+    expect(await w.core.api.cancelResend((again as { resend: string }).resend)).toBe(DEFAULT_STATUS_PROMPT);
+    expect(w.facts()?.pending).toBeUndefined();
+  });
+
+  test('Send again on a given-up status prompt writes the status receipt and is pending until its reply', async () => {
+    const w = local({ screenMs: 30 });
+    await w.start();
+    await held(w);
+    w.once.push(screen('idle')); // gives up, as above
+    await until(() => queued(w)[0]?.state === 'gave-up');
+    w.setScreen('idle');
+    w.clock.t += 60_000;
+    expect(await w.core.api.sendAgain(queued(w)[0].id)).toMatchObject({ ok: true });
+    expect(w.receipts().map((i) => i.text)).toEqual([`Asked for status at ${hhmm(w.clock.t)} (Ask anyway). Typed into ${PANE}.${BUSY}`]);
+    expect(w.facts()?.pending).toEqual({ ts: w.clock.t });
+    w.type(DEFAULT_STATUS_PROMPT);
+    w.say('Done: the import.');
+    await until(() => w.item('Done: the import.')?.mark === 'update');
+    expect(w.facts()?.pending).toBeUndefined();
+  });
+
+  test("a queued prompt's own echo and reply, read while the queue is still typing it, leave it not pending", async () => {
+    const w = local({ screenMs: 30 });
+    await w.start();
+    await held(w);
+    w.slow.ms = 400;
+    w.setScreen('idle');
+    await until(() => w.calls.some((c) => c.includes('paste-buffer'))); // being typed
+    w.type(DEFAULT_STATUS_PROMPT);
+    w.say('Done: the export.');
+    await until(() => w.item('Done: the export.')?.mark === 'update');
+    await until(() => queued(w).length === 0);
+    await settle();
+    expect(w.facts()?.pending).toBeUndefined();
+  });
+
   test('a composer text worded as a status request is queued with the status flag, and marked from its echo', async () => {
     const w = local({ screenMs: 30 });
     await w.start();
