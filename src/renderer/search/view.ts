@@ -126,7 +126,7 @@ function paint(): void {
   const st = getState(), snap = snapshot();
   if (ui.input.value !== st.query) ui.input.value = st.query; // a recent search, or ⇧⌘F with a query
   const machines = snap.machines.map((m) => ({ id: m.id, label: m.label }));
-  const f = filterRow(st.filters, machines, { transcripts: !!snap.transcriptSearch }); // the Transcripts ticks: R6
+  const f = filterRow(st.filters, machines);
   if (f !== ui.filters) {
     replaceFilters(ui.head, f);
     ui.filters = f;

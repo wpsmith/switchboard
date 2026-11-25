@@ -15,7 +15,7 @@ import { launchPreview } from './launch/command';
 import { settingsFileNames } from './launch/settings-files';
 import { appState, deepMerge, FEED_MAX, Repo } from './store/repo';
 import { openDb } from './store/db';
-import { Search, transcriptsEnabled } from './search';
+import { Search } from './search';
 import { TranscriptSearch } from './search/transcripts';
 import { INSTALLED } from './cli/install';
 
@@ -87,7 +87,7 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * sessions and the `threads` items; removed sessions and offline machines come from the live Snapshot.
  * The fixture's optional `search.transcripts` (machine -> transcript lines) is served by the real TranscriptSearch,
  * through its worker, deduplication and session mapping: each machine's runner streams its lines as SEARCH_SH would,
- * after `delayMs`. Like Core, transcripts are searched only with SWITCHBOARD_TRANSCRIPTS=1 (dark launch, R6).
+ * after `delayMs`.
  * readConfigFile serves settings.json as the settings that differ from the defaults (or, until a form edit, the text
  * writeConfigFile last saved, comments and all), and keybindings.json as the bindings added after the defaults.
  */
@@ -116,7 +116,6 @@ export class FakeCore {
     cliConflicts: Record<string, string> = {},
     transcripts?: Record<MachineId, TranscriptLines>
   ) {
-    if (transcriptsEnabled()) this.snap = { ...snap, transcriptSearch: true };
     const started = Date.now();
     const now = (): number => (home.now ?? started) + Date.now() - started;
     registerClaudeCommands(this.commands);
@@ -280,7 +279,7 @@ export class FakeCore {
         this.emitter.on('snapshot', cb);
         return () => this.emitter.off('snapshot', cb);
       },
-      search: async (id, q, f) => search.run(id, q, transcriptsEnabled() ? f : { ...f, transcripts: false }),
+      search: async (id, q, f) => search.run(id, q, f),
       cancelSearch: async (id) => search.cancel(id),
       getAround: async (sid, itemId) => search.around(sid, itemId),
       onSearchEvent: (cb) => search.on('event', cb)

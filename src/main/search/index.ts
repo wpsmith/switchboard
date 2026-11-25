@@ -6,9 +6,6 @@ import { queryWords } from '../../shared/search-match';
 import type { Repo } from '../store/repo';
 import { MessageSearch } from './messages';
 
-/** Dark launch until Stage 2 is complete (Task 12 removes this): Core searches transcripts only with SWITCHBOARD_TRANSCRIPTS=1 (R6). */
-export const transcriptsEnabled = (): boolean => process.env.SWITCHBOARD_TRANSCRIPTS === '1';
-
 /** Transcript search on the given machines (TranscriptSearch, transcripts.ts); `emit` takes its events, `stop` ends them. */
 export interface TranscriptSource {
   start(id: number, words: string[], f: SearchFilters, machines: MachineId[], emit: (e: SearchEvent) => void): { stop(): void };
