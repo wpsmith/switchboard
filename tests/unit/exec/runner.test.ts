@@ -40,10 +40,12 @@ describe('ensureControlDir', () => {
 });
 
 describe('sshBaseArgs', () => {
+  // The master is SshRunner's own process; a call never becomes one, and nothing persists in the background.
   test('shares one connection, never prompts, and ends with the host', () => {
     const args = sshBaseArgs({ host: 'cutlass', controlDir: '/d' });
     const joined = args.join(' ');
-    for (const opt of ['BatchMode=yes', 'ConnectTimeout=10', 'ControlMaster=auto', 'ControlPath=/d/%C', 'ControlPersist=10m']) {
+    expect(joined).not.toContain('ControlPersist');
+    for (const opt of ['BatchMode=yes', 'ConnectTimeout=10', 'ControlMaster=no', 'ControlPath=/d/%C']) {
       expect(joined).toContain(`-o ${opt}`);
     }
     expect(args.at(-1)).toBe('cutlass');
@@ -62,7 +64,7 @@ describe('sshBaseArgs', () => {
     expect(joined).toContain('-o ServerAliveInterval=15');
     expect(joined).toContain('-o ServerAliveCountMax=2');
     // All Task 11 options must still be present
-    for (const opt of ['BatchMode=yes', 'ConnectTimeout=10', 'ControlMaster=auto', 'ControlPath=/d/%C', 'ControlPersist=10m']) {
+    for (const opt of ['BatchMode=yes', 'ConnectTimeout=10', 'ControlMaster=no', 'ControlPath=/d/%C']) {
       expect(joined).toContain(`-o ${opt}`);
     }
     // Still ends with the host
@@ -70,16 +72,7 @@ describe('sshBaseArgs', () => {
   });
 });
 
-describe('sshBaseArgs without a master', () => {
-  // With ControlPersist, ssh sends a ProxyCommand's stderr to /dev/null, which hides the SSM ExpiredToken error.
-  test('uses a running master, but never starts one, so a ProxyCommand error reaches stderr', () => {
-    const joined = sshBaseArgs({ host: 'cutlass', controlDir: '/d', master: false }).join(' ');
-    expect(joined).toContain('-o ControlMaster=no');
-    expect(joined).toContain('-o ControlPath=/d/%C');
-    expect(joined).not.toContain('ControlPersist');
-    expect(joined).not.toContain('ControlMaster=auto');
-  });
-
+describe('SshRunner.prober', () => {
   test("SshRunner.prober() runs on the same host that way", () => {
     const p = new SshRunner({ host: 'cutlass', controlDir: '/d' }).prober();
     expect(p.machine).toBe('cutlass');
@@ -89,12 +82,18 @@ describe('sshBaseArgs without a master', () => {
 // No subprocess: a recording local runner stands in for ssh. Spawning a fake ssh took 10 s and more per exec while the
 // whole suite ran, so the quoting test timed out on a busy Mac. Real ssh quoting is covered by remote.int.test.ts.
 describe('SshRunner', () => {
+  // `-O check` answers once the master (the one stream) is running; every other call echoes its remote command.
   const recorder = () => {
     const calls: { argv: string[]; timeoutMs?: number }[] = [];
+    let master = false;
     const local: CommandRunner = {
       machine: 'local',
-      run: async (argv, opts) => (calls.push({ argv, timeoutMs: opts?.timeoutMs }), { code: 0, stdout: argv.at(-1) ?? '', stderr: '' }),
-      stream: () => ({ stop() {}, done: Promise.resolve({ code: 0, stdout: '', stderr: '' }) })
+      run: async (argv, opts) => {
+        if (argv.includes('-O')) return { code: master ? 0 : 255, stdout: '', stderr: '' };
+        calls.push({ argv, timeoutMs: opts?.timeoutMs });
+        return { code: 0, stdout: argv.at(-1) ?? '', stderr: '' };
+      },
+      stream: () => ((master = true), { stop() {}, done: new Promise<never>(() => {}) })
     };
     return { calls, local };
   };
@@ -116,7 +115,7 @@ describe('SshRunner', () => {
     const runner = new SshRunner({ host: 'cutlass', controlDir: '/sb-timeout', local });
     await runner.run(['test']);
     await runner.run(['test'], { timeoutMs: 5000 });
-    expect(calls.map((c) => c.timeoutMs)).toEqual([30000, 30000, 5000]); // bringing the master up, then the two calls
+    expect(calls.map((c) => c.timeoutMs)).toEqual([30000, 5000]);
   });
 });
 
@@ -181,6 +180,21 @@ describe('LocalRunner', () => {
     const r = await s.done;
     expect(r.code).not.toBe(0);
     expect(Date.now() - t0).toBeLessThan(20_000); // the sleep holds stdout for 30 s; the rest is room for a busy Mac
+  });
+
+  // A proxy's child (session-manager-plugin under `aws ssm start-session`) outlives the ssh that started it.
+  const gone = (pid: number) => vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 10_000, interval: 50 });
+
+  test('reap: once a command exits, what it left in its group ends too', async () => {
+    const r = await new LocalRunner({ reap: true }).run(['sh', '-c', 'sleep 30 & echo $!'], { timeoutMs: 25_000 });
+    expect(r.code).toBe(0); // not a timeout: the child holding stdout was ended
+    await gone(Number(r.stdout));
+  });
+
+  test('a timeout ends the whole group, even when the command itself has already exited', async () => {
+    const r = await new LocalRunner().run(['sh', '-c', 'sleep 30 & echo $!'], { timeoutMs: 1000 });
+    expect(r.code).toBe(124);
+    await gone(Number(r.stdout));
   });
 
   test('tmuxPrefix goes after tmux on run and stream, and other commands are left alone', async () => {

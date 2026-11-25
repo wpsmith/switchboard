@@ -486,6 +486,7 @@ export class Core {
     for (const r of this.registries.values()) r.stop();
     await Promise.all([...this.queues.values(), this.modelCheck, this.reviewPoll.catch(() => {})]);
     await Promise.all([...this.reviews.values()].map((r) => r.close()));
+    for (const r of this.deps.runners.values()) if (r instanceof SshRunner) void r.close(); // each master, with its ProxyCommand
   }
 
   /**
@@ -747,7 +748,7 @@ export class Core {
   private hostOff(id: MachineId): void {
     const runner = this.deps.runners.get(id);
     void this.reviews.get(id)?.close(); // its review tunnels
-    if (runner instanceof SshRunner) void runner.close().catch(report); // else ControlPersist keeps the connection 10 minutes
+    if (runner instanceof SshRunner) void runner.close().catch(report); // its master, with its ProxyCommand
     const mon = this.monitor(id);
     if (mon) this.monitors.splice(this.monitors.indexOf(mon), 1);
     clearTimeout(this.timers.get(`machine:${id}`));

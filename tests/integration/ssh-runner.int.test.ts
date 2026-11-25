@@ -1,7 +1,9 @@
 // SshRunner against a real sshd in a Testcontainers container (tests/integration/harness).
-// No mocks in this file. The container also holds the MOCK `claude` and `lavish-axi` stand-ins
-// (spec 7), which these tests don't use.
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+// The container also holds the MOCK `claude` and `lavish-axi` stand-ins (spec 7), which these tests don't use.
+// MOCK, in the ProxyCommand tests only: a stub `aws` and `session-manager-plugin` stand in for `aws ssm start-session`.
+// As the real pair does, the stub aws starts the plugin and waits, and the plugin relays to sshd and then lives on.
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { SshRunner } from '../../src/main/exec/ssh';
@@ -19,6 +21,7 @@ describe('SshRunner over the harness', () => {
   }, 300_000);
 
   afterAll(async () => {
+    SshRunner.closeAll();
     await h?.stop();
     fs.rmSync(controlDir, { recursive: true, force: true });
   });
@@ -71,5 +74,45 @@ describe('SshRunner over the harness', () => {
     const r = await new SshRunner({ host: h.host, controlDir, configFile: h.configFile }).run(['sh', '-c', 'echo "$STUB_STATE"; command -v claude; command -v lavish-axi']);
     expect(r.stdout).toBe('/home/dev/.fake\n/usr/local/bin/claude\n/usr/local/bin/lavish-axi\n');
     expect(await h.exec(['claude', 'agents', '--json'])).toBe('[]\n');
+  });
+
+  // 185 session-manager-plugin processes were found orphaned under launchd: ssh hangs up only its ProxyCommand.
+  describe('through a ProxyCommand, as SSM hosts are reached', () => {
+    const stubs = fs.mkdtempSync('/tmp/sb-px-');
+    let cfg = '';
+    const left = () =>
+      execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(stubs));
+    const none = () => vi.waitFor(() => expect(left()).toEqual([]), { timeout: 15_000, interval: 200 });
+    const runner = (o: { master?: boolean } = {}) =>
+      new SshRunner({ host: 'proxied', controlDir: fs.mkdtempSync('/tmp/sb-ctl-'), configFile: cfg, ...o });
+
+    beforeAll(() => {
+      fs.writeFileSync(path.join(stubs, 'aws'), `#!/bin/sh\nexec 3<&0\n"${stubs}/session-manager-plugin" "$@" <&3 &\nwait\n`, { mode: 0o755 });
+      fs.writeFileSync(path.join(stubs, 'session-manager-plugin'), '#!/bin/sh\nnc 127.0.0.1 "$2"\nsleep 3600\n', { mode: 0o755 });
+      cfg = path.join(stubs, 'ssh_config');
+      const own = fs.readFileSync(h.configFile, 'utf8').replace(`Host ${h.host}`, 'Host proxied');
+      fs.writeFileSync(cfg, own.replace(/(\n  HostName .*\n)/, `$1  ProxyCommand ${stubs}/aws %h %p\n`));
+    });
+    afterAll(() => {
+      spawnSync('pkill', ['-f', stubs]); // whatever a failed test left
+      fs.rmSync(stubs, { recursive: true, force: true });
+    });
+
+    test('the master and its proxy run while the host is on, and end with it', async () => {
+      const r = runner();
+      expect(await r.run(['echo', 'hi'])).toMatchObject({ code: 0, stdout: 'hi\n' });
+      expect((await r.run(['true'])).code).toBe(0);
+      expect(left().length, 'one proxy, the master\'s').toBeGreaterThan(0);
+      await r.close();
+      await none();
+    }, 90_000);
+
+    test('probes with no master, and a call that times out, leave no proxy behind', async () => {
+      const p = runner({ master: false });
+      for (let i = 0; i < 3; i++) expect((await p.run(['true'], { timeoutMs: 30_000 })).code).toBe(0);
+      await none();
+      expect((await p.run(['sleep', '30'], { timeoutMs: 2000 })).code).toBe(124);
+      await none();
+    }, 180_000);
   });
 });

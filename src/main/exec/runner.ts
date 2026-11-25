@@ -10,11 +10,17 @@ export class LocalRunner implements CommandRunner {
   readonly machine: MachineId = 'local';
   private readonly env?: NodeJS.ProcessEnv;
   private readonly tmuxPrefix: string[];
+  private readonly reap: boolean;
 
-  /** tmuxPrefix (e.g. ['-L', 'switchboard-test-1']) goes right after `tmux` on every tmux call. */
-  constructor(opts?: { env?: NodeJS.ProcessEnv; tmuxPrefix?: string[] }) {
+  /**
+   * tmuxPrefix (e.g. ['-L', 'switchboard-test-1']) goes right after `tmux` on every tmux call. reap: when a command
+   * exits, end what it left in its process group. ssh needs it: it hangs up only its ProxyCommand (`aws ssm
+   * start-session`), whose own child, session-manager-plugin, would otherwise live on under launchd.
+   */
+  constructor(opts?: { env?: NodeJS.ProcessEnv; tmuxPrefix?: string[]; reap?: boolean }) {
     this.env = opts?.env;
     this.tmuxPrefix = opts?.tmuxPrefix ?? [];
+    this.reap = opts?.reap ?? false;
   }
 
   run(argv: string[], opts?: { input?: string | Uint8Array; timeoutMs?: number }): Promise<RunResult> {
@@ -49,20 +55,36 @@ export class LocalRunner implements CommandRunner {
     const stop = (): void => {
       if (killed) return;
       killed = true;
-      try {
-        if (child.pid !== undefined && child.exitCode === null) process.kill(-child.pid, 'SIGKILL');
-      } catch {
-        // already gone
-      }
+      // The whole group, even once the command itself has exited: what it started may still hold the pipes.
+      if (child.pid !== undefined) endGroup(child.pid);
       // An ssh ControlMaster holds the client's stdio fds in another session, so the pipes may never
       // close by themselves; 'close' fires once the child exits and these are destroyed.
       child.stdout.destroy();
       child.stderr.destroy();
     };
+    if (this.reap) child.on('exit', () => child.pid !== undefined && endGroup(child.pid));
     const done = new Promise<RunResult>((resolve) => {
       child.on('error', (e) => resolve({ code: 127, stdout: '', stderr: stderr + e.message }));
       child.on('close', (code) => resolve({ code: killed ? 124 : (code ?? 128), stdout: '', stderr }));
     });
     return { stop, done };
   }
+}
+
+const GRACE_MS = 2000;
+
+/**
+ * SIGTERM to the process group (spawn's `detached` made the command its leader), then SIGKILL to what's left after
+ * GRACE_MS. A group with members keeps its id, so this reaches no other program's group.
+ */
+function endGroup(pgid: number): void {
+  const kill = (sig: NodeJS.Signals): boolean => {
+    try {
+      process.kill(-pgid, sig);
+      return true;
+    } catch {
+      return false; // the group is gone
+    }
+  };
+  if (kill('SIGTERM')) setTimeout(() => kill('SIGKILL'), GRACE_MS).unref();
 }
