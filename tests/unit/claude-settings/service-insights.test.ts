@@ -151,7 +151,19 @@ test('insightExamples reads the transcripts afresh: distinct commands with that 
   expect(await svc.api.insightExamples(local('api-7a'), 'Bash(npm test:*)', 'ran')).toHaveLength(10);
 });
 
+const baks = (kind: string) => {
+  const dir = path.join(paths.backupsDir, kind);
+  return fs.existsSync(dir) ? fs.readdirSync(dir).flatMap((id) => fs.readdirSync(path.join(dir, id)).filter((f) => f.endsWith('.bak'))) : [];
+};
+/** The saved user file's Covered suggestion for `rule`, as the panel would get it. */
+async function coveredFor(rule: string) {
+  const text = fs.readFileSync(paths.claudeSettings, 'utf8');
+  return (await svc.api.getInsights(paths.claudeSettings, text))!.suggestions.find((s) => s.section === 'covered' && s.rule === rule)!;
+}
+const targetsOf = (c: { targets?: { path: string; hash: string; rule: string }[] }) => c.targets!.map(({ path, hash, rule }) => ({ path, hash, rule }));
+
 test('removeRuleFromProjects writes only listed targets whose hash still matches, each with its own backup', async () => {
+  write(paths.claudeSettings, json({ permissions: { allow: ['Bash(git status:*)'] } }));
   const a = json({ env: { KEEP: '1' }, permissions: { allow: ['Bash(git status:*)', 'Bash(ls)'] } });
   const b = json({ permissions: { allow: ['Bash(git status:*)'] } });
   write(local('api-7a'), a);
@@ -159,34 +171,62 @@ test('removeRuleFromProjects writes only listed targets whose hash still matches
   write(local('docs-91'), b);
   const outside = path.join(tmp, 'elsewhere/settings.json');
   write(outside, b);
-  const stale = hashText(b);
+  const targets = targetsOf(await coveredFor('Bash(git status:*)'));
   write(local('docs-91'), json({ permissions: { allow: ['Bash(git status:*)', 'Bash(pwd)'] } })); // changed since the hash was taken
   const docsNow = fs.readFileSync(local('docs-91'), 'utf8');
 
-  const r = await svc.api.removeRuleFromProjects('Bash(git status:*)', 'allow', [
-    { path: local('api-7a'), hash: hashText(a) },
-    { path: shared('web-b8'), hash: hashText(b) },
-    { path: local('docs-91'), hash: stale },
-    { path: outside, hash: hashText(b) }
-  ]);
-  expect(r.map((x) => [x.path, x.result.ok || x.result.reason])).toEqual([
-    [local('api-7a'), true], [shared('web-b8'), true], [local('docs-91'), 'conflict'], [outside, 'not-listed']
-  ]);
+  const r = await svc.api.removeRuleFromProjects('Bash(git status:*)', 'allow', [...targets, { path: outside, hash: hashText(b), rule: 'Bash(git status:*)' }]);
+  expect(Object.fromEntries(r.map((x) => [x.path, x.result.ok || x.result.reason]))).toEqual({
+    [local('api-7a')]: true, [shared('web-b8')]: true, [local('docs-91')]: 'conflict', [outside]: 'not-listed'
+  });
   expect(JSON.parse(fs.readFileSync(local('api-7a'), 'utf8'))).toEqual({ env: { KEEP: '1' }, permissions: { allow: ['Bash(ls)'] } });
   expect(JSON.parse(fs.readFileSync(shared('web-b8'), 'utf8'))).toEqual({ permissions: { allow: [] } });
   expect(fs.readFileSync(local('docs-91'), 'utf8')).toBe(docsNow);
   expect(fs.readFileSync(outside, 'utf8')).toBe(b);
-  const baks = (kind: string) => fs.readdirSync(path.join(paths.backupsDir, kind)).flatMap((id) => fs.readdirSync(path.join(paths.backupsDir, kind, id)).filter((f) => f.endsWith('.bak')));
   expect(baks('claude-local')).toHaveLength(1);
   expect(baks('claude-project')).toHaveLength(1);
 });
 
+test("removeRuleFromProjects removes each project line as it's spelled: `Bash(git status *)` under a user `Bash(git status:*)`", async () => {
+  write(paths.claudeSettings, json({ permissions: { allow: ['Bash(git status:*)'] } }));
+  write(local('api-7a'), json({ permissions: { allow: ['Bash(git status *)', 'Bash(ls)'] } }));
+  const c = await coveredFor('Bash(git status:*)');
+  expect(c.targets!.map((t) => t.rule)).toEqual(['Bash(git status *)']);
+  const [r] = await svc.api.removeRuleFromProjects(c.rule, 'allow', targetsOf(c));
+  expect(r.result.ok).toBe(true);
+  expect(JSON.parse(fs.readFileSync(local('api-7a'), 'utf8')).permissions.allow).toEqual(['Bash(ls)']);
+});
+
+test('removeRuleFromProjects: two covered lines in one file are one edit, one write and one backup', async () => {
+  write(paths.claudeSettings, json({ permissions: { allow: ['Bash(git:*)'] } }));
+  write(local('api-7a'), json({ permissions: { allow: ['Bash(git status:*)', 'Bash(ls)', 'Bash(git log:*)'] } }));
+  const c = await coveredFor('Bash(git:*)');
+  expect(c.targets).toHaveLength(2);
+  const r = await svc.api.removeRuleFromProjects(c.rule, 'allow', targetsOf(c));
+  expect(r.map((x) => [x.path, x.result.ok])).toEqual([[local('api-7a'), true]]);
+  expect(JSON.parse(fs.readFileSync(local('api-7a'), 'utf8')).permissions.allow).toEqual(['Bash(ls)']);
+  expect(baks('claude-local')).toHaveLength(1);
+});
+
+test('removeRuleFromProjects writes nothing for a line the saved user rule does not cover, or one already gone', async () => {
+  write(paths.claudeSettings, json({ permissions: { allow: ['Bash(git status:*)'] } }));
+  const text = json({ permissions: { allow: ['Bash(git status:*)', 'Bash(rm -rf:*)'] } });
+  write(local('api-7a'), text);
+  const [r] = await svc.api.removeRuleFromProjects('Bash(git status:*)', 'allow', [{ path: local('api-7a'), hash: hashText(text), rule: 'Bash(rm -rf:*)' }]);
+  expect(r.result).toMatchObject({ ok: false, reason: 'unchanged' });
+  const [g] = await svc.api.removeRuleFromProjects('Bash(git status:*)', 'allow', [{ path: local('api-7a'), hash: hashText(text), rule: 'Bash(git diff:*)' }]);
+  expect(g.result).toMatchObject({ ok: false, reason: 'unchanged' });
+  expect(fs.readFileSync(local('api-7a'), 'utf8')).toBe(text);
+  expect(baks('claude-local')).toEqual([]);
+});
+
 test('removeRuleFromProjects refuses the user file, a non-string rule, and a list other than allow, deny or ask', async () => {
   const before = fs.readFileSync(paths.claudeSettings, 'utf8');
-  const [u] = await svc.api.removeRuleFromProjects('Bash(x)', 'allow', [{ path: paths.claudeSettings, hash: hashText(before) }]);
+  const [u] = await svc.api.removeRuleFromProjects('Bash(x)', 'allow', [{ path: paths.claudeSettings, hash: hashText(before), rule: 'Bash(x)' }]);
   expect(u.result).toMatchObject({ ok: false, reason: 'not-listed' });
   await expect(svc.api.removeRuleFromProjects(1 as unknown as string, 'allow', [])).rejects.toThrow();
   await expect(svc.api.removeRuleFromProjects('Bash(x)', 'env' as 'allow', [])).rejects.toThrow();
+  await expect(svc.api.removeRuleFromProjects('Bash(x)', 'allow', [{ path: local('api-7a'), hash: 'x', rule: 2 as unknown as string }])).rejects.toThrow();
   expect(fs.readFileSync(paths.claudeSettings, 'utf8')).toBe(before);
 });
 

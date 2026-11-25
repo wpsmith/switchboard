@@ -317,6 +317,30 @@ describe('InsightsRefiner', () => {
     expect(await make(stub(REPLY).client).proposals(P, s, checks)).not.toHaveProperty('summary');
   });
 
+  it("doesn't hold the panel on a slow model list: no model at once, then one refined event when the list comes", async () => {
+    let answer!: (l: string[]) => void;
+    const list = new Promise<string[]>((r) => (answer = r));
+    const refined: string[] = [];
+    const r = new InsightsRefiner({ db, client: () => stub(REPLY).client, available: () => list, settings: () => settings(), onRefined: (p) => refined.push(p) });
+    const s = scan(times(2, 'npm test'));
+    const t = Date.now();
+    expect(await r.proposals(P, s, checks)).toEqual({ model: null, refining: false, proposals: null });
+    expect(await r.proposals(P, s, checks)).toEqual({ model: null, refining: false, proposals: null });
+    expect(Date.now() - t).toBeLessThan(1_000);
+    answer(['qwen3:latest']);
+    await settle();
+    await settle();
+    expect(refined).toEqual([P]);
+    expect(await r.proposals(P, s, checks)).toMatchObject({ model: 'qwen3', refining: true });
+  });
+
+  it('a model named in the settings never waits for the list', async () => {
+    const r = new InsightsRefiner({ db, client: () => stub(REPLY).client, available: () => new Promise(() => {}), settings: () => settings({ model: 'gemma3:4b' }), onRefined: () => {} });
+    const t = Date.now();
+    expect(await r.proposals(P, scan(times(2, 'npm test')), checks)).toMatchObject({ model: 'gemma3:4b', refining: true });
+    expect(Date.now() - t).toBeLessThan(100);
+  });
+
   it('asks Ollama for its models once, not on every recompute', async () => {
     let asked = 0;
     const r = new InsightsRefiner({ db, client: () => stub(REPLY).client, available: async () => (asked++, ['qwen3:latest']), settings: () => settings(), onRefined: () => {} });

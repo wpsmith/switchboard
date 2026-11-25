@@ -18,6 +18,8 @@ import type { ScanResult } from './scan';
  */
 
 export const INSIGHTS_MAX_USES = 300, INSIGHTS_TIMEOUT_MS = 60_000, MODEL_TEXT_MAX = 140;
+/** How long getInsights waits for Ollama's first model list (ollamaSetup can take 4 s) before answering without a model. */
+const LIST_WAIT_MS = 250;
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 const RISKS: Risk[] = ['low', 'medium', 'high'];
 
@@ -215,6 +217,8 @@ export class InsightsRefiner {
   private running = new Map<string, Promise<void>>();
   /** The last failed key per project, so a dead or slow Ollama isn't asked again on every keystroke. */
   private failed = new Map<string, { key: string; at: number }>();
+  /** Projects told "no model" while the first model list was still coming: each gets a `refined` event when it does. */
+  private waiting = new Set<string>();
   /** Ollama's model list, asked for at most once a minute and refreshed behind the last answer, so a slow Ollama costs one wait, not one per recompute. */
   private models: { list: string[] | null; at: number; asking: Promise<string[]> | null } = { list: null, at: 0, asking: null };
 
@@ -230,7 +234,9 @@ export class InsightsRefiner {
 
   /** Cached and fresh: the checked proposals. Stale or missing: starts one background refine for the project (never two at once) and returns null. */
   async proposals(project: string, scan: ScanResult, c: Checks): Promise<{ model: string | null; refining: boolean; proposals: Proposal[] | null; summary?: string }> {
-    const model = pickInsightsModel(this.o.settings(), await this.available());
+    // A model named in the settings needs no list; otherwise a list that's slow to come never holds the panel.
+    const s = this.o.settings();
+    const model = pickInsightsModel(s, []) ?? pickInsightsModel(s, (await this.available(project)) ?? []);
     if (!model) return { model: null, refining: false, proposals: null };
     const key = cacheKey(model, scan.files);
     const distinct = distinctUses(scan.uses, c.ctx);
@@ -257,7 +263,11 @@ export class InsightsRefiner {
     return { model, refining: true, proposals: null };
   }
 
-  private available(): Promise<string[]> {
+  /**
+   * The last list, or the first one if it comes within LIST_WAIT_MS. Later than that: null now, and one `refined`
+   * event per waiting project when it comes, so the panel shows the deterministic results at once.
+   */
+  private async available(project: string): Promise<string[] | null> {
     const m = this.models;
     if (!m.asking && Date.now() - m.at >= INSIGHTS_TIMEOUT_MS) {
       m.asking = this.o.available().catch(() => [] as string[]).then((list) => {
@@ -265,7 +275,19 @@ export class InsightsRefiner {
         return list;
       });
     }
-    return m.list ? Promise.resolve(m.list) : m.asking!;
+    if (m.list) return m.list;
+    const asking = m.asking!;
+    let timer: NodeJS.Timeout | undefined;
+    const quick = await Promise.race([asking, new Promise<null>((r) => (timer = setTimeout(r, LIST_WAIT_MS, null)))]);
+    clearTimeout(timer);
+    if (quick === null && !this.waiting.has(project)) {
+      this.waiting.add(project);
+      void asking.then((list) => {
+        this.waiting.delete(project);
+        if (pickInsightsModel(this.o.settings(), list)) this.o.onRefined(project);
+      }).catch(() => {}); // a throwing onRefined mustn't become an unhandled rejection
+    }
+    return quick;
   }
 
   private async run(project: string, key: string, model: string, distinct: DistinctUse[], scan: ScanResult, c: Checks): Promise<void> {

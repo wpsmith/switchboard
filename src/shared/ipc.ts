@@ -241,8 +241,11 @@ export interface ClaudeFilesApi {
   getInsights(path: string, text: string): Promise<Insights | null>;
   /** Up to 10 distinct commands, paths or domains `rule` matches with that outcome, read from the transcripts just now. */
   insightExamples(path: string, rule: string, outcome: 'ran' | 'rejected'): Promise<string[]>;
-  /** Removes `rule` from each listed project file whose hash still matches, through writeSettingsFile. */
-  removeRuleFromProjects(rule: string, list: 'allow' | 'deny' | 'ask', targets: { path: string; hash: string }[]): Promise<{ path: string; result: WriteResult }[]>;
+  /**
+   * Removes each target's own line (the project copy the saved user `rule` covers) from its file, when the file's
+   * hash still matches: one edit and one writeSettingsFile per file. One result per file.
+   */
+  removeRuleFromProjects(rule: string, list: 'allow' | 'deny' | 'ask', targets: { path: string; hash: string; rule: string }[]): Promise<{ path: string; result: WriteResult }[]>;
   onClaudeEvent(cb: (e: ClaudeEvent) => void): () => void;
 }
 export const CLAUDE_CHANNELS: { [K in Exclude<keyof ClaudeFilesApi, 'onClaudeEvent'>]: `claude:${K}` } = {

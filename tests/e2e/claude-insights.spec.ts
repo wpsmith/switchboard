@@ -149,13 +149,13 @@ test('a syntax error turns the actions off, with the reason', async () => {
   await expect(add).toBeDisabled();
 });
 
-test('the user panel: promote from 3 projects; after Save it is Covered; Remove from 3 projects writes each file with a backup', async () => {
+test('the user panel: promote from 3 projects; after Save it is Covered; Remove from 3 projects writes each file once, each line as spelled', async () => {
   const rule = 'Bash(git status:*)';
   const w = await launch({}, () => {
-    fs.writeFileSync(local('api-7a'), json({ permissions: { allow: [rule] } }));
+    fs.writeFileSync(local('api-7a'), json({ permissions: { allow: [rule, 'Bash(git status --short)'] } })); // two covered lines, one file
     fs.writeFileSync(shared('web-b8'), json({ permissions: { allow: [rule], deny: ['Read(./.env)'] } }));
     fs.mkdirSync(path.dirname(local('docs-91')), { recursive: true });
-    fs.writeFileSync(local('docs-91'), json({ env: { TOKEN: 's3cret' }, permissions: { allow: ['Bash(ls)', rule] } }));
+    fs.writeFileSync(local('docs-91'), json({ env: { TOKEN: 's3cret' }, permissions: { allow: ['Bash(ls)', 'Bash(git status *)'] } })); // the other spelling
   });
   await openFile(w, fx.paths.user);
   await expect(right(w).locator('.ihk')).toHaveText('Permission insights · user');
@@ -175,12 +175,13 @@ test('the user panel: promote from 3 projects; after Save it is Covered; Remove 
   await covered.getByRole('button', { name: 'Remove from 3 projects' }).click();
   const d = w.getByRole('dialog', { name: `Remove ${rule} from 3 projects?` });
   await expect(d).toContainText('Your user settings already allow it. These lines would go:');
-  await expect(d.locator('.dl li')).toHaveCount(3);
-  await expect(d.locator('.dl li', { hasText: 'docs-91' })).toContainText('line 8:');
-  await expect(d.locator('.dl li', { hasText: 'api-7a' })).toContainText('line 4:');
+  await expect(d.locator('.dl li')).toHaveCount(4);
+  await expect(d.locator('.dl li', { hasText: 'docs-91' })).toContainText('line 8: "Bash(git status *)",');
+  await expect(d.locator('.dl li', { hasText: 'api-7a' })).toHaveText([/line 4: "Bash\(git status:\*\)",/, /line 5: "Bash\(git status --short\)",/]);
   await expect(d).toContainText("Each file is backed up into Switchboard's data folder first, then written. The file open in the editor isn't touched.");
   await d.getByRole('button', { name: 'Remove from 3 files' }).click();
   await expect(w.locator('dialog.dlg h3')).toHaveText(`Removed ${rule} from 3 files`);
+  await expect(w.locator('dialog.dlg .dl li')).toHaveCount(3); // one row per file
   expect(JSON.parse(fs.readFileSync(local('api-7a'), 'utf8')).permissions.allow).toEqual([]);
   expect(JSON.parse(fs.readFileSync(shared('web-b8'), 'utf8')).permissions).toEqual({ allow: [], deny: ['Read(./.env)'] });
   expect(JSON.parse(fs.readFileSync(local('docs-91'), 'utf8'))).toEqual({ env: { TOKEN: 's3cret' }, permissions: { allow: ['Bash(ls)'] } });

@@ -39,7 +39,11 @@ const riskTag = (r: Risk | undefined) => { const k = RISKS.includes(r!) ? r! : '
 const nameOf = (cwd: string) => snapshot().sessions.find((s) => s.cwd === cwd)?.name ?? base(cwd);
 const fileOf = (p: string) => `<b>${esc(nameOf(p.slice(0, p.lastIndexOf('/.claude/'))))}</b> · ${esc(base(p))}`;
 const syntaxOf = (f: OpenFile, text: string) => !!problemState({ strict: f.ref.format === 'json', jsonc: f.ref.format === 'jsonc', text, markers: [] }).syntax;
-const wideNote = (r: string) => `Also allows ${/^(Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep|LS)\(/.test(r) ? 'files' : 'commands'} that never ran here.`;
+/** "commands" for Bash, "files" for path rules (spec); the spec names no word for the rest, so WebFetch says "domains" and MCP "tools". */
+const wideNote = (r: string) => {
+  const what = /^(Bash|PowerShell)\(/.test(r) ? 'commands' : /^(Read|Edit|Write|MultiEdit|NotebookEdit|Glob|Grep|LS)\(/.test(r) ? 'files' : r.startsWith('WebFetch(') ? 'domains' : r.startsWith('mcp__') ? 'tools' : 'uses';
+  return `Also allows ${what} that never ran here.`;
+};
 
 function stateFor(f: OpenFile): State {
   if (st?.f === f) return st;
@@ -92,14 +96,14 @@ export function insightsPanel(_root: HTMLElement, f: OpenFile): string | null {
 }
 
 /** A section: the applied cards from it first, then its suggestions not applied. */
-function section(s: State, d: Insights, sec: Suggestion['section'], title: string, sub: string, none: string, card: (x: Suggestion) => string): string {
-  const done = [...s.applied].filter(([, a]) => a.section === sec).map(([k, a]) => doneCard(k, a));
+function section(s: State, d: Insights, sec: Suggestion['section'], title: string, sub: string, none: string, card: (x: Suggestion) => string, dis: string): string {
+  const done = [...s.applied].filter(([, a]) => a.section === sec).map(([k, a]) => doneCard(k, a, dis));
   const cards = d.suggestions.filter((x) => x.section === sec && !s.applied.has(x.key)).map(card);
   return `<section aria-label="${esc(title)}"><div class="isec">${esc(title)}<span class="cnt">${cards.length}</span></div>${sub ? `<div class="isub">${esc(sub)}</div>` : ''}${done.join('') + cards.join('') || `<div class="inone">${esc(none)}</div>`}</section>`;
 }
 
-const doneCard = (k: string, a: Applied) =>
-  `<div class="ic done">${I.check}<span class="dn"><b>${esc(a.label)}</b> ${rule(a.rule)}<br>Unsaved: in the editor only, until you save.${a.note ? ' ' + esc(a.note) : ''}</span><button class="lnk t" data-act="iundo" data-key="${esc(k)}">Undo</button></div>`;
+const doneCard = (k: string, a: Applied, dis: string) =>
+  `<div class="ic done">${I.check}<span class="dn"><b>${esc(a.label)}</b> ${rule(a.rule)}<br>Unsaved: in the editor only, until you save.${a.note ? ' ' + esc(a.note) : ''}</span><button class="lnk t" data-act="iundo" data-key="${esc(k)}"${dis}>Undo</button></div>`;
 
 function examples(s: State, x: Suggestion, label: string): { btn: string; list: string } {
   const open = s.ex.has(x.key), xs = s.ex.get(x.key);
@@ -126,13 +130,13 @@ function projectHtml(s: State, d: Insights, syntax: boolean): string {
   h += section(s, d, 'allow', 'Suggested allow rules', 'Uses that ran and that no rule in effect covers. A rule is never called safe; each has a risk.', 'Nothing to suggest: your rules cover what ran here.', (x) => {
     const ex = examples(s, x, 'uses');
     return `<div class="ic"><div class="ir">${rule(x.rule)}${riskTag(x.risk)}</div><div class="im">${plural(x.uses, 'use')} in ${plural(x.sessions, 'session')} · <b>${plural(x.promptsSaved, 'prompt')} saved</b></div>${x.what ? `<div class="iw">${esc(x.what)}</div>` : ''}${x.wide ? `<div class="iwide">${wideNote(x.rule)}</div>` : ''}<div class="acts">${op(x, 'Add to allow', dis, 'chip pri')}${ex.btn}</div>${ex.list}</div>`;
-  });
+  }, dis);
   h += section(s, d, 'deny', 'Suggested deny rules', 'From uses you rejected, kept narrow.', 'No rejected uses here.', (x) => {
     const ex = examples(s, x, 'rejected uses');
     return `<div class="ic"><div class="ir">${rule(x.rule)}</div><div class="im">You rejected it ${plural(x.rejected, 'time')} in ${plural(x.sessions, 'session')} · <b>would have blocked ${plural(x.blocksApproved, 'approved use')}</b></div>${x.reason ? `<div class="iwide">${esc(x.reason)}</div>` : ''}<div class="acts">${op(x, 'Add to deny', dis)}${ex.btn}</div>${ex.list}</div>`;
-  });
+  }, dis);
   h += section(s, d, 'cleanup', 'Clean-up', 'Rules in this file that are stale, repeated, dead or wider than what ran.', 'Nothing to clean up in this file.', (x) =>
-    `<div class="ic"><span class="kind">${esc(x.label ?? '')}</span><div class="ir">${rule(x.rule)}${x.list === 'allow' ? '' : `<span class="tag">${esc(x.list)}</span>`}</div><div class="im">${esc(x.reason ?? '')}</div><div class="acts">${op(x, x.action === 'replace' ? `Replace with ${(x.with ?? []).map(esc).join(' and ')}` : 'Remove', dis)}</div></div>`);
+    `<div class="ic"><span class="kind">${esc(x.label ?? '')}</span><div class="ir">${rule(x.rule)}${x.list === 'allow' ? '' : `<span class="tag">${esc(x.list)}</span>`}</div><div class="im">${esc(x.reason ?? '')}</div><div class="acts">${op(x, x.action === 'replace' ? `Replace with ${(x.with ?? []).map(esc).join(' and ')}` : 'Remove', dis)}</div></div>`, dis);
   return h;
 }
 
@@ -140,16 +144,16 @@ function userHtml(s: State, d: Insights, syntax: boolean): string {
   const dis = syntax ? ' disabled' : '';
   let h = `<div class="ih"><div class="ihk">Permission insights · user</div><div class="ihs">From the <span class="mono">permissions</span> lists of your projects' settings files. Nothing else in them is read, <span class="mono">env</span> included, and no transcripts.</div></div><!--idis-->`;
   h += section(s, d, 'promote', 'Promote to your user settings', 'Rules found in 3 or more projects. "npm test *" and "npm test:*" count as the same rule.', "No rule is in 3 or more projects that isn't here already.", (x) =>
-    `<div class="ic"><div class="ir">${rule(x.rule)}${x.list === 'allow' ? riskTag(x.risk) : '<span class="tag">deny</span>'}</div><div class="im">${x.list === 'allow' ? 'Allowed' : 'Denied'} in <b>${plural(x.projects?.length, 'project')}</b>: ${(x.projects ?? []).map((p) => esc(nameOf(p))).join(', ')}</div>${x.what ? `<div class="iw">${esc(x.what)}</div>` : ''}<div class="acts">${op(x, `Add to ${esc(x.list)}`, dis, 'chip pri')}</div></div>`);
+    `<div class="ic"><div class="ir">${rule(x.rule)}${x.list === 'allow' ? riskTag(x.risk) : '<span class="tag">deny</span>'}</div><div class="im">${x.list === 'allow' ? 'Allowed' : 'Denied'} in <b>${plural(x.projects?.length, 'project')}</b>: ${(x.projects ?? []).map((p) => esc(nameOf(p))).join(', ')}</div>${x.what ? `<div class="iw">${esc(x.what)}</div>` : ''}<div class="acts">${op(x, `Add to ${esc(x.list)}`, dis, 'chip pri')}</div></div>`, dis);
   h += section(s, d, 'covered', 'Covered by your user rules', 'Project rules a saved user rule already covers. Removing them asks first and lists each file.', 'No project rule is covered by yours.', (x) =>
-    `<div class="ic"><div class="ir">${rule(x.rule)}<span class="tag">${esc(x.list)}</span></div><div class="im">Your rule already covers these project copies:</div><ul class="ifl">${(x.targets ?? []).map((t) => `<li>${fileOf(t.path)} · line ${t.line} ${rule(t.rule)}</li>`).join('')}</ul><div class="acts"><button class="chip" data-act="irm" data-key="${esc(x.key)}">Remove from ${plural(x.projects?.length, 'project')}</button></div></div>`);
+    `<div class="ic"><div class="ir">${rule(x.rule)}<span class="tag">${esc(x.list)}</span></div><div class="im">Your rule already covers these project copies:</div><ul class="ifl">${(x.targets ?? []).map((t) => `<li>${fileOf(t.path)} · line ${t.line} ${rule(t.rule)}</li>`).join('')}</ul><div class="acts"><button class="chip" data-act="irm" data-key="${esc(x.key)}"${dis}>Remove from ${plural(x.projects?.length, 'project')}</button></div></div>`, dis);
   h += section(s, d, 'conflicts', 'Conflicts', 'A rule allowed in one place and denied in another.', 'No conflicts.', (x) =>
     `<div class="ic"><div class="ir">${rule(x.rule)}<span class="tag">conflict</span></div>${x.targets?.length
       ? x.targets.map((t) => `<div class="im">Allowed here, denied in ${fileOf(t.path)} as ${rule(t.rule)}. Deny wins there; in every other project this allow applies.</div>`).join('')
         + `<div class="acts">${x.targets.map((t) => `<button class="chip" data-act="iopen" data-path="${esc(t.path)}">Open ${esc(nameOf(t.path.slice(0, t.path.lastIndexOf('/.claude/'))))}'s ${esc(base(t.path))}</button>`).join('')}</div>`
-      : `<div class="im">${esc(x.reason ?? '')}</div>`}</div>`);
+      : `<div class="im">${esc(x.reason ?? '')}</div>`}</div>`, dis);
   h += section(s, d, 'overridden', 'Organisation overrides', 'Promotions a managed deny would block are dropped before they show.', 'None of your rules are overridden.', (x) =>
-    `<div class="ic"><div class="ir">${rule(x.rule)}<span class="tag w">overridden</span></div><div class="im">${esc(x.reason ?? '')}</div><div class="acts">${op(x, 'Remove', dis)}</div></div>`);
+    `<div class="ic"><div class="ir">${rule(x.rule)}<span class="tag w">overridden</span></div><div class="im">${esc(x.reason ?? '')}</div><div class="acts">${op(x, 'Remove', dis)}</div></div>`, dis);
   return h;
 }
 
@@ -179,6 +183,7 @@ export function applySuggestion(f: OpenFile, x: Suggestion): void {
 
 function removeDialog(f: OpenFile, x: Suggestion): void {
   const targets = x.targets ?? [], what = x.list === 'deny' ? 'deny' : x.list === 'ask' ? 'ask for' : 'allow';
+  const files = new Set(targets.map((t) => t.path)).size; // a file can hold several of the lines; it's written once
   let results: { path: string; result: WriteResult }[] | null = null, busy = false;
   const html = () => results
     ? `<h3 id="cs-dlg-ttl">Removed ${esc(x.rule)} from ${plural(results.filter((r) => r.result.ok).length, 'file')}</h3>
@@ -187,7 +192,7 @@ function removeDialog(f: OpenFile, x: Suggestion): void {
     : `<h3 id="cs-dlg-ttl">Remove ${esc(x.rule)} from ${plural(x.projects?.length, 'project')}?</h3><p>Your user settings already ${what} it. These lines would go:</p>
       <ul class="dl files">${targets.map((t) => `<li><span>${fileOf(t.path)} · line ${t.line}: <code class="rule">"${esc(t.rule)}",</code></span><span class="mono">${esc(home(t.path))}</span></li>`).join('')}</ul>
       <p class="note">Each file is backed up into Switchboard's data folder first, then written. The file open in the editor isn't touched.</p>
-      <div class="btns"><span class="sp"></span><button class="chip" data-act="cancel">Cancel</button><button class="chip pri" data-act="rmconfirm" ${busy ? 'disabled' : 'autofocus'}>Remove from ${plural(targets.length, 'file')}</button></div>`;
+      <div class="btns"><span class="sp"></span><button class="chip" data-act="cancel">Cancel</button><button class="chip pri" data-act="rmconfirm" ${busy ? 'disabled' : 'autofocus'}>Remove from ${plural(files, 'file')}</button></div>`;
   const again = () => {
     if (st?.f === f) st.key = null; // the project files changed: ask again
     redraw();
@@ -197,9 +202,9 @@ function removeDialog(f: OpenFile, x: Suggestion): void {
     if (a !== 'rmconfirm' || busy) return;
     busy = true;
     dlg.innerHTML = html();
-    window.inbox.removeRuleFromProjects(x.rule, x.list, targets.map((t) => ({ path: t.path, hash: t.hash }))).then(
+    window.inbox.removeRuleFromProjects(x.rule, x.list, targets.map((t) => ({ path: t.path, hash: t.hash, rule: t.rule }))).then(
       (r) => { results = r; },
-      (e) => { results = targets.map((t) => ({ path: t.path, result: { ok: false, reason: 'write', message: String(e) } })); }
+      (e) => { results = [...new Set(targets.map((t) => t.path))].map((p) => ({ path: p, result: { ok: false, reason: 'write', message: String(e) } })); }
     ).then(() => {
       busy = false;
       if (dlg.open) dlg.innerHTML = html();
@@ -216,7 +221,7 @@ async function act(name: string, b: HTMLButtonElement): Promise<void> {
   if (name === 'iopen') return openClaude({ path: b.dataset.path });
   if (name === 'iundo') {
     const a = s.applied.get(b.dataset.key!);
-    if (!a || syntaxOf(f, ed.text())) return;
+    if (!a || syntaxOf(f, ed.text())) return; // disabled then, as the other actions are
     s.applied.delete(b.dataset.key!);
     return ed.applyText(editStringList(ed.text(), ['permissions', a.list], a.inverse));
   }

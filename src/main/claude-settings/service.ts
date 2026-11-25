@@ -96,6 +96,16 @@ export class ClaudeSettingsService {
     const { schemas, paths } = o;
     const home = path.dirname(path.dirname(paths.claudeSettings)); // ~, or the test home
     const scan = (cwd: string) => runScan({ projectsDir: paths.projectsDir, folder: cwd, home });
+    /** Every listed project file with its text, for userInsights (which reads only their `permissions` lists). */
+    const projectFilesOf = async (all: SettingsFileRef[]) =>
+      (
+        await Promise.all(
+          all.filter((r) => PROJECT_KINDS.has(r.kind) && r.project).map(async (r) => {
+            const t = await readText(r.path);
+            return t === null ? [] : [{ path: r.path, project: r.project!.cwd, text: t, hash: hashText(t) }];
+          })
+        )
+      ).flat();
     /** A settings file's `permissions` lists only: nothing else in it is looked at. */
     const listsAt = async (r: SettingsFileRef | undefined) => listsOf(r ? parsed(await readText(r.path)) : undefined);
 
@@ -152,23 +162,17 @@ export class ClaudeSettingsService {
       },
 
       getInsights: async (p, text) => {
-        const ref = await mustList(p);
+        const all = await list(); // one listing per call: this runs 300 ms after each edit
+        const ref = all.find((r) => r.path === p);
+        if (!ref) throw new Error('Not a listed settings file');
         if (!INSIGHT_KINDS.has(ref.kind) || typeof text !== 'string' || parsed(text) === undefined) return null;
-        const all = await list();
         const mref = all.find((r) => r.kind === 'managed');
         const m = mref ? parsed(await readText(mref.path)) : undefined;
         const managed = m === undefined ? null : listsOf(m);
         const managedOnly = (m as { allowManagedPermissionRulesOnly?: unknown } | undefined)?.allowManagedPermissionRulesOnly === true;
 
         if (ref.kind === 'claude-user') {
-          const projectFiles = (
-            await Promise.all(
-              all.filter((r) => PROJECT_KINDS.has(r.kind) && r.project).map(async (r) => {
-                const t = await readText(r.path);
-                return t === null ? [] : [{ path: r.path, project: r.project!.cwd, text: t, hash: hashText(t) }];
-              })
-            )
-          ).flat();
+          const projectFiles = await projectFilesOf(all);
           const now = userInsights({ text, projectFiles, managed, managedOnly });
           // Remove from N projects only for a rule the saved user file holds: never one only in the buffer.
           const disk = await readText(ref.path);
@@ -221,11 +225,26 @@ export class ClaudeSettingsService {
       },
 
       removeRuleFromProjects: async (rule, l, targets) => {
-        if (typeof rule !== 'string' || !['allow', 'deny', 'ask'].includes(l) || !Array.isArray(targets)) throw new Error('Not a rule removal');
+        const ok = Array.isArray(targets) && targets.every((t) => typeof t?.path === 'string' && typeof t.hash === 'string' && typeof t.rule === 'string');
+        if (typeof rule !== 'string' || !['allow', 'deny', 'ask'].includes(l) || !ok) throw new Error('Not a rule removal');
         const refs = await list();
-        const out: { path: string; result: WriteResult }[] = [];
+        // Only the project lines main itself finds covered by the saved user rule: the renderer can't name others.
+        const userRef = refs.find((r) => r.kind === 'claude-user');
+        const userText = userRef ? await readText(userRef.path) : null;
+        const covered = parsed(userText) === undefined ? []
+          : userInsights({ text: userText!, projectFiles: await projectFilesOf(refs), managed: null, managedOnly: false })
+            .suggestions.find((x) => x.section === 'covered' && x.list === l && x.rule === rule)?.targets ?? [];
+        const allowed = new Set(covered.map((t) => `${t.path}\0${t.rule}`));
+        // One edit, one write and one backup per file, however many of its lines go.
+        const byFile = new Map<string, { hash: string; rules: string[] }>();
         for (const t of targets) {
-          const p = typeof t?.path === 'string' ? t.path : '';
+          const g = byFile.get(t.path) ?? { hash: t.hash, rules: [] };
+          byFile.set(t.path, g);
+          if (g.hash !== t.hash) g.hash = ''; // two hashes for one file: one is stale
+          if (allowed.has(`${t.path}\0${t.rule}`)) g.rules.push(t.rule);
+        }
+        const out: { path: string; result: WriteResult }[] = [];
+        for (const [p, g] of byFile) {
           const name = path.basename(p);
           const ref = refs.find((r) => r.path === p && PROJECT_KINDS.has(r.kind));
           if (!ref) {
@@ -235,14 +254,16 @@ export class ClaudeSettingsService {
           const text = await readText(ref.path);
           let next: string | null = null;
           try {
-            if (text !== null && hashText(text) === t.hash) next = editStringList(text, ['permissions', l], { remove: [rule] });
+            if (text !== null && hashText(text) === g.hash) next = editStringList(text, ['permissions', l], { remove: g.rules });
           } catch {
             // a file that no longer parses has changed since its hash was taken
           }
-          // Removing a rule can't add one the pattern refuses, so the others in the file don't block it (saveAnyway).
+          // Removing rules can't add one the pattern refuses, so the others in the file don't block it (saveAnyway).
           const result: WriteResult = next === null
             ? { ok: false, reason: 'conflict', message: `${name} changed on disk` }
-            : await writeSettingsFile(ref, next, t.hash, { saveAnyway: true, backupsDir: paths.backupsDir, rulePattern: schemas.rulePattern(), now: o.now });
+            : next === text
+              ? { ok: false, reason: 'unchanged', message: `${name} has none of those lines now, so it wasn't written` }
+              : await writeSettingsFile(ref, next, g.hash, { saveAnyway: true, backupsDir: paths.backupsDir, rulePattern: schemas.rulePattern(), now: o.now });
           out.push({ path: p, result });
         }
         return out;
