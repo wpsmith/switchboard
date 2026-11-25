@@ -2,6 +2,21 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.45.0] - 2026-11-25
+
+### Added
+
+- **claude-settings:** Local-only model grouping with checked output, a risk floor and a per-project cache
+- **claude-settings:** The insights panel, applied to the buffer, with Remove from N projects
+
+### Fixed
+
+- **claude-settings:** Ask Ollama for its models once a minute, re-check the cached summary, and keep the background refine from rejecting
+- Resolve the cse-t11 merge in schema.ts, list claude.insights.model's effect test, regenerate the settings schema
+- **claude-settings:** The changed-on-disk bar after the disk changes back, mid-save, with a syntax error, and under a backup compare
+- **claude-settings:** Remove from N projects removes each project line as spelled, one write per file; the first model list never holds the panel
+- **claude-settings:** The local model's refine asks at temperature 0, tolerates a reply whose outer object doesn't parse, and asks once more (sampled) within its timer
+
 ## [0.44.0] - 2026-11-24
 
 ### Added
