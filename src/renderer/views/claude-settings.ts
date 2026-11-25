@@ -300,7 +300,7 @@ async function save(): Promise<boolean> {
 }
 
 async function write(anyway: boolean, problems: number, text = editor!.text()): Promise<boolean> {
-  const f = current!, mine = ++saveSeq;
+  const f = current!, mine = ++saveSeq, had = f.banner;
   saving = true;
   draw();
   let r: WriteResult;
@@ -316,7 +316,8 @@ async function write(anyway: boolean, problems: number, text = editor!.text()): 
     f.baseHash = r.hash;
     f.diskText = text;
     f.receipt = { at: r.at, result: r, anyway: problems };
-    f.restoredFrom = f.banner = undefined;
+    f.restoredFrom = undefined;
+    if (had) f.banner = undefined; // a change on disk reported while this save ran keeps its bar: the disk isn't ours
     message = null;
     if (r.created) await loadList().catch(console.error); // it's in the list now, not "Missing"
   } else if (r.reason === 'rule' && !anyway) {

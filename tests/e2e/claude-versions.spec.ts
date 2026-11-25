@@ -94,6 +94,11 @@ test('Previous versions: two saves give two rows, newest first, with sizes; the 
   await expect(cs(w).locator('.cs-ed')).toBeHidden();
   await expect(rows(w).nth(2)).toHaveClass(/\bon\b/);
 
+  // Typing into the viewed backup changes nothing.
+  await cs(w).locator('.cs-alt .view-lines').click();
+  await w.keyboard.insertText('typed');
+  await expect(cs(w).locator('.cs-alt .view-lines')).not.toContainText('typed');
+
   // Compare with current: Monaco's diff view, the backup against the file on disk.
   await rows(w).nth(1).getByRole('button', { name: 'Compare with current' }).click();
   await expect(cs(w).locator('.monaco-diff-editor')).toBeVisible();
@@ -233,4 +238,57 @@ test('a change on disk just before Refresh schema re-opens the file still shows 
   await expect(d.locator('.stat')).toContainText('It still reports 1 problem.');
   await d.getByRole('button', { name: 'Cancel' }).click();
   await expect(bar(w).locator('b')).toHaveText('settings.local.json changed on disk', { timeout: 10_000 });
+});
+
+test('a save refused with conflict shows the bar: a new file someone else created before Save', async () => {
+  const w = await launch();
+  expect(await run(w, 'claude.editProjectSettings', { id: 'docs-91' })).toEqual({ ok: true });
+  const p = path.join(fx.paths.work('docs-91'), '.claude/settings.local.json');
+  await cs(w).getByRole('button', { name: 'Create settings.local.json' }).click();
+  await expect(tpath(w)).toHaveAttribute('title', p);
+  fs.mkdirSync(path.dirname(p)); // no folder, so nothing watched it
+  fs.writeFileSync(p, EXTERNAL);
+  await setText(w, '{"permissions": {"allow": ["Bash(git log)"]}}');
+  await saveBtn(w).click();
+  await expect(bar(w).locator('b')).toHaveText('settings.local.json changed on disk');
+  expect(fs.readFileSync(p, 'utf8')).toBe(EXTERNAL);
+});
+
+test('the disk changing back to the loaded version takes the bar away, and Save works', async () => {
+  const w = await launch();
+  await openLocal(w);
+  const loaded = fs.readFileSync(local('api-7a'), 'utf8');
+  const mine = '{"permissions": {"allow": ["Bash(git log)"]}}';
+  await setText(w, mine);
+  fs.writeFileSync(local('api-7a'), EXTERNAL);
+  await expect(bar(w)).toBeVisible({ timeout: 10_000 });
+  fs.writeFileSync(local('api-7a'), loaded);
+  await expect(bar(w)).toHaveCount(0, { timeout: 10_000 });
+  await saveBtn(w).click();
+  await expect(cs(w).locator('.bnr.ok b')).toHaveText(/^Saved settings\.local\.json at /);
+  expect(fs.readFileSync(local('api-7a'), 'utf8')).toBe(mine);
+});
+
+test('Keep mine with a syntax error keeps the bar and says why; nothing is written', async () => {
+  const w = await launch();
+  await openLocal(w);
+  await setText(w, '{"permissions": {"allow": ["Bash(git log)",]}}');
+  fs.writeFileSync(local('api-7a'), EXTERNAL);
+  await bar(w).getByRole('button', { name: 'Keep mine' }).click({ timeout: 10_000 });
+  await expect(bar(w)).toContainText("1 syntax error. Save is off until it's fixed.");
+  await w.waitForTimeout(500);
+  await expect(bar(w)).toBeVisible();
+  expect(fs.readFileSync(local('api-7a'), 'utf8')).toBe(EXTERNAL);
+});
+
+test("a quiet reload closes a backup's Compare with current, which was against the old text", async () => {
+  const w = await launch();
+  await openLocal(w);
+  await save(w, '{"permissions": {"allow": ["Bash(git log)"]}}');
+  await versionsBtn(w).click();
+  await rows(w).first().getByRole('button', { name: 'Compare with current' }).click();
+  await expect(cs(w).locator('.monaco-diff-editor')).toBeVisible();
+  fs.writeFileSync(local('api-7a'), EXTERNAL);
+  await expect(cs(w).locator('.monaco-diff-editor')).toHaveCount(0, { timeout: 10_000 });
+  await expect(lines(w)).toContainText('git diff');
 });
