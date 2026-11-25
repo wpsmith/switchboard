@@ -40,9 +40,7 @@ function setup(snap: Partial<Snapshot>) {
 
 describe('registerBuiltins', () => {
   it('registers every built-in once, with unique ids and short names', () => {
-    vi.stubEnv('SWITCHBOARD_SEARCH', ''); // search's dark launch: its commands have their own tests below
-    const list = setup({}).reg.list();
-    vi.unstubAllEnvs();
+    const list = setup({}).reg.list().filter((c) => c.category !== 'Search'); // search's own titles have no prefix: tested below
     expect(list.map((c) => c.id).sort()).toEqual([...IDS].sort());
     const cli = list.flatMap((c) => (c.cli ? [c.cli] : []));
     expect(new Set(cli).size).toBe(cli.length);
@@ -52,16 +50,8 @@ describe('registerBuiltins', () => {
     expect(list.find((c) => c.id === 'asks.answerOption')?.capability).toBe('asks.answer');
   });
 
-  it('registers the search commands only with the dark-launch switch on (SWITCHBOARD_SEARCH=1)', () => {
-    vi.stubEnv('SWITCHBOARD_SEARCH', '');
-    expect(setup({}).reg.list().filter((c) => c.category === 'Search')).toEqual([]);
-    vi.unstubAllEnvs();
-  });
-
   it('registers the search commands to run in the window, the two opens with an optional query (search spec 5.10)', () => {
-    vi.stubEnv('SWITCHBOARD_SEARCH', '1');
     const list = setup({}).reg.list();
-    vi.unstubAllEnvs();
     const of = (id: string) => list.find((c) => c.id === id);
     expect(list.filter((c) => c.category === 'Search').map((c) => [c.id, c.title, c.runsIn])).toEqual([
       ['search.open', 'Search All Sessions', 'renderer'],

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,7 +14,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
-  vi.unstubAllEnvs();
 });
 const write = (text: string): void => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -30,19 +29,13 @@ describe('keybindings.json', () => {
     for (const b of [...HOME_KEYBINDINGS, ...CLAUDE_KEYBINDINGS]) expect(DEFAULT_KEYBINDINGS).toContainEqual(b);
   });
 
-  test('the search keys (search spec 5.10), in the defaults only with the dark-launch switch on', async () => {
+  test('the search keys (search spec 5.10) are in the defaults', () => {
     expect(SEARCH_KEYBINDINGS).toEqual([
       { key: 'cmd+shift+f', command: 'search.open' },
       { key: 'cmd+g', command: 'search.nextMatch', when: 'searchMarks' },
       { key: 'cmd+shift+g', command: 'search.previousMatch', when: 'searchMarks' }
     ]);
-    const defaults = async (on: string) => {
-      vi.stubEnv('SWITCHBOARD_SEARCH', on);
-      vi.resetModules();
-      return (await import('../../../src/main/config/keybindings')).DEFAULT_KEYBINDINGS;
-    };
-    for (const b of SEARCH_KEYBINDINGS) expect(await defaults('1')).toContainEqual(b);
-    expect((await defaults('')).filter((b) => b.command.startsWith('search.'))).toEqual([]);
+    for (const b of SEARCH_KEYBINDINGS) expect(DEFAULT_KEYBINDINGS).toContainEqual(b);
   });
 
   test('no file: the defaults, with no problem', () => {
