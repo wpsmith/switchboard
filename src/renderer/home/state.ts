@@ -63,7 +63,8 @@ export async function answer(ask: Ask, how: { option: number } | { text: string 
     } else {
       // agent.send has no askId, so a reply goes the way the thread's composer sends one.
       const r = await window.inbox.send(ask.sessionId!, how.text, ask.id);
-      [held, receipt] = r.ok ? [null, r.receipt] : [r.detail, ''];
+      // Waiting to be resent (send.autoResend): it left the card, and the thread's composer shows how it goes.
+      [held, receipt] = r.ok ? [null, r.receipt] : r.resend ? [null, r.detail] : [r.detail, ''];
     }
   } catch (err) {
     held = String(err);

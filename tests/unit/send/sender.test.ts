@@ -186,10 +186,10 @@ describe('Sender.send over tmux', () => {
     expect(pasteCalls(calls)).toEqual([]);
   });
 
-  test('a plain shell screen is not typed into', async () => {
+  test('a plain shell screen is not typed into: held not-ready, nothing typed (so it can be resent)', async () => {
     const { runner, calls } = fakeRunner(tmuxScript({ screenName: 'shell' }));
     const r = await sender(runner).send(tmuxSession, 'hi');
-    expect(r.ok).toBe(false);
+    expect(r).toEqual({ ok: false, held: 'not-ready', detail: "Claude's input box isn't showing" });
     expect(pasteCalls(calls)).toEqual([]);
   });
 
@@ -273,7 +273,7 @@ describe('Sender.send: Enter only after the box shows the text (final review I4)
     const { runner, calls } = fakeRunner(tmuxScript({ afterPaste: screen('permission') }));
     const s = quick(runner);
     const r = await s.send(tmuxSession, 'hi');
-    expect(r).toEqual({ ok: false, held: 'menu-showing', detail: "Your text is in Claude's input box but wasn't sent: Claude is showing a menu" });
+    expect(r).toEqual({ ok: false, held: 'error', detail: "Your text is in Claude's input box but wasn't sent: Claude is showing a menu" }); // typed: never resent
     expect(enters(calls)).toEqual([]);
     expect(s.recent('sess-1')).toEqual([]);
   });
