@@ -226,12 +226,17 @@ describe('LocalRunner', () => {
     await gone(Number(r.stdout));
   });
 
+  // stop() is what a run's timeout calls. No timer here: it's called once the sleep is running and sh has exited,
+  // however long a busy Mac takes to get there.
   test('a timeout ends the whole group, even when the command itself has already exited', async () => {
-    // 10 s: long after sh has printed and exited, even when a busy Mac is slow to start it.
-    const r = await new LocalRunner().run(['sh', '-c', 'sleep 30 & echo $!'], { timeoutMs: 10_000 });
-    expect(r.code).toBe(124);
-    expect(Number(r.stdout), 'the sleep printed its pid').toBeGreaterThan(1);
-    await gone(Number(r.stdout));
+    let out = '';
+    const s = new LocalRunner().stream(['sh', '-c', 'sleep 30 & echo $! $$'], (c) => (out += c));
+    await vi.waitFor(() => expect(out).toMatch(/^\d+ \d+\n$/), { timeout: 30_000, interval: 50 });
+    const [sleep, sh] = out.trim().split(' ').map(Number) as [number, number];
+    await gone(sh); // the command itself has exited; the sleep still holds its stdout
+    s.stop();
+    expect((await s.done).code).toBe(124);
+    await gone(sleep);
   });
 
   test('tmuxPrefix goes after tmux on run and stream, and other commands are left alone', async () => {
