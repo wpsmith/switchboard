@@ -1,0 +1,29 @@
+ ▐▛███▛█   Claude Code v2.1.329
+▝▜██████▀  Opus 5.5 with high effort · Amazon Bedrock
+ ▝▝   ▝▝   /private/tmp/pa-fx-perm
+
+
+❯ run touch x
+
+⏺ Bash(touch x)
+  ⎿  (No content)
+
+✻ Kneading… (3s · ↓ 12 tokens)
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────── pa-fx-tmux ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+    [Opus 5.5 · high] ░░░░░░░░░░ 5% | 54.0k/292 | $0.214 | pa-fx                                          54285 tokens
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt
+
+
+
+
+
+
+
+
+
+
+
+

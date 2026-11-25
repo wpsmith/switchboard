@@ -2,6 +2,7 @@
 // the groups, need cards, info cards and history rows, and the one listener for their buttons.
 import type { Ask, FeedEntry, Machine, Session } from '../../shared/types';
 import { clockStyle } from '../../shared/clock';
+import { backgroundAgent } from '../../shared/outcome';
 import { agoShort, clock, esc, hhmm, home as homePath, minsSince, when } from '../format';
 import { renderInline, renderMarkdown, stripMarkdown } from '../markdown';
 import { cantReply, machineOf, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
@@ -145,14 +146,16 @@ export function needCard(a: Ask, big = false): string {
     const r = snapshot().reviews.find((x) => x.sessionId === a.sessionId && x.listening);
     if (r || a.context) body += `<div class="ctx">${a.context ? `${renderInline(a.context)} ` : ''}${r ? `<span class="mono">${esc(homePath(r.file))}</span>` : ''}</div>`;
   } else if (a.context && a.context !== a.question) body += folded(a, a.context);
-  const held = home.held.get(a.id);
+  const agent = a.kind === 'failure' || a.kind === 'review' ? null : backgroundAgent(a.context);
+  if (agent) body += `<div class="ctx">Asked by the ${esc(agent)} agent, a background agent of this session</div>`;
+  const held = home.held.get(a.id), wait = home.waiting.get(a.id);
   const reply = home.openReply.has(a.id) && !off
     ? `<div class="reply"><textarea data-for="${esc(a.id)}" rows="1" aria-label="Reply to ${esc(s?.name)}" placeholder="Reply to ${esc(s?.name)}. Enter to send, Shift+Enter for a new line"></textarea>${btn('send', 'Send', { ask: a.id }, 'send')}</div>`
     : '';
   return `<article class="fc ${tone}" data-card="${esc(a.id)}">${who(a.sessionId, a.machine, end)}
     <div class="kind">${icon}${words}<span class="why">· ${why}</span></div>${body}
     <div class="acts">${quick(a, !!off, big)}<span class="sp"></span>${s ? openBtn(s.id) : ''}${btn('handled', 'Mark handled', { ask: a.id })}${a.itemId ? todoBtn(a.itemId) : ''}</div>
-    ${off && a.kind !== 'review' ? `<div class="off">${esc(off)}</div>` : ''}${held ? `<div class="held" role="status">Not sent: ${esc(held)}</div>` : ''}${reply}</article>`;
+    ${off && a.kind !== 'review' ? `<div class="off">${esc(off)}</div>` : ''}${held ? `<div class="held" role="status">Not sent: ${esc(held)}</div>` : ''}${wait ? `<div class="held" role="status">${esc(wait.text)} ${btn('opt', 'Try again', { ask: a.id, i: wait.option }, 'chip ghost', !!off)}</div>` : ''}${reply}</article>`;
 }
 
 export { isLong };
