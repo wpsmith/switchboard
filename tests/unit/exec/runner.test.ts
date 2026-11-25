@@ -1,13 +1,14 @@
 // Runner unit tests.
-// MOCK: the SshRunner quoting test puts a fake `ssh` (a temp script that prints its last argument,
-// the remote command) first on PATH, so no real connection is made. The LocalRunner tmuxPrefix test
+// MOCK: the SshRunner tests give it a local runner that records each ssh argv and answers its last argument (the
+// remote command), so no ssh runs. The LocalRunner tmuxPrefix test
 // puts a fake `tmux` (a temp script that prints its arguments) first on PATH. Everything else is real.
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { LocalRunner } from '../../../src/main/exec/runner';
 import { SshRunner, classifySshError, sshBaseArgs, defaultControlDir, ensureControlDir } from '../../../src/main/exec/ssh';
+import type { CommandRunner } from '../../../src/shared/types';
 
 // Most tests here spawn processes; on a busy Mac one spawn can take seconds, so allow far more than vitest's 5 s.
 vi.setConfig({ testTimeout: 60_000 });
@@ -85,43 +86,38 @@ describe('sshBaseArgs without a master', () => {
   });
 });
 
+// No subprocess: a recording local runner stands in for ssh. Spawning a fake ssh took 10 s and more per exec while the
+// whole suite ran, so the quoting test timed out on a busy Mac. Real ssh quoting is covered by remote.int.test.ts.
 describe('SshRunner', () => {
-  const oldPath = process.env.PATH;
-  let bin = '';
-  afterEach(() => {
-    process.env.PATH = oldPath;
-    if (bin) fs.rmSync(bin, { recursive: true, force: true });
-  });
+  const recorder = () => {
+    const calls: { argv: string[]; timeoutMs?: number }[] = [];
+    const local: CommandRunner = {
+      machine: 'local',
+      run: async (argv, opts) => (calls.push({ argv, timeoutMs: opts?.timeoutMs }), { code: 0, stdout: argv.at(-1) ?? '', stderr: '' }),
+      stream: () => ({ stop() {}, done: Promise.resolve({ code: 0, stdout: '', stderr: '' }) })
+    };
+    return { calls, local };
+  };
 
   test("quotes each argument with shq: echo it's", async () => {
-    bin = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-fake-ssh-'));
-    fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\nfor a; do last=$a; done\nprintf %s "$last"\n', { mode: 0o755 });
-    process.env.PATH = `${bin}:${oldPath}`;
-    const r = await new SshRunner({ host: 'cutlass', controlDir: '/d' }).run(['echo', "it's"]);
-    expect(r.stdout).toBe(`echo 'it'\\''s'`);
-    expect(r.code).toBe(0);
+    const { calls, local } = recorder();
+    const r = await new SshRunner({ host: 'cutlass', controlDir: '/sb-quote', local }).run(['echo', "it's"]);
+    expect(r).toEqual({ code: 0, stdout: `echo 'it'\\''s'`, stderr: '' });
+    expect(calls.at(-1)!.argv.slice(0, 1)).toEqual(['ssh']);
+    expect(calls.at(-1)!.argv.slice(-2)).toEqual(['cutlass', `echo 'it'\\''s'`]); // the host, then one command line
   });
 
   test('uses the host as its machine id', () => {
     expect(new SshRunner({ host: 'cutlass', controlDir: '/d' }).machine).toBe('cutlass');
   });
 
-  test('applies default timeout of 30000ms when none provided', async () => {
-    // Set up fake ssh that sleeps to test timeout behavior
-    bin = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-fake-ssh-'));
-    fs.writeFileSync(path.join(bin, 'ssh'), '#!/bin/sh\nsleep 60\n', { mode: 0o755 });
-    process.env.PATH = `${bin}:${oldPath}`;
-
-    const t0 = Date.now();
-    const r = await new SshRunner({ host: 'cutlass', controlDir: '/d' }).run(['test']);
-    const elapsed = Date.now() - t0;
-
-    // Should time out (non-zero code) at 30 seconds: not before, and well before the fake ssh's 60 s sleep ends.
-    // The upper bound leaves room for a slow spawn and a late timer on a busy Mac.
-    expect(r.code).not.toBe(0);
-    expect(elapsed).toBeGreaterThan(29000);
-    expect(elapsed).toBeLessThan(45000);
-  }, 60_000); // the fake ssh sleeps 60 s, so without the timeout this test fails here
+  test('applies default timeout of 30000ms when none provided, and keeps a given one', async () => {
+    const { calls, local } = recorder();
+    const runner = new SshRunner({ host: 'cutlass', controlDir: '/sb-timeout', local });
+    await runner.run(['test']);
+    await runner.run(['test'], { timeoutMs: 5000 });
+    expect(calls.map((c) => c.timeoutMs)).toEqual([30000, 30000, 5000]); // bringing the master up, then the two calls
+  });
 });
 
 describe('classifySshError', () => {

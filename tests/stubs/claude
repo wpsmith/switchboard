@@ -110,6 +110,8 @@ while IFS= read -r -n 1 -d '' c; do
       fi
       ;;
     '') ;;   # NUL
-    *) buf=$buf$c; [ $pasting = 1 ] || show_draft ;;
+    # A typed key only updates the draft (a builtin write, no fork): redrawing on every key took seconds per word
+    # on a busy Mac. The watcher shows it within 0.2 s; a paste's end and Enter still redraw at once.
+    *) buf=$buf$c; [ $pasting = 1 ] || printf '%s' "$buf" > "$STATE/draft" ;;
   esac
 done

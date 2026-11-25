@@ -15,7 +15,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const LOCK = '/tmp/sb-gate-lock.sh';
+// The shared gate lock; re-entrant, so a run that already holds a slot (SB_GATE_HELD) passes straight through.
+const LOCK = path.join(ROOT, 'scripts/gate-lock.sh');
 const SUITES = ['unit', 'int', 'e2e', 'accept'];
 const FLAKY = path.join(ROOT, 'scripts/flaky-reporter.mjs');
 const VITEST_RETRY = ['--retry=1', '--reporter=default', `--reporter=${FLAKY}`];
@@ -185,8 +186,8 @@ async function main(argv) {
     console.log(`→ unit: ${summarize(p.unit)}\n· int: ${summarize(p.int)}\n· e2e: ${summarize(p.e2e)}\n· accept: ${summarize(p.accept)}`);
   }
   const todo = steps(p);
-  const lock = fs.existsSync(LOCK);
-  console.log(`steps: ${todo.map(([name, , heavy]) => (heavy && lock ? `${name} (gate lock)` : name)).join(' → ')}`);
+  const held = process.env.SB_GATE_HELD ? ', already held' : '';
+  console.log(`steps: ${todo.map(([name, , heavy]) => (heavy ? `${name} (gate lock${held})` : name)).join(' → ')}`);
   if (dry) return 0;
 
   const flakyFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sb-flaky-')), 'flaky');
@@ -194,7 +195,7 @@ async function main(argv) {
   const env = { ...process.env, SB_FLAKY_FILE: flakyFile };
   let failed;
   for (const [name, cmd, heavy] of todo) {
-    const run = heavy && lock ? ['sh', LOCK, ...cmd] : cmd;
+    const run = heavy ? ['sh', LOCK, ...cmd] : cmd;
     console.log(`\ntest-impact: ${name}: ${run.join(' ')}`);
     const r = spawnSync(run[0], run.slice(1), { cwd: ROOT, stdio: 'inherit', env });
     if (r.status !== 0) { failed = { name, code: r.status || 1 }; break; }
