@@ -17,8 +17,10 @@ describe('defaults', () => {
       reminder: 'panel',
       failed: 'panel+sound',
       machine: 'panel',
-      'turn-finished': 'badge'
+      'turn-finished': 'badge',
+      'not-sent': 'panel+sound'
     });
+    expect(DEFAULT_SETTINGS.send.autoResend).toBe(1);
     expect(DEFAULT_SETTINGS.notify.reminderEveryMin).toBe(30);
     expect(DEFAULT_SETTINGS.notify.reminderMax).toBe(3);
     expect(DEFAULT_SETTINGS.notify.quiet).toEqual({ on: false, from: '19:00', to: '08:00' });
