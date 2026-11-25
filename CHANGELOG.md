@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.46.0] - 2026-11-25
+
+### Added
+
+- **search:** Transcript search over local and remote machines
+
 ## [0.45.0] - 2026-11-25
 
 ### Added
