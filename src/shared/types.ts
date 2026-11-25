@@ -329,6 +329,8 @@ export interface Resend {
   of: number;
   state: 'waiting' | 'gave-up';
   detail: string;
+  /** Ask for status's prompt, or text worded as a status request: its echo is marked `status` (ask-for-status 5.2). */
+  status?: true;
 }
 
 // Interfaces shared across wave W2, so parallel tasks compile against the same shapes:

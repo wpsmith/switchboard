@@ -3,7 +3,7 @@
 // share (execute hands agent.askStatus's result to onAskStatusResult). The rule and every sentence: shared/status.ts.
 import type { Session } from '../../shared/types';
 import {
-  ageChip, askedLine, askTip, blockedWhy, cantToast, cardTitle, moreLine, nothingTyped, sentToast, statusChoice, whyLine,
+  ageChip, askedLine, askTip, blockedWhy, cantToast, cardTitle, moreLine, nothingTyped, queuedAsk, sentToast, statusChoice, whyLine,
   type AskStatusResult, type StatusChoice
 } from '../../shared/status';
 import { esc } from '../format';
@@ -21,7 +21,9 @@ export const ASKI = (n = 16): string =>
 export const UPD = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 13V4M4.5 7.2L8 3.7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 const reuseMin = (): number => snapshot().settings.status?.reuseWithinMin ?? 5;
-const choiceOf = (s: Session): StatusChoice => statusChoice(snapshot().statusFacts?.[s.id], s, machineOf(s), Date.now(), reuseMin());
+/** The session's status prompt waiting in the resend queue, if one is. */
+const queuedOf = (s: Session) => queuedAsk(snapshot().resends, s.id);
+const choiceOf = (s: Session): StatusChoice => statusChoice(snapshot().statusFacts?.[s.id], s, machineOf(s), Date.now(), reuseMin(), queuedOf(s));
 const sessionOf = (id: string): Session | undefined => snapshot().sessions.find((x) => x.id === id);
 const viewing = (id: string): boolean => {
   const v = currentView();
@@ -32,7 +34,7 @@ const viewing = (id: string): boolean => {
 export function askIcon(s: Session, where: 'head' | 'row' | 'mini'): string {
   const snap = snapshot(), m = machineOf(s);
   const why = blockedWhy(s, m, snap.asks);
-  const [t1, t2] = askTip(s, m, snap.asks, snap.statusFacts?.[s.id], Date.now(), reuseMin());
+  const [t1, t2] = askTip(s, m, snap.asks, snap.statusFacts?.[s.id], Date.now(), reuseMin(), queuedOf(s));
   const k = why ? 'ask' : choiceOf(s).kind;
   const st = k === 'pending' ? 'st-pending' : k === 'ask' ? '' : 'st-reuse';
   return `<button type="button" class="aski at-${where} ${st}" data-ask="${esc(s.id)}"${why ? ' aria-disabled="true"' : ''} aria-label="${esc(`${t1}. ${t2}`)}" data-tip="${esc(t1)}" data-tip2="${esc(t2)}" data-tipid="ask-${where}-${esc(s.id)}">${ASKI(where === 'head' ? 16 : 14)}</button>`;
@@ -44,7 +46,7 @@ export function reuseCard(s: Session, c: Shown, inDialog: boolean): string {
   const x = inDialog ? '' : `<button type="button" class="x" data-ask-close aria-label="Close">×</button>`;
   const live = inDialog ? '' : ' role="status"'; // pinned, it appears without taking focus: say so
   const top = (icon: string): string =>
-    `<div class="rh">${icon}<b>${cardTitle(c.kind)}</b><span class="agechip">${esc(ageChip(c, now))}</span><span class="sp"></span>${x}</div>
+    `<div class="rh">${icon}<b>${cardTitle(c.kind, c.kind === 'pending' && !!c.queued)}</b><span class="agechip">${esc(ageChip(c, now))}</span><span class="sp"></span>${x}</div>
     <div class="rwhy">${esc(whyLine(s.name, c, now))}</div><div class="rmore">${esc(moreLine(s.name, c, now, reuseMin(), s.status === 'busy'))}</div>`;
   const acts = (link: string): string =>
     `<div class="acts"><button type="button" class="chip pri" data-ask-anyway="${id}">${ASKI(13)}Ask anyway</button>${
@@ -93,8 +95,9 @@ export function onAskStatusResult(id: string, r: AskStatusResult): void {
     return refresh();
   }
   if ('held' in r) return toast(cantToast(s.name, r.detail));
+  const cur = choiceOf(s); // pending: with the resend queue's count, when its prompt is queued
   const c: Shown =
-    r.shown === 'pending' ? { kind: 'pending', askedAt: r.askedAt ?? Date.now() }
+    r.shown === 'pending' ? (cur.kind === 'pending' ? cur : { kind: 'pending', askedAt: r.askedAt ?? Date.now() })
       : r.shown === 'recent' ? { kind: 'recent', update: r.update!, since: snapshot().statusFacts?.[id]?.since ?? 0 }
         : { kind: 'unchanged', update: r.update! };
   if (viewing(id)) {

@@ -64,7 +64,7 @@ afterEach(async () => {
 });
 
 /** One local agent, claymore-b8, busy in tmux pane %0; nothing is started until `start()`. */
-function local() {
+function local(o: { screenMs?: number } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-status-'));
   const projectsDir = path.join(tmp, 'projects');
   const transcript = path.join(projectsDir, '-private-tmp-pa-fx', `${SID}.jsonl`);
@@ -75,6 +75,7 @@ function local() {
   const inputs: string[] = [];
   const slow = { ms: 0 }; // how long the paste takes
   let screenText = screen('idle');
+  const once: string[] = []; // screens the next captures read, before screenText again
   let buffer = '', pasted: string | null = null;
   const runner: CommandRunner = {
     machine: 'local',
@@ -92,7 +93,10 @@ function local() {
         pasted = buffer;
       }
       if (argv.includes('send-keys')) pasted = null;
-      if (argv.includes('capture-pane')) return ok(pasted === null ? screenText : screenText.replace(/❯ /, `❯ ${pasted}`));
+      if (argv.includes('capture-pane')) {
+        const shown = once.shift() ?? screenText;
+        return ok(pasted === null ? shown : shown.replace(/❯ /, `❯ ${pasted}`));
+      }
       if (argv[0] === 'lavish-axi') return ok('sessions[0]{file,status,url,pending_prompts,listener}:\n');
       return ok();
     },
@@ -108,6 +112,7 @@ function local() {
     detector: new AskDetector({ classify: null, minModelChars: 40, idGen: () => `ask-${randomUUID()}` }),
     classifier: { status: () => 'rules-only' },
     pollMs: 25,
+    ...(o.screenMs && { screenMs: o.screenMs }),
     now: () => clock.t,
     projectsDir,
     pageTitle: async () => null
@@ -118,7 +123,7 @@ function local() {
   });
   const thread = () => repo.thread(SID);
   const w = {
-    core, repo, agents, calls, inputs, clock, transcript, slow,
+    core, repo, agents, calls, inputs, clock, transcript, slow, once,
     thread,
     item: (text: string) => thread().find((i) => i.text === text),
     facts: () => core.snapshot().statusFacts[SID],
@@ -435,6 +440,110 @@ describe('Core: ask for status', () => {
     const w = local();
     await w.start();
     expect(await w.core.api.askStatus('nope')).toEqual({ asked: false, held: 'blocked', detail: "There's no agent nope." });
+  });
+});
+
+// W2R rulings 1, 3 and 4: a status prompt goes through auto-resend's held-send queue (send.autoResend) like any send.
+describe('Core: ask for status through the held-send queue', () => {
+  const WAITING = "Waiting to ask — Claude's input box isn't showing (resend 1 of 1)";
+  const queued = (w: ReturnType<typeof local>) => (w.core.snapshot().resends ?? []).filter((p) => p.sessionId === SID);
+  /** The input box isn't showing (a shell in the pane): the prompt is held and queued, and the session stays pending. */
+  async function held(w: ReturnType<typeof local>): Promise<AskStatusResult> {
+    w.setScreen('shell');
+    const r = await w.core.api.askStatus(SID, { fresh: true });
+    expect(r).toMatchObject({ asked: false, shown: 'pending', askedAt: w.clock.t, reason: WAITING });
+    return r;
+  }
+
+  test('held and queued, it stays pending; Ask anyway adds no second copy; nothing is typed and there is no receipt', async () => {
+    const w = local({ screenMs: 30 });
+    await w.start();
+    const at = w.clock.t;
+    await held(w);
+    expect(queued(w)).toMatchObject([{ text: DEFAULT_STATUS_PROMPT, status: true, state: 'waiting', tries: 0, of: 1 }]);
+    expect(w.facts()?.pending).toEqual({ ts: at });
+    w.clock.t += 60_000;
+    expect(await w.core.api.askStatus(SID, { fresh: true })).toMatchObject({ asked: false, shown: 'pending', askedAt: at, reason: WAITING });
+    expect(await w.core.api.askStatus(SID)).toMatchObject({ asked: false, shown: 'pending', askedAt: at });
+    expect(queued(w)).toHaveLength(1);
+    await settle();
+    expect(w.pastes()).toBe(0);
+    expect(w.receipts()).toEqual([]);
+    expect(w.facts()?.pending).toEqual({ ts: at });
+  });
+
+  test('resent once the input box is back: the receipt is written then, the echo is marked status, its reply update', async () => {
+    const w = local({ screenMs: 30 });
+    await w.start();
+    await held(w);
+    w.clock.t += 2 * 60_000;
+    w.setScreen('idle');
+    await until(() => w.receipts().length === 1);
+    await until(() => queued(w).length === 0);
+    expect(w.inputs).toEqual([DEFAULT_STATUS_PROMPT]);
+    expect(w.receipts()[0].text).toBe(`Asked for status at ${hhmm(w.clock.t)} (Ask anyway). Typed into ${PANE}.${BUSY}`);
+    w.type(DEFAULT_STATUS_PROMPT);
+    w.say('Done: the export.');
+    await until(() => w.item('Done: the export.')?.mark === 'update');
+    expect(w.thread().find((i) => i.kind === 'user' && i.text === DEFAULT_STATUS_PROMPT)).toMatchObject({ source: 'app', mark: 'status' });
+    expect(w.facts()).toMatchObject({ last: { text: 'Done: the export.', asked: { text: DEFAULT_STATUS_PROMPT } } });
+    expect(w.facts()?.pending).toBeUndefined();
+  });
+
+  test('the queue gives up (its resends used up): no longer pending', async () => {
+    const w = local({ screenMs: 30 });
+    await w.start();
+    await held(w);
+    w.once.push(screen('idle')); // Core's screen check sees the box, so it resends; the sender's own check doesn't
+    await until(() => queued(w)[0]?.state === 'gave-up');
+    expect(w.facts()?.pending).toBeUndefined();
+    expect(w.pastes()).toBe(0);
+  });
+
+  test('0 resends: given up at once, so the ask is held and not pending', async () => {
+    const w = local({ screenMs: 30 });
+    await w.start();
+    await w.core.api.updateSettings({ send: { autoResend: 0 } });
+    w.setScreen('shell');
+    expect(await w.core.api.askStatus(SID, { fresh: true })).toMatchObject({ asked: false, held: 'not-ready', detail: "Claude's input box isn't showing" });
+    expect(w.facts()?.pending).toBeUndefined();
+  });
+
+  test('cancelled (Edit or Delete in the composer): no longer pending, and never typed', async () => {
+    const w = local({ screenMs: 30 });
+    await w.start();
+    await held(w);
+    expect(await w.core.api.cancelResend(queued(w)[0].id)).toBe(DEFAULT_STATUS_PROMPT);
+    expect(w.facts()?.pending).toBeUndefined();
+    w.setScreen('idle');
+    await new Promise((r) => setTimeout(r, 150));
+    expect(w.pastes()).toBe(0);
+  });
+
+  test("an earlier request's reply read while one is queued: still pending until the queued one is answered", async () => {
+    const w = local({ screenMs: 30 });
+    await w.start();
+    expect(await w.core.api.askStatus(SID)).toMatchObject({ asked: true });
+    w.clock.t += 60_000;
+    const at = w.clock.t;
+    await held(w);
+    w.type(DEFAULT_STATUS_PROMPT); // the first one's echo and reply
+    w.say('Pass 1 is done.');
+    await until(() => w.item('Pass 1 is done.')?.mark === 'update');
+    expect(w.facts()?.pending).toEqual({ ts: at });
+  });
+
+  test('a composer text worded as a status request is queued with the status flag, and marked from its echo', async () => {
+    const w = local({ screenMs: 30 });
+    await w.start();
+    w.setScreen('shell');
+    expect(await w.core.api.send(SID, 'give me an update')).toMatchObject({ ok: false, resend: expect.any(String) });
+    expect(queued(w)).toMatchObject([{ text: 'give me an update', status: true }]);
+    w.setScreen('idle');
+    await until(() => queued(w).length === 0);
+    w.type('give me an update');
+    w.say('Pass 2 is done.');
+    await until(() => w.item('Pass 2 is done.')?.mark === 'update');
   });
 });
 

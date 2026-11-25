@@ -12,6 +12,8 @@ import {
   statusReceipt,
   menuSub,
   hhmm,
+  queuedAsk,
+  cardTitle,
   type StatusFacts,
   type StatusChoice,
 } from '../../../src/shared/status';
@@ -533,5 +535,37 @@ describe('menuSub', () => {
     const s = makeSession({ status: 'idle' });
     const m = makeMachine();
     expect(menuSub(s, m, [], undefined, now, 5)).toBe('');
+  });
+});
+
+// W2R ruling 1: a status prompt held in auto-resend's queue stays pending, and says it waits to ask.
+describe('a status prompt in the resend queue', () => {
+  const WAITING = "Waiting to ask — Claude's input box isn't showing (resend 2 of 3)";
+  const q = { tries: 1, of: 3 };
+  const facts: StatusFacts = { pending: { ts: now - 60_000 }, since: 0 };
+
+  test('queuedAsk: the session\'s waiting status prompt only', () => {
+    const p = { id: 'r', sessionId: 'sw-build', text: 'Status?', tries: 0, of: 1, state: 'waiting' as const, detail: '' };
+    expect(queuedAsk([p], 'sw-build')).toBeUndefined(); // not a status prompt
+    expect(queuedAsk([{ ...p, status: true }], 'sw-build')).toMatchObject({ id: 'r' });
+    expect(queuedAsk([{ ...p, status: true, state: 'gave-up' }], 'sw-build')).toBeUndefined();
+    expect(queuedAsk([{ ...p, status: true }], 'other')).toBeUndefined();
+    expect(queuedAsk(undefined, 'sw-build')).toBeUndefined();
+  });
+
+  test('statusChoice: pending with the queue\'s count, even when the facts no longer say pending', () => {
+    const s = makeSession({ status: 'idle' });
+    expect(statusChoice(facts, s, makeMachine(), now, 5, q)).toEqual({ kind: 'pending', askedAt: now - 60_000, queued: q });
+    expect(statusChoice({ since: 0 }, s, makeMachine(), now, 5, q)).toEqual({ kind: 'pending', askedAt: now, queued: q });
+  });
+
+  test('the tooltip, the card\'s title, why and more lines, and the menu line', () => {
+    const s = makeSession({ status: 'busy' });
+    const c = statusChoice(facts, s, makeMachine(), now, 5, q);
+    expect(askTip(s, makeMachine(), [], facts, now, 5, q)).toEqual([WAITING, 'Click to see it. Ask anyway adds no second copy.']);
+    expect(cardTitle('pending', true)).toBe('Waiting to ask');
+    expect(whyLine('build-task', c, now)).toBe(WAITING);
+    expect(moreLine('build-task', c, now, 5, true)).toBe("Asked at 14:04. It's typed when the input box is back; Ask anyway adds no second copy.");
+    expect(menuSub(s, makeMachine(), [], facts, now, 5, q)).toBe(WAITING);
   });
 });

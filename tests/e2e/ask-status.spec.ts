@@ -8,7 +8,7 @@ import path from 'node:path';
 import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
 import { DEFAULT_STATUS_PROMPT, hhmm, type StatusFacts } from '../../src/shared/status';
 import type { Machine, Session, Settings, Snapshot, ThreadItem } from '../../src/shared/types';
-import { fakeCalls, launchFake, openAgent, openSettings, type FakeApp } from './app';
+import { fakeCalls, launchFake, openAgent, openSettings, patchSnapshot, type FakeApp } from './app';
 
 const MIN = 60_000;
 const NOW = new Date(2026, 10, 25, 14, 5).getTime();
@@ -207,6 +207,25 @@ test('clicking while pending pins "Waiting for its reply"; Show my question flas
   await expect(card().locator('.rmore')).toHaveText("It's busy, so your message is still in Claude's queue. Ask anyway types a second copy.");
   await card().getByRole('button', { name: 'Show my question' }).click();
   await expect(w.locator('.msgs .m.me.flash')).toHaveCount(1);
+});
+
+test('a status prompt held in the resend queue: the tooltip and the pending card say it waits to ask; Ask anyway adds no copy', async () => {
+  const WAITING = "Waiting to ask — Claude's input box isn't showing (resend 2 of 3)";
+  await openAgent(w, 'eval-runner-12');
+  await patchSnapshot(f.app, { resends: [{ id: 'r1', sessionId: 'eval-runner-12', text: DEFAULT_STATUS_PROMPT, status: true, tries: 1, of: 3, state: 'waiting', detail: "Claude's input box isn't showing" }] });
+  await icon().hover();
+  await expect(tip().locator('.t1')).toHaveText(WAITING);
+  await expect(tip().locator('.t2')).toHaveText('Click to see it. Ask anyway adds no second copy.');
+  await w.mouse.move(5, 600);
+  await icon().click();
+  await expect(card().locator('.rh')).toContainText('Waiting to ask');
+  await expect(card().locator('.rwhy')).toHaveText(WAITING);
+  await expect(card().locator('.rmore')).toHaveText(`Asked at ${hhmm(ago(1))}. It's typed when the input box is back; Ask anyway adds no second copy.`);
+  const before = await w.locator('.msgs .m.me').count();
+  await card().getByRole('button', { name: 'Ask anyway' }).click();
+  await expect.poll(async () => (await askCalls()).length).toBe(2);
+  await expect(card().locator('.rwhy')).toHaveText(WAITING);
+  await expect(w.locator('.msgs .m.me')).toHaveCount(before);
 });
 
 test('Ask anyway asks fresh and closes the card; the receipt says so', async () => {

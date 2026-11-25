@@ -1,4 +1,4 @@
-import type { Session, Machine, Ask, HeldReason } from './types';
+import type { Session, Machine, Ask, HeldReason, Resend } from './types';
 
 export const DEFAULT_STATUS_PROMPT = 'Quick status update: what have you done, what are you doing now, and is anything blocking you?';
 
@@ -20,9 +20,19 @@ export interface StatusFacts {
 
 export type StatusChoice =
   | { kind: 'ask' }
-  | { kind: 'pending'; askedAt: number }
+  | { kind: 'pending'; askedAt: number; queued?: Queued }
   | { kind: 'recent'; update: StatusUpdateRef; since: number }
   | { kind: 'unchanged'; update: StatusUpdateRef };
+
+/** A status prompt held in auto-resend's queue: the queue's own count (send/resend.ts waitingText). */
+export type Queued = Pick<Resend, 'tries' | 'of'>;
+
+/** The session's status prompt waiting in Snapshot.resends to be resent, if one is. */
+export const queuedAsk = (resends: Resend[] | undefined, sessionId: string): Resend | undefined =>
+  resends?.find((p) => p.sessionId === sessionId && p.status && p.state === 'waiting');
+
+/** A queued status prompt, in the card and the icon's tooltip. */
+export const waitingToAsk = (q: Queued): string => `Waiting to ask — Claude's input box isn't showing (resend ${q.tries + 1} of ${q.of})`;
 
 export type AskStatusResult =
   | { asked: true; receipt: string; reply?: StatusUpdateRef | null }
@@ -83,13 +93,14 @@ export function blockedWhy(s: Session, m: Machine | undefined, asks: Ask[]): str
   return null;
 }
 
-export function statusChoice(f: StatusFacts | undefined, s: Session, m: Machine | undefined, now: number, reuseWithinMin: number): StatusChoice {
-  if (!f) {
-    return { kind: 'ask' };
+/** `queued`: the session's status prompt waiting in the held-send queue, which is pending however the facts read. */
+export function statusChoice(f: StatusFacts | undefined, s: Session, m: Machine | undefined, now: number, reuseWithinMin: number, queued?: Queued): StatusChoice {
+  if (f?.pending || queued) {
+    return { kind: 'pending', askedAt: f?.pending?.ts ?? now, ...(queued && { queued: { tries: queued.tries, of: queued.of } }) };
   }
 
-  if (f.pending) {
-    return { kind: 'pending', askedAt: f.pending.ts };
+  if (!f) {
+    return { kind: 'ask' };
   }
 
   if (!f.last) {
@@ -109,13 +120,17 @@ export function statusChoice(f: StatusFacts | undefined, s: Session, m: Machine 
   return { kind: 'ask' };
 }
 
-export function askTip(s: Session, m: Machine | undefined, asks: Ask[], f: StatusFacts | undefined, now: number, reuseWithinMin: number): [string, string] {
+export function askTip(s: Session, m: Machine | undefined, asks: Ask[], f: StatusFacts | undefined, now: number, reuseWithinMin: number, queued?: Queued): [string, string] {
   const why = blockedWhy(s, m, asks);
   if (why) {
     return [`Can't ask ${s.name} for status`, why];
   }
 
-  const c = statusChoice(f, s, m, now, reuseWithinMin);
+  const c = statusChoice(f, s, m, now, reuseWithinMin, queued);
+
+  if (c.kind === 'pending' && c.queued) {
+    return [waitingToAsk(c.queued), 'Click to see it. Ask anyway adds no second copy.'];
+  }
 
   if (c.kind === 'pending') {
     const ageMin = (now - c.askedAt) / 60_000;
@@ -162,6 +177,7 @@ export function whyLine(name: string, c: StatusChoice, now: number): string {
   }
 
   if (c.kind === 'pending') {
+    if (c.queued) return waitingToAsk(c.queued);
     const ageMin = (now - c.askedAt) / 60_000;
     return `Asked at ${hhmm(c.askedAt)}, ${mins(ageMin)} ago; ${name} hasn't replied yet.`;
   }
@@ -180,6 +196,10 @@ export function moreLine(name: string, c: StatusChoice, now: number, reuseWithin
 
   if (c.kind === 'unchanged') {
     return `Read its transcript up to ${hhmm(now)} · no new lines since ${hhmm(c.update.ts)} · idle the whole time.`;
+  }
+
+  if (c.kind === 'pending' && c.queued) {
+    return `Asked at ${hhmm(c.askedAt)}. It's typed when the input box is back; Ask anyway adds no second copy.`;
   }
 
   if (c.kind === 'pending') {
@@ -205,13 +225,17 @@ export function statusReceipt(o: { at: number; target: string; remote: boolean; 
   return `Asked for status at ${hhmm(o.at)}${freshTag}. Typed into ${o.target}${remoteTag}.${busyNote}${o.note}`;
 }
 
-export function menuSub(s: Session, m: Machine | undefined, asks: Ask[], f: StatusFacts | undefined, now: number, reuseWithinMin: number): string {
+export function menuSub(s: Session, m: Machine | undefined, asks: Ask[], f: StatusFacts | undefined, now: number, reuseWithinMin: number, queued?: Queued): string {
   const why = blockedWhy(s, m, asks);
   if (why) {
     return why;
   }
 
-  const c = statusChoice(f, s, m, now, reuseWithinMin);
+  const c = statusChoice(f, s, m, now, reuseWithinMin, queued);
+
+  if (c.kind === 'pending' && c.queued) {
+    return waitingToAsk(c.queued);
+  }
 
   if (c.kind === 'pending') {
     const ageMin = (now - c.askedAt) / 60_000;
@@ -257,8 +281,8 @@ export function freshNoteFor(name: string, f: StatusFacts | undefined, s: Sessio
 // --- The window's other words (spec 5.2, 5.4, 5.8): the card's title, chip and lines, the toasts, the settings preview.
 
 /** The card's title for what it shows. */
-export const cardTitle = (kind: Exclude<StatusChoice['kind'], 'ask'>): string =>
-  kind === 'pending' ? 'Waiting for its reply' : kind === 'recent' ? 'Recent status' : 'Nothing has changed';
+export const cardTitle = (kind: Exclude<StatusChoice['kind'], 'ask'>, queued = false): string =>
+  kind === 'pending' ? (queued ? 'Waiting to ask' : 'Waiting for its reply') : kind === 'recent' ? 'Recent status' : 'Nothing has changed';
 
 /** The card's age chip: "From 14:02 · 3 min old", or "Asked 14:04 · 1 min ago". */
 export function ageChip(c: Exclude<StatusChoice, { kind: 'ask' }>, now: number): string {

@@ -19,7 +19,7 @@ import { Search } from './search';
 import { TranscriptSearch } from './search/transcripts';
 import { INSTALLED } from './cli/install';
 import { DEFAULT_SETTINGS } from '../shared/defaults';
-import { blockedWhy, freshNoteFor, paneName, promptToSend, shownResult, statusChoice, statusReceipt, type AskStatusResult } from '../shared/status';
+import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, type AskStatusResult } from '../shared/status';
 
 /** One machine's transcript lines in a fixture: what its grep stream prints, `delayMs` after it starts; then it exits `exit` (0) with `stderr`. */
 export interface TranscriptLines {
@@ -95,7 +95,8 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * writeConfigFile last saved, comments and all), and keybindings.json as the bindings added after the defaults.
  * Ask for status: the fixture's optional `statusFacts` are the Snapshot's; askStatus applies Core's rule (blockedWhy,
  * statusChoice) to them, and a send (`sendResult` ok) adds a `status` user item and the receipt to the thread and sets
- * pending. With `waitMs` it returns at once with no reply (reply: null): no agent answers here.
+ * pending; a status prompt in Snapshot.resends (`status`) shows pending, even to Ask anyway. With `waitMs` it returns at
+ * once with no reply (reply: null): no agent answers here.
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -191,8 +192,9 @@ export class FakeCore {
         if (why) return { asked: false, held: 'blocked', detail: why };
         const { prompt, reuseWithinMin } = this.snap.settings.status ?? DEFAULT_SETTINGS.status; // older fixtures have none
         const t = now(), f = this.snap.statusFacts[id], fresh = opts.fresh === true, busy = s.status === 'busy';
-        if (!fresh) {
-          const c = statusChoice(f, s, m, t, reuseWithinMin);
+        const queued = queuedAsk(this.snap.resends, id);
+        if (!fresh || queued) {
+          const c = statusChoice(f, s, m, t, reuseWithinMin, queued);
           if (c.kind !== 'ask') return shownResult(s.name, c, t, reuseWithinMin, busy);
         }
         if (!sendResult.ok) return { asked: false, held: sendResult.held, detail: sendResult.detail };
