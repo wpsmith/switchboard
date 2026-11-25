@@ -28,6 +28,7 @@
     { "files": ["src/shared/appearance.ts", "src/main/appearance.ts"], "e2e": ["tests/e2e/appearance.spec.ts", "tests/e2e/theme.spec.ts", "tests/e2e/panels.spec.ts"] },
     { "files": ["src/renderer/views/appearance.ts", "src/renderer/views/settings-modal.ts", "src/shared/appearance.ts", "build/logo-mark.svg"], "e2e": ["tests/e2e/appearance-screen.spec.ts", "tests/e2e/appearance-editor.spec.ts"] },
     { "files": ["src/renderer/views/appearance-editor.ts", "src/renderer/colour.ts", "src/renderer/palette-json.ts"], "e2e": ["tests/e2e/appearance-editor.spec.ts"] },
+    { "files": ["src/shared/outcome.ts"], "e2e": ["tests/e2e/home-permission-outcome.spec.ts"] },
     {
       "files": ["src/renderer/home/**", "src/renderer/views/home.ts"],
       "e2e": ["tests/e2e/home-*.spec.ts"], "accept": ["tests/acceptance/home-feed.accept.spec.ts"]
@@ -192,7 +193,7 @@
     { "files": ["build/icon*", "scripts/make-icon.mjs", "scripts/eval-classifier.ts", "scripts/retag-versions.sh", "LICENSE", ".gitignore"], "_note": "no test covers these" },
     {
       "files": ["src/shared/search-match.ts", "src/shared/search.ts", "src/main/search/**", "src/renderer/search/**"],
-      "unit": ["tests/unit/shared/search-match.test.ts", "tests/unit/shared/search.test.ts", "tests/unit/search/messages.test.ts", "tests/unit/search/service.test.ts", "tests/unit/renderer/search-state.test.ts"],
+      "unit": ["tests/unit/shared/search-match.test.ts", "tests/unit/shared/search.test.ts", "tests/unit/search/messages.test.ts", "tests/unit/search/service.test.ts", "tests/unit/search/parts.test.ts", "tests/unit/search/grep.test.ts", "tests/unit/renderer/search-state.test.ts"],
       "e2e": ["tests/e2e/search-overlay.spec.ts", "tests/e2e/search-open.spec.ts", "tests/e2e/search-view.spec.ts", "tests/e2e/search-sidebar.spec.ts", "tests/e2e/thread-paging.spec.ts", "tests/e2e/palette.spec.ts"],
       "accept": ["tests/acceptance/search.accept.spec.ts"]
     }

@@ -153,18 +153,65 @@ describe('MessageSearch', () => {
     expect(small.search('build').hits).toHaveLength(2000);
   });
 
-  test('a word stored after the vocabulary was cached still matches by its exact prefix; typos of it once the cache expires', () => {
-    const { repo, clock, search } = setup([session('api-7a')]);
+  test('a typo of a word stored after the vocabulary was cached matches at once: new items refresh it', () => {
+    const { repo, search } = setup([session('api-7a')]);
     repo.addItems([item('o', 'api-7a', 'agent', NOW, 'nothing yet')]);
     expect(search('nothing').hits).toHaveLength(1); // caches the vocabulary
     repo.addItems([item('z', 'api-7a', 'agent', NOW, 'the zebrafish assay ran')]);
-    expect(search('zebrafish').hits.map((h) => h.key)).toEqual(['z']);
-    expect(search('zebra').hits.map((h) => h.key)).toEqual(['z']);
-    expect(search('zebrafsh').hits).toEqual([]); // the typo needs the vocabulary
-    clock.now += VOCAB_TTL_MS - 1;
-    expect(search('zebrafsh').hits).toEqual([]);
-    clock.now += 2;
     expect(search('zebrafsh').hits.map((h) => h.key)).toEqual(['z']);
+    expect(search('zebra').hits.map((h) => h.key)).toEqual(['z']);
+  });
+
+  test('new items update the vocabulary without a scan; only a new term clears the expansions it could join', () => {
+    const { db, repo, ms, search } = setup([session('api-7a')]);
+    repo.addItems([item('o', 'api-7a', 'agent', NOW, 'nothing yet')]);
+    // SPY (not a mock): counts the full vocabulary scans on the real database.
+    let scans = 0;
+    const prepare = db.prepare.bind(db);
+    db.prepare = (sql: string) => {
+      const s = prepare(sql);
+      if (!sql.includes('items_vocab')) return s;
+      const all = s.all.bind(s);
+      return Object.assign(s, { all: (...a: any[]) => (scans++, all(...a)) });
+    };
+    search('nothng');
+    search('zebrafsh');
+    const expanded = (ms as any).expanded as Map<string, string[]>;
+    const nothing = expanded.get('nothng');
+    expect(nothing).toEqual(['nothing']);
+    // Non-indexed kinds and already-known words leave every expansion cached.
+    repo.addItems([item('t', 'api-7a', 'tools', NOW, 'Ran 1 tool: zebrafish'), item('r', 'api-7a', 'receipt', NOW, 'zebrafish')]);
+    repo.addItems([item('o2', 'api-7a', 'user', NOW, 'nothing yet, again')]);
+    search('nothng');
+    expect(expanded.get('nothng')).toBe(nothing);
+    expect(expanded.has('zebrafsh')).toBe(true);
+    // A new term clears only the expansions it could join.
+    repo.addItems([item('z', 'api-7a', 'agent', NOW, 'the zebrafish assay ran')]);
+    expect(search('zebrafsh').hits.map((h) => h.key)).toEqual(['z']);
+    expect(expanded.get('nothng')).toBe(nothing);
+    expect(scans).toBe(1);
+  });
+
+  test('with no new items the vocabulary is reused until VOCAB_TTL_MS', () => {
+    const { db, repo, clock, search } = setup([session('api-7a')]);
+    repo.addItems([item('o', 'api-7a', 'agent', NOW, 'nothing yet')]);
+    // SPY (not a mock): counts the vocabulary scans on the real database.
+    let scans = 0;
+    const prepare = db.prepare.bind(db);
+    db.prepare = (sql: string) => {
+      const s = prepare(sql);
+      if (!sql.includes('items_vocab')) return s;
+      const all = s.all.bind(s);
+      return Object.assign(s, { all: (...a: any[]) => (scans++, all(...a)) });
+    };
+    search('nothing');
+    search('nothng');
+    clock.now += VOCAB_TTL_MS - 1;
+    search('nothing');
+    expect(scans).toBe(1);
+    clock.now += 1;
+    search('nothing');
+    expect(scans).toBe(2);
   });
 
   test('each word expands to at most TERMS_PER_WORD terms, best score then most documents first', () => {
@@ -243,8 +290,17 @@ describe('MessageSearch', () => {
     const t3 = performance.now();
     search('vectr', { since: '7d' });
     const warm2 = performance.now() - t3;
+    // An active agent stores items between keystrokes: a tools summary and a message with a new word.
+    // The best of 5, as the Mac's load is noisy.
+    let afterInsert = Infinity;
+    for (let k = 0; k < 5; k++) {
+      repo.addItems([item(`new-t${k}`, 's0', 'tools', NOW, 'Ran 1 tool: Bash'), item(`new-a${k}`, 's0', 'agent', NOW, `migration quuxlet${k} done`)]);
+      const t4 = performance.now();
+      search('migratoin lock');
+      afterInsert = Math.min(afterInsert, performance.now() - t4);
+    }
     console.info(`[search timing] 200k items seeded in ${seeded.toFixed(0)} ms; cold ${cold.toFixed(1)} ms, warm ${warm.toFixed(1)} ms ` +
-      `(${r.hits.length} hits, capped ${r.capped}), warm narrow ${warm2.toFixed(1)} ms`);
+      `(${r.hits.length} hits, capped ${r.capped}), warm narrow ${warm2.toFixed(1)} ms, after 2 inserts (best of 5) ${afterInsert.toFixed(1)} ms`);
     expect(r.hits.length).toBeGreaterThan(0);
   }, 120_000);
 });

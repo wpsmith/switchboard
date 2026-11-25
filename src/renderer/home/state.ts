@@ -1,6 +1,7 @@
 // The home pane's renderer state (home feed spec 5.1): which view shows, the fetched feed, and what one visit
 // to the pane has opened, held or typed. Leaving the pane and coming back starts a new visit.
 import { DEFAULT_SETTINGS } from '../../shared/defaults';
+import { STILL_WAITING } from '../../shared/outcome';
 import type { Ask, FeedEntry, Settings } from '../../shared/types';
 import { hhmm } from '../format';
 import { refresh } from '../router';
@@ -17,6 +18,8 @@ export const home = {
   visit: new Map<string, string>(),
   /** Per visit: why a send was held, by ask id; the card and its draft stay. */
   held: new Map<string, string>(),
+  /** Per visit: keys pressed but the prompt is still on screen, by ask id; the card stays with Try again. */
+  waiting: new Map<string, { text: string; option: number }>(),
   openReply: new Set<string>(),
   openLong: new Set<string>(),
   openFolds: new Set<string>(),
@@ -33,6 +36,7 @@ export const homePrefs = (s: Settings): Settings['home'] => ({ ...DEFAULT_SETTIN
 export function resetVisit(): void {
   home.visit.clear();
   home.held.clear();
+  home.waiting.clear();
   home.openReply.clear();
   home.later.clear();
   home.filter = null;
@@ -65,7 +69,11 @@ export async function answer(ask: Ask, how: { option: number } | { text: string 
     held = String(err);
   }
   pending.delete(ask.id);
-  if (held === null) {
+  home.waiting.delete(ask.id);
+  if (held === null && 'option' in how && receipt.startsWith(STILL_WAITING)) {
+    home.waiting.set(ask.id, { text: receipt, option: how.option });
+    home.held.delete(ask.id);
+  } else if (held === null) {
     home.visit.set(ask.id, receipt);
     home.held.delete(ask.id);
     home.openReply.delete(ask.id);

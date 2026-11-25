@@ -272,7 +272,7 @@ The machine strip (`aria-label="Machines searched"`) has one chip per machine in
   - Item text is never updated (`addItems` is `ON CONFLICT DO NOTHING`), so there is no update trigger.
   - The index keys on `items.rowid`, which `VACUUM` may renumber. Anything that ever vacuums must refill `items_fts` (with `'delete-all'`, then the `INSERT … SELECT` above), and the migration says so in a comment.
 - **`MessageSearch` (`src/main/search/messages.ts`)** answers stored-message searches.
-  - **The vocabulary:** `SELECT term, doc FROM items_vocab`, cached for 60 seconds.
+  - **The vocabulary:** `SELECT term, doc FROM items_vocab`, cached for 60 seconds. In between, when `max(rowid)` of `items` has moved, only the new `agent` and `user` rows are read, split with `queryWords` and counted in, and only a new term clears the cached expansions it scores for.
   - **Expanding each word:** the terms with `wordScore > 0`, best score first, then most documents, at most 64. The raw word is always added as a prefix term (`"word"*`), so words stored in the last minute still match.
   - **The MATCH expression:** `("t1" OR "t2" OR "w"*) AND (…)`. Every term is double-quoted, with `"` doubled, so the query can't inject FTS syntax.
   - **The query:** a join of `items_fts`, `items` and `sessions`, with `MATCH ?` and `ts >= ?` (and machine or where on `sessions.machine`), `ORDER BY i.ts DESC LIMIT 2000`.
@@ -355,7 +355,7 @@ The machine strip (`aria-label="Machines searched"`) has one chip per machine in
 
 - **Main thread:**
   - A stored search is one FTS query plus matching at most 2000 rows. Its budget is under 100 ms on 200k items, with a warm vocabulary.
-  - Refreshing the vocabulary (a scan of `items_vocab`) happens at most once a minute.
+  - Refreshing the vocabulary (a scan of `items_vocab`) happens at most once a minute. New items in between cost one `max(rowid)` query and a read of just those rows.
   - Transcript lines never touch main's thread. Main only moves chunks to the worker and runs one deduplication query per batch.
 - **Each keystroke:** the renderer debounces for 150 ms, then calls `search(++id, …)`. Main stops the previous streams and terminates its worker before it starts the new one. Late events from the old worker carry its id and are dropped.
 - **On close** (the overlay closing, Esc in the sidebar, leaving the Search view), the renderer calls `cancelSearch(id)`. Results already shown stay until the query changes.
