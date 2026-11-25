@@ -256,3 +256,39 @@ export function freshNoteFor(name: string, f: StatusFacts | undefined, s: Sessio
   if (fresh || !f?.gap || f.since !== 0 || f.busyAfter !== undefined || s.status !== 'idle' || m?.state !== 'connected') return '';
   return freshNote(name, f);
 }
+
+// --- The window's other words (spec 5.2, 5.4, 5.8): the card's title, chip and lines, the toasts, the settings preview.
+
+/** The card's title for what it shows. */
+export const cardTitle = (kind: Exclude<StatusChoice['kind'], 'ask'>): string =>
+  kind === 'pending' ? 'Waiting for its reply' : kind === 'recent' ? 'Recent status' : 'Nothing has changed';
+
+/** The card's age chip: "From 14:02 · 3 min old", or "Asked 14:04 · 1 min ago". */
+export function ageChip(c: Exclude<StatusChoice, { kind: 'ask' }>, now: number): string {
+  const m = (now - (c.kind === 'pending' ? c.askedAt : c.update.ts)) / 60_000;
+  if (c.kind === 'pending') return `Asked ${hhmm(c.askedAt)} · ${m < 1 ? 'just now' : Math.floor(m) + ' min ago'}`;
+  return `From ${hhmm(c.update.ts)} · ${oldShort(m)}`;
+}
+
+/** "You asked “…” at 13:52" above the update, or '' when the question isn't known. */
+export const askedLine = (u: StatusUpdateRef): string => (u.asked ? `You asked “${u.asked.text}” at ${hhmm(u.asked.ts)}` : '');
+
+/** The card's foot: nothing happened in the pane. */
+export const nothingTyped = (s: Session): string => `Nothing was typed into ${paneName(s)}.`;
+
+/** The toast after a send whose thread isn't on screen. */
+export const sentToast = (s: Session): string =>
+  `Asked ${s.name} for status.${s.status === 'busy' ? " It's busy, so it waits in Claude's queue." : ''} The reply shows in Home, and as a panel if you are elsewhere.`;
+
+/** The toast when it can't ask (blocked, or a held send). */
+export const cantToast = (name: string, why: string): string => `Can't ask ${name} for status. ${why}`;
+
+/** The status.prompt preview's warning: empty, too long, or ''. */
+export function promptWarn(v: string): string {
+  if (!v.trim()) return 'Empty: the default is sent.';
+  if (v.length > 400) return 'Long prompts work, but a short one gets a short answer.';
+  return '';
+}
+
+/** Under status.reuseWithinMin: the unchanged rule has no setting (spec 5.8). */
+export const UNCHANGED_NOTE = "Not a setting: when Switchboard is certain the agent has done nothing since its last update, it always shows that update. It only does so when it's sure, so there's nothing to turn off. Ask anyway is always there.";

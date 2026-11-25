@@ -12,6 +12,8 @@ import { savedAnswers } from './saved';
 import { headTrash, removed } from './trash';
 import { execute } from '../commands';
 import { GEAR } from './claude-settings';
+import { askIcon, pinnedCard, UPD } from './status';
+import { syncTip, tipId } from '../home/tip';
 import { cards, clearFind, findBar, findKey, findState, markCurrent, markThread, txCard } from '../search/find';
 
 // The thread shown: its newest page, refetched whenever a new Snapshot arrives (the store changed), after any earlier
@@ -22,6 +24,24 @@ type Target = { sessionId: string; id?: string; ts?: number; el?: string }; // e
 let flash: Target | null = null;
 let bar: string | null = null; // the find bar last drawn in the .find slot
 let marked: string | null = null; // the find key the marks were drawn for; null once the messages are redrawn
+
+/** The newest status request in the thread shown: the pending card's Show my question scrolls to it and flashes it. */
+export function flashQuestion(sessionId: string): void {
+  const q = thread.id === sessionId ? thread.items.filter((x) => x.kind === 'user' && x.mark === 'status').at(-1) : undefined;
+  if (!q) return;
+  flash = { sessionId, id: q.id, ts: q.ts };
+  const root = document.querySelector<HTMLElement>('.msgs')?.parentElement;
+  if (root) paintThread(root);
+}
+
+/** The status request an update answers: the one before it in the thread, else (paged out) the facts' pairing. */
+function questionOf(i: ThreadItem, snap: Snapshot): { id: string; ts: number } | undefined {
+  const at = thread.items.findIndex((x) => x.id === i.id);
+  const q = thread.items.slice(0, Math.max(0, at)).filter((x) => x.kind === 'user' && x.mark === 'status').at(-1);
+  if (q) return q;
+  const last = snap.statusFacts?.[i.sessionId]?.last;
+  return last?.itemId === i.id && last.asked ? { id: last.asked.itemId, ts: last.asked.ts } : undefined;
+}
 
 /**
  * Scrolls to this message in that session and highlights it once the thread shows it (a to-do row's click, prototype
@@ -66,7 +86,8 @@ function itemHtml(i: ThreadItem, snap: Snapshot): string {
       // Prototype marker 13: "Save answer" above any reply sent to an ask.
       const saved = i.askId && savedAnswers().some((x) => x.askId === i.askId);
       const save = !i.askId ? '' : saved ? `<span class="tag done">Saved</span>` : `<button class="linkbtn" data-save="${esc(i.askId)}">Save answer</button>`;
-      return `<div class="m me" id="msg-${esc(i.id)}"><div class="meta">${save}<span>You, ${hhmm(i.ts)}</span></div><div class="txt md">${renderMarkdown(i.text)}</div></div>`;
+      const st = i.mark === 'status' ? `<span class="tag st">Status request</span>` : '';
+      return `<div class="m me" id="msg-${esc(i.id)}"><div class="meta">${st}${save}<span>You, ${hhmm(i.ts)}</span></div><div class="txt md">${renderMarkdown(i.text)}</div></div>`;
     }
     case 'agent': {
       const a = snap.asks.find((x) => x.itemId === i.id);
@@ -77,7 +98,11 @@ function itemHtml(i: ThreadItem, snap: Snapshot): string {
           : a.state === 'answered-in-terminal'
             ? `<span class="tag done">Answered in terminal</span><button class="linkbtn" data-reopen="${esc(a.id)}">Reopen</button>`
             : `<span class="tag done">${a.state === 'handled' ? 'Handled' : 'Answered'}</span>`;
-      return `<div class="m ${a ? 'asked' : ''} ${a && a.state !== 'open' ? 'done' : ''}" id="msg-${esc(i.id)}"><div class="meta"><span>Claude, ${hhmm(i.ts)}</span>${tag}${todoBtn(i.id)}</div><div class="txt md">${renderMarkdown(i.text)}</div></div>`;
+      // Spec 5.2: an update you asked for says so, with when you asked and a way back to the question.
+      const q = i.mark === 'update' ? questionOf(i, snap) : undefined;
+      const upd = i.mark !== 'update' ? '' : `<b class="ulbl">${UPD} Update you asked for</b>`;
+      const asked = !q ? '' : `<span>· you asked at ${hhmm(q.ts)}</span><button type="button" class="linkbtn" data-ask-show="${esc(q.id)}" data-ask-ts="${q.ts}">Show my question</button>`;
+      return `<div class="m ${i.mark === 'update' ? 'supd' : ''} ${a ? 'asked' : ''} ${a && a.state !== 'open' ? 'done' : ''}" id="msg-${esc(i.id)}"><div class="meta">${upd}<span>Claude, ${hhmm(i.ts)}</span>${asked}${tag}${todoBtn(i.id)}</div><div class="txt md">${renderMarkdown(i.text)}</div></div>`;
     }
   }
 }
@@ -147,6 +172,21 @@ function loadEarlier(root: HTMLElement): void {
   });
 }
 
+let headDrawn = '';
+
+/**
+ * Redraws the header only when it changed. A redraw replaces its buttons: keyboard focus on one with a tooltip (the
+ * Ask for status icon) goes to its replacement, and a tooltip showing follows it.
+ */
+function drawHead(el: HTMLElement, html: string): void {
+  if (html === headDrawn && el.childElementCount) return;
+  const tid = tipId(), focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.head [data-tipid]')?.dataset.tipid;
+  headDrawn = html;
+  el.innerHTML = html;
+  if (focused) el.querySelector<HTMLElement>(`[data-tipid="${CSS.escape(focused)}"]`)?.focus();
+  syncTip(el, tid);
+}
+
 registerView('session', (root, v) => {
   if (v.kind !== 'session') return;
   const snap = snapshot(), s = snap.sessions.find((x) => x.id === v.id);
@@ -156,7 +196,7 @@ registerView('session', (root, v) => {
   }
   // A removed session (opened from search) says so, with Restore in place of Remove (search spec 5.6)
   const gone = `<span class="srch"><span class="tag rm">Removed</span> <button class="restore" data-restore="${esc(s.id)}">Restore</button></span>`;
-  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${bell(s)}${removed(s) ? gone : headTrash(s)}${gear(s)}`;
+  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${askIcon(s, 'head')}${bell(s)}${removed(s) ? gone : headTrash(s)}${gear(s)}`;
   if (v.tab !== 'thread') {
     // A review tab (prototype marker 18); a review that's gone or moved off this session goes where it is now.
     const r = snap.reviews.find((x) => x.id === v.tab);
@@ -171,9 +211,11 @@ registerView('session', (root, v) => {
     const same = thread.id === s.id;
     thread = { id: s.id, snap: null, items: same ? thread.items : [], html: '', more: same && thread.more, loading: false };
   }
-  root.querySelector('.head')!.innerHTML = head;
+  drawHead(root.querySelector('.head')!, head);
   root.querySelector('.tabs')!.innerHTML = reviewTabs(s, 'thread');
-  renderPins(root.querySelector('.pins')!, s);
+  const pins = root.querySelector<HTMLElement>('.pins')!;
+  renderPins(pins, s);
+  pins.insertAdjacentHTML('afterbegin', pinnedCard(s)); // the status card, under the header (spec 5.4)
   renderComposer(root.querySelector('.compose')!, s);
   if (thread.snap !== snap) {
     thread.snap = snap;

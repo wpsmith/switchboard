@@ -1,5 +1,6 @@
-// The home pane's own tooltip: one box under whatever `[data-tip]` the pointer or the keyboard is on. A
-// `[data-tip-trunc]` element only gets one while its text is cut off. A redraw replaces the elements, so the
+// The app's own tooltip: one box under whatever `[data-tip]` the pointer or the keyboard is on, anywhere in the
+// window; a `data-tip2` is its second line (Ask for status, spec 5.1). A `[data-tip-trunc]` element only gets one while
+// its text is cut off. A redraw replaces the elements, so the
 // box follows the one with the same `data-tipid` (syncTip, after each paint).
 
 let box: HTMLDivElement | null = null;
@@ -22,7 +23,12 @@ const cut = (t: HTMLElement): boolean => t.scrollWidth > t.clientWidth + 1;
 function show(t: HTMLElement): void {
   if (t.hasAttribute('data-tip-trunc') && !cut(t)) return hide();
   const b = el();
-  b.textContent = t.dataset.tip ?? '';
+  const t2 = t.dataset.tip2;
+  if (t2 === undefined) b.textContent = t.dataset.tip ?? '';
+  else {
+    const line = (cls: string, text: string): HTMLElement => Object.assign(document.createElement('span'), { className: cls, textContent: text });
+    b.replaceChildren(line('t1', t.dataset.tip ?? ''), line('t2', t2));
+  }
   b.hidden = false;
   shownId = t.dataset.tipid ?? null;
   shownEl = t;
@@ -49,9 +55,9 @@ export function syncTip(root: ParentNode, id: string | null): void {
 
 const target = (e: Event): HTMLElement | null => {
   const t = e.target as Element;
-  if (!t.closest?.('.hpane')) return null;
-  // A tile's filter icon is inside the tile button: focusing the tile shows the icon's tooltip.
-  return t.closest<HTMLElement>('[data-tip]') ?? (e.type === 'focusin' ? t.querySelector<HTMLElement>('[data-tip]') : null);
+  if (!t.closest) return null;
+  // A tile's filter icon is inside the tile button: focusing the tile shows the icon's tooltip (home only).
+  return t.closest<HTMLElement>('[data-tip]') ?? (e.type === 'focusin' && t.closest('.hpane') ? t.querySelector<HTMLElement>('[data-tip]') : null);
 };
 
 /** Keyboard focus on an element with a tooltip (a mouse click focuses buttons too, and shouldn't pin one). */

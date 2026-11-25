@@ -1,0 +1,164 @@
+// Ask for status in the window (ask-for-status spec 5.1-5.4): the icon every place draws, the card pinned under a
+// thread's header or shown in a dialog elsewhere, the toast, and the one click handler the icon, ⇧⌘U and the palette
+// share (execute hands agent.askStatus's result to onAskStatusResult). The rule and every sentence: shared/status.ts.
+import type { Session } from '../../shared/types';
+import {
+  ageChip, askedLine, askTip, blockedWhy, cantToast, cardTitle, moreLine, nothingTyped, sentToast, statusChoice, whyLine,
+  type AskStatusResult, type StatusChoice
+} from '../../shared/status';
+import { esc } from '../format';
+import { renderMarkdown } from '../markdown';
+import { currentView, machineOf, navigate, refresh, snapshot } from '../router';
+import { execute } from '../commands';
+import { flashAt, flashQuestion } from './thread';
+
+type Shown = Exclude<StatusChoice, { kind: 'ask' }>;
+
+/** The speech bubble with the feed's update arrow inside (the mockup's ASKI). */
+export const ASKI = (n = 16): string =>
+  `<svg viewBox="0 0 16 16" width="${n}" height="${n}" aria-hidden="true"><path d="M2.5 3.5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v6.5a1 1 0 0 1-1 1H7l-3 2.5V11h-.5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M8 9.2V4.6M6.1 6.4L8 4.5l1.9 1.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+/** The feed's update arrow. */
+export const UPD = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 13V4M4.5 7.2L8 3.7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const reuseMin = (): number => snapshot().settings.status?.reuseWithinMin ?? 5;
+const choiceOf = (s: Session): StatusChoice => statusChoice(snapshot().statusFacts?.[s.id], s, machineOf(s), Date.now(), reuseMin());
+const sessionOf = (id: string): Session | undefined => snapshot().sessions.find((x) => x.id === id);
+const viewing = (id: string): boolean => {
+  const v = currentView();
+  return v?.kind === 'session' && v.id === id && v.tab === 'thread';
+};
+
+/** The Ask for status icon button (spec 5.1): a filled dot while asked, a ring when clicking shows the previous update. */
+export function askIcon(s: Session, where: 'head' | 'row' | 'mini'): string {
+  const snap = snapshot(), m = machineOf(s);
+  const why = blockedWhy(s, m, snap.asks);
+  const [t1, t2] = askTip(s, m, snap.asks, snap.statusFacts?.[s.id], Date.now(), reuseMin());
+  const k = why ? 'ask' : choiceOf(s).kind;
+  const st = k === 'pending' ? 'st-pending' : k === 'ask' ? '' : 'st-reuse';
+  return `<button type="button" class="aski ${where} ${st}" data-ask="${esc(s.id)}"${why ? ' aria-disabled="true"' : ''} aria-label="${esc(`${t1}. ${t2}`)}" data-tip="${esc(t1)}" data-tip2="${esc(t2)}" data-tipid="ask-${where}-${esc(s.id)}">${ASKI(where === 'head' ? 16 : 14)}</button>`;
+}
+
+/** What's shown instead of asking (spec 5.4): the previous update in full, or the request still waiting. */
+export function reuseCard(s: Session, c: Shown, inDialog: boolean): string {
+  const now = Date.now(), id = esc(s.id);
+  const x = inDialog ? '' : `<button type="button" class="x" data-ask-close aria-label="Close">×</button>`;
+  const top = (icon: string): string =>
+    `<div class="rh">${icon}<b>${cardTitle(c.kind)}</b><span class="agechip">${esc(ageChip(c, now))}</span><span class="sp"></span>${x}</div>
+    <div class="rwhy">${esc(whyLine(s.name, c, now))}</div><div class="rmore">${esc(moreLine(s.name, c, now, reuseMin(), s.status === 'busy'))}</div>`;
+  const acts = (link: string): string =>
+    `<div class="acts"><button type="button" class="chip pri" data-ask-anyway="${id}">${ASKI(13)}Ask anyway</button>${
+      inDialog ? `<button type="button" class="chip" data-ask-open="${id}">Open thread</button>` : link
+    }<span class="chint">${esc(nothingTyped(s))}</span></div>`;
+  if (c.kind === 'pending') {
+    return `<section class="reuse pend" aria-label="Status request waiting for a reply">${top(ASKI(13))}${acts(`<button type="button" class="linkbtn" data-ask-question="${id}">Show my question</button>`)}</section>`;
+  }
+  const asked = askedLine(c.update);
+  return `<section class="reuse" aria-label="Previous status update">${top(UPD)}${asked ? `<div class="asked">${esc(asked)}</div>` : ''}
+    <div class="md rbody">${renderMarkdown(c.update.text)}</div>${acts(`<button type="button" class="linkbtn" data-ask-show="${esc(c.update.itemId)}" data-ask-ts="${c.update.ts}">Show in thread</button>`)}</section>`;
+}
+
+// The card pinned in a thread: which session and what it showed, redrawn from each Snapshot's facts while they still
+// give that choice.
+let pin: { id: string; kind: Shown['kind'] } | null = null;
+
+/** The pinned card for this thread's .pins slot, or ''. Another thread drawn, or the facts moved on: it closes. */
+export function pinnedCard(s: Session): string {
+  if (!pin) return '';
+  const c = choiceOf(s);
+  if (pin.id !== s.id || c.kind !== pin.kind) {
+    pin = null;
+    return '';
+  }
+  return reuseCard(s, c as Shown, false);
+}
+
+/** The one handler every icon uses: blocked, a toast; otherwise the command, whose result execute hands on. */
+export async function askStatus(id: string, fresh = false): Promise<void> {
+  const s = sessionOf(id);
+  if (!s) return;
+  const why = blockedWhy(s, machineOf(s), snapshot().asks);
+  if (why) return toast(cantToast(s.name, why));
+  if (pin?.id === id) pin = null; // asking again: the card goes
+  await execute('agent.askStatus', { id, fresh });
+}
+
+/** agent.askStatus's result, from execute: the card when the thread is on screen, else the dialog; a send elsewhere, a toast. */
+export function onAskStatusResult(id: string, r: AskStatusResult): void {
+  const s = sessionOf(id);
+  if (!s) return;
+  if (r.asked) {
+    if (pin?.id === id) pin = null;
+    if (!viewing(id)) toast(sentToast(s));
+    return refresh();
+  }
+  if ('held' in r) return toast(cantToast(s.name, r.detail));
+  const c: Shown =
+    r.shown === 'pending' ? { kind: 'pending', askedAt: r.askedAt ?? Date.now() }
+      : r.shown === 'recent' ? { kind: 'recent', update: r.update!, since: snapshot().statusFacts?.[id]?.since ?? 0 }
+        : { kind: 'unchanged', update: r.update! };
+  if (viewing(id)) {
+    pin = { id, kind: c.kind };
+    return refresh();
+  }
+  openDialog(s, c);
+}
+
+/** A failed agent.askStatus (held at send time, or refused), from execute. */
+export function onAskStatusError(id: string, error: string): void {
+  toast(cantToast(sessionOf(id)?.name ?? id, error));
+}
+
+/** The card in a modal dialog, with Open thread (spec 5.4). showModal keeps focus inside; Esc closes it. */
+function openDialog(s: Session, c: Shown): void {
+  document.querySelector<HTMLDialogElement>('dialog.stdlg')?.close();
+  const d = document.createElement('dialog');
+  d.className = 'dlg stdlg';
+  d.setAttribute('aria-label', c.kind === 'pending' ? `Status request to ${s.name}, waiting for a reply` : `Previous status update from ${s.name}`);
+  d.innerHTML = `<div class="dlgh"><b>${esc(s.name)}</b><span class="sp"></span><button type="button" class="x" data-ask-close aria-label="Close">×</button></div>${reuseCard(s, c, true)}`;
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d);
+  d.showModal();
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** A short note at the foot of the window for 6 s, read out politely (role=status). */
+export function toast(text: string): void {
+  let t = document.querySelector<HTMLElement>('body > .toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.className = 'toast';
+    t.setAttribute('role', 'status');
+    document.body.append(t);
+  }
+  t.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.remove(), 6000);
+}
+
+document.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLElement>('[data-ask], [data-ask-anyway], [data-ask-close], [data-ask-open], [data-ask-show], [data-ask-question]');
+  if (!b) return;
+  const d = b.closest('dialog');
+  const { ask, askAnyway, askOpen, askShow, askQuestion } = b.dataset;
+  if (ask) return void askStatus(ask);
+  if (askAnyway) {
+    d?.close();
+    return void askStatus(askAnyway, true);
+  }
+  if (b.dataset.askClose !== undefined) {
+    if (d) return d.close();
+    pin = null;
+    return refresh();
+  }
+  if (askOpen) {
+    d?.close();
+    return navigate({ kind: 'session', id: askOpen, tab: 'thread' });
+  }
+  const v = currentView(); // Show in thread and Show my question: in the thread on screen
+  if (askShow && v?.kind === 'session') {
+    flashAt({ sessionId: v.id, id: askShow, ts: Number(b.dataset.askTs) || undefined });
+    return refresh();
+  }
+  if (askQuestion) flashQuestion(askQuestion);
+});
