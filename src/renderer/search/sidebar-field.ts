@@ -24,6 +24,7 @@ let saved = 0; // #side-list's scrollTop before the results, given back after
 let back: View | null = null; // the main pane's view before the preview
 let landed: SearchResults | null = null; // the results the best match was last previewed from
 let showFilters = false;
+let scrolled: string | null | undefined; // the selection last scrolled to: a streamed event doesn't scroll the list
 let held = 0, heldFor: number | null = null; // the stack's top margin that keeps the selected row in place, and its results' id
 
 const hitOf = (key: string | null): { hit: SearchHit; group: SearchGroup } | null => {
@@ -60,7 +61,8 @@ export function sideResults(list: HTMLElement, snap: Snapshot): boolean {
   const cur = list.querySelector('[aria-selected="true"]');
   if (cur) ui?.input.setAttribute('aria-activedescendant', cur.id);
   else ui?.input.removeAttribute('aria-activedescendant');
-  cur?.scrollIntoView({ block: 'nearest' });
+  if (cur && st.sel !== scrolled) cur.scrollIntoView({ block: 'nearest' });
+  if (cur) scrolled = st.sel;
   return true;
 }
 
@@ -97,6 +99,7 @@ function unpreview(): void {
 export function endSideSearch(): void {
   if (!active || !ui) return;
   active = false;
+  scrolled = undefined;
   ui.input.value = '';
   ui.input.setAttribute('aria-expanded', 'false');
   stop();

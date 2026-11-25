@@ -22,7 +22,7 @@ export interface SearchDeps {
   machines(): Machine[];
   runners: Map<MachineId, CommandRunner>;
   projectsDir: string;
-  /** Undefined: no transcripts are searched (FakeCore until Task 12). */
+  /** Undefined: no transcripts are searched (FakeCore without a fixture's `search.transcripts`). */
   transcripts?: TranscriptSource;
 }
 

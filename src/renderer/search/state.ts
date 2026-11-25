@@ -126,6 +126,9 @@ export function setQuery(q: string): void {
 
 export function setFilters(patch: Partial<SearchFilters>): void {
   state.filters = { ...state.filters, ...patch };
+  // This search has the query too: a debounced one still pending would only run it again, and redraw the list
+  if (debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer = null;
   void search();
 }
 

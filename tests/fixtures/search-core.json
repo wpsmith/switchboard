@@ -8726,6 +8726,11 @@
             "file": "/Users/me/.claude/projects/-Users-me-Projects-demo-old/old-3d.jsonl",
             "line": 51,
             "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/old\",\"sessionId\":\"old-3d\",\"uuid\":\"tx-old-51\",\"timestamp\":\"2023-11-16T02:02:30.500Z\",\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_demo\",\"name\":\"Bash\",\"input\":{\"command\":\"git log --grep rollout\"}}]}}"
+          },
+          {
+            "file": "/Users/me/.claude/projects/-Users-me-Projects-demo-api/api-7a.jsonl",
+            "line": 15,
+            "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/api\",\"sessionId\":\"api-7a\",\"uuid\":\"tx-api-15\",\"timestamp\":\"2023-11-14T22:17:40.000Z\",\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_demo\",\"name\":\"Bash\",\"input\":{\"command\":\"npm run flaky-suite --bail\"}}]}}"
           }
         ]
       },
@@ -8740,7 +8745,12 @@
           {
             "file": "/home/me/.claude/projects/-Users-me-Projects-demo-ingest/ingest-4c.jsonl",
             "line": 9,
-            "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/ingest\",\"sessionId\":\"ingest-4c\",\"uuid\":\"tx-ingest-9\",\"timestamp\":\"2023-11-15T14:59:10.000Z\",\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"The kafka rollout finished on every broker\"}]}}"
+            "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/ingest\",\"sessionId\":\"ingest-4c\",\"uuid\":\"tx-ingest-9\",\"timestamp\":\"2023-11-15T14:59:10.000Z\",\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"The rollout finished on every broker\"}]}}"
+          },
+          {
+            "file": "/home/me/.claude/projects/-Users-me-Projects-demo-eval/eval-12.jsonl",
+            "line": 8,
+            "json": "{\"parentUuid\":null,\"isSidechain\":false,\"userType\":\"external\",\"cwd\":\"/Users/me/Projects/demo/eval\",\"sessionId\":\"eval-12\",\"uuid\":\"tx-eval-8\",\"timestamp\":\"2023-11-15T09:24:20.000Z\",\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"thinking\",\"thinking\":\"It is flaky because the seed changes per run\"}]}}"
           }
         ]
       },

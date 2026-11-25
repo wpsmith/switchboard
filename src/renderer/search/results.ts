@@ -58,9 +58,10 @@ export function renderResults(form: SearchForm, st: SearchState, snap: Snapshot,
   if (!st.results) {
     return renderEmpty(st, form);
   }
-  // Nothing matched (yet): the machines searched, then why
+  // Nothing matched: the machines searched, then why; while a machine still searches, only its progress
   if (!st.results.groups.length && st.query.trim()) {
-    return (form === 'flat' ? '' : renderMachineStrip(st.results.machines, snap)) + renderNoMatches(st, snap);
+    const strip = form === 'flat' ? '' : renderMachineStrip(st.results.machines, snap);
+    return Object.values(st.results.machines).some((m) => m.state === 'searching') ? strip : strip + renderNoMatches(st, snap);
   }
 
   const allRows = buildRows(st.results, st.expanded, form, seeAll);
@@ -371,14 +372,21 @@ function getSessionName(id: string, snap: Snapshot): string {
  */
 export function keepPlace(list: HTMLElement, key: string | null, draw: () => void): number {
   const row = (): HTMLElement | null => (key ? list.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) : null);
-  const buttons = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>('button')];
-  const top = row()?.getBoundingClientRect().top, focused = buttons().indexOf(document.activeElement as HTMLElement);
+  const top = row()?.getBoundingClientRect().top, focused = focusOf(list);
   draw();
-  if (focused >= 0) buttons()[focused]?.focus({ preventScroll: true });
+  if (focused) list.querySelector<HTMLElement>(focused)?.focus({ preventScroll: true });
   const now = row();
   if (top === undefined || !now) return 0;
   list.scrollTop += now.getBoundingClientRect().top - top;
   return top - now.getBoundingClientRect().top;
+}
+
+/** What finds the focused button in `list` again after a redraw: its own attribute, never its place among the others. */
+function focusOf(list: HTMLElement): string | null {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLButtonElement) || !list.contains(el)) return null;
+  const attr = ['data-key', 'data-restore', 'data-recent', 'data-toggle-removed', 'data-include-removed', 'data-clear-filters'].find((a) => el.hasAttribute(a));
+  return attr ? `button[${attr}="${CSS.escape(el.getAttribute(attr)!)}"]` : null;
 }
 
 export function handleRestore(target: HTMLElement): void {

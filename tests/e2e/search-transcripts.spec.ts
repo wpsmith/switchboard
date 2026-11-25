@@ -2,11 +2,20 @@
 // whose `search.transcripts` FakeCore serves through the real TranscriptSearch: "rollout" is only in transcript lines.
 // This Mac's lines come at once (a tool call and its output in api-7a, a thinking block in docs-91, a tool call in
 // removed old-3d between its items 50 and 51, and api-7a-msg-4's own line, deduplicated away); build-box's (eval-12,
-// ingest-4c) come after 800 ms; gpu-box is unreachable, so its line (web-b8) is never searched.
+// ingest-4c) come after 800 ms; gpu-box is unreachable, so its line (web-b8) is never searched. "flaky" is in two
+// stored eval-12 messages, a This Mac tool call in api-7a and a build-box thinking block in eval-12.
+// Tests that act before build-box's batch lands run on a copy whose build-box waits SLOW ms, so a loaded Mac can't
+// lose that race; each checks build-box is still searching after it acted.
 // MOCK: FakeCore stands in for the real Core, and its runners for the machines' grep streams (see ./app.ts).
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { test, expect, type Locator, type Page } from '@playwright/test';
-import { launchFake, type FakeApp } from './app.js';
+import { test, expect as baseExpect, type Locator, type Page } from '@playwright/test';
+import { launchFake, patchSnapshot, type FakeApp } from './app.js';
+
+// Results stream in after a worker starts: under load that can take longer than the default 5 s
+const expect = baseExpect.configure({ timeout: 15_000 });
+const SLOW = 3000;
 
 const SEARCH_CORE = path.resolve(import.meta.dirname, '../fixtures/search-core.json');
 const P = '/Users/me/.claude/projects/';
@@ -22,10 +31,32 @@ test.afterEach(async () => {
   if (app) await app.close();
 });
 
+type Fixture = { search: { transcripts: Record<string, { delayMs?: number; exit?: number; stderr?: string }> } };
+/** Relaunches on a temp copy of the fixture, changed by `edit`. */
+async function relaunch(edit: (f: Fixture) => void): Promise<Page> {
+  const f = JSON.parse(fs.readFileSync(SEARCH_CORE, 'utf8')) as Fixture;
+  edit(f);
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-e2e-fixture-')), 'search-core.json');
+  fs.writeFileSync(file, JSON.stringify(f));
+  await app!.close();
+  app = await launchFake(file);
+  return app.window;
+}
+const slowBuildBox = () => relaunch((f) => void (f.search.transcripts['build-box'].delayMs = SLOW));
+/** A short window, so the results list scrolls. */
+const shortWindow = async (w: Page, height: number) =>
+  (await app!.app.browserWindow(w)).evaluate((b, h) => b.setContentSize(1000, h), height);
+
 const overlayOf = (w: Page) => w.locator('[role="dialog"][aria-label="Search all sessions"]');
 const chip = (box: Locator, label: string) => box.locator('.mchip', { has: box.page().locator('b', { hasText: label }) });
 const row = (box: Locator, key: string) => box.locator(`[data-hit="${key}"]`);
 const heads = (box: Locator) => box.locator('.rhead .name').allTextContents();
+/** A row's y on screen, once it's drawn (a streamed redraw can replace it between finding and measuring). */
+const yOf = async (l: Locator): Promise<number> => {
+  let y: number | undefined;
+  await expect.poll(async () => (y = (await l.boundingBox())?.y)).toBeDefined();
+  return y!;
+};
 /** The same HH:MM the app shows (format.ts hhmm), in the window's locale and time zone. */
 const hhmm = (w: Page, ts: number) => w.evaluate((t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), ts);
 
@@ -39,7 +70,8 @@ async function search(w: Page, q: string): Promise<Locator> {
 /** ↓ until the row with `key` is selected. */
 async function selectRow(w: Page, box: Locator, key: string): Promise<void> {
   const sel = box.locator('[role="option"][aria-selected="true"]');
-  for (let i = 0; i < 20 && (await sel.getAttribute('data-hit').catch(() => null)) !== key; i++) await w.keyboard.press('ArrowDown');
+  const cur = async () => ((await sel.count()) ? sel.getAttribute('data-hit') : null); // the Search view may select nothing
+  for (let i = 0; i < 20 && (await cur()) !== key; i++) await w.keyboard.press('ArrowDown');
   await expect(sel).toHaveAttribute('data-hit', key);
 }
 
@@ -88,7 +120,7 @@ test('Tool output on adds the tool-output rows', async () => {
 });
 
 test("build-box's chip shows searching, then its hits join without moving the selected row", async () => {
-  const w = app!.window;
+  const w = await slowBuildBox();
   const overlay = await search(w, 'rollout');
   const build = chip(overlay, 'build-box');
   await expect.poll(() => heads(overlay)).toEqual(['docs-91', 'api-7a']);
@@ -99,19 +131,19 @@ test("build-box's chip shows searching, then its hits join without moving the se
   const sel = overlay.locator('[role="option"][aria-selected="true"]');
   const key = await sel.getAttribute('data-hit');
   expect(key).toBe(`local:${P}-Users-me-Projects-demo-docs/docs-91.jsonl:5:0`);
-  const y = (await sel.boundingBox())!.y;
+  const y = await yOf(sel);
   await expect(build).toHaveClass(/\bbusy\b/); // selected before build-box's batch landed
 
   await expect(build).toHaveText('build-box 2');
   // Newer, so they'd rank first; with a row selected they go below its group
   await expect.poll(() => heads(overlay)).toEqual(['docs-91', 'ingest-4c', 'eval-12', 'api-7a']);
   await expect(sel).toHaveAttribute('data-hit', key!);
-  expect((await sel.boundingBox())!.y).toBe(y);
+  expect(await yOf(sel)).toBe(y);
   await expect(row(overlay, `build-box:/home/me/.claude/projects/-Users-me-Projects-demo-eval/eval-12.jsonl:7:0`).locator('.meta')).toContainText('line 7');
 });
 
 test("the sidebar's preview keeps its row, key and place, as build-box's hits stream in", async () => {
-  const w = app!.window;
+  const w = await slowBuildBox();
   const field = w.getByRole('combobox', { name: 'Search all sessions in the sidebar' });
   await field.fill('rollout');
   const list = w.locator('#side-list');
@@ -119,17 +151,17 @@ test("the sidebar's preview keeps its row, key and place, as build-box's hits st
   await expect(build).toHaveText('build-box searching 0%');
   const sel = list.locator('[role="option"][aria-selected="true"]');
   await expect(sel).toHaveAttribute('data-hit', /docs-91\.jsonl:5:0$/); // the best match previews
-  const key = await sel.getAttribute('data-hit'), y = (await sel.boundingBox())!.y;
+  const key = await sel.getAttribute('data-hit'), y = await yOf(sel);
   await expect(build).toHaveClass(/\bbusy\b/);
   await expect(build).toHaveText('build-box 2');
   await expect(list.locator('.rhead .name', { hasText: 'ingest-4c' })).toBeVisible();
   await expect(sel).toHaveAttribute('data-hit', key!);
-  expect((await sel.boundingBox())!.y).toBe(y);
+  expect(await yOf(sel)).toBe(y);
   await expect(w.locator('.main .head .name')).toHaveText('docs-91'); // still previewing the same match
 });
 
 test('gpu-box is offline: its chip says so, its transcripts never show, and the no-match line names it', async () => {
-  const w = app!.window;
+  const w = await slowBuildBox();
   const overlay = await search(w, 'rollout');
   const gpu = chip(overlay, 'gpu-box');
   await expect(gpu).toHaveText('gpu-box offline · stored messages only · 0');
@@ -138,6 +170,10 @@ test('gpu-box is offline: its chip says so, its transcripts never show, and the 
   expect(await heads(overlay)).not.toContain('web-b8');
 
   await overlay.locator('input[type="text"]').fill('zebrafish');
+  // While build-box still searches, only its progress: no "No matches" yet
+  await expect(chip(overlay, 'build-box')).toHaveText('build-box searching 0%');
+  expect(await overlay.locator('.none').count()).toBe(0);
+  await expect(chip(overlay, 'build-box')).toHaveClass(/\bbusy\b/);
   await expect(overlay.locator('.none b').first()).toHaveText('No matches for “zebrafish”');
   await expect(overlay.locator('.none p', { hasText: 'offline' })).toHaveText("gpu-box is offline, so its transcripts weren't searched.");
 });
@@ -188,4 +224,89 @@ test("an old transcript hit pages the thread back to its time, in a removed sess
   expect(await m.evaluate((el) => [el.previousElementSibling?.id, el.nextElementSibling?.id])).toEqual(['msg-old-3d-msg-50', 'msg-old-3d-msg-51']);
   await expect(w.locator('#msg-old-3d-msg-1')).toBeAttached(); // paged back from the newest page
   await expect(card).toBeInViewport();
+});
+
+test("a failed machine's chip: transcripts failed, with ssh's first stderr line as its title", async () => {
+  const w = await relaunch((f) => Object.assign(f.search.transcripts['build-box'], { exit: 255, stderr: 'ssh: connect to host build-box port 22: Connection refused\nmore detail' }));
+  const overlay = await search(w, 'rollout');
+  const build = chip(overlay, 'build-box');
+  await expect(build).toHaveText('build-box transcripts failed · 2'); // the hits it sent before failing still count
+  await expect(build).toHaveAttribute('title', 'ssh: connect to host build-box port 22: Connection refused');
+  await expect(overlay.locator('.rhead .name', { hasText: 'eval-12' })).toBeVisible();
+});
+
+/** Selects api-7a's "flaky" tool call, below eval-12's two stored hits, and returns its y; the list scrolls. */
+async function selectBelowHeld(w: Page, box: Locator, list: Locator): Promise<number> {
+  const call = `local:${API}:15:0`;
+  await expect.poll(() => heads(box)).toEqual(['eval-12', 'api-7a']);
+  await expect(box.locator('.rrow[data-hit^="eval-12"]')).toHaveCount(2);
+  await selectRow(w, box, call);
+  expect(await list.evaluate((l) => l.scrollHeight > l.clientHeight)).toBe(true); // keepPlace has to scroll
+  await expect(chip(box, 'build-box')).toHaveClass(/\bbusy\b/);
+  return await yOf(row(box, call));
+}
+
+test('a group above the selection gains a row: the overlay scrolls so the selected row stays put', async () => {
+  const w = await slowBuildBox();
+  await shortWindow(w, 380);
+  const overlay = await search(w, 'flaky');
+  const list = overlay.locator('.pal-list');
+  const y = await selectBelowHeld(w, overlay, list);
+  await expect(chip(overlay, 'build-box')).toHaveText('build-box 3');
+  // eval-12 is held: its new hit shows after its rows, above the selection
+  await expect(overlay.locator('.rrow[data-hit^="eval-12"], .rrow[data-hit^="build-box"]')).toHaveCount(3);
+  await expect(overlay.locator('[role="option"][aria-selected="true"]')).toHaveAttribute('data-hit', `local:${API}:15:0`);
+  expect(await yOf(row(overlay, `local:${API}:15:0`))).toBeCloseTo(y, 0); // scrollTop snaps to device pixels
+});
+
+test('a group above the selection gains a row: the Search view scrolls so the selected row stays put', async () => {
+  const w = await slowBuildBox();
+  await shortWindow(w, 330);
+  await w.keyboard.press('Shift+Meta+f');
+  await overlayOf(w).locator('input[type="text"]').fill('flaky');
+  await w.keyboard.press('Meta+Enter');
+  const view = w.locator('.sview');
+  await expect(view).toBeVisible();
+  const list = view.locator('.sres');
+  const y = await selectBelowHeld(w, view, list);
+  await expect(chip(view, 'build-box')).toHaveText('build-box 3');
+  await expect(view.locator('.rrow[data-hit^="eval-12"], .rrow[data-hit^="build-box"]')).toHaveCount(3);
+  await expect(view.locator('[role="option"][aria-selected="true"]')).toHaveAttribute('data-hit', `local:${API}:15:0`);
+  expect(await yOf(row(view, `local:${API}:15:0`))).toBeCloseTo(y, 0);
+});
+
+test("streamed results don't scroll the list back to the selection", async () => {
+  const w = await slowBuildBox();
+  await shortWindow(w, 300);
+  const overlay = await search(w, 'flaky');
+  const list = overlay.locator('.pal-list');
+  await expect.poll(() => heads(overlay)).toEqual(['eval-12', 'api-7a']);
+  await w.keyboard.press('ArrowDown'); // eval-12's first hit, at the top
+  const selected = overlay.locator('[role="option"][aria-selected="true"]');
+  await list.evaluate((l) => (l.scrollTop = l.scrollHeight));
+  await expect(selected).not.toBeInViewport(); // scrolled away from it
+  const top = await list.evaluate((l) => l.scrollTop);
+  await expect(chip(overlay, 'build-box')).toHaveClass(/\bbusy\b/);
+  await expect(chip(overlay, 'build-box')).toHaveText('build-box 3');
+  expect(await list.evaluate((l) => l.scrollTop)).toBe(top);
+  await expect(selected).not.toBeInViewport();
+});
+
+test('focus stays on the same Restore button when a group lands above it', async () => {
+  const w = await slowBuildBox();
+  // docs-91 and eval-12 in the Trash: build-box's eval-12 group, with its own Restore, lands above docs-91's
+  const now = Date.now();
+  await patchSnapshot(app!.app, { sessions: (await w.evaluate(() => (window as unknown as { inbox: { getSnapshot(): Promise<{ sessions: { id: string }[] }> } }).inbox.getSnapshot())).sessions.map((s) => (['docs-91', 'eval-12'].includes(s.id) ? { ...s, trashedAt: now } : s)) as never });
+  await expect(w.locator('.side .swipe .item', { hasText: 'docs-91' })).toHaveCount(0); // the window has the Trash
+  const overlay = await search(w, 'rollout');
+  await overlay.locator('input[data-filter="removed"]').check();
+  const restore = overlay.locator('button[data-restore="docs-91"]');
+  await expect(restore).toBeVisible();
+  await restore.focus();
+  await expect(chip(overlay, 'build-box')).toHaveClass(/\bbusy\b/);
+  await expect(chip(overlay, 'build-box')).toHaveText('build-box 2');
+  await expect(overlay.locator('button[data-restore="eval-12"]')).toBeVisible();
+  // eval-12's Restore now comes before docs-91's
+  expect(await overlay.locator('button[data-restore]').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.restore))).toEqual(['old-3d', 'eval-12', 'docs-91']);
+  await expect(restore).toBeFocused();
 });

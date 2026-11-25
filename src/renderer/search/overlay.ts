@@ -15,6 +15,7 @@ let overlay: {
   list: HTMLElement;
   back: Element | null;
   filters: string; // the filter row's last HTML, so it is only rebuilt when it changes
+  scrolled: string | null | undefined; // the selection last scrolled to: a streamed event doesn't scroll the list
   trashed: string; // the trashed session ids, to search again after a restore or a removal
   unlisten: () => void;
 } | null = null;
@@ -62,7 +63,8 @@ function updateSelection(st: SearchState): void {
 
   const selected = overlay.list.querySelector('[aria-selected="true"]');
   if (selected) {
-    selected.scrollIntoView({ block: 'nearest' });
+    if (st.sel !== overlay.scrolled) selected.scrollIntoView({ block: 'nearest' });
+    overlay.scrolled = st.sel;
     overlay.input.setAttribute('aria-activedescendant', selected.id);
   } else {
     overlay.input.removeAttribute('aria-activedescendant');
@@ -202,7 +204,7 @@ export function openSearchOverlay(query?: string): void {
       refresh();
     }
   });
-  overlay = { wrap, input, list, back, filters: '', trashed: trashedOf(snapshot()), unlisten: () => { offChange(); offSnap(); } };
+  overlay = { wrap, input, list, back, filters: '', scrolled: undefined, trashed: trashedOf(snapshot()), unlisten: () => { offChange(); offSnap(); } };
 
   setOrigin('overlay');
 

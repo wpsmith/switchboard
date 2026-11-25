@@ -8,7 +8,7 @@ import { DEFAULT_KEYBINDINGS } from './config/keybindings';
 import { isDeepStrictEqual } from 'node:util';
 import { parseJsonc } from './config/jsonc';
 import { BUILTIN_SETTINGS, configTextError, fromFlat, keybindingsJsonSchema, settingsJsonSchema, toFlat } from './config/schema';
-import type { CommandRunner, FeedEntry, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
+import type { CommandRunner, FeedEntry, RunResult, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
@@ -19,15 +19,18 @@ import { Search, transcriptsEnabled } from './search';
 import { TranscriptSearch } from './search/transcripts';
 import { INSTALLED } from './cli/install';
 
-/** One machine's transcript lines in a fixture: what its grep stream prints, `delayMs` after it starts. */
+/** One machine's transcript lines in a fixture: what its grep stream prints, `delayMs` after it starts; then it exits `exit` (0) with `stderr`. */
 export interface TranscriptLines {
   delayMs?: number;
   lines: { file: string; line: number; json: string }[];
+  exit?: number;
+  stderr?: string;
 }
 
 /**
  * MOCK: a machine's runner whose stream prints SEARCH_SH's output for these lines: `@@total` at once, then after
- * `delayMs` every line as `file:line:json` and `@@done`. It doesn't pre-filter as grep would; the worker checks every line.
+ * `delayMs` every line as `file:line:json` and `@@done`, then exits as the fixture says. It doesn't pre-filter as grep
+ * would; the worker checks every line.
  */
 function fakeRunner(machine: MachineId, t: TranscriptLines): CommandRunner {
   return {
@@ -35,17 +38,16 @@ function fakeRunner(machine: MachineId, t: TranscriptLines): CommandRunner {
     run: async () => ({ code: 1, stdout: '', stderr: 'FakeCore runs no commands' }),
     stream: (_argv, onData) => {
       const files = new Set(t.lines.map((l) => l.file)).size;
-      let timer: NodeJS.Timeout | undefined, stopped = false, end = (): void => {};
-      const done = new Promise<{ code: number; stdout: string; stderr: string }>((resolve) => {
-        end = () => resolve({ code: 0, stdout: '', stderr: '' });
-        setImmediate(() => {
-          if (stopped) return;
-          onData(`@@total ${files}\n`);
-          timer = setTimeout(() => {
-            onData(t.lines.map((l) => `${l.file}:${l.line}:${l.json}\n`).join('') + `@@done ${files}\n`);
-            end();
-          }, t.delayMs ?? 0);
-        });
+      let timer: NodeJS.Timeout | undefined, stopped = false, resolve!: (r: RunResult) => void;
+      const done = new Promise<RunResult>((r) => (resolve = r));
+      const end = (code = 0, stderr = ''): void => resolve({ code, stdout: '', stderr });
+      setImmediate(() => {
+        if (stopped) return;
+        onData(`@@total ${files}\n`);
+        timer = setTimeout(() => {
+          onData(t.lines.map((l) => `${l.file}:${l.line}:${l.json}\n`).join('') + `@@done ${files}\n`);
+          end(t.exit, t.stderr);
+        }, t.delayMs ?? 0);
       });
       return { done, stop: () => { stopped = true; clearTimeout(timer); end(); } };
     }
