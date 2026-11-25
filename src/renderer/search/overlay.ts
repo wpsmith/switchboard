@@ -1,9 +1,10 @@
 // The ⇧⌘F search overlay (spec 5.1)
 import type { SearchState } from './state.js';
-import { getState, onChange, setQuery, setSel, setOrigin, stop, resume, refresh, expandMore, rows as buildRows, move } from './state.js';
+import { getState, onChange, setQuery, setSel, stop, resume, refresh, expandMore, rows as buildRows, move } from './state.js';
 import { renderResults, filterRow, replaceFilters, filterClick, filterChange, keepPlace } from './results.js';
 import { openHit } from './find.js';
 import { openSearchView, focusSearchView } from './view.js';
+import { searchShown } from './sidebar-field.js';
 import { snapshot } from '../router.js';
 import { queryWords } from '../../shared/search-match.js';
 import type { Snapshot } from '../../shared/types.js';
@@ -27,8 +28,8 @@ function close(restore = true): void {
   const { wrap, back, unlisten } = overlay;
   overlay = null;
   unlisten();
-  // Stop running search but keep results/query for reopening (spec 5.11)
-  stop();
+  // Stop running search but keep results/query for reopening (spec 5.11), unless the sidebar or the Search view shows it
+  if (!searchShown()) stop();
   wrap.remove();
   if (restore && back instanceof HTMLElement && back.isConnected) back.focus();
 }
@@ -183,7 +184,6 @@ export function openSearchOverlay(query?: string): void {
       <div class="pfoot">
         <span><kbd>↑</kbd> <kbd>↓</kbd> move</span>
         <span><kbd>↵</kbd> open</span>
-        <span><kbd>⌘↵</kbd> Search view</span>
         <span><kbd>Tab</kbd> filters</span>
         <span><kbd>Esc</kbd> close</span>
         <span class="sp"></span>
@@ -206,8 +206,6 @@ export function openSearchOverlay(query?: string): void {
   });
   overlay = { wrap, input, list, back, filters: '', scrolled: undefined, trashed: trashedOf(snapshot()), unlisten: () => { offChange(); offSnap(); } };
 
-  setOrigin('overlay');
-
   // Set initial query if provided, otherwise restore previous state (searching again if it was cut short)
   if (query !== undefined) setQuery(query);
   else resume();
@@ -218,17 +216,19 @@ export function openSearchOverlay(query?: string): void {
   });
 
   wrap.addEventListener('keydown', handleKeydown);
-  // The field keeps focus when a result is clicked; a mousedown on the scrim closes
+  // The field keeps focus when a result is clicked; a mousedown on the scrim closes. One on a part that takes no focus
+  // (the count, the footer, padding) leaves focus where it is, so Esc still reaches the dialog.
   list.addEventListener('mousedown', (e) => e.preventDefault());
   wrap.addEventListener('mousedown', (e) => {
     if (e.target === wrap) close();
+    else if (!(e.target as Element).closest('input, select, button, textarea')) e.preventDefault();
   });
 
   wrap.addEventListener('click', handleClick);
   // Selects report their new value on change, not click
   wrap.addEventListener('change', (e) => filterChange(e.target as HTMLElement));
 
-  document.querySelector('.body')!.append(wrap);
+  (document.querySelector('dialog.smodal[open]') ?? document.querySelector('.body')!).append(wrap); // over the Settings modal when it's open
   paint();
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
