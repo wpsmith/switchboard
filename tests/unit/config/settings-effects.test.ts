@@ -19,6 +19,7 @@ const EFFECT_TESTS: Record<string, string[]> = {
   'notify.delivery.failed': DELIVERY,
   'notify.delivery.machine': DELIVERY,
   'notify.delivery.turn-finished': [...DELIVERY, 'tests/e2e/panels.spec.ts :: badge only counts on the Dock icon while the window is away'],
+  'notify.delivery.not-sent': [...DELIVERY, 'tests/unit/core.test.ts :: 0 resends: given up at once, with a not-sent notification'],
   'notify.reminderEveryMin': ['tests/unit/notify/reminders.test.ts :: notify.reminderEveryMin and notify.reminderMax'],
   'notify.reminderMax': ['tests/unit/notify/reminders.test.ts :: notify.reminderEveryMin and notify.reminderMax'],
   'notify.quiet.on': ['tests/unit/notify/policy.test.ts :: returns badge during quiet hours at 23:00'],
@@ -37,6 +38,11 @@ const EFFECT_TESTS: Record<string, string[]> = {
     'tests/unit/core.machines.test.ts :: turning hosts on and off applies without a restart',
     'tests/unit/core.machines.test.ts :: a host turned off in settings.json by hand stops at once',
     'tests/integration/remote.int.test.ts :: a host turned off in Settings drops its ssh connection, and nothing connects to it again'
+  ],
+  'send.autoResend': [
+    'tests/unit/send/resend.test.ts :: the count comes from the setting',
+    'tests/unit/core.test.ts :: 0 resends: given up at once',
+    'tests/e2e/resend.spec.ts :: retries used up: Still not sent, Send again'
   ],
   launchAtLogin: ['tests/unit/tray.test.ts :: the first Snapshot registers the setting, a change applies it'],
   'launch.settingsFile': ['tests/e2e/new-session.spec.ts :: picking one adds --settings to the preview and the launch, and is remembered'],

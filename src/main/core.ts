@@ -31,6 +31,7 @@ import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from './config/keybi
 import { configTextError, keybindingsJsonSchema, settingsJsonSchema } from './config/schema';
 import { hashText, writeSettingsFile } from './claude-settings/write';
 import type { Sender } from './send/sender';
+import { Resends } from './send/resend';
 import { splitQuestion, type AskDetector, type DetectorEvent } from './asks/detector';
 import { outcomeText } from '../shared/outcome';
 import { answerFromApp, closeFailures, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
@@ -38,7 +39,7 @@ import { isStatusRequest } from './asks/rules';
 import { nextItems, parseLine, type TranscriptEntry } from './transcript/parse';
 import { importAll } from './transcript/import';
 import { pruneRetention } from './store/retention';
-import { canType, classifyScreen, type ScreenState } from './send/screen';
+import { canType, classifyScreen, inputDraft, type ScreenState } from './send/screen';
 import { dueReminders } from './notify/reminders';
 import { focusCommands } from './notify/focus';
 import { appInstalled, herdrAttachArgv, openWindowCommand, pickApp, tmuxAttachArgv } from './notify/terminal';
@@ -81,6 +82,8 @@ export interface CoreDeps {
   /** API keys (spec 6.4.1), kept with safeStorage; main passes them, tests may leave them out (none can be saved). */
   secrets?: Pick<Secrets, 'set' | 'clear' | 'list'>;
   pollMs: number;
+  /** How often each session's screen is read (default 5 s); tests shorten it. */
+  screenMs?: number;
   now(): number;
   projectsDir: string;
   /** Replacing notify.sh in Claude's settings.json; main passes it, tests may leave it out. */
@@ -143,6 +146,7 @@ const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answ
 const held = (detail: string): SendResult => ({ ok: false, held: 'error', detail });
 /** A message typed from the app, matched to its transcript echo; `status`: Ask for status's prompt. */
 type Sent = { text: string; askId?: string; status?: boolean };
+const BEHIND: SendResult = { ok: false, held: 'not-ready', detail: 'An earlier message is still waiting to be sent' };
 
 /**
  * `asks` with no options for any question of a multi-question AskUserQuestion (one ask per question,
@@ -225,6 +229,21 @@ export class Core {
   private cliInstalled: boolean | undefined; // cli.installed as the last install check (or removal) saw it
   private applied: Settings; // the settings settingsChanged last applied
   private cliRun: Promise<unknown> = Promise.resolve(); // one install check at a time
+  /** Held messages from the window, resent once their session's screen shows Claude's input box (send.autoResend). */
+  private readonly resends = new Resends({
+    attempt: async (p) => {
+      const s = this.sessions.get(p.sessionId);
+      // A reply to an ask answered meanwhile (in the terminal, or another way) is no longer wanted.
+      if (!s || (p.askId && this.deps.repo.ask(p.askId)?.state !== 'open')) return null;
+      return this.typeIn(s, p.text, p.askId, isStatusRequest(p.text));
+    },
+    gaveUp: (p) => {
+      const name = this.sessions.get(p.sessionId)?.name ?? 'the session';
+      this.notify({ event: 'not-sent', sessionId: p.sessionId, askId: null, title: name, body: `Your message to ${name} wasn't sent: ${p.detail}. Send it again from the thread.`, options: [] });
+    },
+    changed: () => this.changed(),
+    now: () => this.deps.now()
+  });
 
   constructor(private readonly deps: CoreDeps) {
     this.applied = this.settings();
@@ -265,7 +284,12 @@ export class Core {
         const s = this.sessions.get(id);
         if (s) this.store({ ...s, seenAt: Math.max(s.seenAt ?? s.lastActivity, ts) });
       },
-      send: (id, text, askId, images) => this.send(id, text, askId, images),
+      send: (id, text, askId, images) => this.send(id, text, askId, images, true),
+      cancelResend: async (id) => this.resends.cancel(id)?.text ?? null,
+      sendAgain: async (id) => {
+        const p = this.resends.cancel(id);
+        return p ? this.send(p.sessionId, p.text, p.askId, [], true) : held('That message was already sent or removed');
+      },
       answerOption: (askId, i) => this.answerOption(askId, i),
       askStatus: (id, opts) => this.askStatus(id, opts ?? {}),
       markHandled: async (id) => this.updateAsk(id, markHandled),
@@ -425,7 +449,7 @@ export class Core {
     this.every('poll', this.deps.pollMs, () => this.tick());
     for (const m of this.monitors) this.watch(m); // not awaited: a slow machine doesn't hold up the rest
     this.every('reviews', this.deps.pollMs, () => (this.reviewPoll = this.pollReviews()));
-    this.every('screens', SCREEN_MS, () => this.checkScreens());
+    this.every('screens', this.deps.screenMs ?? SCREEN_MS, () => this.checkScreens());
     this.every('retention', DAY_MS, prune); // spec 6.6
     if (models) this.every('models', MODELS_MS, () => models.check());
     void this.checkScreens();
@@ -478,6 +502,8 @@ export class Core {
 
   async stop(): Promise<void> {
     this.running = false;
+    // First: quitting gives stop() a few seconds, and a call stuck on ssh must not keep a master (and its plugin) alive.
+    for (const r of this.deps.runners.values()) if (r instanceof SshRunner) void r.close();
     this.search.stopAll(); // a transcript search's grep streams and worker would outlive the app
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
@@ -579,6 +605,7 @@ export class Core {
       reviews: repo.reviews(),
       settings: this.settings(),
       configProblems: [...this.deps.settings.problems(), ...this.keys.problems],
+      ...this.resendsSnapshot(),
       ...(this.cliNote && { cliNote: this.cliNote }),
       classifierStatus: this.modelReady() ? 'model' : 'rules-only',
       ...(classifierModel && { classifierModel }),
@@ -751,7 +778,7 @@ export class Core {
   private hostOff(id: MachineId): void {
     const runner = this.deps.runners.get(id);
     void this.reviews.get(id)?.close(); // its review tunnels
-    if (runner instanceof SshRunner) void runner.close().catch(report); // else ControlPersist keeps the connection 10 minutes
+    if (runner instanceof SshRunner) void runner.close().catch(report); // its master, with its ProxyCommand
     const mon = this.monitor(id);
     if (mon) this.monitors.splice(this.monitors.indexOf(mon), 1);
     clearTimeout(this.timers.get(`machine:${id}`));
@@ -1247,6 +1274,8 @@ export class Core {
   }
 
   private async onScreen(s: Session, state: ScreenState, text: string): Promise<void> {
+    // Not awaited: a resend waits its turn in the Sender's queue, which mustn't hold up this session's events.
+    if (canType(state) && inputDraft(text) === '' && this.resends.waiting(s.id)) void this.resends.ready(s.id);
     if (canType(state)) {
       // The prompt is gone, so it was answered with a key press in the terminal (Ruling 16).
       const now = this.deps.now();
@@ -1272,10 +1301,11 @@ export class Core {
   // --- sending ---
 
   /**
-   * `status`: Ask for status's prompt, whose echo is marked `status`; `receipt`: the receipt to write in place of the
-   * sender's, given it.
+   * `resend`: a send from the window, which a hold that can pass leaves waiting to be resent (send/resend.ts).
+   * `status`: Ask for status's prompt (or text worded as a status request), whose echo is marked `status`; `receipt`:
+   * the receipt to write in place of the sender's, given it.
    */
-  private async send(sessionId: string, text: string, askId?: string, images: ImageUpload[] = [], opts: { status?: boolean; receipt?: (r: string) => string } = {}): Promise<SendResult> {
+  private async send(sessionId: string, text: string, askId?: string, images: ImageUpload[] = [], resend = false, opts: { status?: boolean; receipt?: (r: string) => string } = {}): Promise<SendResult> {
     const s = this.sessions.get(sessionId);
     if (!s) return held('Unknown session');
     let message = text;
@@ -1293,16 +1323,24 @@ export class Core {
         return held(e instanceof Error ? e.message : String(e));
       }
     }
+    const of = this.settings().send.autoResend;
+    // Behind an earlier held message, it waits its turn: sent now, it would go first.
+    if (resend && this.resends.waiting(sessionId, askId)) return this.resends.hold(sessionId, message, askId, BEHIND, of);
+    const r = await this.typeIn(s, message, askId, opts.status === true || isStatusRequest(text), opts.receipt);
+    return resend ? this.resends.hold(sessionId, message, askId, r, of) : r;
+  }
+
+  private async typeIn(s: Session, message: string, askId: string | undefined, status: boolean, receiptFor?: (r: string) => string): Promise<SendResult> {
     // Registered before typing: the transcript echo can be read before send() returns.
-    const sent: Sent = { text: message, askId, ...(opts.status && { status: true }) };
-    this.appSent.set(sessionId, [...(this.appSent.get(sessionId) ?? []), sent].slice(-SENT_MAX));
+    const sent: Sent = { text: message, askId, ...(status && { status: true }) };
+    this.appSent.set(s.id, [...(this.appSent.get(s.id) ?? []), sent].slice(-SENT_MAX));
     const r = await this.deps.sender.send(s, message);
     if (!r.ok) {
-      this.appSent.set(sessionId, (this.appSent.get(sessionId) ?? []).filter((x) => x !== sent));
+      this.appSent.set(s.id, (this.appSent.get(s.id) ?? []).filter((x) => x !== sent));
       return r;
     }
     // A status request's reply is marked from its echo on (itemsFor), not from here: text already on its way isn't the reply.
-    const receipt = opts.receipt?.(r.receipt) ?? r.receipt;
+    const receipt = receiptFor?.(r.receipt) ?? r.receipt;
     this.receipt(s, receipt, askId);
     return { ...r, receipt };
   }
@@ -1330,7 +1368,7 @@ export class Core {
     this.changed();
     let r: SendResult;
     try {
-      r = await this.send(sessionId, promptToSend(prompt), undefined, [], { status: true, receipt: () => receipt });
+      r = await this.send(sessionId, promptToSend(prompt), undefined, [], false, { status: true, receipt: () => receipt });
     } catch (e) {
       this.statusWatch.unasked(sessionId, at, before);
       reply?.cancel();
@@ -1359,6 +1397,11 @@ export class Core {
     const timer = setTimeout(() => done(null), ms);
     waiting.add(done);
     return { promise, cancel: () => done(null) };
+  }
+
+  private resendsSnapshot(): Pick<Snapshot, 'resends'> {
+    const resends = this.resends.all();
+    return resends.length ? { resends } : {};
   }
 
   private async answerOption(askId: string, optionIndex: number): Promise<SendResult> {
@@ -1429,6 +1472,7 @@ export class Core {
   // --- plumbing ---
 
   private store(s: Session): void {
+    if (s.muted || s.trashedAt != null || s.status === 'ended') this.resends.dropSession(s.id); // none of its held messages go
     this.sessions.set(s.id, s);
     this.deps.repo.upsertSession(s);
     this.changed();

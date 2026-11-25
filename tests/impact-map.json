@@ -47,7 +47,7 @@
     { "files": ["src/renderer/views/trash.ts"], "e2e": ["tests/e2e/trash.spec.ts", "tests/e2e/core-ui.spec.ts"] },
     {
       "files": ["src/renderer/views/composer.ts"],
-      "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/trash.spec.ts", "tests/e2e/sidebar-collapse.spec.ts", "tests/e2e/home-feed.spec.ts", "tests/e2e/home-focus.spec.ts"],
+      "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/resend.spec.ts", "tests/e2e/trash.spec.ts", "tests/e2e/sidebar-collapse.spec.ts", "tests/e2e/home-feed.spec.ts", "tests/e2e/home-focus.spec.ts"],
       "accept": ["tests/acceptance/stage1.accept.spec.ts"]
     },
     {

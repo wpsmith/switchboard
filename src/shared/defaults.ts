@@ -14,7 +14,8 @@ export const DEFAULT_SETTINGS: Settings = {
       reminder: 'panel',
       failed: 'panel+sound',
       machine: 'panel',
-      'turn-finished': 'badge'
+      'turn-finished': 'badge',
+      'not-sent': 'panel+sound'
     },
     reminderEveryMin: 30,
     reminderMax: 3,
@@ -34,6 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   home: { view: 'overview', sortOrder: 'oldest' },
   view: { default: 'last' },
   sidebar: { visible: true },
+  send: { autoResend: 1 },
   terminal: { app: 'auto' },
   status: { prompt: DEFAULT_STATUS_PROMPT, reuseWithinMin: 5 },
   appearance: { palette: 'switchboard', mode: 'system', markFollowsAccent: true, customPalettes: [] }

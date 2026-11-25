@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launchAccept, type Accept, type SeedFile } from './harness';
+import { launchAccept, STUB_READY_MS, type Accept, type SeedFile } from './harness';
 
 let acc: Accept;
 test.afterEach(async () => { await acc?.close(); });
@@ -58,7 +58,10 @@ test.describe('stage 2', () => {
     await expect(acc.window.locator('.side').getByText('To do (1)')).toBeVisible();
 
     await acc.window.locator('.pins').getByRole('button', { name: '1025', exact: true }).click();
-    await expect.poll(() => s.received()).toEqual(['1025']);
+    // The receipt says the sender is done: its checks, the paste and Enter, each a process of its own, which took over
+    // 5 s at load 200. Then the stub, which forks per message, records it.
+    await expect(acc.window.locator('.msgs .receipt', { hasText: /^Typed into tmux pane / })).toBeVisible({ timeout: STUB_READY_MS });
+    await expect.poll(() => s.received(), { timeout: STUB_READY_MS }).toEqual(['1025']);
     await acc.window.locator('.msgs').getByRole('button', { name: 'Save answer' }).click();
 
     await acc.restart();

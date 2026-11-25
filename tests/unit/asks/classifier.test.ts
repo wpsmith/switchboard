@@ -48,6 +48,8 @@ describe('createClassifier', () => {
       expect(call.max_tokens).toBe(256);
       expect(call.output_config?.effort).toBe('low');
       expect(call.output_config?.format?.type).toBe('json_schema');
+      // Haiku 5.5 refuses a non-default temperature, and API version 2026-10-21 refuses one on every model: none is sent.
+      expect(call).not.toHaveProperty('temperature');
 
       // Verify schema structure includes required properties with correct types
       const schema = call.output_config?.format?.schema;
@@ -203,6 +205,7 @@ describe('createClassifier', () => {
       expect(call.model).toBe('gpt-5.4-mini');
       expect(call.system).toMatch(/JSON/);
       expect(call.thinking).toBeUndefined();
+      expect(call.temperature).toBe(0);
       expect(status()).toBe('model');
       expect(model()).toBe('gpt-5.4-mini');
     });
@@ -347,6 +350,7 @@ describe('ollama provider', () => {
     const call = fake.messages.create.mock.calls[0][0];
     expect(call.model).toBe('qwen3');
     expect(call.thinking).toEqual({ type: 'disabled' });
+    expect(call.temperature, 'a local model at its default temperature can break the JSON').toBe(0);
     expect(call.system.startsWith(CLASSIFIER_SYSTEM)).toBe(true);
     expect(call.system).toMatch(/JSON/);
     expect(call.system).toMatch(/is_ask/);

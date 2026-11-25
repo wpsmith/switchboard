@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launchAccept, type Accept } from './harness';
+import { launchAccept, STUB_READY_MS, type Accept } from './harness';
 
 let acc: Accept;
 test.beforeEach(async () => { acc = await launchAccept(); });
@@ -37,7 +37,7 @@ test.describe('stage 1', () => {
     await expect(acc.window.getByText('Waiting on you (1)')).toBeVisible({ timeout: DETECT_MS });
     const [panel] = await panelsShowing(1);
     await panel.getByRole('button', { name: '1025', exact: true }).click();
-    await expect.poll(() => s.received()).toEqual(['1025']);
+    await expect.poll(() => s.received(), { timeout: STUB_READY_MS }).toEqual(['1025']);   // sender + stub: seconds under load
     await acc.window.getByText('mailpit', { exact: true }).first().click();
     await expect(acc.window.getByText(/^Typed into tmux pane .* at \d\d:\d\d$/)).toBeVisible();
     await expect(acc.window.getByText('Waiting on you (0)')).toBeVisible();
@@ -70,7 +70,7 @@ test.describe('stage 1', () => {
     const box = acc.window.getByRole('textbox', { name: 'Message export-a' });
     await box.fill('give me an update');
     await box.press('Enter');
-    await expect.poll(() => a.received()).toEqual(['give me an update']);
+    await expect.poll(() => a.received(), { timeout: STUB_READY_MS }).toEqual(['give me an update']);
     await openSession('export-b');
     await a.say('Pass 3 is done.');
     await expect.poll(async () => {
@@ -85,22 +85,43 @@ test.describe('stage 1', () => {
   });
 
   // Spec 3 (anti-goal): "Text is typed into the wrong pane, or into a pane that isn't at Claude's input prompt."
-  // Spec 6.5: "If Claude is showing a menu, ... don't type free text. The message isn't sent. It stays in the composer,
-  //           ... with the reason. It is never sent later on its own".
-  test('a menu on screen holds the reply and never types it', async () => {
+  // Spec 6.5: "If Claude is showing a menu, ... don't type free text. The message isn't sent." It waits, and with
+  // send.autoResend (default 1) it is resent once Claude's input box is back: exactly once, through the normal checks.
+  test('a menu on screen holds the reply, which is typed exactly once when the input box is back', async () => {
     const a = await acc.addSession('menu-a');
     await a.setScreen('ask-menu');
     await openSession('menu-a');
     const box = acc.window.getByRole('textbox', { name: 'Message menu-a' });
     await box.fill('hello');
     await acc.window.locator('.compose').getByRole('button', { name: 'Send' }).click();
-    await expect(acc.window.locator('.compose').getByText(/menu/i)).toBeVisible();
-    await expect(box).toHaveValue('hello');
+    await expect(acc.window.locator('.compose')).toContainText("Not sent yet — will resend when Claude's input box is back (1 of 1)");
     await acc.window.waitForTimeout(3000);
+    expect(await a.received(), 'nothing is typed while the menu is up').toEqual([]);
+    await a.setScreen('idle');                     // the menu goes away: the next screen read resends it
+    await expect.poll(() => a.received(), { timeout: STUB_READY_MS }).toEqual(['hello']);
+    await expect(acc.window.getByText(/^Typed into tmux pane .* at \d\d:\d\d$/)).toBeVisible();
+    await expect(acc.window.locator('.compose .resends')).toBeHidden();
+    await acc.window.waitForTimeout(11_000);       // two more screen reads: never a second time
+    expect(await a.received()).toEqual(['hello']);
+  });
+
+  // send.autoResend 0: never sent on its own; it waits with Send again, which types it once.
+  test('with resends off, a held reply waits for Send again', async () => {
+    await acc.window.evaluate(() => (window as unknown as { inbox: { updateSettings(p: object): Promise<void> } }).inbox.updateSettings({ send: { autoResend: 0 } }));
+    const a = await acc.addSession('menu-b');
+    await a.setScreen('ask-menu');
+    await openSession('menu-b');
+    const box = acc.window.getByRole('textbox', { name: 'Message menu-b' });
+    await box.fill('hello');
+    await box.press('Enter');
+    const resends = acc.window.locator('.compose .resends');
+    await expect(resends).toContainText('Still not sent — Claude is showing a menu. Send again?');
+    await a.setScreen('idle');
+    await acc.window.waitForTimeout(6000);         // a screen read with the box back: still not sent on its own
     expect(await a.received()).toEqual([]);
-    await a.setScreen('idle');                     // the menu goes away: still never sent on its own
-    await acc.window.waitForTimeout(3000);
-    expect(await a.received()).toEqual([]);
+    await resends.getByRole('button', { name: 'Send again' }).click();
+    await expect.poll(() => a.received(), { timeout: STUB_READY_MS }).toEqual(['hello']);
+    await expect(resends).toBeHidden();
   });
 
   // Spec 4: "Sessions started outside tmux or herdr are read-only in the app."

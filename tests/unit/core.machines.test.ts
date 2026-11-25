@@ -11,6 +11,7 @@ import { Repo } from '../../src/main/store/repo';
 import { openDb } from '../../src/main/store/db';
 import { AskDetector } from '../../src/main/asks/detector';
 import { Sender } from '../../src/main/send/sender';
+import { SshRunner } from '../../src/main/exec/ssh';
 import type { CommandRunner, MachineId, RunResult } from '../../src/shared/types';
 import { tempSettings } from '../helpers/settings';
 
@@ -282,4 +283,37 @@ describe('host toggles (spec 6.8)', () => {
     expect(w.runners.has('cutlass')).toBe(false);
     await until(() => w.machine('ftp.example.com')?.state === 'connected');
   });
+});
+
+// Review I2: quitting gives Core.stop() STOP_MS. A poll stuck on ssh must not keep the master (and its plugin) up.
+// MOCK: the SshRunner's local runner stands in for ssh: the probe answers, `-O check` answers once the master (its one
+// stream) runs, and every other command hangs, as a call to an unreachable host does.
+test('stopping ends the ssh master at once, even while a poll is stuck on ssh', async () => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-q-'));
+  let master: 'none' | 'running' | 'stopped' = 'none', stuck = 0;
+  const ssh: CommandRunner = {
+    machine: 'local',
+    run: (argv) => {
+      if (argv.includes('-O')) return Promise.resolve({ code: master === 'running' ? 0 : 255, stdout: '', stderr: '' });
+      if (argv.at(-1) === 'true') return Promise.resolve(ok()); // the probe
+      stuck++;
+      return new Promise<RunResult>(() => {}); // stuck
+    },
+    stream: () => ((master = 'running'), { stop: () => void (master = 'stopped'), done: new Promise<never>(() => {}) })
+  };
+  const remote = new SshRunner({ host: 'stuck', controlDir: '/sb-quit', local: ssh });
+  const local = fakeRunner('local');
+  const runners = new Map<MachineId, CommandRunner>([['local', local], ['stuck', remote]]);
+  core = new Core({
+    repo: new Repo(openDb(':memory:')), settings: tempSettings(tmp), runners,
+    sender: new Sender({ runnerFor: (m) => runners.get(m)!, machineState: () => 'connected' }),
+    detector: new AskDetector({ classify: null, minModelChars: 40, idGen: () => 'x' }), classifier: { status: () => 'rules-only' },
+    pollMs: 25, backoffMs: [60_000], now: Date.now, projectsDir: tmp, pageTitle: async () => null
+  });
+  await core.start();
+  await until(() => master === 'running' && stuck > 0); // the session poll is stuck on ssh
+  const stopping = core.stop();
+  expect(master, 'before stop() has waited on anything').toBe('stopped');
+  await stopping;
+  core = null;
 });

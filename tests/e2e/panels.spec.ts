@@ -256,7 +256,7 @@ test('the renderer tells Core which session is on screen, and null when the wind
   await expect.poll(async () => (await calls()).filter((c) => c.method === 'setViewing').at(-1)).toEqual({ method: 'setViewing', args: [null] });
 });
 
-test('notification settings list the 7 event types with the spec defaults, and a change is saved', async () => {
+test('notification settings list the 8 event types with the spec defaults, and a change is saved', async () => {
   await openSettings(f.window, 'Notifications');
   const v = f.window.locator('.nset');
   const expected: [string, string][] = [
@@ -266,9 +266,10 @@ test('notification settings list the 7 event types with the spec defaults, and a
     ['Reminders for unanswered asks', 'panel'],
     ['A workflow or agent failed', 'panel+sound'],
     ['A machine went offline or needs sign-in', 'panel'],
-    ['A session finished its turn', 'badge']
+    ['A session finished its turn', 'badge'],
+    ["A message you sent wasn't typed in", 'panel+sound']
   ];
-  await expect(v.locator('select[data-event]')).toHaveCount(7);
+  await expect(v.locator('select[data-event]')).toHaveCount(8);
   for (const [label, value] of expected) await expect(v.getByRole('combobox', { name: label })).toHaveValue(value);
   await expect(v.getByRole('combobox', { name: 'Reminder interval' })).toHaveValue('30');
   await expect(v.getByRole('combobox', { name: 'Most reminders per ask' })).toHaveValue('3');

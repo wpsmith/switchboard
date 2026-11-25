@@ -1,0 +1,502 @@
+[
+ {
+  "text": "The migration ran on staging in 14 minutes and the row counts match. Before I run it on production I need to know whether the Tuesday maintenance window still stands, since the ops calendar shows a freeze that day. Meanwhile I've drafted the rollback script and put it in `/path/to/file`; it restores from the 02:00 snapshot.",
+  "isAsk": true,
+  "kind": "buried"
+ },
+ {
+  "text": "I've finished the profiling pass. Most of the time goes to the JSON serializer in the export path, about 61% of each request. There are two ways to cut it, and I'd like you to choose: swap in the streaming encoder, which changes the output's key order, or cache the rendered rows, which costs about 300 MB of memory. The other hot spots are small, under 5% each, and I've listed them in the notes file.",
+  "isAsk": true,
+  "kind": "buried"
+ },
+ {
+  "text": "Release notes for 4.2 are drafted. I grouped the changes by area and left out the internal refactors. One item I can't word without you: the pricing change for the Team plan. Do customers already know about it, or does this note announce it? The rest is ready to publish and is in `/path/to/file`.",
+  "isAsk": true,
+  "kind": "buried"
+ },
+ {
+  "text": "I've rebased the branch onto main and the conflicts were all in the lockfile, which I regenerated. Tests pass locally. The CI job needs a secret I don't have access to, `DEPLOY_TOKEN`, so the pipeline stops at the publish step until someone adds it to the repo settings. Everything else on the branch is green, and the PR description is updated with the new screenshots.",
+  "isAsk": true,
+  "kind": "buried"
+ },
+ {
+  "text": "Twelve of the fourteen dashboards now load from the new data source. The other two use a custom SQL view that the vendor marked deprecated. I'd rather not rewrite them without checking with you first. Are they still used by the finance team? Their last view was in September. The switchover notes are in the wiki page I linked yesterday.",
+  "isAsk": true,
+  "kind": "buried"
+ },
+ {
+  "text": "Built and signed. The installer is 84 MB, a little larger than last time because of the new fonts. I couldn't notarize it: Apple's service wants a fresh app-specific password for the developer account, and only you can create one. Once you've made it, put it in the keychain item `notary-pass` and I'll finish the upload. The checksums are in `SHA256SUMS`.",
+  "isAsk": true,
+  "kind": "buried"
+ },
+ {
+  "text": "The flaky test was a race between the cache warmer and the first request. I added a readiness check and it has passed 500 runs in a row. Separately, the same test file has a hard-coded date that will start failing on 2027-01-01; tell me whether you want it fixed in this PR or a separate one, since it touches the billing fixtures. The fix itself is one line.",
+  "isAsk": true,
+  "kind": "buried"
+ },
+ {
+  "text": "Indexing finished for all 3 regions. EU took longer because of the larger catalogue, 2 h 10 m. I noticed the APAC index is using the old analyzer settings, which treat hyphenated SKUs as two words. Switching means a full reindex of about 40 minutes, with search degraded meanwhile. Your call on whether to do that tonight or wait for the weekend.",
+  "isAsk": true,
+  "kind": "buried"
+ },
+ {
+  "text": "I need your approval before I delete the 31 stale branches listed below. None has had a commit in 6 months and none has an open PR.\n\n- feature/old-auth\n- spike/graphql\n- and 29 more in `branches.txt`",
+  "isAsk": true,
+  "kind": "no-question-mark"
+ },
+ {
+  "text": "Pick one of the two logo treatments so I can finish the slides: the dark version on page 3 or the outlined version on page 4.",
+  "isAsk": true,
+  "kind": "no-question-mark"
+ },
+ {
+  "text": "Send me the staging URL when the new environment is up and I'll run the smoke tests against it.",
+  "isAsk": true,
+  "kind": "no-question-mark"
+ },
+ {
+  "text": "Waiting on your sign-off for the data retention policy draft. Legal reviewed it this morning and had no changes.",
+  "isAsk": true,
+  "kind": "no-question-mark"
+ },
+ {
+  "text": "Let me know which of the three time slots works for the interview loop, and I'll send the invites: Thursday 10:00, Thursday 15:00, or Friday 11:00.",
+  "isAsk": true,
+  "kind": "no-question-mark"
+ },
+ {
+  "text": "Confirm the budget cap for the load test. At the planned 2,000 virtual users for an hour, the estimate is about $340 in compute.",
+  "isAsk": true,
+  "kind": "no-question-mark"
+ },
+ {
+  "text": "Before I go further I'll need the name of the S3 bucket the reports should land in. The old one, `reports-legacy`, is read-only now.",
+  "isAsk": true,
+  "kind": "no-question-mark"
+ },
+ {
+  "text": "Run `! gh auth refresh -s workflow` in your terminal so I can push the workflow file; my token doesn't have that scope.",
+  "isAsk": true,
+  "kind": "no-question-mark"
+ },
+ {
+  "text": "Two things before I merge: should the feature flag default to on for existing workspaces, and do you want the old settings page kept behind a link for a release? Everything else in the PR is approved.",
+  "isAsk": true,
+  "kind": "multi-question"
+ },
+ {
+  "text": "A few questions on the onboarding emails. Is the sender still the support address or should it come from the account manager? Do we send the day-3 email to trial users who've already upgraded? And is it OK to drop the survey link, which has a 2% click rate?",
+  "isAsk": true,
+  "kind": "multi-question"
+ },
+ {
+  "text": "The vendor's API returns prices in cents for EUR but in whole units for JPY. Do we store everything in minor units? If so, what do we do with currencies that have three decimals, like KWD: round or keep?",
+  "isAsk": true,
+  "kind": "multi-question"
+ },
+ {
+  "text": "Is the March deadline fixed? If it can move a week I can include the accessibility fixes; if not, which matters more to you, the export feature or the fixes?",
+  "isAsk": true,
+  "kind": "multi-question"
+ },
+ {
+  "text": "Which database should the test suite use in CI, Postgres 15 or 16? And is it fine if the integration job takes 12 minutes instead of 7?",
+  "isAsk": true,
+  "kind": "multi-question"
+ },
+ {
+  "text": "Did you mean US or UK spelling for the docs? The style guide says US, but the last three pages you edited use UK spellings. Should I convert those too?",
+  "isAsk": true,
+  "kind": "multi-question"
+ },
+ {
+  "text": "The certificate renews automatically on the 14th, but the old intermediate is still pinned in the mobile app. Want me to open a ticket for the mobile team now so it ships before then?",
+  "isAsk": true,
+  "kind": "offer-as-question"
+ },
+ {
+  "text": "I've got the numbers for Q3. Shall I put them in the board deck as a new slide, or replace the chart on slide 6?",
+  "isAsk": true,
+  "kind": "offer-as-question"
+ },
+ {
+  "text": "That clears the backlog for this sprint. Should I start on the search ranking task next, or pick up the bug reports from support first?",
+  "isAsk": true,
+  "kind": "offer-as-question"
+ },
+ {
+  "text": "Paused at step 4 of 7. The script wants to rotate the database password, and that will log out every active session. I'm holding here until you say go.",
+  "isAsk": true,
+  "kind": "blocked"
+ },
+ {
+  "text": "I can't continue the deploy: the production approval in the pipeline is assigned to you. Nothing is running in the meantime.",
+  "isAsk": true,
+  "kind": "blocked"
+ },
+ {
+  "text": "Stuck on the SSO setup. The identity provider needs an admin to accept the app's consent screen, and my account isn't an admin. Over to you for that one click; after that I'll finish the mapping.",
+  "isAsk": true,
+  "kind": "blocked"
+ },
+ {
+  "text": "Der Import ist fertig: 12.430 Kunden, 17 Duplikate zusammengeführt. Bevor ich die alten Datensätze lösche, brauche ich deine Freigabe. Sollen die Duplikate archiviert oder endgültig entfernt werden?",
+  "isAsk": true,
+  "kind": "other-language"
+ },
+ {
+  "text": "Terminé de traducir la guía de instalación. Hay un término que no sé cómo prefieres: ¿usamos «panel de control» o «tablero» para \"dashboard\"? Lo cambio en todo el documento según lo que digas.",
+  "isAsk": true,
+  "kind": "other-language"
+ },
+ {
+  "text": "La campagne est prête à partir, mais la liste contient 214 adresses sans consentement enregistré. Je les exclus, ou tu as une source pour ce consentement ?",
+  "isAsk": true,
+  "kind": "other-language"
+ },
+ {
+  "text": "O relatório mensal está pronto. Antes de enviar para o cliente, preciso que você confirme se os valores devem aparecer com ou sem impostos.",
+  "isAsk": true,
+  "kind": "other-language"
+ },
+ {
+  "text": "ビルドは成功しましたが、署名用の証明書が来週期限切れになります。更新しますか、それとも新しい証明書を発行しますか？",
+  "isAsk": true,
+  "kind": "other-language"
+ },
+ {
+  "text": "Alle Tests sind grün. Gib mir Bescheid, ob ich den Branch heute noch mergen soll oder erst nach dem Review am Montag.",
+  "isAsk": true,
+  "kind": "other-language"
+ },
+ {
+  "text": "## Nightly sync\n\n- Customers: 4,112 updated, 0 errors\n- Orders: 18,904 updated, 3 skipped (missing SKU)\n- Invoices: done\n\nThe 3 skipped orders reference SKUs that were retired last week. I need a decision on them: map them to the replacement SKUs, or leave them out of the sync for good.",
+  "isAsk": true,
+  "kind": "report-then-ask"
+ },
+ {
+  "text": "The accessibility audit found 23 issues: 9 contrast, 8 missing labels, 6 keyboard traps. I've fixed the labels and the keyboard traps. The contrast ones come from the brand colours, so they need a designer's call. Tell me who to send them to, or whether you'd rather decide yourself.",
+  "isAsk": true,
+  "kind": "report-then-ask"
+ },
+ {
+  "text": "Benchmarks are done.\n\n| Config | p50 | p99 |\n|---|---|---|\n| current | 41 ms | 380 ms |\n| pooled | 22 ms | 140 ms |\n| pooled + cache | 9 ms | 95 ms |\n\nThe cache variant needs a Redis instance, which we don't run today. I'll go with pooled unless you want the cache, in which case I need someone to provision Redis.",
+  "isAsk": true,
+  "kind": "report-then-ask"
+ },
+ {
+  "text": "Quick check: the contract says net-30 but the invoice template says net-45. Which one is right?",
+  "isAsk": true,
+  "kind": "direct-question"
+ },
+ {
+  "text": "The new hire's laptop is set up except for the VPN profile, which needs their manager's approval in the IT portal. Can you approve it today so they can start on Monday?",
+  "isAsk": true,
+  "kind": "direct-question"
+ },
+ {
+  "text": "I wasn't sure what you meant by \"tidy up the README\": trimming the install section, or rewriting the whole thing for new users? I'll hold off until I hear which.",
+  "isAsk": true,
+  "kind": "direct-question"
+ },
+ {
+  "text": "Why did the build break? The upgrade to the new compiler made a warning into an error, and our generated code triggered it in 40 places. I've regenerated the code with the fixed template, and the build is green again.",
+  "isAsk": false,
+  "kind": "rhetorical"
+ },
+ {
+  "text": "So what changed between Monday and today? Two things: the CDN started caching the API responses, and the cache key ignored the auth header. I've excluded `/api/*` from the cache and purged it. The stale-data reports should stop now.",
+  "isAsk": false,
+  "kind": "rhetorical"
+ },
+ {
+  "text": "Is the new index worth it? On last week's traffic, yes: the slowest query dropped from 2.3 s to 80 ms, and the write cost is under 1%. It's live on all replicas.",
+  "isAsk": false,
+  "kind": "rhetorical"
+ },
+ {
+  "text": "How many users hit the bug? 214, all on the Android app version 5.3.0, between 09:10 and 09:52. The hotfix is out and the crash rate is back to baseline.",
+  "isAsk": false,
+  "kind": "rhetorical"
+ },
+ {
+  "text": "What does this mean for the launch? Nothing, as far as I can tell: the delay is in the analytics pipeline, which isn't on the launch path.",
+  "isAsk": false,
+  "kind": "rhetorical"
+ },
+ {
+  "text": "Could the timeout have been the network? I checked: packet loss was zero throughout, and the same request from another region took 40 ms. It was the lock contention, which the patch removes.",
+  "isAsk": false,
+  "kind": "rhetorical"
+ },
+ {
+  "text": "Who wouldn't want faster builds? The remote cache cut the average CI run from 18 to 7 minutes over the last 50 runs. It's enabled for every branch now.",
+  "isAsk": false,
+  "kind": "rhetorical"
+ },
+ {
+  "text": "Why does the report show 103% for March? Because two refunds were booked in April against March sales. I've added a footnote to the chart explaining it; the numbers themselves are correct.",
+  "isAsk": false,
+  "kind": "rhetorical"
+ },
+ {
+  "text": "Backups restored and verified?\nYes: all 6 databases, checksums match, restore took 22 minutes.",
+  "isAsk": false,
+  "kind": "status-question-mark"
+ },
+ {
+  "text": "Checklist for the release:\n- Changelog updated? Done.\n- Version bumped? Done, 3.8.0.\n- Docs deployed? Done.\n- Tag pushed? Done.\n\nAll four are complete and the release is live.",
+  "isAsk": false,
+  "kind": "status-question-mark"
+ },
+ {
+  "text": "Done? Almost. The last two pages are rendering, and I'll post the full PDF in a few minutes.",
+  "isAsk": false,
+  "kind": "status-question-mark"
+ },
+ {
+  "text": "Memory leak fixed? Yes. The heap stays flat at 410 MB over a 6-hour soak test, where it used to climb to 2 GB.",
+  "isAsk": false,
+  "kind": "status-question-mark"
+ },
+ {
+  "text": "Q: does the new parser handle quoted commas? A: yes, and escaped quotes too. I added 14 cases to the test suite, all passing.",
+  "isAsk": false,
+  "kind": "status-question-mark"
+ },
+ {
+  "text": "The customer's email asked \"can we get the export in XLSX?\" The export has supported XLSX since 4.1, so I replied with the steps and a screenshot. They confirmed it works.",
+  "isAsk": false,
+  "kind": "quoted-question"
+ },
+ {
+  "text": "In the retro, the team's main question was \"why do deploys need two approvals?\". I've written up the history (it dates from the 2024 incident) in the wiki so it's on record.",
+  "isAsk": false,
+  "kind": "quoted-question"
+ },
+ {
+  "text": "> Should we keep the legacy endpoint?\n\nThat was the open question from last week's review, and it was settled on Thursday: the endpoint stays until June. I've added the sunset header and a deprecation notice to the docs.",
+  "isAsk": false,
+  "kind": "quoted-question"
+ },
+ {
+  "text": "The survey's free-text answers mostly ask \"when is dark mode coming?\". I've grouped the 1,204 answers into 9 themes; dark mode is the top one at 31%. The summary is in `/path/to/file`.",
+  "isAsk": false,
+  "kind": "quoted-question"
+ },
+ {
+  "text": "Cleanup done: 4.2 GB of old build artefacts removed from the shared drive. If you want, I can set up a weekly job so it doesn't pile up again.",
+  "isAsk": false,
+  "kind": "optional-offer"
+ },
+ {
+  "text": "The translation is finished and reviewed. I can also produce a version with the tracked changes visible, if that's useful for the legal team.",
+  "isAsk": false,
+  "kind": "optional-offer"
+ },
+ {
+  "text": "All 9 services are on the new base image now. Happy to write a short migration note for the other teams if you'd like one.",
+  "isAsk": false,
+  "kind": "optional-offer"
+ },
+ {
+  "text": "I fixed the typo in the footer on all 40 pages. There are a few other wording inconsistencies in the help pages; I can tidy those too some time.",
+  "isAsk": false,
+  "kind": "optional-offer"
+ },
+ {
+  "text": "Logs are rotated and compressed, and disk usage is back to 38%. If it creeps up again I can look into shipping the logs to the central store instead.",
+  "isAsk": false,
+  "kind": "optional-offer"
+ },
+ {
+  "text": "The PDF export now matches the on-screen layout. I could also add page numbers, but nothing asked for them, so I've left them out.",
+  "isAsk": false,
+  "kind": "optional-offer"
+ },
+ {
+  "text": "Merged and deployed. If anything looks off on the dashboard tomorrow, I can roll it back in a couple of minutes.",
+  "isAsk": false,
+  "kind": "optional-offer"
+ },
+ {
+  "text": "The data's cleaned: 312 rows with bad dates fixed, 4 dropped as unrecoverable (listed in the notes). There's room to dedupe on email too, if you ever want that.",
+  "isAsk": false,
+  "kind": "optional-offer"
+ },
+ {
+  "text": "Deployed 2.14.1 to production at 16:05. Error rate is flat, p95 latency unchanged at 210 ms. The canary was healthy for the full 30 minutes.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "Rotated the API keys for all three partners and updated the secrets in the vault. The old keys stop working at midnight UTC; all three partners have confirmed they've switched.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "Unit tests: 1,842 passed, 0 failed. Integration tests: 211 passed, 2 skipped (they need the payments sandbox, which is down for maintenance until tonight; they'll run in the nightly).",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "I've moved the meeting notes into the team space and linked them from the project page. Action items are assigned in the tracker, each with its owner and date.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "The import job finished overnight: 2.1 million rows in 47 minutes, no errors. The row counts match the source system.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "Compiled the competitor price list: 18 products across 5 competitors, from their public pages on 2026-11-24. Two competitors don't list prices publicly and are marked as such.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "Upgraded the cluster to 1.31. All nodes drained and rejoined in turn, and every workload is healthy. No pods were evicted outside their disruption budgets.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "The design review went through all 14 screens. Three need changes (login, empty state, settings), and the designers have already picked those up. The rest are approved.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "Incident summary: from 03:12 to 03:40 the queue consumer was stuck on a poison message. The message is now in the dead-letter queue, the consumer is processing again, and the backlog cleared by 03:58. The fix to skip malformed messages is merged.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "I've archived the 2023 project folders as you asked last week; they're in cold storage and still searchable from the archive tab.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "The dependency audit found no critical issues. Two moderate ones are in dev-only packages and don't ship to users. I've updated both anyway.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "Weekly metrics: signups 1,204 (+8%), activation 41% (flat), churn 2.1% (-0.3 pt). The dashboard is refreshed.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "Wrote the onboarding guide for the new support staff: 12 pages covering the ticket tool, escalation rules and the refund policy. It's in the shared drive under Support.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "The fix for the date picker is in review. It only changes the component and its tests, and the PR already has two approvals.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "Translated the 3 marketing pages into German and French. A native speaker on the team checked both versions and their edits are in.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "Profiling shows the app now starts in 1.1 s, down from 2.6 s, after lazy-loading the charts module. I've merged it.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "The scheduled reports went out at 07:00 as usual. All 46 recipients received them, with no bounces.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "Cleaned up the feature flags: 19 flags that had been at 100% for over a month are removed from the code and from the flag service.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "Code freeze starts Friday at 18:00. I've posted the reminder in the team channel and pinned the release checklist.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "I've noted your preference for tabs over spaces in the style config and reformatted the three files you mentioned.",
+  "isAsk": false,
+  "kind": "report"
+ },
+ {
+  "text": "Waiting for the CI run to finish; it usually takes about 12 minutes. I'll report the results when it's done.",
+  "isAsk": false,
+  "kind": "waiting-not-ask"
+ },
+ {
+  "text": "The export is still running (about 60% done). Nothing needed from you; I'll post the file when it's ready.",
+  "isAsk": false,
+  "kind": "waiting-not-ask"
+ },
+ {
+  "text": "Blocked earlier on the missing credentials, but you added them an hour ago, so the sync is running now and should finish within the hour.",
+  "isAsk": false,
+  "kind": "waiting-not-ask"
+ },
+ {
+  "text": "Das Deployment ist durch. Alle Health-Checks sind grün, und die Fehlerquote liegt unverändert bei 0,1 %.",
+  "isAsk": false,
+  "kind": "other-language"
+ },
+ {
+  "text": "¿Por qué fallaba el login? Porque el reloj del servidor iba cuatro minutos adelantado y los tokens caducaban antes de tiempo. Ya sincronicé el reloj con NTP y funciona.",
+  "isAsk": false,
+  "kind": "other-language"
+ },
+ {
+  "text": "J'ai mis à jour les dépendances et relancé la suite de tests : 512 tests réussis, aucun échec. La branche est fusionnée.",
+  "isAsk": false,
+  "kind": "other-language"
+ },
+ {
+  "text": "A migração do banco terminou às 02:14. Conferi as contagens de linhas e estão todas iguais às do sistema antigo.",
+  "isAsk": false,
+  "kind": "other-language"
+ },
+ {
+  "text": "テストはすべて成功しました。本番環境へのデプロイも完了し、エラー率は通常どおりです。",
+  "isAsk": false,
+  "kind": "other-language"
+ },
+ {
+  "text": "Ho completato l'analisi dei log: gli errori 502 venivano dal bilanciatore, che ora è stato riconfigurato. Da stamattina non ce ne sono più.",
+  "isAsk": false,
+  "kind": "other-language"
+ },
+ {
+  "text": "Next, I'll write the tests for the parser and then open the PR. Should take about an hour.",
+  "isAsk": false,
+  "kind": "tricky"
+ },
+ {
+  "text": "You asked whether the old API keys still work: they don't. They were revoked at midnight, and all calls now use the new ones.",
+  "isAsk": false,
+  "kind": "tricky"
+ },
+ {
+  "text": "Please note: the staging database is reset every Sunday at 02:00, so test data older than a week won't be there. I've put this in the README.",
+  "isAsk": false,
+  "kind": "tricky"
+ },
+ {
+  "text": "Added the closing line \"Let me know if you have questions\" to all six support macros, as the support lead requested. They're live in the help desk.",
+  "isAsk": false,
+  "kind": "tricky"
+ },
+ {
+  "text": "Would it be faster on a bigger instance? I tried: the 2xlarge took 41 minutes against 44 on the xlarge, so it's not worth double the cost. We're staying on xlarge.",
+  "isAsk": false,
+  "kind": "tricky"
+ },
+ {
+  "text": "I asked the vendor whether they could extend the trial; they said yes, to 2026-12-31. Nothing else in the contract changed.",
+  "isAsk": false,
+  "kind": "tricky"
+ }
+]

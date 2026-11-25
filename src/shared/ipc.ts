@@ -41,6 +41,10 @@ export interface InboxApi {
    * types `status.prompt` and writes its receipt. `fresh` (Ask anyway) always types; `waitMs` waits that long for the reply.
    */
   askStatus(sessionId: string, opts?: { fresh?: boolean; waitMs?: number }): Promise<AskStatusResult>;
+  /** Takes a held message off Snapshot.resends (Edit, Delete): its text, or null if it's gone or being typed right now. */
+  cancelResend(id: string): Promise<string | null>;
+  /** Send again: a given-up held message, sent now as a new send. */
+  sendAgain(id: string): Promise<SendResult>;
   markHandled(askId: string): Promise<void>;
   reopen(askId: string): Promise<void>;
   toggleTodo(itemId: string): Promise<void>;
@@ -159,6 +163,8 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   send: 'inbox:send',
   answerOption: 'inbox:answerOption',
   askStatus: 'inbox:askStatus',
+  cancelResend: 'inbox:cancelResend',
+  sendAgain: 'inbox:sendAgain',
   markHandled: 'inbox:markHandled',
   reopen: 'inbox:reopen',
   toggleTodo: 'inbox:toggleTodo',

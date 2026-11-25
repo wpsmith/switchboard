@@ -135,7 +135,8 @@ export type NotifyEvent =
   | 'reminder'
   | 'failed'
   | 'machine'
-  | 'turn-finished';
+  | 'turn-finished'
+  | 'not-sent';
 
 export type Delivery = 'panel+sound' | 'panel' | 'badge' | 'off';
 
@@ -195,6 +196,8 @@ export interface Settings {
   view: { default: 'last' | 'home' | 'overview' | 'focus' };
   /** Whether the sidebar shows (⌘B, view.toggleSidebar). */
   sidebar: { visible: boolean };
+  /** Sending (spec 6.5): how many times a held message is resent on its own, once Claude's input box is back. */
+  send: { autoResend: 0 | 1 | 2 | 3 | 4 | 5 };
   /** Which app Show in terminal opens a new window in (spec 6.9); auto is iTerm when it's installed, then Ghostty, else Terminal. */
   terminal: { app: 'auto' | 'iterm' | 'ghostty' | 'terminal' };
   /** App state: when the user last chose Mark all as seen; unset means everything since yesterday is new. */
@@ -242,6 +245,8 @@ export interface Snapshot {
   updateProblem?: string;
   /** settings.json errors and warnings (spec 5.4); empty when it reads cleanly. */
   configProblems: ConfigProblem[];
+  /** Held messages waiting to be resent, or given up on, oldest first; absent when there are none. */
+  resends?: Resend[];
   /** What installing the `switchboard` command last did or found in the way (spec 5.5); `undo` offers Undo. */
   cliNote?: { text: string; undo: boolean };
   /** Ask for status (ask-for-status spec 5.3): each session's status facts, by session id; in memory in main. */
@@ -291,6 +296,8 @@ export interface LaunchForm {
 
 export type HeldReason =
   | 'menu-showing'
+  /** Claude's input box isn't showing (the screen isn't ready, or shows something else); nothing was typed. */
+  | 'not-ready'
   | 'pane-gone'
   | 'wrong-process'
   | 'machine-offline'
@@ -306,7 +313,23 @@ export interface ImageUpload {
 
 export type SendResult =
   | { ok: true; receipt: string }
-  | { ok: false; held: HeldReason; detail: string };
+  /** `resend`: the held message waits in Snapshot.resends under this id, to go when Claude's input box is back. */
+  | { ok: false; held: HeldReason; detail: string; resend?: string };
+
+/**
+ * A held message from the window, waiting to be resent (send.autoResend) or, its resends used up, for the user to
+ * send it again. `tries`: resends made so far, of `of`. `detail`: why the last try was held.
+ */
+export interface Resend {
+  id: string;
+  sessionId: string;
+  text: string;
+  askId?: string;
+  tries: number;
+  of: number;
+  state: 'waiting' | 'gave-up';
+  detail: string;
+}
 
 // Interfaces shared across wave W2, so parallel tasks compile against the same shapes:
 export interface RunResult {
