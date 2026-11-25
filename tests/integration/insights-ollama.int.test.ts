@@ -1,17 +1,17 @@
-// The insights model against a real Ollama (spec 5.10, plan Task 11): ollama/ollama in Testcontainers, pinned to a
-// release tag, with qwen3:0.6b pulled inside it. The models live in a named Docker volume, so only the first run
-// downloads them. The uses are synthetic; no transcript or settings file is read.
-// MOCK: when the pinned image isn't in Docker's cache (Docker Hub unreachable), a node:http stub on 127.0.0.1 stands in,
+// The insights model against a real Ollama (spec 5.10, plan Task 11): the int-model step's shared container
+// (./ollama-container.ts: the pinned image Docker has, 4 CPUs, qwen3:0.6b as a 4-thread copy, loaded once). The uses
+// are synthetic; no transcript or settings file is read.
+// MOCK: when neither pinned image is in Docker's cache, or there's no Docker, a node:http stub on 127.0.0.1 stands in,
 // serving Ollama's /api/version, /api/tags and Anthropic-style /v1/messages with a fixed reply that includes rules
 // the checks must drop. It says so on the console. The real SDK still makes the HTTP calls.
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
+import type { StartedTestContainer } from 'testcontainers';
+import { GATE_MODEL, OLLAMA_IMAGE, OLLAMA_IMAGES, startOllama } from './ollama-container';
 import {
   InsightsRefiner, checkProposals, distinctUses, insightsClient, localOllamaUrl, refine
 } from '../../src/main/claude-settings/model';
@@ -21,8 +21,7 @@ import type { ScanResult } from '../../src/main/claude-settings/scan';
 import { ollamaSetup } from '../../src/main/models/ollama';
 import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
 
-const IMAGE = 'ollama/ollama:0.40.17'; // the newest release on 2026-11-22; never `latest`
-const MODEL = 'qwen3:0.6b';
+let MODEL = 'qwen3:0.6b'; // the stub's name; GATE_MODEL in the container
 const P = '/Users/me/Projects/demo/api-7a';
 const ctx = { project: P, home: '/Users/me' };
 const RULE = new RegExp(JSON.parse(readFileSync(join(__dirname, '../../resources/schemas/claude-code-settings.json'), 'utf8')).$defs.permissionRule.pattern, 'u');
@@ -52,15 +51,6 @@ const STUB_REPLY = JSON.stringify({
 
 let c: StartedTestContainer | undefined, stub: http.Server | undefined, url: string, tmp: string, db: InsightsDb;
 
-const imageCached = () => {
-  try {
-    execFileSync('docker', ['image', 'inspect', IMAGE], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-};
-
 async function startStub(): Promise<string> {
   stub = http.createServer((req, res) => {
     const json = (v: unknown) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(v));
@@ -80,23 +70,17 @@ async function startStub(): Promise<string> {
 
 beforeAll(async () => {
   let base: string;
-  if (imageCached()) {
-    c = await new GenericContainer(IMAGE)
-      .withExposedPorts(11434)
-      .withBindMounts([{ source: 'sb-insights-ollama-models', target: '/root/.ollama' }])
-      .withWaitStrategy(Wait.forHttp('/api/version', 11434))
-      .start();
-    const pull = await c.exec(['ollama', 'pull', MODEL]);
-    if (pull.exitCode !== 0) throw new Error(`ollama pull ${MODEL} failed: ${pull.output.slice(-500)}`);
-    base = `http://127.0.0.1:${c.getMappedPort(11434)}`;
+  if (OLLAMA_IMAGE) {
+    ({ c, base } = await startOllama());
+    MODEL = GATE_MODEL;
   } else {
-    console.warn(`insights-ollama: ${IMAGE} is not in Docker's cache; using a stub HTTP server instead of Ollama (MOCK)`);
+    console.warn(`insights-ollama: none of ${OLLAMA_IMAGES.join(', ')} is in Docker's cache, or there's no Docker; using a stub HTTP server instead of Ollama (MOCK)`);
     base = await startStub();
   }
   url = localOllamaUrl({ SWITCHBOARD_INSIGHTS_OLLAMA_URL: base });
   tmp = mkdtempSync(join(tmpdir(), 'sb-insights-ollama-'));
   db = new InsightsDb(join(tmp, 'insights.db'));
-}, 600_000);
+}, 900_000);
 
 afterAll(async () => {
   db?.close();
