@@ -2,6 +2,17 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.58.0] - 2026-11-25
+
+### Added
+
+- **status:** Shared ask-for-status rule and copy
+- **status:** Per-session status facts
+
+### Fixed
+
+- **status:** Type held as HeldReason
+
 ## [0.57.0] - 2026-11-25
 
 ### Fixed
