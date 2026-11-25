@@ -28,12 +28,12 @@
     { "files": ["src/shared/appearance.ts", "src/main/appearance.ts"], "e2e": ["tests/e2e/appearance.spec.ts", "tests/e2e/theme.spec.ts", "tests/e2e/panels.spec.ts"] },
     { "files": ["src/renderer/views/appearance.ts", "src/renderer/views/settings-modal.ts", "src/shared/appearance.ts", "build/logo-mark.svg"], "e2e": ["tests/e2e/appearance-screen.spec.ts", "tests/e2e/appearance-editor.spec.ts"] },
     { "files": ["src/renderer/views/appearance-editor.ts", "src/renderer/colour.ts", "src/renderer/palette-json.ts"], "e2e": ["tests/e2e/appearance-editor.spec.ts"] },
-    { "files": ["src/shared/outcome.ts"], "e2e": ["tests/e2e/permission-outcome.spec.ts"] },
+    { "files": ["src/shared/outcome.ts"], "e2e": ["tests/e2e/home-permission-outcome.spec.ts"] },
     {
       "files": ["src/renderer/home/**", "src/renderer/views/home.ts"],
-      "e2e": ["tests/e2e/home-*.spec.ts", "tests/e2e/permission-outcome.spec.ts"], "accept": ["tests/acceptance/home-feed.accept.spec.ts"]
+      "e2e": ["tests/e2e/home-*.spec.ts"], "accept": ["tests/acceptance/home-feed.accept.spec.ts"]
     },
-    { "files": ["tests/e2e/home-fixture.ts"], "e2e": ["tests/e2e/home-*.spec.ts", "tests/e2e/permission-outcome.spec.ts", "tests/e2e/sidebar-collapse.spec.ts"] },
+    { "files": ["tests/e2e/home-fixture.ts"], "e2e": ["tests/e2e/home-*.spec.ts", "tests/e2e/sidebar-collapse.spec.ts"] },
     { "files": ["tests/e2e/claude-fixture.ts"], "e2e": ["tests/e2e/claude-*.spec.ts"] },
     {
       "files": ["src/renderer/views/sidebar.ts"],
