@@ -18,7 +18,7 @@ import type {
   SecretName
 } from './types';
 import type { CommandInfo, CommandResult, RunCommand } from './commands';
-import type { BackupInfo, SettingsFileRef, WriteResult } from './claude-settings';
+import type { BackupInfo, Insights, SettingsFileRef, WriteResult } from './claude-settings';
 import type { SearchEvent, SearchFilters, SearchResults } from './search';
 
 /** Thread items per getThread page; a shorter page means the session's first item is in it. */
@@ -237,6 +237,12 @@ export interface ClaudeFilesApi {
   listBackups(path: string): Promise<BackupInfo[]>;
   readBackup(path: string, file: string): Promise<string>;
   refreshSchema(): Promise<{ ok: boolean; schemaDate: number }>;
+  /** Permission insights for `text`, the buffer (plan Task 12). null for any other kind, or text that doesn't parse. */
+  getInsights(path: string, text: string): Promise<Insights | null>;
+  /** Up to 10 distinct commands, paths or domains `rule` matches with that outcome, read from the transcripts just now. */
+  insightExamples(path: string, rule: string, outcome: 'ran' | 'rejected'): Promise<string[]>;
+  /** Removes `rule` from each listed project file whose hash still matches, through writeSettingsFile. */
+  removeRuleFromProjects(rule: string, list: 'allow' | 'deny' | 'ask', targets: { path: string; hash: string }[]): Promise<{ path: string; result: WriteResult }[]>;
   onClaudeEvent(cb: (e: ClaudeEvent) => void): () => void;
 }
 export const CLAUDE_CHANNELS: { [K in Exclude<keyof ClaudeFilesApi, 'onClaudeEvent'>]: `claude:${K}` } = {
@@ -246,7 +252,10 @@ export const CLAUDE_CHANNELS: { [K in Exclude<keyof ClaudeFilesApi, 'onClaudeEve
   saveSettingsFile: 'claude:saveSettingsFile',
   listBackups: 'claude:listBackups',
   readBackup: 'claude:readBackup',
-  refreshSchema: 'claude:refreshSchema'
+  refreshSchema: 'claude:refreshSchema',
+  getInsights: 'claude:getInsights',
+  insightExamples: 'claude:insightExamples',
+  removeRuleFromProjects: 'claude:removeRuleFromProjects'
 };
 /** main -> renderer, carrying a ClaudeEvent. */
 export const CLAUDE_EVENT_CHANNEL = 'claude:event';

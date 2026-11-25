@@ -55,7 +55,7 @@ export interface DistinctUse {
   count: number;
 }
 
-function valueOf(u: ToolUseRecord, ctx: MatchCtx): string {
+export function valueOf(u: ToolUseRecord, ctx: MatchCtx): string {
   if (u.path !== undefined) return u.path === ctx.project ? '.' : u.path.startsWith(`${ctx.project}/`) ? u.path.slice(ctx.project.length + 1) : u.path;
   return (u.command ?? u.domain ?? u.arg ?? '').trim();
 }

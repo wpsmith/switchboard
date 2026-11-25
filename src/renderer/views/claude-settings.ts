@@ -12,6 +12,7 @@ import type { OpenedFile } from '../../shared/ipc';
 import { esc, hhmm, home } from '../format';
 import { versionsBanner, versionsPanel } from '../claude/versions';
 import { diskBanner, onDiskChange } from '../claude/disk';
+import { insightsPanel } from '../claude/insights-panel';
 
 export interface OpenFile {
   ref: SettingsFileRef;
@@ -35,6 +36,7 @@ export let current: OpenFile | null = null;
  */
 export const panels: { right: ((root: HTMLElement, f: OpenFile) => string | null)[]; banners: ((f: OpenFile) => string)[] } = { right: [], banners: [] };
 panels.right.push(versionsPanel);
+panels.right.push(insightsPanel);
 panels.banners.push(diskBanner, versionsBanner);
 window.inbox.onClaudeEvent(onDiskChange);
 
@@ -335,7 +337,7 @@ const ruleLine = (text: string, rule: string): number =>
 // ---------- dialogs ----------
 
 /** A modal <dialog> over the Settings modal; Esc and Cancel close it. `act` gets each button's data-act. */
-function dialog(html: string, act: (name: string, d: HTMLDialogElement) => void, onClose: () => void): HTMLDialogElement {
+export function dialog(html: string, act: (name: string, d: HTMLDialogElement) => void, onClose: () => void): HTMLDialogElement {
   const d = document.createElement('dialog');
   d.className = 'dlg';
   d.setAttribute('aria-labelledby', 'cs-dlg-ttl');

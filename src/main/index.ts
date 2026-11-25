@@ -18,6 +18,9 @@ import { hookCommand, hookScript, hookSetup } from './hooks/install-flow';
 import { navigateTo, registerClaudeIpc, registerIpc, runInWindow, sendClaudeEvent } from './ipc-handlers';
 import { ClaudeSettingsService } from './claude-settings/service';
 import { SchemaCache } from './claude-settings/schema-cache';
+import { InsightsDb } from './claude-settings/insights-db';
+import { InsightsRefiner, insightsClient, localOllamaUrl } from './claude-settings/model';
+import { ollamaSetup } from './models/ollama';
 import { registerBuiltins } from './commands/builtins';
 import { cliHandler, startCliServer } from './cli/server';
 import { startHookServer, type HookServer } from './notify/hook-server';
@@ -33,7 +36,7 @@ import { askTarget, loginItemChange, trayMenu, trayTitle } from './tray';
 import { repoSlug } from './update/check';
 import { bundlePath } from './update/install';
 import { Updater } from './update/updater';
-import { MIN_MODEL_CHARS } from '../shared/defaults';
+import { DEFAULT_SETTINGS, MIN_MODEL_CHARS } from '../shared/defaults';
 import { LocalModels } from './models/setup';
 import { Secrets } from './config/secrets';
 import { appMenu } from './menu';
@@ -544,11 +547,24 @@ function startClaudeSettings(api: CoreApi): void {
   // The bundled schema ships as Contents/Resources/schemas; dev and test runs read the repo's copy (out/main/../../).
   const bundledDir = app.isPackaged ? join(process.resourcesPath, 'schemas') : join(__dirname, '../../resources/schemas');
   const schemas = new SchemaCache({ dir: paths.schemasDir, bundledDir, url: paths.schemaUrl, catalogUrl: paths.schemaCatalogUrl });
-  const svc = new ClaudeSettingsService({ paths, sessions: async () => (await api.getSnapshot()).sessions, schemas, emit: sendClaudeEvent });
+  // Insights: the model is always local Ollama (localOllamaUrl), whatever ask detection uses.
+  let settings: Settings = DEFAULT_SETTINGS;
+  void api.getSnapshot().then((s) => (settings = s.settings), report);
+  api.onSnapshot((s) => (settings = s.settings));
+  const db = new InsightsDb(paths.insightsDb);
+  const refiner = new InsightsRefiner({
+    db,
+    client: () => insightsClient(localOllamaUrl()),
+    available: async () => (await ollamaSetup(undefined, { baseUrl: localOllamaUrl() })).models,
+    settings: () => settings,
+    onRefined: (project) => svc.refined(project)
+  });
+  const svc = new ClaudeSettingsService({ paths, sessions: async () => (await api.getSnapshot()).sessions, schemas, emit: sendClaudeEvent, insights: { db, refiner } });
   registerClaudeIpc(svc);
   const stopCore = stop;
   stop = async () => {
     svc.stop();
+    db.close();
     await stopCore();
   };
 }
