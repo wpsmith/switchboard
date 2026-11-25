@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test, expect as baseExpect, type Locator, type Page } from '@playwright/test';
-import { launchFake, patchSnapshot, type FakeApp } from './app.js';
+import { launchFake, patchSnapshot, fakeCalls, type FakeApp } from './app.js';
 
 // Results stream in after a worker starts: under load that can take longer than the default 5 s
 const expect = baseExpect.configure({ timeout: 15_000 });
@@ -309,4 +309,62 @@ test('focus stays on the same Restore button when a group lands above it', async
   // eval-12's Restore now comes before docs-91's
   expect(await overlay.locator('button[data-restore]').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.restore))).toEqual(['old-3d', 'eval-12', 'docs-91']);
   await expect(restore).toBeFocused();
+});
+
+const searchIds = async (w: Page, method: 'search' | 'cancelSearch') => (await fakeCalls(w)).filter((c) => c.method === method).map((c) => c.args[0] as number);
+const sideField = (w: Page) => w.locator('.side-search').getByRole('combobox');
+
+test('⇧⌘F then Esc over a sidebar search leaves it running: build-box\'s hits still reach the sidebar', async () => {
+  const w = await slowBuildBox();
+  const list = w.locator('#side-list');
+  await sideField(w).focus();
+  await w.keyboard.type('rollout');
+  await expect(chip(list, 'build-box')).toHaveClass(/\bbusy\b/);
+  const id = (await searchIds(w, 'search')).at(-1)!;
+  await w.keyboard.press('Shift+Meta+f');
+  await expect(overlayOf(w).locator('input[type="text"]')).toHaveValue('rollout');
+  await w.keyboard.press('Escape');
+  await expect(overlayOf(w)).toHaveCount(0);
+  await expect(chip(list, 'build-box')).toHaveClass(/\bbusy\b/); // acted before build-box's batch
+  await expect(chip(list, 'build-box')).not.toHaveClass(/\bbusy\b/);
+  await expect.poll(() => heads(list)).toEqual(expect.arrayContaining(['eval-12', 'ingest-4c']));
+  expect(await searchIds(w, 'cancelSearch')).not.toContain(id);
+});
+
+test('Esc in the sidebar while it previews over the Search view: the view comes back with its search finishing', async () => {
+  const w = await slowBuildBox();
+  await search(w, 'flaky');
+  await w.keyboard.press('Meta+Enter');
+  const view = w.locator('.main .sview');
+  await expect(view).toBeVisible();
+  await sideField(w).focus();
+  await w.keyboard.type('rollout');
+  await expect(w.locator('.main .findbar .pill')).toHaveText('Preview · Enter to open');
+  await w.keyboard.press('Escape');
+  await expect(view).toBeVisible();
+  await expect(view.locator('input[role="combobox"]')).toHaveValue('rollout');
+  await expect(chip(view, 'build-box')).toHaveClass(/\bbusy\b/); // acted before build-box's batch
+  await expect(chip(view, 'build-box')).not.toHaveClass(/\bbusy\b/);
+  await expect.poll(() => heads(view)).toEqual(expect.arrayContaining(['eval-12', 'ingest-4c']));
+});
+
+test('Esc in ⌘P\'s % mode stops its search', async () => {
+  const w = await slowBuildBox();
+  await w.keyboard.press('Meta+p');
+  const pal = w.locator('[role="dialog"][aria-label="Command palette"]');
+  await pal.locator('input').fill('% rollout');
+  await expect(pal.locator('[role="option"]').first()).toBeVisible();
+  const id = (await searchIds(w, 'search')).at(-1)!;
+  await w.keyboard.press('Escape');
+  await expect(pal).toHaveCount(0);
+  await expect.poll(() => searchIds(w, 'cancelSearch')).toContain(id);
+});
+
+test('an offline machine with no stored messages: its chip\'s title gives no time', async () => {
+  const w = app!.window;
+  const snap = await w.evaluate(() => (window as unknown as { inbox: { getSnapshot(): Promise<{ machines: unknown[] }> } }).inbox.getSnapshot());
+  await patchSnapshot(app!.app, { machines: [...snap.machines, { id: 'spare-box', label: 'spare-box', state: 'unreachable', since: 0, enabled: true }] as never });
+  const overlay = await search(w, 'rollout');
+  await expect(chip(overlay, 'spare-box')).toHaveAttribute('title', 'Offline: its transcripts were not searched. Its stored messages were.');
+  await expect(chip(overlay, 'gpu-box')).toHaveAttribute('title', /up to \d\d:\d\d, were\.$/);
 });

@@ -12,7 +12,7 @@ import { renderSidebar } from '../views/sidebar.js';
 import { clearFind, commitPreview, openHit } from './find.js';
 import { filterChange, filterClick, filterRow, isDefaultFilters, keepPlace, renderResults, replaceFilters } from './results.js';
 import { openSearchView } from './view.js';
-import { expandMore, getState, move, onChange, recent, rows, setOrigin, setQuery, setSel, stop } from './state.js';
+import { expandMore, getState, move, onChange, recent, resume, rows, setQuery, setSel, stop } from './state.js';
 
 const LENS = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.2 10.2l3.3 3.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 const FUNNEL = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
@@ -34,6 +34,12 @@ const hitOf = (key: string | null): { hit: SearchHit; group: SearchGroup } | nul
   }
   return null;
 };
+
+/**
+ * Whether the shared search still shows somewhere once a passing surface (the overlay, `%` in ⌘P) closes: the sidebar
+ * field's results or the Search view. Then closing that surface mustn't stop it.
+ */
+export const searchShown = (): boolean => active || mainView()?.kind === 'search';
 
 /** Called by renderSidebar: while the field searches, draws the results into #side-list and returns true. */
 export function sideResults(list: HTMLElement, snap: Snapshot): boolean {
@@ -102,7 +108,7 @@ export function endSideSearch(): void {
   scrolled = undefined;
   ui.input.value = '';
   ui.input.setAttribute('aria-expanded', 'false');
-  stop();
+  if ((previewing() ? back : mainView())?.kind !== 'search') stop(); // the Search view, showing or back, keeps it
   if (previewing()) unpreview();
   else renderSidebar(ui.list);
   ui.list.scrollTop = saved;
@@ -138,7 +144,6 @@ function search(q: string): void {
     ui.input.setAttribute('aria-expanded', 'true');
   }
   setQuery(q);
-  if (active) setOrigin('sidebar');
 }
 
 onChange((st) => {
@@ -172,7 +177,10 @@ function build(): void {
   ui = { root, list, input, tog: root.querySelector('.ftoggle')!, recent: root.querySelector('.recentline')!, filters: '', recentHtml: '' };
 
   input.addEventListener('input', () => search(input.value));
-  input.addEventListener('focus', paintField);
+  input.addEventListener('focus', () => {
+    if (active) resume(); // another surface stopped it while the results stayed here
+    paintField();
+  });
   input.addEventListener('keydown', (e) => {
     const k = keyOf(e), st = getState();
     if (k === 'escape') {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalize, queryWords, wordScore, matchText, snippet, parseTokens } from '../../../src/shared/search-match.js';
+import { normalize, queryWords, wordScore, matchText, snippet, parseTokens, withinOneEdit } from '../../../src/shared/search-match.js';
 
 describe('normalize', () => {
   it('strips combining marks and lowercases', () => {
@@ -45,6 +45,60 @@ describe('wordScore', () => {
   it('returns 0 for no match', () => {
     expect(wordScore('mgrtn', 'migration')).toBe(0); // under 0.6 ratio
     expect(wordScore('test', 'kubernetes')).toBe(0);
+  });
+});
+
+/** The DP optimal string alignment distance wordScore used before withinOneEdit: the reference it must agree with. */
+function osa(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const c = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+describe('withinOneEdit', () => {
+  it('agrees with osa(a, b) <= 1 on many random word pairs, near misses included', () => {
+    let seed = 42;
+    const rnd = (k: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 16) % k;
+    const word = (alpha: string) => Array.from({ length: rnd(9) }, () => alpha[rnd(alpha.length)]).join('');
+    // One or two random edits of a: insert, delete, substitute or swap neighbours
+    const edit = (a: string, alpha: string): string => {
+      const c = [...a], i = rnd(c.length + 1), op = rnd(4);
+      if (op === 0) c.splice(i, 0, alpha[rnd(alpha.length)]);
+      else if (op === 1) c.splice(i, 1);
+      else if (op === 2 && i < c.length) c[i] = alpha[rnd(alpha.length)];
+      else if (i + 1 < c.length) [c[i], c[i + 1]] = [c[i + 1], c[i]];
+      return c.join('');
+    };
+    let near = 0;
+    for (let n = 0; n < 60_000; n++) {
+      const alpha = n % 3 ? 'abc' : 'abcdefghijklmnopqrstuvwxyzé';
+      const a = word(alpha);
+      const b = n % 4 === 0 ? word(alpha) : n % 4 === 1 ? edit(edit(a, alpha), alpha) : edit(a, alpha);
+      const want = osa(a, b) <= 1;
+      if (want) near++;
+      expect(withinOneEdit(a, b), `${a} / ${b}`).toBe(want);
+      const n2 = rnd(b.length + 1); // b's first n2 letters only, as wordScore checks a longer word's start
+      expect(withinOneEdit(a, b, n2), `${a} / ${b} to ${n2}`).toBe(osa(a, b.slice(0, n2)) <= 1);
+    }
+    expect(near).toBeGreaterThan(10_000); // the pairs exercise the true side, not only the false one
+  });
+
+  it('takes each one-edit kind and nothing wider', () => {
+    expect(withinOneEdit('lock', 'lock')).toBe(true);
+    expect(withinOneEdit('lock', 'lick')).toBe(true); // substitution
+    expect(withinOneEdit('lock', 'locks')).toBe(true); // insertion
+    expect(withinOneEdit('lock', 'lok')).toBe(true); // deletion
+    expect(withinOneEdit('lock', 'lcok')).toBe(true); // adjacent swap
+    expect(withinOneEdit('lock', 'clok')).toBe(false);
+    expect(withinOneEdit('lock', 'lo')).toBe(false);
+    expect(withinOneEdit('', 'a')).toBe(true);
   });
 });
 

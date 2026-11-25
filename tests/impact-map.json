@@ -194,7 +194,7 @@
     { "files": ["build/icon*", "scripts/make-icon.mjs", "scripts/eval-classifier.ts", "scripts/retag-versions.sh", "LICENSE", ".gitignore"], "_note": "no test covers these" },
     {
       "files": ["src/shared/search-match.ts", "src/shared/search.ts", "src/main/search/**", "src/renderer/search/**"],
-      "unit": ["tests/unit/shared/search-match.test.ts", "tests/unit/shared/search.test.ts", "tests/unit/search/messages.test.ts", "tests/unit/search/service.test.ts", "tests/unit/search/parts.test.ts", "tests/unit/search/grep.test.ts", "tests/unit/renderer/search-state.test.ts"],
+      "unit": ["tests/unit/shared/search-match.test.ts", "tests/unit/shared/search.test.ts", "tests/unit/search/messages.test.ts", "tests/unit/search/service.test.ts", "tests/unit/search/parts.test.ts", "tests/unit/search/grep.test.ts", "tests/unit/renderer/search-state.test.ts", "tests/unit/renderer/search-find.test.ts", "tests/unit/core.test.ts"],
       "e2e": ["tests/e2e/search-overlay.spec.ts", "tests/e2e/search-open.spec.ts", "tests/e2e/search-transcripts.spec.ts", "tests/e2e/search-view.spec.ts", "tests/e2e/search-sidebar.spec.ts", "tests/e2e/thread-paging.spec.ts", "tests/e2e/palette.spec.ts"],
       "int": ["tests/integration/search-local.int.test.ts", "tests/integration/search-remote.int.test.ts"],
       "accept": ["tests/acceptance/search.accept.spec.ts", "tests/acceptance/search-transcripts.accept.spec.ts"]

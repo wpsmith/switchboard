@@ -21,6 +21,23 @@ import { Secrets } from '../../src/main/config/secrets';
 import { Search } from '../../src/main/search';
 import { DEFAULT_FILTERS } from '../../src/shared/search';
 
+// MOCK: vitest can't build electron-vite's `?nodeWorker` factory (it imports as undefined), so the search worker is a
+// fake that records what main posts it and whether it was terminated; tests post its messages themselves.
+type FakeWorker = import('node:events').EventEmitter & { posted: unknown[]; terminated: boolean; postMessage(m: unknown): void; terminate(): Promise<number> };
+const fakeWorkers = vi.hoisted(() => [] as FakeWorker[]);
+vi.mock('../../src/main/search/search-worker?nodeWorker', async () => {
+  const { EventEmitter } = await import('node:events');
+  return {
+    default: () => {
+      const w = Object.assign(new EventEmitter(), { posted: [] as unknown[], terminated: false }) as FakeWorker;
+      w.postMessage = (m) => void w.posted.push(m);
+      w.terminate = async () => ((w.terminated = true), 0);
+      fakeWorkers.push(w);
+      return w;
+    }
+  };
+});
+
 const fx = (p: string) => fs.readFileSync(path.join(__dirname, '../fixtures', p), 'utf8');
 const screen = (name: string) => fx(`screens/${name}.txt`);
 const AGENT = JSON.parse(fx('agents.json'))[0]; // pa-fx-tmux, pid 99051 = tmux pane %0
@@ -78,6 +95,8 @@ interface World {
   model: { status: 'model' | 'rules-only'; classify: ClassifyFn };
   asksOf(sid: string): { id: string; state: string; since: number }[];
   lavish: { list: string; poll: string };
+  /** Each runner.stream call (transcript search), with whether it was stopped. */
+  streams: { argv: string[]; stopped: boolean }[];
   db: ReturnType<typeof openDb>;
   /** What `tmux display-message` says of the pane's session for Show in terminal: "<clients> <name>". */
   tmuxSession: { reply: string };
@@ -124,10 +143,13 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
       if (argv[0] === 'grep') return ok(fx('transcript-lavish.jsonl'));
       return ok('');
     },
-    stream() {
-      throw new Error('not used');
+    stream(argv) {
+      const st = { argv, stopped: false };
+      streams.push(st);
+      return { stop: () => void (st.stopped = true), done: new Promise<RunResult>(() => {}) };
     }
   };
+  const streams: { argv: string[]; stopped: boolean }[] = [];
 
   const model = { status: 'model' as 'model' | 'rules-only', classify: (async () => null) as ClassifyFn };
   const classify: ClassifyFn = (t) => model.classify(t);
@@ -157,7 +179,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
   const notes: NotifyRequest[] = [];
   core.on('notify', (x) => notes.push(x));
   return {
-    core, repo, db, notes, agents, calls, timeouts, inputs, clock, model, transcriptOf, lavish, tmuxSession, iterm,
+    core, repo, db, notes, agents, calls, timeouts, inputs, clock, model, transcriptOf, lavish, tmuxSession, iterm, streams,
     asksOf: (sid) => db.prepare('SELECT id, state, since FROM asks WHERE session_id = ? ORDER BY since').all(sid) as never,
     setScreen: (name) => (screenText = screen(name)),
     afterKeys: (name) => (keysScreen = screen(name)),
@@ -1511,5 +1533,22 @@ describe('Core: search (search spec 5.9)', () => {
     run.mockRestore();
     expect(r.machines.local).toEqual({ state: 'searching', n: 0, done: 0, total: null });
     await w.core.api.cancelSearch(8);
+  });
+
+  test('Core.stop() during a transcript search stops its stream and worker, and nothing touches the store after', async () => {
+    const r = await w.core.api.search(9, 'migration', { ...DEFAULT_FILTERS, transcripts: true });
+    expect(r.machines.local.state).toBe('searching');
+    const worker = fakeWorkers.at(-1)!, stream = w.streams.at(-1)!;
+    expect(stream.argv[0]).toBe('sh');
+    expect([stream.stopped, worker.terminated]).toEqual([false, false]);
+    const events: unknown[] = [];
+    w.core.api.onSearchEvent((e) => events.push(e));
+    await w.core.stop();
+    expect([stream.stopped, worker.terminated]).toEqual([true, true]);
+    // A batch the worker posted as it was told to stop: dropped before it reaches the store
+    const ids = vi.spyOn(w.repo, 'existingIds');
+    worker.emit('message', { machine: 'local', hits: [{ uuid: 'u1', role: 'claude', sessionId: 'api-7a' }], done: 1, total: 2 });
+    expect(ids).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
   });
 });

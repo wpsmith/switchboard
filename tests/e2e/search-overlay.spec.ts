@@ -2,7 +2,7 @@
 // "migration" is in api-7a and docs-91 (This Mac), eval-12 (build-box) and old-3d (This Mac, removed).
 import path from 'node:path';
 import { test, expect as baseExpect, type Page } from '@playwright/test';
-import { launchFake, openAgent, fakeCalls, type FakeApp } from './app.js';
+import { launchFake, openAgent, openSettings, fakeCalls, type FakeApp } from './app.js';
 
 // The fixture's transcripts stream in from a worker: under load results can take longer than the default 5 s
 const expect = baseExpect.configure({ timeout: 15_000 });
@@ -245,6 +245,53 @@ test('the overlay\'s styles stay in the overlay: ⌘P and the sidebar look as th
   await w.keyboard.press('Escape');
   expect(await icon()).toEqual(before);
   expect(await pal()).toEqual(p);
+});
+
+test('a group head shows the session\'s folder, home-relative as the thread head shows it', async () => {
+  const overlay = await search(app!.window, 'migration');
+  await expect(overlay.locator('.rhead', { hasText: 'api-7a' }).locator('.dir')).toHaveText('~/Projects/demo/api');
+});
+
+test('while the first results are on their way, no "No matches" line shows', async () => {
+  const w = app!.window;
+  await w.keyboard.press('Shift+Meta+f');
+  const overlay = overlayOf(w);
+  // Typed and read in one step: what the list shows before the debounce and the IPC have run
+  const html = await overlay.locator('input[type="text"]').evaluate((el) => {
+    (el as HTMLInputElement).value = 'migration';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return el.closest('.pal')!.querySelector('.pal-list')!.innerHTML;
+  });
+  expect(html).not.toContain('No matches');
+  await expect(overlay.locator('.count')).toBeVisible();
+});
+
+test('a click on a part that takes no focus (the footer) keeps focus in the dialog, so Esc still closes it', async () => {
+  const w = app!.window;
+  const box = await focusComposer(w);
+  const overlay = await search(w, 'migration');
+  await overlay.locator('.pfoot').click();
+  await expect(overlay.locator('input[type="text"]')).toBeFocused();
+  await w.keyboard.press('Escape');
+  await expect(overlay).toHaveCount(0);
+  await expect(box).toBeFocused();
+});
+
+test('⇧⌘F with the Settings modal open shows the overlay over the modal, focused', async () => {
+  const w = app!.window;
+  await openSettings(w);
+  await w.keyboard.press('Shift+Meta+f');
+  const overlay = overlayOf(w);
+  await expect(w.locator('dialog.smodal[open] .pal-wrap.srch')).toHaveCount(1);
+  await expect(overlay.locator('input[type="text"]')).toBeFocused();
+  await w.keyboard.type('migration');
+  await expect(overlay.locator('.count')).toBeVisible();
+});
+
+test('the footer lists the spec\'s keys only', async () => {
+  const w = app!.window;
+  await w.keyboard.press('Shift+Meta+f');
+  await expect(overlayOf(w).locator('.pfoot > span:not(.sp)')).toHaveText(['↑ ↓ move', '↵ open', 'Tab filters', 'Esc close', 'Messages and transcripts']);
 });
 
 test('dark theme screenshot is readable', async () => {

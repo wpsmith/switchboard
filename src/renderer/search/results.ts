@@ -3,11 +3,10 @@ import type { SearchResults, SearchGroup, SearchHit, SearchFilters, MachineSearc
 import type { SearchForm, Row, SearchState } from './state.js';
 import type { MachineId, Session, Snapshot } from '../../shared/types.js';
 import { ROLE_WORDS } from '../../shared/search.js';
-import { esc } from '../format.js';
-import { hhmm } from '../format.js';
+import { esc, hhmm, home } from '../format.js';
 import { rows as buildRows, recent, getState, setFilters } from './state.js';
 import { DEFAULT_FILTERS } from '../../shared/search.js';
-import { restoreAgent } from '../views/trash.js';
+import { queryWords } from '../../shared/search-match.js';
 import { where } from '../views/sidebar.js';
 
 const SNIPPET_LENGTHS: Record<SearchForm, number> = {
@@ -130,7 +129,8 @@ function renderEmpty(st: SearchState, form: SearchForm): string {
     return html;
   }
 
-  return renderNoMatches(st, null);
+  // A query with words: its first results are on their way (the debounce, then the IPC). One with none never searches.
+  return queryWords(st.query).length ? '' : renderNoMatches(st, null);
 }
 
 function renderNoMatches(st: SearchState, snap: Snapshot | null): string {
@@ -204,8 +204,8 @@ function renderMachineStrip(machines: Record<MachineId, MachineSearch>, snap: Sn
       html += `<span class="bar2"><i style="width:${pct}%"></i></span> ${pct}%`;
       html += `</span>`;
     } else if (status.state === 'offline') {
-      const storedTo = status.storedTo ? hhmm(status.storedTo) : 'unknown time';
-      html += `<span class="mchip off" title="Offline: its transcripts were not searched. Its stored messages, up to ${storedTo}, were.">`;
+      const upTo = status.storedTo ? `, up to ${hhmm(status.storedTo)},` : '';
+      html += `<span class="mchip off" title="Offline: its transcripts were not searched. Its stored messages${upTo} were.">`;
       html += `<b>${esc(label)}</b> offline · stored messages only · ${status.n}`;
       html += `</span>`;
     } else if (status.state === 'failed') {
@@ -219,9 +219,9 @@ function renderMachineStrip(machines: Record<MachineId, MachineSearch>, snap: Sn
   return html;
 }
 
-function renderGroupHead(group: SearchGroup, session: any, snap: Snapshot): string {
+function renderGroupHead(group: SearchGroup, session: Session | undefined, snap: Snapshot): string {
   const name = session?.name ?? 'Unknown';
-  const folder = session?.folder ?? '';
+  const folder = session ? home(session.cwd) : ''; // as the thread's head shows it
   const isRemoved = group.removed;
   const machineLabel = getMachineLabel(group.machine, snap);
   const isRemote = group.machine !== 'local';
@@ -384,11 +384,6 @@ function focusOf(list: HTMLElement): string | null {
   if (!(el instanceof HTMLButtonElement) || !list.contains(el)) return null;
   const attr = ['data-key', 'data-restore', 'data-recent', 'data-toggle-removed', 'data-include-removed', 'data-clear-filters'].find((a) => el.hasAttribute(a));
   return attr ? `button[${attr}="${CSS.escape(el.getAttribute(attr)!)}"]` : null;
-}
-
-export function handleRestore(target: HTMLElement): void {
-  const id = target.getAttribute('data-restore');
-  if (id) restoreAgent(id);
 }
 
 /** A selector that finds the same filter control after the row is rebuilt. */

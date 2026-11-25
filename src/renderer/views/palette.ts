@@ -11,7 +11,8 @@ import { fuzzyScore } from '../fuzzy';
 import { effective, formatKey, keyOf, resolveKey } from '../keys';
 import { agentOrder } from './trash';
 import { parseTokens, queryWords } from '../../shared/search-match';
-import { getState, setSearch, onChange } from '../search/state';
+import { getState, setSearch, onChange, stop } from '../search/state';
+import { searchShown } from '../search/sidebar-field';
 import { openHit } from '../search/find';
 import { openSearchView } from '../search/view';
 import { ROLE_WORDS, type SearchFilters, type SearchHit } from '../../shared/search';
@@ -106,6 +107,8 @@ function close(restore = true): void {
   if (!pal) return;
   const { wrap, back, searchUnsubscribe } = pal;
   if (searchUnsubscribe) searchUnsubscribe();
+  // `%` mode's search ends with it (spec 5.11), unless the sidebar or the Search view shows it
+  if (searchMode(pal.input.value) && !searchShown()) stop();
   pal = null;
   wrap.remove();
   if (restore && back instanceof HTMLElement && back.isConnected) back.focus();

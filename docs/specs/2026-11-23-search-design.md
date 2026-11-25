@@ -280,7 +280,7 @@ The machine strip (`aria-label="Machines searched"`) has one chip per machine in
 - **`TranscriptSearch` (`src/main/search/transcripts.ts`)**, for each machine in scope that is connected, or `'local'`:
   - It runs `runner.stream(['sh', '-c', SEARCH_SH, 'sh', root, pattern, skip], onData)`.
     - `root` is `projectsDir` on This Mac and `''` on a remote, where the script uses `$HOME/.claude/projects`.
-    - `pattern` is `grepPattern(longest query word)`: an ERE alternation of the word and its one-edit variants. Each position is replaced by `.`, deleted, swapped with the next, or has a `.` inserted. Words under 4 letters get only the word.
+    - `pattern` is `grepPattern(longest query word)`: an ERE alternation of the word and its one-edit variants. Each position is replaced by `.`, deleted, swapped with the next, or has a `.` inserted. Words under 4 letters, and words over 32 letters (`MAX_VARIANT_LETTERS`: the pattern grows as letters², and Linux caps one argument at 128 KB), get only the word.
     - `skip` is `1` when Tool output is off, and adds `grep -v '"type":"tool_result"'`.
     - Every value is a positional argument, never part of the script text.
   - The script, `SEARCH_SH`:
@@ -450,7 +450,7 @@ Most consequential first.
 2. **The transcript pre-filter uses one word's one-typo pattern.** So in transcripts, "letters dropped" beyond one letter isn't found, while stored messages find it (5.9).
 3. **Transcripts of sessions Switchboard doesn't list are dropped,** not offered for import (5.3).
 4. **Only one search runs at a time.** Starting one cancels the other surface's transcript search (5.11).
-5. **The sidebar preview is a real open of the session,** so it marks that session seen, like any open (5.1).
+5. **The sidebar preview doesn't mark the session seen** (team lead ruling R1): the preview only reads; Enter or a click opens the session, and only that marks it seen, as any open does (5.1).
 6. **No title-bar button for the Search view.** It is reached by Enter or ⌘↵ in the overlay, ⌘↵ from the sidebar and `%`, and `search.openView` (5.1, 5.10).
 7. **The progress bar counts files, not bytes** (5.7).
 8. **Filters reset each launch.** Only the recent queries are remembered (5.4).
