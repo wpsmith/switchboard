@@ -1,6 +1,7 @@
 import type { CommandRunner, MachineId, RunResult } from '../../shared/types';
 import { shellLine } from './quote';
 import { LocalRunner } from './runner';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 
@@ -18,12 +19,13 @@ export interface SshOpts {
 }
 
 /**
- * Returns the default control directory path: /tmp/switchboard-<uid>/ssh.
+ * The control directory: /tmp/switchboard-<uid>-<8 hex of instance>/ssh. One per Switchboard (`instance` names it:
+ * its program and data folder), so a dev build, the installed app and test runs never share, or end, a master.
  * Short enough for macOS socket path limit (104 chars including %C hash and temp suffix).
  */
-export function defaultControlDir(): string {
+export function defaultControlDir(instance: string): string {
   const uid = os.userInfo().uid;
-  return `/tmp/switchboard-${uid}/ssh`;
+  return `/tmp/switchboard-${uid}-${createHash('sha256').update(instance).digest('hex').slice(0, 8)}/ssh`;
 }
 
 /**
@@ -191,8 +193,6 @@ export class SshRunner implements CommandRunner {
    * ProxyCommand, so that group ends; `-O exit` would hang up only the ProxyCommand and orphan its plugin. An older
    * build's ControlPersist master leads no group, so it gets `-O exit`.
    */
-  // ponytail: the control folder is per user, so a second Switchboard (a dev build beside the installed one) ends the
-  // other's master each time it connects. Give dev builds their own folder if both are run against one host.
   private async endStale(check: string): Promise<void> {
     const pid = Number(/pid=(\d+)/.exec(check)?.[1]);
     let ended = false;

@@ -510,7 +510,10 @@ if (!app.requestSingleInstanceLock()) {
       .finally(() => app.quit());
   });
   // "Install when I quit": the swap starts once Core has stopped, and waits for this process to exit.
-  app.on('will-quit', () => updater?.installOnQuit());
+  app.on('will-quit', () => {
+    SshRunner.closeAll(); // whatever stop() didn't reach in STOP_MS: no master, with its plugin, outlives the app
+    updater?.installOnQuit();
+  });
 
   const fail = (err: unknown): void => {
     console.error('switchboard: failed to start:', err);

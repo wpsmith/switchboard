@@ -52,7 +52,7 @@ export function appPaths(): AppPaths {
     cliSock: path.join(dataDir, 'cli.sock'),
     cliBinDirs: (env.SWITCHBOARD_CLI_BIN_DIRS ?? (test ? '' : `/opt/homebrew/bin:${home}/.local/bin:${home}/bin`)).split(':').filter(Boolean),
     shell: env.SWITCHBOARD_SHELL || env.SHELL || '/bin/zsh',
-    sshDir: defaultControlDir(), // short /tmp path: macOS caps socket paths at 104 bytes (Ruling 14)
+    sshDir: defaultControlDir(`${process.execPath}\n${dataDir}`), // short /tmp path: macOS caps socket paths at 104 bytes (Ruling 14)
     projectsDir: env.SWITCHBOARD_PROJECTS_DIR || path.join(claudeHome, '.claude/projects'),
     tmuxArgs: (env.SWITCHBOARD_TMUX_ARGS ?? '').split(/\s+/).filter(Boolean),
     sshConfig: env.SWITCHBOARD_SSH_CONFIG || path.join(claudeHome, '.ssh/config'), // under test-home in tests too: no test reads the real host names

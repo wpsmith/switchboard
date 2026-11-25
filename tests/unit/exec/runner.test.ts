@@ -14,10 +14,14 @@ import type { CommandRunner } from '../../../src/shared/types';
 vi.setConfig({ testTimeout: 60_000 });
 
 describe('defaultControlDir', () => {
-  test('returns /tmp/switchboard-<uid>/ssh and is short enough for macOS socket path limit', () => {
-    const dir = defaultControlDir();
+  test('returns /tmp/switchboard-<uid>-<instance hash>/ssh and is short enough for macOS socket path limit', () => {
+    const dir = defaultControlDir('/Applications/Switchboard.app/Contents/MacOS/Switchboard\n/data');
     const uid = os.userInfo().uid;
-    expect(dir).toBe(`/tmp/switchboard-${uid}/ssh`);
+    expect(dir).toMatch(new RegExp(`^/tmp/switchboard-${uid}-[0-9a-f]{8}/ssh$`));
+    expect(defaultControlDir('/Applications/Switchboard.app/Contents/MacOS/Switchboard\n/data'), 'the same instance, the same folder').toBe(dir);
+    // A dev build and the installed app never share a master, so neither ends the other's.
+    expect(defaultControlDir('/repo/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron\n/data')).not.toBe(dir);
+    expect(defaultControlDir('/Applications/Switchboard.app/Contents/MacOS/Switchboard\n/tmp/test-data')).not.toBe(dir);
     // Check it's short enough: dir + '/' + 40-char %C hash + 17-char temp suffix < 104
     expect(dir.length + 1 + 40 + 17).toBeLessThan(104);
   });
@@ -201,6 +205,19 @@ describe('LocalRunner', () => {
 
   // A proxy's child (session-manager-plugin under `aws ssm start-session`) outlives the ssh that started it.
   const gone = (pid: number) => vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 10_000, interval: 50 });
+
+  // Review M1: once it has ended, its group id may be another program's.
+  test('stop() after the command has ended signals nothing', async () => {
+    const s = new LocalRunner().stream(['true'], () => {});
+    expect((await s.done).code).toBe(0);
+    const kill = vi.spyOn(process, 'kill');
+    try {
+      s.stop();
+      expect(kill).not.toHaveBeenCalled();
+    } finally {
+      kill.mockRestore();
+    }
+  });
 
   test('reap: once a command exits, what it left in its group ends too', async () => {
     const r = await new LocalRunner({ reap: true }).run(['sh', '-c', 'sleep 30 & echo $!'], { timeoutMs: 25_000 });

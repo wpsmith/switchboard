@@ -3,10 +3,10 @@
 // MOCK, in the ProxyCommand tests only: a stub `aws` and `session-manager-plugin` stand in for `aws ssm start-session`.
 // As the real pair does, the stub aws starts the plugin and waits, and the plugin relays to sshd and then lives on.
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SshRunner } from '../../src/main/exec/ssh';
+import { SshRunner, sshBaseArgs } from '../../src/main/exec/ssh';
 import { startHarness } from './harness/container';
 
 type Harness = Awaited<ReturnType<typeof startHarness>>;
@@ -82,7 +82,8 @@ describe('SshRunner over the harness', () => {
     let cfg = '';
     const left = () =>
       execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(stubs));
-    const none = () => vi.waitFor(() => expect(left()).toEqual([]), { timeout: 15_000, interval: 200 });
+    const none = (timeout = 15_000) => vi.waitFor(() => expect(left()).toEqual([]), { timeout, interval: 200 });
+    const pids = () => left().map((l) => l.trim().split(/\s+/)[0]);
     const runner = (o: { master?: boolean } = {}) =>
       new SshRunner({ host: 'proxied', controlDir: fs.mkdtempSync('/tmp/sb-ctl-'), configFile: cfg, ...o });
 
@@ -116,6 +117,35 @@ describe('SshRunner over the harness', () => {
       await r.close();
       await none();
     }, 90_000);
+
+    // Review M2: a crash leaves a master, with its proxy, that the next start has to end.
+    test('a master a crash left behind ends with its proxy when the next one starts', async () => {
+      const dir = fs.mkdtempSync('/tmp/sb-ctl-');
+      // The master as SshRunner runs it, but with no app left to end it: the app crashed.
+      const base = sshBaseArgs({ host: 'proxied', controlDir: dir, configFile: cfg });
+      spawn('ssh', ['-o', 'ControlMaster=yes', '-o', 'ControlPersist=no', '-N', ...base], { detached: true, stdio: 'ignore' }).unref();
+      const check = new SshRunner({ host: 'proxied', controlDir: dir, configFile: cfg, master: false });
+      await vi.waitFor(async () => expect((await check.control(['-O', 'check'])).code).toBe(0), { timeout: 30_000, interval: 250 });
+      const before = pids();
+      expect(before.length).toBeGreaterThan(0);
+      const next = new SshRunner({ host: 'proxied', controlDir: dir, configFile: cfg });
+      expect(await next.run(['echo', 'again'])).toMatchObject({ code: 0, stdout: 'again\n' });
+      await vi.waitFor(() => expect(pids().filter((p) => before.includes(p)), 'the crashed master and its proxy').toEqual([]), { timeout: 15_000, interval: 200 });
+      await next.close();
+      await none();
+    }, 120_000);
+
+    // Review M4: a master whose connection drops ends with its proxy, and the next call starts another.
+    test('a dropped connection ends its master and proxy; the next call connects again', async () => {
+      const r = runner();
+      expect((await r.run(['true'])).code).toBe(0);
+      const port = /\n  Port (\d+)/.exec(fs.readFileSync(cfg, 'utf8'))![1];
+      spawnSync('pkill', ['-f', `nc 127.0.0.1 ${port}`]); // the relay goes: the connection with it
+      await none(60_000); // ServerAlive notices within 30 s
+      expect(await r.run(['echo', 'back'])).toMatchObject({ code: 0, stdout: 'back\n' });
+      await r.close();
+      await none();
+    }, 120_000);
 
     test('probes with no master, and a call that times out, leave no proxy behind', async () => {
       const p = runner({ master: false });
