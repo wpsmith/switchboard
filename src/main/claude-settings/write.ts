@@ -118,7 +118,8 @@ export async function writeSettingsFile(
   try {
     if (current) mode = (await io.stat(real)).mode & 0o777;
     else
-      await io.mkdir(dir).then(
+      // ~/.claude holds the user's settings and transcripts: private, as Claude Code makes it. A project's .claude/ is shared.
+      await io.mkdir(dir, ref.kind === 'claude-user' ? { mode: 0o700 } : undefined).then(
         () => (createdDir = true),
         (e) => {
           if (code(e) !== 'EEXIST') throw e; // ENOENT: the project folder itself is gone, and isn't recreated

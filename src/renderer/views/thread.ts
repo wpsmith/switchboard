@@ -10,6 +10,7 @@ import { paint, reviewCard, reviewFrame, reviewTabs } from './review';
 import { savedAnswers } from './saved';
 import { headTrash } from './trash';
 import { execute } from '../commands';
+import { GEAR } from './claude-settings';
 
 // The thread shown: its newest page, refetched whenever a new Snapshot arrives (the store changed), after any earlier
 // pages the user loaded. more: the oldest loaded item isn't the session's first.
@@ -31,6 +32,10 @@ function bell(s: Session): string {
   const tip = s.muted ? 'Muted: badge only. Click to unmute' : 'Mute notifications for this session';
   return `<button class="bell ${s.muted ? 'muted' : ''}" data-mute="${esc(s.id)}" data-muted="${s.muted}" aria-pressed="${s.muted}" aria-label="${label}" title="${tip}">${s.muted ? BELL_OFF : BELL}</button>`;
 }
+
+/** Opens this agent's folder in the Claude settings editor (spec 5.2). Local agents only, until the remote phase. */
+const gear = (s: Session): string =>
+  s.machine !== 'local' ? '' : `<button class="hbtn gear" data-claude="${esc(s.id)}" aria-label="Claude settings for this project" title="Claude settings for this project">${GEAR}</button>`;
 
 function via(s: Session): string {
   const M = machineOf(s);
@@ -117,7 +122,7 @@ registerView('session', (root, v) => {
     root.innerHTML = `<div class="head"><div class="ttl"><span class="name">This session is gone</span></div></div>`;
     return;
   }
-  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${bell(s)}${headTrash(s)}`;
+  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${bell(s)}${headTrash(s)}${gear(s)}`;
   if (v.tab !== 'thread') {
     // A review tab (prototype marker 18); a review that's gone or moved off this session goes where it is now.
     const r = snap.reviews.find((x) => x.id === v.tab);
@@ -157,4 +162,5 @@ document.addEventListener('click', (e) => {
   else if (b?.dataset.save) void window.inbox.saveAnswer(b.dataset.save).catch(console.error);
   else if (b?.dataset.reopen) void execute('asks.reopen', { askId: b.dataset.reopen });
   else if (b?.dataset.mute) void execute('agent.toggleMute', { id: b.dataset.mute });
+  else if (b?.dataset.claude) void execute('claude.editProjectSettings', { id: b.dataset.claude });
 });

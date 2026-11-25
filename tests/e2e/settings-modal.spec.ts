@@ -263,13 +263,15 @@ test('changing a setting keeps the screen where it was scrolled, and focus on th
   await expect(modal(w).locator('.arow[data-id="notify.soundsOn"] input[type=checkbox]')).toBeFocused();
 });
 
-test('Settings → Claude settings shows its header and the editor, at full height', async () => {
+test('Settings → Claude settings shows its header, the file list, and a file in the editor at full height', async () => {
   f = await launchFake();
   const w = f.window;
   const errors: string[] = [];
   w.on('pageerror', (e) => errors.push(String(e)));
   await openSettings(w, 'Claude settings');
   await expect(title(w)).toHaveText('Claude settings');
+  await expect(modal(w).locator('.cs .cs-empty h3')).toHaveText('Pick a file on the left');
+  await modal(w).locator('.cs .fbtn', { hasText: 'settings.json' }).first().click(); // the user's, under <data>/test-home
   const ed = modal(w).locator('.cs-ed .monaco-editor');
   await expect(ed).toBeVisible();
   await expect.poll(async () => (await ed.boundingBox())?.height ?? 0).toBeGreaterThan(300); // it was 5 px

@@ -163,9 +163,11 @@ test('Review Focus 3: ⌘Z in the JSON editor is its own undo, not a restore; �
   await f.window.locator('.head [data-remove]').click();
   await f.window.locator('dialog.confirm button[value="remove"]').click();
   await expect.poll(() => callsOf('trashSession')).toHaveLength(1);
-  await f.window.evaluate(() => (window as unknown as { inbox: { executeCommand(id: string): Promise<unknown> } }).inbox.executeCommand('claude.openSettingsFiles'));
+  // The user's settings.json: under <data>/test-home in tests, missing, so it opens as a new {} buffer.
+  await f.window.evaluate(() => (window as unknown as { inbox: { executeCommand(id: string): Promise<unknown> } }).inbox.executeCommand('claude.editUserSettings'));
   const ed = f.window.locator('.cs .monaco-editor');
   await expect(ed).toBeVisible();
+  await expect(f.window.locator('.cs .view-lines')).toContainText('{}');
   await ed.click();
   // Monaco types through an EditContext div, not a textarea: context() counts it as a field by its role.
   expect(await f.window.evaluate(() => [document.activeElement?.tagName, document.activeElement?.getAttribute('role')])).toEqual(['DIV', 'textbox']);
@@ -175,10 +177,18 @@ test('Review Focus 3: ⌘Z in the JSON editor is its own undo, not a restore; �
   await f.window.waitForTimeout(300);
   expect(await callsOf('restoreSession')).toEqual([]);
   await expect(f.window.locator('dialog.confirm')).toHaveCount(0);
+  await f.window.keyboard.press('Meta+A');
+  await f.window.keyboard.insertText('{"saved": 1}');
+  await f.window.keyboard.press('Meta+Shift+ArrowDown'); // what Monaco auto-closed after the first {
+  await f.window.keyboard.press('Backspace');
+  const user = path.join(f.dataDir, 'test-home/.claude/settings.json');
+  fs.mkdirSync(path.dirname(user), { recursive: true }); // only a project's .claude/ is made on save
   await f.window.keyboard.press('Meta+S');
-  await expect.poll(() => f.window.evaluate(() => (window as unknown as { __claudeSaves?: number }).__claudeSaves)).toBe(1);
+  await expect(f.window.locator('.cs .bnr.ok')).toContainText('There was nothing there to back up.');
+  expect(fs.readFileSync(user, 'utf8')).toBe('{"saved": 1}');
+  await f.window.keyboard.press('Meta+S'); // nothing changed: no second write, so no backup
   await f.window.waitForTimeout(300);
-  expect(await f.window.evaluate(() => (window as unknown as { __claudeSaves?: number }).__claudeSaves)).toBe(1);
+  expect(fs.existsSync(path.join(f.dataDir, 'backups/claude-user'))).toBe(false);
 });
 
 test('the default keys run their commands: ⌘N, ⌘, and ⌘⇧M', async () => {
