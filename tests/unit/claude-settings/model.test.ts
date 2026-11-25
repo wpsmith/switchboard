@@ -122,6 +122,20 @@ describe('parseRefinement', () => {
   });
 });
 
+describe('parseRefinement, on what qwen3:0.6b really sends (seen on the int-model container)', () => {
+  const r = (rule: string, i: number) => `{"rule":"${rule}","covers":[${i}],"risk":"low","what":"x"}`;
+  it('an outer object that never closes: each whole rule object on its own', () => {
+    const text = '```json\n{"proposals":[' + r('Bash(npm test:*)', 0) + ',\n' + r('Bash(git status)', 2) + ']\n```';
+    expect(parseRefinement(text)?.proposals.map((p) => p.rule)).toEqual(['Bash(npm test:*)', 'Bash(git status)']);
+  });
+  it('a raw tab inside one string, or a stray character after one: the other rules still come through', () => {
+    const tab = '{"proposals":[' + r('Bash(npm test:*)', 0) + ',{"rule":"Bash\tgit status","covers":[2],"risk":"low","what":"x"}],"summary":"s"}';
+    expect(parseRefinement(tab)?.proposals.map((p) => p.rule)).toEqual(['Bash(npm test:*)']);
+    const stray = '{"proposals":[' + r('Bash(npm test:*)', 0) + ',{"rule":"Bash(git status)","covers":[2],"risk":"low","what":"Exactly";"},' + r('Bash(ls -la)', 3) + '],"summary":"s"}';
+    expect(parseRefinement(stray)?.proposals.map((p) => p.rule)).toEqual(['Bash(npm test:*)', 'Bash(ls -la)']);
+  });
+});
+
 describe('checkProposals (Review Focus 5)', () => {
   // 0: npm test ×3, 1: npm run lint ×2, then a rejected npm publish
   const uses = [...times(3, 'npm test'), ...times(2, 'npm run lint'), bash('npm publish', { outcome: 'rejected' })];
@@ -213,6 +227,7 @@ describe('refine', () => {
     expect(p.model).toBe('qwen3');
     expect(p.max_tokens).toBe(4096);
     expect(p.thinking).toEqual({ type: 'disabled' });
+    expect(p.temperature).toBe(0); // the same reply each time; Ollama's Anthropic endpoint takes no seed
     expect(p.messages).toHaveLength(1);
     expect(JSON.parse(p.messages[0].content)).toEqual(distinct);
     expect(p.system).toContain('Bash(npm:*)');
@@ -221,6 +236,19 @@ describe('refine', () => {
   it('rejects a reply without proposals, and a failed call', async () => {
     await expect(refine({ client: stub('sorry').client, model: 'm', distinct })).rejects.toThrow();
     await expect(refine({ client: stub(new Error('down')).client, model: 'm', distinct })).rejects.toThrow('down');
+  });
+  it('asks once more when a reply does not parse, within the one timer', async () => {
+    const replies = ['{"proposals":[{"rule":"Bash(x)",', '{"proposals":[{"rule":"Bash(npm test:*)","covers":[0]}]}'];
+    const { client, seen } = stub(async () => replies.shift()!);
+    await expect(refine({ client, model: 'm', distinct })).resolves.toEqual({ proposals: [{ rule: 'Bash(npm test:*)', covers: [0], risk: undefined, what: undefined }] });
+    expect(seen).toHaveLength(2);
+    expect(seen[1].options.signal).toBe(seen[0].options.signal);
+    expect(seen[1].params.temperature).toBeGreaterThan(0); // at 0 the same input gives the same reply
+  });
+  it('two replies that do not parse: it rejects after the second', async () => {
+    const { client, seen } = stub('sorry, no json');
+    await expect(refine({ client, model: 'm', distinct })).rejects.toThrow('the model gave no proposals');
+    expect(seen).toHaveLength(2);
   });
   it('stops on the caller signal', async () => {
     const ac = new AbortController();
@@ -362,6 +390,18 @@ describe('InsightsRefiner', () => {
     } finally {
       process.off('unhandledRejection', on);
     }
+  });
+
+  it('a model that never gives parsable JSON: no throw, nothing cached, and the deterministic grouping stands', async () => {
+    const { client, seen } = stub('```json\n{"proposals": oops');
+    const r = make(client);
+    const s = scan(times(2, 'npm test'));
+    expect(await r.proposals(P, s, checks)).toEqual({ model: 'qwen3', refining: true, proposals: null });
+    await settle();
+    await settle();
+    expect(seen).toHaveLength(2);
+    expect(db.cached(P)).toBeNull();
+    expect(await r.proposals(P, s, checks)).toEqual({ model: 'qwen3', refining: false, proposals: null }); // getInsights then prefix-groups
   });
 
   it('a stale key refines again', async () => {

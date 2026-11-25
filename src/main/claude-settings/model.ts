@@ -96,17 +96,24 @@ export interface RawProposal {
 
 const cut = (s: string) => s.slice(0, MODEL_TEXT_MAX);
 
-/** The first JSON object in the reply with a `proposals` list, past any `<think>` block, prose or code fence. */
+const asRaw = (p: Record<string, unknown>): RawProposal => ({ rule: p.rule, covers: p.covers, risk: p.risk, what: p.what });
+
+/**
+ * The first JSON object in the reply with a `proposals` list, past any `<think>` block, prose or code fence. When
+ * none parses (small models drop the closing brace, leave a raw tab in a string, or put a stray character after
+ * one), each rule object that parses on its own is taken instead; every one is checked before use anyway.
+ */
 export function parseRefinement(text: string): { proposals: RawProposal[]; summary?: string } | null {
+  const loose: RawProposal[] = [];
   for (const v of jsonObjects(text)) {
-    const o = v as { proposals?: unknown; summary?: unknown };
-    if (!Array.isArray(o?.proposals)) continue;
-    const proposals = o.proposals
-      .filter((p): p is Record<string, unknown> => p !== null && typeof p === 'object')
-      .map((p) => ({ rule: p.rule, covers: p.covers, risk: p.risk, what: p.what }));
-    return typeof o.summary === 'string' && o.summary.trim() ? { proposals, summary: cut(o.summary.trim()) } : { proposals };
+    const o = v as { proposals?: unknown; summary?: unknown; rule?: unknown };
+    if (Array.isArray(o?.proposals)) {
+      const proposals = o.proposals.filter((p): p is Record<string, unknown> => p !== null && typeof p === 'object').map(asRaw);
+      return typeof o.summary === 'string' && o.summary.trim() ? { proposals, summary: cut(o.summary.trim()) } : { proposals };
+    }
+    if (o && typeof o === 'object' && typeof o.rule === 'string') loose.push(asRaw(o as Record<string, unknown>));
   }
-  return null;
+  return loose.length ? { proposals: loose } : null;
 }
 
 /** The model's proposals that pass every check, `covers` still indexing `distinct`. */
@@ -176,7 +183,10 @@ Rule forms:
 Keep every rule as narrow as the uses it covers. Group only uses that share a command and subcommand: for "npm test" and "npm run lint", "Bash(npm:*)" is too wide; give "Bash(npm test:*)" and "Bash(npm run lint:*)". Never a bare tool, "Bash(*)" or "Edit(**)".
 "covers" lists only the indexes the rule really matches. "risk" is how much harm the rule could allow. "what" is one plain sentence under ${MODEL_TEXT_MAX} characters on what the rule lets Claude do. "summary" is one or two sentences under ${MODEL_TEXT_MAX} characters on these uses.`;
 
-/** One call to the local model, with thinking off, under a 60 s timer. Rejects on a timeout or a reply with no proposals. */
+/**
+ * The local model, with thinking off and temperature 0, under one 60 s timer. A reply that doesn't parse is asked for
+ * once more, sampled, within that timer. Rejects on a timeout, a failed call, or two replies with no proposals.
+ */
 export async function refine(o: { client: MessagesClient; model: string; distinct: DistinctUse[]; signal?: AbortSignal }): Promise<{ proposals: RawProposal[]; summary?: string }> {
   o.signal?.throwIfAborted();
   const ac = new AbortController();
@@ -186,18 +196,23 @@ export async function refine(o: { client: MessagesClient; model: string; distinc
   const stop = () => ac.abort(o.signal?.reason);
   o.signal?.addEventListener('abort', stop);
   try {
-    const params = {
+    // Temperature 0 gives the same reply each time (checked on the container); Ollama's Anthropic endpoint takes no
+    // seed. So the one retry samples (0.7): asking again at 0 would get the same unparsable reply.
+    const params = (temperature: number) => ({
       model: o.model,
       max_tokens: 4096,
+      temperature,
       thinking: { type: 'disabled' },
       system: SYSTEM,
       messages: [{ role: 'user', content: JSON.stringify(o.distinct) }]
-    };
-    const res = await Promise.race([o.client.messages.create(params, { signal: ac.signal }), aborted]);
-    const text = (res?.content ?? []).filter((b: { type?: string }) => b?.type === 'text').map((b: { text: string }) => b.text).join('');
-    const parsed = parseRefinement(text);
-    if (!parsed) throw new Error('the model gave no proposals');
-    return parsed;
+    });
+    for (const t of [0, 0.7]) {
+      const res = await Promise.race([o.client.messages.create(params(t), { signal: ac.signal }), aborted]);
+      const text = (res?.content ?? []).filter((b: { type?: string }) => b?.type === 'text').map((b: { text: string }) => b.text).join('');
+      const parsed = parseRefinement(text);
+      if (parsed) return parsed;
+    }
+    throw new Error('the model gave no proposals');
   } finally {
     clearTimeout(timer);
     o.signal?.removeEventListener('abort', stop);
