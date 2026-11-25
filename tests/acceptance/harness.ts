@@ -29,7 +29,7 @@ export const TEST_PATH = [STUBS, ...(process.env.PATH ?? '').split(':')
 const LAVISH_LIST = fs.readFileSync(path.join(REPO, 'tests/fixtures/lavish-list.txt'), 'utf8');
 const LAVISH_POLL = fs.readFileSync(path.join(REPO, 'tests/fixtures/lavish-poll.txt'), 'utf8');
 // A ceiling, not a sleep: a busy Mac (load 100+) has taken seconds just to start the stub's bash.
-const STUB_READY_MS = 15_000;
+export const STUB_READY_MS = 15_000;
 const LAVISH_FIXTURE_FILE = '/private/tmp/pa-fx/review.html';   // the captured review's path, swapped for ours
 /** The bundled terminal command's Node entry, built by `npm run build` (spec 5.6). */
 export const CLI = path.join(REPO, 'out/cli/switchboard.js');
