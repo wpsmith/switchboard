@@ -48,29 +48,55 @@ record() {   # transcript first, so a message seen in received.log is already in
   printf '%s\n--\n' "$1" >> "$STATE/received.log"
 }
 
-draw() {   # the screen file, with $STATE/draft in its input box
-  awk -v df="$STATE/draft" '
-    NR == FNR { if (index($0, "\342\235\257") == 1) box = FNR; next }
-    FNR == box && (getline l < df) > 0 { print "\342\235\257\302\240" l; while ((getline l < df) > 0) print "  " l; next }
-    { print }' "$1" "$1"
+# Drawing is plain bash, with no fork or exec: on a busy Mac (load 200+) each process took seconds to start, so a paste
+# could outlast the sender's echo wait (2 s, src/main/send/sender.ts) and be held.
+NL=$'\n' BOX=$'\342\235\257' NBSP=$'\302\240'
+
+slurp() {   # the file $1, one line per element of array $2, without a fork
+  local l
+  eval "$2=()"
+  [ -f "$1" ] || return 0
+  while IFS= read -r l || [ -n "$l" ]; do eval "$2+=(\"\$l\")"; done < "$1"
+}
+
+paint() {   # the screen file $1 with $STATE/draft in its input box (the last line starting with ❯), in one write
+  local i box=-1 frame=$'\033[H\033[2J' screen draft
+  slurp "$1" screen
+  slurp "$STATE/draft" draft
+  for i in "${!screen[@]}"; do case ${screen[i]} in "$BOX"*) box=$i ;; esac; done
+  for i in "${!screen[@]}"; do
+    if [ "$i" = "$box" ] && [ ${#draft[@]} -gt 0 ]; then
+      frame+="$BOX$NBSP${draft[0]}$NL"
+      for ((j = 1; j < ${#draft[@]}; j++)); do frame+="  ${draft[j]}$NL"; done
+    else
+      frame+="${screen[i]}$NL"
+    fi
+  done
+  printf '%s' "$frame"
+}
+
+want_screen() {   # what $STATE/screen names, default idle, into $want
+  want=''
+  [ -f "$STATE/screen" ] && IFS= read -r want < "$STATE/screen"
+  want=${want:-idle}
 }
 
 show_draft() {   # at once, rather than on the watcher's next look
   printf '%s' "$buf" > "$STATE/draft"
-  want=$(cat "$STATE/screen" 2>/dev/null)
-  printf '\033[H\033[2J'
-  draw "$SCREENS/${want:-idle}.txt"
+  want_screen
+  paint "$SCREENS/$want.txt"
 }
 
 watch_screen() {
-  local shown='' want
+  local shown='' now draft
   while :; do
-    want=$(cat "$STATE/screen" 2>/dev/null)
-    want="${want:-idle}:$(cat "$STATE/draft" 2>/dev/null)"
-    if [ "$want" != "$shown" ]; then
-      printf '\033[H\033[2J'
-      draw "$SCREENS/${want%%:*}.txt"
-      shown=$want
+    want_screen
+    draft=''
+    [ -f "$STATE/draft" ] && IFS= read -r -d '' draft < "$STATE/draft"
+    now="$want:$draft"
+    if [ "$now" != "$shown" ]; then
+      paint "$SCREENS/$want.txt"
+      shown=$now
       [ -e "$STATE/ready" ] || : > "$STATE/ready"   # first screen drawn, terminal already raw: safe to type
     fi
     sleep 0.2
