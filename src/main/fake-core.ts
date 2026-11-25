@@ -43,6 +43,7 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * Optional `claudeFiles` stand in for the names in ~/.claude; listClaudeSettingsFiles serves the settings ones under /fake/.claude.
  * The home feed (Task 5): getFeed serves the optional `feed`; markSeen and setViewing raise seenAt, as Core does.
  * With `closeOnAnswer`, send (with an ask) and answerOption mark the ask answered, and markHandled marks it handled.
+ * An optional `now` starts FakeCore's clock (closedAt, seenAt, trashedAt, ...) there, to match a test's pinned window clock.
  * Tests push Snapshot changes in with `patch`.
  * The terminal command (Task 8): app.installCommand notes the install with Undo, app.uninstallCommand clears the note;
  * a cli.shortName found in the optional `cliConflicts` (name -> what it is) notes the conflict, as Core's shell check does.
@@ -73,9 +74,11 @@ export class FakeCore {
     checks: Record<MachineId, MachineState> = {},
     models: { setups?: ModelSetup[]; hfModels?: HfModel[]; quants?: Record<string, string[]> } = {},
     claudeFiles: string[] = [],
-    home: { feed?: FeedEntry[]; closeOnAnswer?: boolean } = {},
+    home: { feed?: FeedEntry[]; closeOnAnswer?: boolean; now?: number } = {},
     cliConflicts: Record<string, string> = {}
   ) {
+    const started = Date.now();
+    const now = (): number => (home.now ?? started) + Date.now() - started;
     registerClaudeCommands(this.commands);
     registerHomeCommands(this.commands);
     const setCli = (installed: boolean, cliNote: Snapshot['cliNote']): void =>
@@ -88,7 +91,7 @@ export class FakeCore {
     const nothing = async (): Promise<void> => {};
     const close = (askId: string | undefined, state: 'answered' | 'handled'): void => {
       if (!askId || !home.closeOnAnswer) return;
-      this.patch({ asks: this.snap.asks.map((a) => (a.id === askId && a.state === 'open' ? { ...a, state, closedAt: Date.now() } : a)) });
+      this.patch({ asks: this.snap.asks.map((a) => (a.id === askId && a.state === 'open' ? { ...a, state, closedAt: now() } : a)) });
     };
     const raiseSeen = (id: string, ts: number): void =>
       this.patch({ sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, seenAt: Math.max(s.seenAt ?? s.lastActivity, ts) } : s)) });
@@ -125,7 +128,7 @@ export class FakeCore {
         const item = Object.values(threads).flat().find((i) => i.id === itemId);
         if (t?.done) this.setTodos(this.snap.todos.map((x) => (x === t ? { ...x, done: false } : x)));
         else if (t) this.setTodos(this.snap.todos.filter((x) => x !== t));
-        else if (item) this.setTodos([...this.snap.todos, { itemId, sessionId: item.sessionId, done: false, createdAt: Date.now(), text: item.text }]);
+        else if (item) this.setTodos([...this.snap.todos, { itemId, sessionId: item.sessionId, done: false, createdAt: now(), text: item.text }]);
       },
       setTodoDone: async (itemId, done) => this.setTodos(this.snap.todos.map((x) => (x.itemId === itemId ? { ...x, done } : x))),
       saveAnswer: async (askId) => {
@@ -133,7 +136,7 @@ export class FakeCore {
         const answer = Object.values(threads).flat().find((i) => i.id === a?.answerItemId);
         if (!a || !answer) throw new Error('not answered');
         const sessionName = this.snap.sessions.find((x) => x.id === a.sessionId)?.name ?? a.machine;
-        this.saved = [...this.saved.filter((x) => x.id !== askId), { id: askId, askId, question: a.question, answer: answer.text, sessionName, savedAt: Date.now() }];
+        this.saved = [...this.saved.filter((x) => x.id !== askId), { id: askId, askId, question: a.question, answer: answer.text, sessionName, savedAt: now() }];
         this.emitter.emit('snapshot', this.snap);
       },
       setMuted: async (id, muted) => {
@@ -142,12 +145,12 @@ export class FakeCore {
         this.emitter.emit('snapshot', this.snap);
       },
       trashSession: async (id) => {
-        const asks = this.snap.asks.map((a) => (a.sessionId === id && a.state === 'open' ? { ...a, state: 'handled' as const, closedAt: Date.now() } : a));
-        this.patch({ asks, sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, trashedAt: Date.now() } : s)) });
+        const asks = this.snap.asks.map((a) => (a.sessionId === id && a.state === 'open' ? { ...a, state: 'handled' as const, closedAt: now() } : a));
+        this.patch({ asks, sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, trashedAt: now() } : s)) });
       },
       restoreSession: async (id) => this.patch({ sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, trashedAt: null } : s)) }),
       setViewing: async (id) => {
-        if (id) raiseSeen(id, Date.now());
+        if (id) raiseSeen(id, now());
       },
       checkForUpdates: nothing,
       installUpdate: nothing,
@@ -158,7 +161,7 @@ export class FakeCore {
         const state = checks[id] ?? this.snap.machines.find((m) => m.id === id)?.state ?? 'unreachable';
         const machines = this.snap.machines.map((m) => (m.id === id ? { ...m, state } : m));
         const closed = (a: Snapshot['asks'][number]) => state === 'connected' && a.kind === 'machine' && a.machine === id && a.state === 'open';
-        const asks = this.snap.asks.map((a) => (closed(a) ? { ...a, state: 'handled' as const, closedAt: Date.now() } : a));
+        const asks = this.snap.asks.map((a) => (closed(a) ? { ...a, state: 'handled' as const, closedAt: now() } : a));
         this.snap = { ...this.snap, machines, asks };
         this.emitter.emit('snapshot', this.snap);
         return state;
@@ -288,11 +291,12 @@ export class FakeCore {
       claudeFiles?: string[];
       feed?: FeedEntry[];
       closeOnAnswer?: boolean;
+      now?: number;
       cliConflicts?: Record<string, string>;
       /** Served from Task 12: machine -> transcript lines, emitted as events after delayMs. */
       search?: { transcripts?: Record<MachineId, { delayMs?: number; lines: { file: string; line: number; json: string }[] }> };
     };
-    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, cliConflicts, search: _search, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer }, cliConflicts);
+    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, now, cliConflicts, search: _search, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now }, cliConflicts);
   }
 }

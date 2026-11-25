@@ -1,15 +1,15 @@
 // The home pane against the approved mockup (docs/designs/home-feed.html): the details a side-by-side check found
 // different. MOCK: FakeCore stands in for Core (see ./app.ts).
 import { test, expect, type Page } from '@playwright/test';
-import { launchFake, patchSnapshot, type FakeApp } from './app';
-import { homeFixture } from './home-fixture';
+import { patchSnapshot, type FakeApp } from './app';
+import { launchHome } from './home-fixture';
 import type { Ask } from '../../src/shared/types';
 
 let f: FakeApp;
 test.afterEach(async () => f?.close());
 
 async function open(key = 'Meta+1'): Promise<Page> {
-  f = await launchFake(homeFixture());
+  f = await launchHome();
   const w = f.window;
   await expect(w.locator('.hpane .hhead')).toBeVisible();
   await w.keyboard.press(key);

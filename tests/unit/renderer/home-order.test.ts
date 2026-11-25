@@ -236,6 +236,14 @@ describe('Review Focus 4: midnight and DST', () => {
     expect(after.yesterday.map(tsOf)).toEqual([at(20, 22)]);
   });
 
+  test('last looked at 23:59: at 00:01 the 00:01 update is new and the 23:58 one is under yesterday', () => {
+    const entries = [update('api-7a', at(20, 23, 58)), update('docs-91', at(21, 0, 1))];
+    const g = feed({ entries, now: at(21, 0, 1) + 30_000, homeSeenAt: at(20, 23, 59) });
+    expect(g.fresh.map(tsOf)).toEqual([at(21, 0, 1)]);
+    expect(g.earlier).toEqual([]);
+    expect(g.yesterday.map(tsOf)).toEqual([at(20, 23, 58)]);
+  });
+
   test('dayStarts returns local midnights on 25- and 23-hour days in America/New_York', () => {
     process.env.TZ = 'America/New_York';
     // 2026-11-01: clocks fall back at 02:00 EDT. 23:00 EST is 04:00 UTC the next day.
