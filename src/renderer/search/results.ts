@@ -279,8 +279,7 @@ function renderHitRow(hit: SearchHit, group: SearchGroup, snippetLen: number, is
 
 export function filterRow(
   filters: SearchFilters,
-  machines: Array<{ id: string; label: string }>,
-  options: { transcripts: boolean }
+  machines: Array<{ id: string; label: string }>
 ): string {
   let html = `<div class="filters">`;
 
@@ -313,19 +312,17 @@ export function filterRow(
   html += `<span>Messages</span>`;
   html += `</label>`;
 
-  // Transcripts and Tool output: only while transcript search is on (dark launch, R6)
-  if (options.transcripts) {
-    html += `<label class="tog" title="Tool calls, thinking and history from the transcript files">`;
-    html += `<input type="checkbox" data-filter="transcripts"${filters.transcripts ? ' checked' : ''}>`;
-    html += `<span>Transcripts</span>`;
-    html += `</label>`;
+  // Transcripts and Tool output
+  html += `<label class="tog" title="Tool calls, thinking and history from the transcript files">`;
+  html += `<input type="checkbox" data-filter="transcripts"${filters.transcripts ? ' checked' : ''}>`;
+  html += `<span>Transcripts</span>`;
+  html += `</label>`;
 
-    // Tool output (disabled unless transcripts is on)
-    html += `<label class="tog${!filters.transcripts ? ' off' : ''}" title="Tool output lines (test failures, logs) from the transcripts. Off by default.">`;
-    html += `<input type="checkbox" data-filter="toolOutput"${filters.toolOutput ? ' checked' : ''}${!filters.transcripts ? ' disabled' : ''}>`;
-    html += `<span>Tool output</span>`;
-    html += `</label>`;
-  }
+  // Tool output (disabled unless transcripts is on)
+  html += `<label class="tog${!filters.transcripts ? ' off' : ''}" title="Tool output lines (test failures, logs) from the transcripts. Off by default.">`;
+  html += `<input type="checkbox" data-filter="toolOutput"${filters.toolOutput ? ' checked' : ''}${!filters.transcripts ? ' disabled' : ''}>`;
+  html += `<span>Tool output</span>`;
+  html += `</label>`;
 
   // Include removed
   html += `<label class="tog" title="Sessions in the Trash">`;

@@ -50,8 +50,7 @@ async function ready(...ids: string[]): Promise<void> {
   }, { timeout: 30_000 }).toBe(true);
 }
 
-// Red until Task 12 (Stage 2) is complete.
-test.describe.fixme('search transcripts', () => {
+test.describe('search transcripts', () => {
   test.afterEach(async () => { await acc?.close(); });
 
   test('a tool call is found as a transcript hit, locally and on the remote', async () => {
