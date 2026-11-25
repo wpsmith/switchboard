@@ -38,8 +38,9 @@ function editor(s: SettingSpec, v: unknown): string {
   }
 }
 
-function rowHtml(s: SettingSpec, settings: Settings): string {
-  const v = valueAt(settings, s.id), changed = !same(v, s.default);
+function rowHtml(s: SettingSpec, settings: Settings, auto = false): string {
+  // A provider chosen automatically shows the one in force, but isn't a change the user made (spec 6.4.1).
+  const v = valueAt(settings, s.id), changed = !same(v, s.default) && !(auto && s.id === 'classifier.provider');
   const reset = changed ? `<span class="amod">Modified</span>${s.type === 'map' || s.type === 'list' ? '' : `<button class="chip ghost" data-reset="1">Reset</button>`}` : '';
   return `<div class="arow" data-id="${esc(s.id)}"><div><code>${esc(s.id)}</code><span class="hint">${esc(s.description)}</span></div>
     <div class="aed">${reset}${editor(s, v)}</div></div>`;
@@ -73,7 +74,7 @@ function shortcutsHtml(q: string): string {
 function drawList(list: HTMLElement): void {
   const snap = snapshot(), settings = snap.settings, q = query.trim().toLowerCase();
   const keys = shortcutsHtml(q);
-  const key = JSON.stringify([settings, q, snap.cliNote, cliError, keys]);
+  const key = JSON.stringify([settings, q, snap.cliNote, cliError, keys, snap.classifierAuto]);
   if (key === drawn && list.childElementCount) return;
   drawn = key;
   const groups = new Map<string, SettingSpec[]>();
@@ -81,7 +82,7 @@ function drawList(list: HTMLElement): void {
   keepFocus(list, () => {
     list.innerHTML = groups.size || keys
       ? [...groups]
-          .map(([cat, specs]) => `<section><h4>${esc(cat)}</h4>${cat === 'Terminal command' ? installRow(snap) : ''}${specs.map((s) => rowHtml(s, settings)).join('')}</section>`)
+          .map(([cat, specs]) => `<section><h4>${esc(cat)}</h4>${cat === 'Terminal command' ? installRow(snap) : ''}${specs.map((s) => rowHtml(s, settings, !!snap.classifierAuto)).join('')}</section>`)
           .join('') + keys
       : `<div class="line" style="color:var(--ink-3)">No settings match.</div>`;
   });
