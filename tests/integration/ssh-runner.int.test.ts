@@ -123,7 +123,7 @@ describe('SshRunner over the harness', () => {
       const dir = fs.mkdtempSync('/tmp/sb-ctl-');
       // The master as SshRunner runs it, but with no app left to end it: the app crashed.
       const base = sshBaseArgs({ host: 'proxied', controlDir: dir, configFile: cfg });
-      spawn('ssh', ['-o', 'ControlMaster=yes', '-o', 'ControlPersist=no', '-N', ...base], { detached: true, stdio: 'ignore' }).unref();
+      spawn('ssh', ['-o', 'ControlMaster=auto', '-o', 'ControlPersist=no', '-N', ...base], { detached: true, stdio: 'ignore' }).unref();
       const check = new SshRunner({ host: 'proxied', controlDir: dir, configFile: cfg, master: false });
       await vi.waitFor(async () => expect((await check.control(['-O', 'check'])).code).toBe(0), { timeout: 30_000, interval: 250 });
       const before = pids();
@@ -132,6 +132,23 @@ describe('SshRunner over the harness', () => {
       expect(await next.run(['echo', 'again'])).toMatchObject({ code: 0, stdout: 'again\n' });
       await vi.waitFor(() => expect(pids().filter((p) => before.includes(p)), 'the crashed master and its proxy').toEqual([]), { timeout: 15_000, interval: 200 });
       await next.close();
+      await none();
+    }, 120_000);
+
+    // Review I3: SIGKILL (endGroup's second signal, a force quit) leaves the master's socket file behind.
+    test('a master killed with SIGKILL leaves its socket, and the next call still connects', async () => {
+      const dir = fs.mkdtempSync('/tmp/sb-ctl-');
+      const r = new SshRunner({ host: 'proxied', controlDir: dir, configFile: cfg });
+      expect((await r.run(['true'])).code).toBe(0);
+      const pid = Number(/pid=(\d+)/.exec((await r.control(['-O', 'check'])).stderr)?.[1]);
+      expect(pid).toBeGreaterThan(1);
+      process.kill(-pid, 'SIGKILL');
+      await none();
+      expect(fs.readdirSync(dir), 'the stale socket').toHaveLength(1);
+      await new Promise((r) => setTimeout(r, 1000)); // the runner has seen its master end
+      expect(await r.run(['echo', 'past it'])).toMatchObject({ code: 0, stdout: 'past it\n' });
+      expect((await r.control(['-O', 'check'])).code, 'a new master listens on that path').toBe(0);
+      await r.close();
       await none();
     }, 120_000);
 

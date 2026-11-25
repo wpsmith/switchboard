@@ -172,7 +172,9 @@ export class SshRunner implements CommandRunner {
       if (stopped || this.off.closed) return TURNED_OFF; // closed while that ran: start nothing
       // ControlPersist=no and ForkAfterAuthentication=no: a `Host *` line in ~/.ssh/config must not send it to the
       // background, where it would escape its group (and the foreground's exit 0 would read as a failure).
-      const s = this.local.stream(['ssh', '-o', 'ControlMaster=yes', '-o', 'ControlPersist=no', '-o', 'ForkAfterAuthentication=no', '-N', ...this.base], () => {});
+      // ControlMaster=auto, not yes: only auto removes the socket a master killed with SIGKILL left (no master answers
+      // by now), so a stale file can't block the host for good.
+      const s = this.local.stream(['ssh', '-o', 'ControlMaster=auto', '-o', 'ControlPersist=no', '-o', 'ForkAfterAuthentication=no', '-N', ...this.base], () => {});
       proc = s;
       let ended: RunResult | undefined;
       void s.done.then((r) => {
