@@ -2,6 +2,25 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.41.0] - 2026-11-24
+
+### Added
+
+- **search:** Open a hit at the match, with marks and a find bar
+- **search:** The Search view with preview
+- **search:** Sidebar search field at the bottom of the sidebar
+- **claude-settings:** The editor screen with file list, schema completion, Save anyway and Create
+- **claude-settings:** Previous versions (view, compare, restore) and the changed-on-disk bar
+
+### Fixed
+
+- **search:** Stop paging at a target's time or once it's gone, keep marks and selections across Snapshots
+- **claude-settings:** A file picked while another is still opening wins
+- **claude-settings:** Review fixes for the editor screen
+- **claude-settings:** Save asks the JSON worker for this text's problems
+- **claude-settings:** A JSON check the worker never answers gives up after 3 s; Save writes the text it checked
+- **search:** Sidebar previews never stop the sidebar's search; preview follows a filter; msgs focus ring; e2e launches wait for keybindings
+
 ## [0.40.0] - 2026-11-24
 
 ### Added
