@@ -221,6 +221,10 @@
       "type": "string",
       "description": "The Ollama model, as Ollama names it."
     },
+    "claude.insights.model": {
+      "type": "string",
+      "description": "The local Ollama model that groups permission insights. Empty: the ask-detection model if it's local, else qwen3."
+    },
     "hosts": {
       "type": "object",
       "description": "Remote machines from ~/.ssh/config: host -> whether it is on.",

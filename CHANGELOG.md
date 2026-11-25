@@ -2,6 +2,23 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.44.0] - 2026-11-24
+
+### Added
+
+- **asks:** Say what a permission answer did
+
+## [0.43.0] - 2026-11-24
+
+### Added
+
+- **search:** Transcript line parts and the grep pre-filter
+
+### Fixed
+
+- **search:** Refresh the vocabulary when new messages are stored
+- **search:** Update the vocabulary incrementally, cap grep variants, guard line parsing
+
 ## [0.42.0] - 2026-11-24
 
 ### Added

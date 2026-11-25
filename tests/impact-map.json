@@ -28,6 +28,7 @@
     { "files": ["src/shared/appearance.ts", "src/main/appearance.ts"], "e2e": ["tests/e2e/appearance.spec.ts", "tests/e2e/theme.spec.ts", "tests/e2e/panels.spec.ts"] },
     { "files": ["src/renderer/views/appearance.ts", "src/renderer/views/settings-modal.ts", "src/shared/appearance.ts", "build/logo-mark.svg"], "e2e": ["tests/e2e/appearance-screen.spec.ts", "tests/e2e/appearance-editor.spec.ts"] },
     { "files": ["src/renderer/views/appearance-editor.ts", "src/renderer/colour.ts", "src/renderer/palette-json.ts"], "e2e": ["tests/e2e/appearance-editor.spec.ts"] },
+    { "files": ["src/shared/outcome.ts"], "e2e": ["tests/e2e/home-permission-outcome.spec.ts"] },
     {
       "files": ["src/renderer/home/**", "src/renderer/views/home.ts"],
       "e2e": ["tests/e2e/home-*.spec.ts"], "accept": ["tests/acceptance/home-feed.accept.spec.ts"]
@@ -127,10 +128,11 @@
     },
     {
       "files": ["src/renderer/views/claude-settings.ts", "src/renderer/claude/**", "src/main/claude-settings/**", "src/shared/claude-settings.ts", "resources/schemas/**", "scripts/refresh-schema.mjs"],
-      "e2e": ["tests/e2e/claude-*.spec.ts", "tests/e2e/all-settings.spec.ts", "tests/e2e/all-settings-json.spec.ts", "tests/e2e/settings-modal.spec.ts", "tests/e2e/palette.spec.ts"]
+      "e2e": ["tests/e2e/claude-*.spec.ts", "tests/e2e/all-settings.spec.ts", "tests/e2e/all-settings-json.spec.ts", "tests/e2e/settings-modal.spec.ts", "tests/e2e/palette.spec.ts"],
+      "accept": ["tests/acceptance/claude-settings.accept.spec.ts"]
     },
     { "files": ["src/renderer/claude/**"], "unit": ["tests/unit/build-monaco.test.ts"] },
-    { "files": ["src/main/claude-settings/scan-worker.ts"], "unit": ["tests/unit/build-scan-worker.test.ts"] },
+    { "files": ["src/main/claude-settings/scan-worker.ts", "src/main/claude-settings/scan.ts"], "unit": ["tests/unit/build-scan-worker.test.ts"] },
     {
       "files": ["src/cli/**", "src/main/cli/**", "resources/bin/**"],
       "e2e": ["tests/e2e/cli-*.spec.ts", "tests/e2e/commands.spec.ts"], "accept": ["tests/acceptance/stage5-cli.accept.spec.ts"]

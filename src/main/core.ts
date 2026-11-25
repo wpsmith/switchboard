@@ -32,6 +32,7 @@ import { configTextError, keybindingsJsonSchema, settingsJsonSchema } from './co
 import { hashText, writeSettingsFile } from './claude-settings/write';
 import type { Sender } from './send/sender';
 import { splitQuestion, type AskDetector, type DetectorEvent } from './asks/detector';
+import { outcomeText } from '../shared/outcome';
 import { answerFromApp, closeFailures, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
 import { isStatusRequest } from './asks/rules';
 import { nextItems, parseLine, type TranscriptEntry } from './transcript/parse';
@@ -1243,16 +1244,21 @@ export class Core {
     }
     if (noQuickAnswers([ask], this.deps.repo.asks())[0].options.length === 0) return held('This prompt has several questions. Answer it in the terminal');
     const r = await this.deps.sender.pickOption(s, ask, optionIndex);
-    if (r.ok) this.receipt(s, r.receipt, askId);
-    return r;
+    if (!r.ok) return r;
+    // What the pane did next (a background agent's run never shows in this thread, so say it here).
+    const o = await this.deps.sender.outcome(s, ask);
+    const receipt = o ? `${outcomeText(ask, optionIndex, o)} ${r.receipt}` : r.receipt;
+    this.receipt(s, receipt, askId, o !== 'open'); // still on screen: the ask stays open to try again
+    return { ok: true, receipt };
   }
 
-  private receipt(s: Session, text: string, askId?: string): void {
+  private receipt(s: Session, text: string, askId?: string, close = true): void {
     const { repo, now } = this.deps;
     const item: ThreadItem = { id: `receipt-${randomUUID()}`, sessionId: s.id, kind: 'receipt', ts: now(), text, askId };
     repo.addItems([item]);
     const ask = askId ? repo.ask(askId) : null;
-    if (ask?.state === 'open') repo.upsertAsk(answerFromApp(ask, item, now())); // the echo, when it comes, takes over
+    // The echo, when it comes, takes over. A screen poll while the outcome was read may have guessed the terminal.
+    if (close && (ask?.state === 'open' || ask?.state === 'answered-in-terminal')) repo.upsertAsk(answerFromApp(ask, item, now()));
     this.changed();
   }
 
