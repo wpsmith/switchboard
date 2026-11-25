@@ -3,9 +3,10 @@
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Sender } from '../../../src/main/send/sender';
+import { Sender, outcomeOf } from '../../../src/main/send/sender';
+import { backgroundAgent, outcomeText } from '../../../src/shared/outcome';
 import { optionKeys, menuChoiceKeys } from '../../../src/main/send/keys';
-import { promptOptions } from '../../../src/main/send/screen';
+import { promptOptions, promptText } from '../../../src/main/send/screen';
 import { tmuxPasteSteps, herdrPromptArgv } from '../../../src/main/send/commands';
 import type { Ask, CommandRunner, MachineState, RunResult, Session } from '../../../src/shared/types';
 
@@ -474,5 +475,77 @@ describe('Sender over herdr', () => {
     const r = await sender(runner).pickOption(herdrSession, COLOR, 1);
     expect(r.ok).toBe(true);
     expect(calls.at(-1)?.argv).toEqual(['herdr', 'agent', 'send-keys', 'w5:p1', '2']);
+  });
+});
+
+// After a key answer: what the screen shows a moment later (the impact-testing agent's prompts, answered Yes twice).
+describe('the outcome of an answer', () => {
+  const AGENT_PROCEED = { ...PROCEED, context: promptText(screen('permission-agent')).context };
+
+  test.each([
+    ['permission-closed', PROCEED, 'closed'],
+    ['idle', PROCEED, 'closed'],
+    ['permission', PROCEED, 'open'],
+    ['permission-agent', AGENT_PROCEED, 'open'],
+    ['permission', { ...PROCEED, context: 'rm -rf build' }, 'other'],
+    ['ask-menu', PROCEED, 'other']
+  ] as const)('%s after answering: %s', (name, a, want) => {
+    expect(outcomeOf(a, screen(name))).toBe(want);
+  });
+
+  test('the words for each outcome', () => {
+    expect(outcomeText(PROCEED, 0, 'closed')).toBe('Approved — the prompt closed and Claude carried on.');
+    expect(outcomeText(PROCEED, 3, 'closed')).toBe('Declined — the prompt closed.');
+    expect(outcomeText(COLOR, 1, 'closed')).toBe('Answered — the prompt closed and Claude carried on.');
+    expect(outcomeText(PROCEED, 0, 'open')).toBe('Still waiting — the prompt is still on screen.');
+    expect(outcomeText(PROCEED, 0, 'other')).toBe('Approved — the prompt closed, and a different prompt is on screen now.');
+  });
+
+  test("a background agent's prompt: named, and its output is in that agent's own view", () => {
+    expect(backgroundAgent(AGENT_PROCEED.context)).toBe('impact-testing');
+    expect(backgroundAgent(PROCEED.context)).toBeNull();
+    expect(outcomeText(AGENT_PROCEED, 0, 'closed')).toBe(
+      "Approved — the prompt closed and the impact-testing agent carried on. Its output shows in that agent's own view, not this thread."
+    );
+  });
+
+  // The pane is captured again at each of outcomeMs after the keys; the first screen without the ask's menu decides.
+  function afterKeys(screens: string[]) {
+    let keyed = false, n = 0;
+    const script = tmuxScript({ screenName: 'permission' });
+    return fakeRunner((argv, input) => {
+      if (argv.includes('send-keys')) keyed = true;
+      if (keyed && argv.includes('capture-pane')) return { stdout: screen(screens[Math.min(n++, screens.length - 1)]!) };
+      return script(argv, input);
+    });
+  }
+  const quick = (runner: CommandRunner) => new Sender({ runnerFor: () => runner, machineState: () => 'connected', now: AT_0918, outcomeMs: [0, 5] });
+
+  test('closed at the first look: one capture', async () => {
+    const { runner, calls } = afterKeys(['permission-closed']);
+    const s = quick(runner);
+    expect(await s.pickOption(tmuxSession, PROCEED, 0)).toMatchObject({ ok: true });
+    const before = calls.length;
+    expect(await s.outcome(tmuxSession, PROCEED)).toBe('closed');
+    expect(calls.slice(before).map((c) => c.argv[1])).toEqual(['capture-pane']);
+  });
+
+  test('still up at the first look, gone at the second: closed', async () => {
+    const { runner } = afterKeys(['permission', 'permission-closed']);
+    const s = quick(runner);
+    await s.pickOption(tmuxSession, PROCEED, 0);
+    expect(await s.outcome(tmuxSession, PROCEED)).toBe('closed');
+  });
+
+  test('still up at both looks: open', async () => {
+    const { runner } = afterKeys(['permission']);
+    const s = quick(runner);
+    await s.pickOption(tmuxSession, PROCEED, 0);
+    expect(await s.outcome(tmuxSession, PROCEED)).toBe('open');
+  });
+
+  test("the pane can't be read: no outcome", async () => {
+    const { runner } = fakeRunner((argv) => (argv.includes('capture-pane') ? { code: 1, stderr: "can't find pane" } : {}));
+    expect(await quick(runner).outcome(tmuxSession, PROCEED)).toBeNull();
   });
 });

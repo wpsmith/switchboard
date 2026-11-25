@@ -3,11 +3,13 @@ import { herdrPromptArgv, tmuxPasteSteps } from './commands';
 import { menuChoiceKeys, optionKeys } from './keys';
 import { canType, classifyScreen, inputDraft, menuOf, promptOptions, promptText, unnumbered, type ScreenState } from './screen';
 import { isDescendant, parsePs } from '../sessions/panes';
+import type { Outcome } from '../../shared/outcome';
 
 const CHECK_MS = 5_000;
 const SEND_MS = 10_000;
 const RECENT_MAX = 20;
 const ECHO_WAIT_MS = 2_000; // how long the pasted text gets to show up in the box before Enter
+const OUTCOME_MS = [500, 2_000]; // when, after a key answer, the pane is looked at again
 const NOT_SENT = "Your text is in Claude's input box but wasn't sent: ";
 
 type Live = Extract<Session['target'], { kind: 'tmux' | 'herdr' }>;
@@ -35,6 +37,7 @@ export class Sender {
       tmuxPrefix?: string[];
       now?: () => Date;
       echoWaitMs?: number;
+      outcomeMs?: number[];
     }
   ) {
     this.now = deps.now ?? (() => new Date());
@@ -87,6 +90,26 @@ export class Sender {
       const r = await runner.run(argv, { timeoutMs: SEND_MS });
       return r.code === 0 ? this.receipt(t) : held('error', `send-keys failed: ${(r.stdout + r.stderr).trim()}`);
     });
+  }
+
+  /**
+   * After pickOption: looks at the pane again at each of outcomeMs, until the ask's menu is gone. Null if the
+   * pane can't be read. Not queued: a capture never touches the paste buffer.
+   */
+  async outcome(s: Session, ask: Ask): Promise<Outcome | null> {
+    const t = s.target;
+    if (t.kind === 'none') return null;
+    const runner = this.deps.runnerFor(t.machine), start = Date.now();
+    let o: Outcome = 'open';
+    for (const ms of this.deps.outcomeMs ?? OUTCOME_MS) {
+      await new Promise((r) => setTimeout(r, Math.max(0, start + ms - Date.now())));
+      const argv = t.kind === 'tmux' ? this.tmux(['tmux', 'capture-pane', '-p', '-t', t.pane]) : ['herdr', 'pane', 'read', t.pane, '--source', 'visible'];
+      const cap = await runner.run(argv, { timeoutMs: CHECK_MS }).catch(() => null);
+      if (!cap || cap.code !== 0) return null;
+      o = outcomeOf(ask, cap.stdout);
+      if (o !== 'open') return o;
+    }
+    return o;
   }
 
   /** The last 20 texts sent to this session, oldest first, so the detector can mark them source 'app'. */
@@ -166,6 +189,13 @@ export class Sender {
 interface HerdrAgent {
   agent_status?: string;
   agent_session?: { value?: string };
+}
+
+/** What `screen` shows after answering `ask`: its menu gone, still up, or a different menu in its place. */
+export function outcomeOf(ask: Ask, screen: string): Outcome {
+  const state = classifyScreen(screen);
+  if (state !== 'menu' && state !== 'permission' && state !== 'trust') return 'closed';
+  return showsAsk(ask, screen, state) ? 'open' : 'other';
 }
 
 // The screen states each kind of ask's menu shows as. Edit, create and MCP approvals classify as a generic menu.

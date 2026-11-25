@@ -69,6 +69,8 @@ interface World {
   timeouts: (number | undefined)[];
   inputs: string[];
   setScreen(name: string): void;
+  /** The screen the pane shows from the next send-keys on, as after a key answer. */
+  afterKeys(name: string): void;
   say(text: string, ts?: number): void;
   type(text: string, ts?: number): void;
   transcriptOf(sid: string): string;
@@ -97,6 +99,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
   const timeouts: (number | undefined)[] = [];
   const inputs: string[] = [];
   let screenText = screen('idle');
+  let keysScreen: string | null = null;
   let buffer = '', pasted: string | null = null; // shown in the input box after a paste, until Enter, as Claude Code does
   const lavish = { list: 'sessions[0]{file,status,url,pending_prompts,listener}:\n', poll: '' };
   const tmuxSession = { reply: '1 pa-fx' }, iterm = { installed: true };
@@ -115,7 +118,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
       if (argv.includes('display-message')) return ok('99051\n');
       if (argv.includes('load-buffer')) buffer = String(opts?.input);
       if (argv.includes('paste-buffer')) pasted = buffer;
-      if (argv.includes('send-keys')) pasted = null;
+      if (argv.includes('send-keys')) [pasted, screenText] = [null, keysScreen ?? screenText];
       if (argv.includes('capture-pane')) return ok(pasted === null ? screenText : withDraft(screenText, pasted));
       if (argv[0] === 'lavish-axi') return ok(argv[1] === 'poll' ? lavish.poll : lavish.list);
       if (argv[0] === 'grep') return ok(fx('transcript-lavish.jsonl'));
@@ -136,7 +139,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
     repo,
     settings: tempSettings(tmp),
     runners: new Map([['local', runner]]),
-    sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected' }),
+    sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected', outcomeMs: [0, 20] }),
     detector: new AskDetector({ classify: opts.modelOff ? null : classify, minModelChars: 10, idGen: () => `ask-${++n}` }),
     classifier: { classify, status: () => model.status },
     pollMs: 25,
@@ -157,6 +160,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
     core, repo, db, notes, agents, calls, timeouts, inputs, clock, model, transcriptOf, lavish, tmuxSession, iterm,
     asksOf: (sid) => db.prepare('SELECT id, state, since FROM asks WHERE session_id = ? ORDER BY since').all(sid) as never,
     setScreen: (name) => (screenText = screen(name)),
+    afterKeys: (name) => (keysScreen = screen(name)),
     say: (text, ts) => fs.appendFileSync(transcriptOf(SID), line('assistant', text, { ts })),
     type: (text, ts) => fs.appendFileSync(transcriptOf(SID), line('user', text, { ts }))
   };
@@ -354,6 +358,39 @@ describe('Core', () => {
     w.setScreen('idle');
     w.core.hookEvent({ event: 'notification', sessionId: SID, message: '', cwd: '', env: {}, tty: null });
     await until(() => w.repo.ask(ask.id)?.state === 'answered-in-terminal', 1000);
+  });
+
+  // The impact-testing agent's prompts, answered Yes twice: the receipt says what the screen did next.
+  describe('answering a permission ask from the app', () => {
+    async function permissionAsk(name = 'permission') {
+      w.setScreen(name);
+      w.core.hookEvent({ event: 'notification', sessionId: SID, message: 'Claude needs your permission', cwd: '', env: {}, tty: null });
+      return until(() => openAsks().find((a) => a.kind === 'permission'), 1000);
+    }
+    const receipts = () => thread().filter((i) => i.kind === 'receipt').map((i) => i.text);
+
+    test('the prompt closes: approved, and the ask is answered', async () => {
+      const ask = await permissionAsk();
+      w.afterKeys('permission-closed');
+      const r = await w.core.api.answerOption(ask.id, 0);
+      expect(r).toMatchObject({ ok: true, receipt: expect.stringMatching(/^Approved — the prompt closed and Claude carried on\. Typed into tmux pane /) });
+      expect(receipts()).toEqual([(r as { receipt: string }).receipt]);
+      expect(w.repo.ask(ask.id)).toMatchObject({ state: 'answered' });
+    });
+
+    test('the prompt stays: still waiting, and the ask stays open to try again', async () => {
+      const ask = await permissionAsk();
+      const r = await w.core.api.answerOption(ask.id, 0);
+      expect(r).toMatchObject({ ok: true, receipt: expect.stringMatching(/^Still waiting — the prompt is still on screen\. Typed into/) });
+      expect(w.repo.ask(ask.id)).toMatchObject({ state: 'open' });
+    });
+
+    test("a background agent's prompt: the receipt names it and points at its own view", async () => {
+      const ask = await permissionAsk('permission-agent');
+      w.afterKeys('permission-closed');
+      const r = await w.core.api.answerOption(ask.id, 0);
+      expect(r).toMatchObject({ ok: true, receipt: expect.stringContaining("the impact-testing agent carried on. Its output shows in that agent's own view, not this thread.") });
+    });
   });
 
   // Final review Important 7: the hook message is the ask when the screen can't show the prompt.
@@ -785,8 +822,9 @@ describe('Core', () => {
       fs.appendFileSync(w.transcriptOf(SID), p.ask);
       const ask = await until(() => openAsks().find((a) => a.kind === 'question-prompt'));
       w.setScreen('ask-menu');
+      w.afterKeys('idle');
       const r = await w.core.api.answerOption(ask.id, 1);
-      expect(r).toMatchObject({ ok: true });
+      expect(r).toMatchObject({ ok: true, receipt: expect.stringMatching(/^Answered — the prompt closed and Claude carried on\./) });
       expect(w.repo.ask(ask.id)).toMatchObject({ state: 'answered' });
       fs.appendFileSync(w.transcriptOf(SID), p.result + line('assistant', 'You picked green.'));
       await until(() => thread().some((i) => i.text === 'You picked green.'));
