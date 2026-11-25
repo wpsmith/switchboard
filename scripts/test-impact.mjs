@@ -110,11 +110,12 @@ function summarize(m) {
   return `${m.size} file${m.size === 1 ? '' : 's'}: ${[...changed, ...related, ...globs].join('; ')}`;
 }
 
-// The order steps run in, whatever order they're added in: the build before int, because cli.int.test.ts runs the
-// built out/cli; a model-only int step right after int.
-export const ORDER = ['typecheck', 'unit', 'build', 'int', 'int-model', 'e2e', 'accept'];
-// Integration files that run what `npm run build` makes, so selecting one adds the build.
-export const INT_NEEDS_BUILD = ['tests/integration/cli.int.test.ts'];
+// The order steps run in, whatever order they're added in: the build first after the typecheck, because some unit
+// and int tests read what it makes (NEEDS_BUILD), and a previous build's out/ is stale; a model-only int step right
+// after int.
+export const ORDER = ['typecheck', 'build', 'unit', 'int', 'int-model', 'e2e', 'accept'];
+// Unit and integration files that read what `npm run build` makes, so selecting one adds the build.
+export const NEEDS_BUILD = ['tests/unit/build-monaco.test.ts', 'tests/unit/build-scan-worker.test.ts', 'tests/integration/cli.int.test.ts'];
 const ordered = (list) => list.sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]));
 
 export function steps(p) {
@@ -134,7 +135,7 @@ export function steps(p) {
   const int = files('int').filter((f) => !MODEL_INT.includes(f));
   if (int.length) out.push(['int', ['npx', 'vitest', 'run', '--config', 'vitest.int.config.ts', ...VITEST_RETRY, ...int], true]);
   if (files('int').some((f) => MODEL_INT.includes(f))) out.push(['int-model', INT_MODEL, true]);
-  if (p.build || files('int').some((f) => INT_NEEDS_BUILD.includes(f))) out.push(['build', ['npm', 'run', 'build'], true]);
+  if (p.build || [...files('unit'), ...files('int')].some((f) => NEEDS_BUILD.includes(f))) out.push(['build', ['npm', 'run', 'build'], true]);
   if (files('e2e').length) out.push(['e2e', ['npx', 'playwright', 'test', '--project=e2e', ...PW_RETRY, ...files('e2e')], true]);
   if (files('accept').length) out.push(['accept', ['npx', 'playwright', 'test', '--project=accept', ...PW_RETRY, ...files('accept')], true]);
   return ordered(out);
