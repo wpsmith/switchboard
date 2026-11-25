@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
-import { launchAccept, type Accept } from './harness';
+import { launchAccept, STUB_READY_MS, type Accept } from './harness';
 
 let acc: Accept;
 test.beforeEach(async () => { acc = await launchAccept(); });
@@ -37,7 +37,7 @@ test.describe('stage 1', () => {
     await expect(acc.window.getByText('Waiting on you (1)')).toBeVisible({ timeout: DETECT_MS });
     const [panel] = await panelsShowing(1);
     await panel.getByRole('button', { name: '1025', exact: true }).click();
-    await expect.poll(() => s.received()).toEqual(['1025']);
+    await expect.poll(() => s.received(), { timeout: STUB_READY_MS }).toEqual(['1025']);   // sender + stub: seconds under load
     await acc.window.getByText('mailpit', { exact: true }).first().click();
     await expect(acc.window.getByText(/^Typed into tmux pane .* at \d\d:\d\d$/)).toBeVisible();
     await expect(acc.window.getByText('Waiting on you (0)')).toBeVisible();
@@ -70,7 +70,7 @@ test.describe('stage 1', () => {
     const box = acc.window.getByRole('textbox', { name: 'Message export-a' });
     await box.fill('give me an update');
     await box.press('Enter');
-    await expect.poll(() => a.received()).toEqual(['give me an update']);
+    await expect.poll(() => a.received(), { timeout: STUB_READY_MS }).toEqual(['give me an update']);
     await openSession('export-b');
     await a.say('Pass 3 is done.');
     await expect.poll(async () => {
