@@ -330,12 +330,12 @@
     },
     "status.prompt": {
       "type": "string",
-      "description": "What Ask for status types into the agent. Empty or whitespace sends the default.",
+      "description": "What Ask for status types. Empty or whitespace sends the default.",
       "default": "Quick status update: what have you done, what are you doing now, and is anything blocking you?"
     },
     "status.reuseWithinMin": {
       "type": "number",
-      "description": "Minutes after a status update during which Ask for status shows that update instead of asking again. 0 turns it off. An agent that certainly hasn't done anything since is shown its last update at any age; Ask anyway always asks.",
+      "description": "Minutes after a status update during which Ask for status shows that update instead of asking again. 0 turns it off.",
       "default": 5,
       "minimum": 0,
       "maximum": 120

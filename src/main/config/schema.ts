@@ -95,10 +95,10 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('terminal.app', 'enum', 'General', 'Where Show in terminal opens a live session no window shows: auto is iTerm when installed, then Ghostty, else Terminal.', [
     ['auto', 'iTerm when installed, then Ghostty, else Terminal.'], ['iterm', 'iTerm.'], ['ghostty', 'Ghostty.'], ['terminal', "macOS's Terminal."]
   ]),
-  spec('status.prompt', 'string', 'Status', 'What Ask for status types into the agent. Empty or whitespace sends the default.'),
+  // Spec 5.8's words.
+  spec('status.prompt', 'string', 'Status', 'What Ask for status types. Empty or whitespace sends the default.'),
   {
-    ...spec('status.reuseWithinMin', 'number', 'Status',
-      "Minutes after a status update during which Ask for status shows that update instead of asking again. 0 turns it off. An agent that certainly hasn't done anything since is shown its last update at any age; Ask anyway always asks."),
+    ...spec('status.reuseWithinMin', 'number', 'Status', 'Minutes after a status update during which Ask for status shows that update instead of asking again. 0 turns it off.'),
     min: 0, max: 120
   },
   spec('appearance.palette', 'string', 'Appearance', 'The colour palette: switchboard, paper, slate, contrast, solar, forest, dusk, graphite, rose, ocean, or a custom palette\'s id.'),

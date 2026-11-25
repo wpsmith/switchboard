@@ -24,10 +24,11 @@ const sent = (r: SendResult): string => (r.ok ? r.receipt : fail(r.detail));
 
 const ID: ArgSpec = { name: 'id', type: 'string', description: 'The agent; the open one by default' };
 const WAIT_S = 300;
-/** agent.askStatus's --timeout, seconds as text; anything but a positive number is the default. */
+const WAIT_MAX_S = 3600; // setTimeout fires at once past ~24 days, so a huge --timeout would end the wait at once
+/** agent.askStatus's --timeout, seconds as text, at most an hour; anything but a positive number is the default. */
 const waitMs = (a: Record<string, unknown>): number => {
   const s = Number(a.timeout);
-  return (Number.isFinite(s) && s > 0 ? s : WAIT_S) * 1000;
+  return Math.min(Number.isFinite(s) && s > 0 ? s : WAIT_S, WAIT_MAX_S) * 1000;
 };
 const ASK: ArgSpec = { name: 'askId', type: 'string', required: true, description: 'The ask' };
 

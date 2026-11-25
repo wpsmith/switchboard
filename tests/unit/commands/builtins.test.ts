@@ -132,6 +132,8 @@ describe('registerBuiltins', () => {
     expect(api.askStatus).toHaveBeenLastCalledWith('s1', { fresh: false, waitMs: 300_000 });
     await run('agent.askStatus', { id: 's1', wait: true, timeout: 'soon' });
     expect(api.askStatus).toHaveBeenLastCalledWith('s1', { fresh: false, waitMs: 300_000 });
+    await run('agent.askStatus', { id: 's1', wait: true, timeout: '99999999' }); // capped: setTimeout overflows past ~24 days
+    expect(api.askStatus).toHaveBeenLastCalledWith('s1', { fresh: false, waitMs: 3_600_000 });
 
     const shown: AskStatusResult = { asked: false, shown: 'recent', reason: 'Showing the status from 14:02, which you got 3 minutes ago.', more: '' };
     api.askStatus.mockResolvedValueOnce(shown);

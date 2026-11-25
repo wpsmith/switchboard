@@ -249,10 +249,10 @@ export function shownResult(name: string, c: Exclude<StatusChoice, { kind: 'ask'
 }
 
 /**
- * The "Asked fresh: …" sentence of a receipt: only when the previous update would have been shown as unchanged but
- * for a gap (spec 5.2), not when the agent visibly did something, and never on Ask anyway.
+ * The "Asked fresh: …" sentence of a receipt: only when certainty failed because of a gap (spec 5.2), not because the
+ * agent visibly did something, and never on Ask anyway. idleAt isn't required: a gap (an app start) can hide it.
  */
-export function freshNoteFor(name: string, f: StatusFacts | undefined, s: Session, m: Machine | undefined, now: number, fresh: boolean): string {
-  if (fresh || !f?.gap) return '';
-  return statusChoice({ ...f, gap: undefined, pending: undefined }, s, m, now, 0).kind === 'unchanged' ? freshNote(name, f) : '';
+export function freshNoteFor(name: string, f: StatusFacts | undefined, s: Session, m: Machine | undefined, fresh: boolean): string {
+  if (fresh || !f?.gap || f.since !== 0 || f.busyAfter !== undefined || s.status !== 'idle' || m?.state !== 'connected') return '';
+  return freshNote(name, f);
 }

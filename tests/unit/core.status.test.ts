@@ -73,6 +73,7 @@ function local() {
   const agents: object[] = [AGENT];
   const calls: string[][] = [];
   const inputs: string[] = [];
+  const slow = { ms: 0 }; // how long the paste takes
   let screenText = screen('idle');
   let buffer = '', pasted: string | null = null;
   const runner: CommandRunner = {
@@ -86,7 +87,10 @@ function local() {
       if (argv.includes('list-panes')) return ok(fx('tmux-list-panes.txt'));
       if (argv.includes('display-message')) return ok('99051\n');
       if (argv.includes('load-buffer')) buffer = String(opts?.input);
-      if (argv.includes('paste-buffer')) pasted = buffer;
+      if (argv.includes('paste-buffer')) {
+        if (slow.ms) await new Promise((r) => setTimeout(r, slow.ms));
+        pasted = buffer;
+      }
       if (argv.includes('send-keys')) pasted = null;
       if (argv.includes('capture-pane')) return ok(pasted === null ? screenText : screenText.replace(/❯ /, `❯ ${pasted}`));
       if (argv[0] === 'lavish-axi') return ok('sessions[0]{file,status,url,pending_prompts,listener}:\n');
@@ -114,7 +118,7 @@ function local() {
   });
   const thread = () => repo.thread(SID);
   const w = {
-    core, repo, agents, calls, inputs, clock, transcript,
+    core, repo, agents, calls, inputs, clock, transcript, slow,
     thread,
     item: (text: string) => thread().find((i) => i.text === text),
     facts: () => core.snapshot().statusFacts[SID],
@@ -275,6 +279,7 @@ describe('Core: ask for status', () => {
     expect(w.facts()).toMatchObject({ since: 0 });
     expect(w.facts()?.idleAt).toBeUndefined();
     w.stop(); // the poll still says busy, so it goes busy again
+    w.clock.t += 1000; // after the stale-poll window (2 × pollMs): a real busy
     await until(() => w.facts()?.idleAt !== undefined);
     await until(() => w.facts()?.busyAfter !== undefined);
     w.say('Starting the import.');
@@ -345,6 +350,69 @@ describe('Core: ask for status', () => {
     expect((await w.core.api.askStatus(SID)).asked).toBe(true);
   });
 
+  test('after a restart, an idle agent with nothing since is asked fresh with the app-start sentence', async () => {
+    const w = local();
+    w.agents[0] = { ...AGENT, status: 'idle' };
+    const t = w.clock.t - 3_600_000;
+    w.repo.addItems([
+      { id: 'q1', sessionId: SID, kind: 'user', ts: t, text: DEFAULT_STATUS_PROMPT, mark: 'status' },
+      { id: 'u1', sessionId: SID, kind: 'agent', ts: t + 1, text: 'Pass 2 is done.', mark: 'update' }
+    ]);
+    w.repo.setOffset(w.transcript, 'local', fs.statSync(w.transcript).size);
+    await w.start();
+    await until(() => w.session()?.status === 'idle');
+    await w.core.api.updateSettings({ status: { reuseWithinMin: 0 } });
+    expect(await w.core.api.askStatus(SID)).toEqual({
+      asked: true,
+      receipt: `Asked for status at ${hhmm(w.clock.t)}. Typed into ${PANE}. Asked fresh: Switchboard started at ${hhmm(w.clock.t)}, after that update, so Switchboard can't be sure claymore-b8 did nothing since ${hhmm(t + 1)}.`
+    });
+  });
+
+  test('two asks at once type one copy: the second shows pending; Ask anyway still types', async () => {
+    const w = local();
+    await w.start();
+    w.slow.ms = 300;
+    const [a, b] = await Promise.all([w.core.api.askStatus(SID), w.core.api.askStatus(SID)]);
+    expect(a).toMatchObject({ asked: true });
+    expect(b).toMatchObject({ asked: false, shown: 'pending', askedAt: w.clock.t });
+    expect(w.pastes()).toBe(1);
+    expect(w.receipts()).toHaveLength(1);
+    const [c, d] = await Promise.all([w.core.api.askStatus(SID, { fresh: true }), w.core.api.askStatus(SID, { fresh: true })]);
+    expect([c.asked, d.asked]).toEqual([true, true]);
+    expect(w.pastes()).toBe(3);
+  });
+
+  test('a busy poll just after the Stop hook is the stale poll: still unchanged once idle', async () => {
+    const w = local();
+    await w.start();
+    const reply = await w.update('Pass 2 is done.');
+    w.stop(); // discovery still says busy
+    await until(() => w.facts()?.idleAt !== undefined);
+    await until(() => w.session()?.status === 'busy'); // the stale poll
+    expect(w.facts()?.busyAfter).toBeUndefined();
+    w.agents[0] = { ...AGENT, status: 'idle' };
+    await until(() => w.session()?.status === 'idle');
+    w.clock.t += 10 * 60_000;
+    expect(await w.core.api.askStatus(SID)).toMatchObject({ asked: false, shown: 'unchanged', update: { itemId: reply.id } });
+  });
+
+  test('a reply read while the poll lags behind the turn: idleAt waits for the Stop hook, then unchanged', async () => {
+    const w = local();
+    w.agents[0] = { ...AGENT, status: 'idle' };
+    await w.start();
+    await until(() => w.session()?.status === 'idle');
+    // The turn started, but discovery catches up only once the reply is read.
+    w.core.on('notify', (n) => { if (n.event === 'update') w.agents[0] = { ...AGENT, status: 'busy' }; });
+    const reply = await w.update('Pass 2 is done.');
+    expect(w.facts()?.idleAt).toBeUndefined();
+    await until(() => w.session()?.status === 'busy');
+    expect(w.facts()?.idleAt).toBeUndefined();
+    w.goIdle();
+    await until(() => w.facts()?.idleAt !== undefined);
+    w.clock.t += 10 * 60_000;
+    expect(await w.core.api.askStatus(SID)).toMatchObject({ asked: false, shown: 'unchanged', update: { itemId: reply.id } });
+  });
+
   test('an unknown session is held, not sent', async () => {
     const w = local();
     await w.start();
@@ -359,7 +427,7 @@ const sections = (...outs: string[]) => ok(outs.map((o) => `${o}\n--switchboard-
 function remote() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-status-r-'));
   const sid = randomUUID();
-  const agent = { pid: 7001, cwd: '/home/dev/stretch', kind: 'interactive', startedAt: 1, sessionId: sid, name: 'stretch-3f', status: 'idle' };
+  const agent = { pid: 7001, cwd: '/Users/me/Projects/demo/stretch', kind: 'interactive', startedAt: 1, sessionId: sid, name: 'stretch-3f', status: 'idle' };
   const herdr = { result: { agents: [{ name: 'stretch-3f', pane_id: 'p-7', agent_session: { value: sid } }] } };
   const streams: { onData: (s: string) => void; end: () => void }[] = [];
   const cut = {
@@ -368,7 +436,7 @@ function remote() {
     async run(argv: string[]) {
       if (argv[0] === 'true') return cut.probe;
       if (argv[0] === 'sh' && argv[2]?.includes('claude agents --json')) return sections(JSON.stringify([agent]), '', '', JSON.stringify(herdr));
-      if (argv[0] === 'sh') return ok(`/home/dev/.claude/projects/x/${sid}.jsonl`); // the transcript's path
+      if (argv[0] === 'sh') return ok(`/Users/me/.claude/projects/x/${sid}.jsonl`); // the transcript's path
       if (argv[0] === 'wc') return ok('0 file');
       if (argv[0] === 'head') return ok(line('user', 'go', { sid }));
       if (argv[0] === 'lavish-axi') return ok('sessions[0]{file,status,url,pending_prompts,listener}:\n');
@@ -435,7 +503,7 @@ describe('Core: ask for status on a remote machine', () => {
     const w = remote();
     await w.start();
     const reply = await w.update('Pass 2 is done.');
-    expect(w.facts()?.idleAt).toBeDefined(); // idle when the reply was read
+    await until(() => w.facts()?.idleAt !== undefined); // no busy reported for the turn: the first idle poll after the reply
     await w.core.api.updateSettings({ status: { reuseWithinMin: 0 } });
     expect((await w.core.api.askStatus(w.sid)).asked).toBe(false); // unchanged
     const down = w.clock.t;

@@ -191,6 +191,12 @@ export class Core {
   private asking = new Map<string, NonNullable<StatusUpdateRef['asked']>>();
   /** askStatus calls waiting for the session's next update (`waitMs`). */
   private replies = new Map<string, Set<(r: StatusUpdateRef | null) => void>>();
+  /** askStatus sends still typing, by session: when they were asked. A second plain ask meanwhile shows pending. */
+  private asksInFlight = new Map<string, number>();
+  /** When the Stop hook last said idle, until a transcript item is read: a busy poll soon after is stale. */
+  private stoppedAt = new Map<string, number>();
+  /** Sessions whose update was read while they already looked idle: idleAt waits for the hook, a busy-to-idle, or an idle poll. */
+  private idleAfterReply = new Set<string>();
   /** Sessions whose turn ended, with the item marked turn-end (null: none); a late agent line takes the mark (Review Focus 2). */
   private turnEnd = new Map<string, string | null>();
   /** Each session's latest agent or tools item, for the Snapshot. */
@@ -615,9 +621,11 @@ export class Core {
       return;
     }
     // Stop: the session went idle now, before `claude agents --json` says so.
-    if (s && s.status !== 'idle') {
-      this.store({ ...s, status: 'idle' });
-      this.statusWatch.status(s.id, 'idle', this.deps.now());
+    if (s && s.status !== 'idle') this.store({ ...s, status: 'idle' });
+    if (s) {
+      this.statusWatch.status(s.id, 'idle', this.deps.now()); // the turn ended, whatever the poll said
+      this.stoppedAt.set(s.id, this.deps.now());
+      this.idleAfterReply.delete(s.id);
     }
     this.later(m.sessionId, () => this.detect({ type: 'status', sessionId: m.sessionId, status: 'idle', at: this.deps.now() }));
     if (s?.status === 'busy') this.turnFinished(s);
@@ -856,6 +864,8 @@ export class Core {
       const old = this.sessions.get(l.id);
       if (old && (old.pid !== l.pid || old.status === 'ended')) this.statusWatch.restarted(l.id, this.deps.now()); // a new process, or back after ending
       this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now(), trashedAt: old?.trashedAt ?? null, seenAt: old?.seenAt ?? this.deps.now() }, old);
+      // No busy reported for the turn whose reply was read while idle: the first poll still saying idle counts as seen idle.
+      if (this.idleAfterReply.delete(l.id) && l.status === 'idle') this.statusWatch.status(l.id, 'idle', this.deps.now());
       // Auto-open newly discovered sessions that match a recent launch (T21b)
       if (!old) this.checkLaunchedMatch(l);
     }
@@ -889,7 +899,12 @@ export class Core {
     if (old && JSON.stringify(old) === JSON.stringify(s)) return;
     this.store(s);
     if (!old || old.status === s.status) return;
-    this.statusWatch.status(s.id, s.status, this.deps.now());
+    // ponytail: a busy poll within 2 polls of the Stop hook, with no transcript line read since, is the poll catching up,
+    // not new work (any new turn writes a user line first, which counts in `since`); a real busy blip that short is missed.
+    const stopped = this.stoppedAt.get(s.id);
+    const stale = s.status === 'busy' && stopped !== undefined && this.deps.now() - stopped < 2 * this.deps.pollMs;
+    if (!stale) this.statusWatch.status(s.id, s.status, this.deps.now());
+    if (s.status === 'busy' && !stale) this.idleAfterReply.delete(s.id); // a busy-to-idle will set idleAt
     if (s.status === 'busy') this.turnEnd.delete(s.id);
     // Busy again after it was seen waiting on the hook's prompt; a busy that only catches up with the turn that asked doesn't count.
     const waited = this.notBusyAt.get(s.id);
@@ -933,6 +948,7 @@ export class Core {
       const items = this.itemsFor(sessionId, entry);
       if (items.length > 0 && repo.addItems(items) === 0) continue; // already stored: read twice
       if (catchUp?.gap) this.countGap(sessionId, items);
+      if (items.length) this.stoppedAt.delete(sessionId);
       if (entry.isApiError && !entry.isSidechain) apiError = true;
       for (const it of items) {
         last = Math.max(last, it.ts);
@@ -1024,8 +1040,9 @@ export class Core {
     this.asking.delete(s.id);
     const ref: StatusUpdateRef = { itemId: item.id, ts: item.ts, text: item.text, ...(asked && { asked }) };
     this.statusWatch.updated(s.id, ref);
-    // Read after the turn ended (the Stop hook came first): it's seen idle after the update now.
-    if (this.sessions.get(s.id)?.status === 'idle') this.statusWatch.status(s.id, 'idle', this.deps.now());
+    // Read while it already looks idle: the poll may lag behind the turn, so idleAt waits (see applyLive and hookEvent).
+    if (this.sessions.get(s.id)?.status === 'idle') this.idleAfterReply.add(s.id);
+    else this.idleAfterReply.delete(s.id);
     for (const done of [...(this.replies.get(s.id) ?? [])]) done(ref);
     if (!quiet && this.viewing !== s.id) this.notify({ event: 'update', sessionId: s.id, askId: null, title: s.name, body: item.text, options: [] });
     return true;
@@ -1300,21 +1317,29 @@ export class Core {
     const why = blockedWhy(s, m, this.deps.repo.openAsks());
     if (why) return { asked: false, held: 'blocked', detail: why };
     const { prompt, reuseWithinMin } = this.settings().status;
-    const at = this.deps.now(), facts = this.statusWatch.facts(sessionId), fresh = opts.fresh === true, busy = s.status === 'busy';
+    const at = this.deps.now(), fresh = opts.fresh === true, busy = s.status === 'busy';
+    const typing = this.asksInFlight.get(sessionId), stored = this.statusWatch.facts(sessionId);
+    const facts = typing === undefined ? stored : { since: 0, ...stored, pending: { ts: typing } }; // still typing counts as pending
     if (!fresh) {
       const c = statusChoice(facts, s, m, at, reuseWithinMin);
       if (c.kind !== 'ask') return shownResult(s.name, c, at, reuseWithinMin, busy);
     }
-    const receipt = statusReceipt({ at, target: paneName(s), remote: s.machine !== 'local', busy, fresh, note: freshNoteFor(s.name, facts, s, m, at, fresh) });
+    const receipt = statusReceipt({ at, target: paneName(s), remote: s.machine !== 'local', busy, fresh, note: freshNoteFor(s.name, stored, s, m, fresh) });
     // Waiting starts before typing: the echo and the reply can be read before send() returns.
     const reply = opts.waitMs ? this.nextReply(sessionId, opts.waitMs) : undefined;
-    const before = facts?.last;
-    const r = await this.send(sessionId, promptToSend(prompt), undefined, [], { status: true, receipt: () => receipt });
+    const before = stored?.last;
+    this.asksInFlight.set(sessionId, at);
+    let r: SendResult;
+    try {
+      r = await this.send(sessionId, promptToSend(prompt), undefined, [], { status: true, receipt: () => receipt });
+      if (r.ok && this.statusWatch.facts(sessionId)?.last === before) this.statusWatch.asked(sessionId, at); // unless its reply was read already
+    } finally {
+      this.asksInFlight.delete(sessionId); // ponytail: an Ask anyway typing alongside is forgotten here too; pending covers it once sent
+    }
     if (!r.ok) {
       reply?.cancel();
       return { asked: false, held: r.held, detail: r.detail };
     }
-    if (this.statusWatch.facts(sessionId)?.last === before) this.statusWatch.asked(sessionId, at); // unless its reply was read already
     this.changed();
     return reply ? { asked: true, receipt, reply: await reply.promise } : { asked: true, receipt };
   }

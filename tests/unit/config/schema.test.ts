@@ -62,9 +62,9 @@ describe('settings schema', () => {
   test('the Status settings: the prompt, and reuseWithinMin from 0 to 120 (ask-for-status spec 5.8)', () => {
     const of = (id: string) => BUILTIN_SETTINGS.find((s) => s.id === id);
     expect(of('status.prompt')).toMatchObject({ type: 'string', default: DEFAULT_STATUS_PROMPT, category: 'Status' });
-    expect(of('status.prompt')?.description).toContain('Empty or whitespace sends the default');
+    expect(of('status.prompt')?.description).toBe('What Ask for status types. Empty or whitespace sends the default.'); // spec 5.8, word for word
     expect(of('status.reuseWithinMin')).toMatchObject({ type: 'number', default: 5, category: 'Status', min: 0, max: 120 });
-    expect(of('status.reuseWithinMin')?.description).toContain('0 turns it off');
+    expect(of('status.reuseWithinMin')?.description).toBe('Minutes after a status update during which Ask for status shows that update instead of asking again. 0 turns it off.');
     expect(DEFAULT_SETTINGS.status).toEqual({ prompt: DEFAULT_STATUS_PROMPT, reuseWithinMin: 5 });
     for (const [v, used] of [[0, 0], [120, 120], [7.5, 7.5], [-1, 5], [121, 5], ['3', 5]] as const) {
       const r = fromFlat({ 'status.reuseWithinMin': v }, BUILTIN_SETTINGS);

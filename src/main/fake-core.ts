@@ -181,7 +181,7 @@ export class FakeCore {
           if (c.kind !== 'ask') return shownResult(s.name, c, t, reuseWithinMin, busy);
         }
         if (!sendResult.ok) return { asked: false, held: sendResult.held, detail: sendResult.detail };
-        const receipt = statusReceipt({ at: t, target: paneName(s), remote: s.machine !== 'local', busy, fresh, note: freshNoteFor(s.name, f, s, m, t, fresh) });
+        const receipt = statusReceipt({ at: t, target: paneName(s), remote: s.machine !== 'local', busy, fresh, note: freshNoteFor(s.name, f, s, m, fresh) });
         (threads[id] ??= []).push(
           { id: `status-${t}`, sessionId: id, kind: 'user', ts: t, text: promptToSend(prompt), source: 'app', mark: 'status' },
           { id: `receipt-${t}`, sessionId: id, kind: 'receipt', ts: t, text: receipt }
@@ -367,6 +367,6 @@ export class FakeCore {
       search?: { transcripts?: Record<MachineId, TranscriptLines> };
     };
     const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, now, cliConflicts, search, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [], statusFacts: snap.statusFacts ?? {} }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now }, cliConflicts, search?.transcripts);
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now }, cliConflicts, search?.transcripts);
   }
 }

@@ -8,7 +8,7 @@ import type { Session, Snapshot } from '../../../src/shared/types';
 
 const NOW = Date.parse('2026-11-25T14:05:00');
 const session = (id: string, name: string, extra: Partial<Session> = {}): Session => ({
-  id, machine: 'local', name, cwd: '/w', transcriptPath: '', pid: 1, status: 'idle',
+  id, machine: 'local', name, cwd: '/Users/me/Projects/demo/eval', transcriptPath: '', pid: 1, status: 'idle',
   target: { kind: 'tmux', machine: 'local', pane: '%1', label: `${name}:0` }, muted: false, lastActivity: NOW, ...extra
 });
 
