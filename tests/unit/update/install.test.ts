@@ -28,6 +28,7 @@ describe('INSTALL_SCRIPT', () => {
   test('copies the new bundle in with ditto, and puts previous.app back if that fails', () => {
     expect(INSTALL_SCRIPT).toContain('ditto "$new" "$app"');
     expect(INSTALL_SCRIPT).toMatch(/if ! ditto[\s\S]*mv "\$prev" "\$app"/);
+    expect(INSTALL_SCRIPT).toMatch(/if ! ditto[\s\S]*mv "\$app" "\$aside"[\s\S]*mv "\$prev" "\$app"/); // aside, never deleted in place
   });
 
   test('reopens only when asked, whether the swap worked or not (a failed Restart now still restarts)', () => {
