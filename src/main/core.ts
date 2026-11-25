@@ -169,6 +169,7 @@ export class Core {
   readonly commands: CommandRegistry = new CommandRegistry((c) => this.emitter.emit('runCommand', c));
   /** One per remote machine; main passes them to installWakeHandler (Ruling 5). */
   readonly monitors: MachineMonitor[] = [];
+  private readonly search: Search;
   private sessions = new Map<string, Session>();
   private machines = new Map<MachineId, Machine>();
   private registries = new Map<MachineId, Registry>();
@@ -238,10 +239,10 @@ export class Core {
     for (const { host } of deps.hosts ?? []) if (this.hostOn(host) && !deps.runners.has(host) && deps.connect) deps.runners.set(host, deps.connect(host));
     for (const [id, runner] of deps.runners) if (id !== 'local') this.addMonitor(id, runner);
     const sessions = () => [...this.sessions.values()];
-    const search = new Search({
+    const search = (this.search = new Search({
       db: repo.db, repo, sessions, machines: () => [...this.machines.values()], runners: deps.runners, projectsDir: deps.projectsDir,
       transcripts: new TranscriptSearch({ repo, runners: deps.runners, projectsDir: deps.projectsDir, sessions })
-    });
+    }));
     this.api = {
       getSnapshot: async () => this.snapshot(),
       getThread: async (id, beforeId) => repo.thread(id, THREAD_PAGE, beforeId),
@@ -455,6 +456,7 @@ export class Core {
 
   async stop(): Promise<void> {
     this.running = false;
+    this.search.stopAll(); // a transcript search's grep streams and worker would outlive the app
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
     for (const r of this.registries.values()) r.stop();
