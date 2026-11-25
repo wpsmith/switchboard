@@ -35,7 +35,7 @@ export function askIcon(s: Session, where: 'head' | 'row' | 'mini'): string {
   const [t1, t2] = askTip(s, m, snap.asks, snap.statusFacts?.[s.id], Date.now(), reuseMin());
   const k = why ? 'ask' : choiceOf(s).kind;
   const st = k === 'pending' ? 'st-pending' : k === 'ask' ? '' : 'st-reuse';
-  return `<button type="button" class="aski ${where} ${st}" data-ask="${esc(s.id)}"${why ? ' aria-disabled="true"' : ''} aria-label="${esc(`${t1}. ${t2}`)}" data-tip="${esc(t1)}" data-tip2="${esc(t2)}" data-tipid="ask-${where}-${esc(s.id)}">${ASKI(where === 'head' ? 16 : 14)}</button>`;
+  return `<button type="button" class="aski at-${where} ${st}" data-ask="${esc(s.id)}"${why ? ' aria-disabled="true"' : ''} aria-label="${esc(`${t1}. ${t2}`)}" data-tip="${esc(t1)}" data-tip2="${esc(t2)}" data-tipid="ask-${where}-${esc(s.id)}">${ASKI(where === 'head' ? 16 : 14)}</button>`;
 }
 
 /** What's shown instead of asking (spec 5.4): the previous update in full, or the request still waiting. */
