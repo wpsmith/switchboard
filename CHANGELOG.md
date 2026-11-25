@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.62.0] - 2026-11-25
+
+### Changed
+
+- **spike:** Local model bake-off, with a held-out ask set
+
 ## [0.61.0] - 2026-11-25
 
 ### Fixed
