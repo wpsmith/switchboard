@@ -238,6 +238,7 @@ describe('movePreferences', () => {
       view: { default: 'focus' },
       sidebar: { visible: false },
       terminal: { app: 'terminal' },
+      status: { prompt: 'Status, briefly?', reuseWithinMin: 10 },
       appearance: { palette: 'paper', mode: 'dark', markFollowsAccent: false, customPalettes: [{ id: 'custom:test', name: 'Test', basedOn: 'slate', light: {}, dark: {}, overrides: { light: [], dark: [] } }] },
       hooksOffered: true,
       imported: true,

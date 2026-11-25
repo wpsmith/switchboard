@@ -4,10 +4,12 @@ import { registerBuiltins } from '../../../src/main/commands/builtins';
 import { DEFAULT_SETTINGS } from '../../../src/shared/defaults';
 import type { CoreApi } from '../../../src/shared/ipc';
 import type { Ask, Session, Snapshot } from '../../../src/shared/types';
+import type { AskStatusResult } from '../../../src/shared/status';
+import { SEND_OFF } from '../../../src/main/commands/registry';
 
 // MOCK: a CoreApi stub holding a Snapshot; the builtins only call through CoreApi, so no real Core is needed.
 const IDS = [
-  'agent.newSession', 'agent.open', 'agent.remove', 'agent.restore', 'agent.undoRemove', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send',
+  'agent.newSession', 'agent.open', 'agent.remove', 'agent.restore', 'agent.undoRemove', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send', 'agent.askStatus',
   'asks.listWaiting', 'asks.answerOption', 'asks.markHandled', 'asks.reopen', 'asks.next', 'asks.previous',
   'agents.openFolder',
   'app.focus', 'app.showCommands', 'app.quickOpen', 'app.checkForUpdates', 'app.installUpdate', 'app.toggleSounds',
@@ -29,7 +31,8 @@ function setup(snap: Partial<Snapshot>) {
     send: vi.fn(async () => ({ ok: true as const, receipt: 'Typed' })),
     answerOption: vi.fn(async () => ({ ok: true as const, receipt: 'Pressed' })),
     setMuted: vi.fn(async () => {}),
-    updateSettings: vi.fn(async () => {})
+    updateSettings: vi.fn(async () => {}),
+    askStatus: vi.fn(async (): Promise<AskStatusResult> => ({ asked: true, receipt: 'Asked for status at 14:05. Typed into tmux pane %1.' }))
   };
   const toWindow = vi.fn(), focusWindow = vi.fn();
   const reg = new CommandRegistry(() => {});
@@ -112,6 +115,51 @@ describe('registerBuiltins', () => {
     expect(api.setMuted).toHaveBeenCalledWith('s1', false);
     await run('app.toggleSounds');
     expect(api.updateSettings).toHaveBeenCalledWith({ notify: { soundsOn: !DEFAULT_SETTINGS.notify.soundsOn } });
+  });
+
+  it('agent.askStatus asks through Core and returns its result; a held ask is an error (ask-for-status spec 5.9)', async () => {
+    const { reg, api, run } = setup({});
+    const c = reg.list().find((x) => x.id === 'agent.askStatus');
+    expect(c).toMatchObject({ title: 'Agent: Ask for Status', category: 'Agent', when: 'agentOpen', capability: 'agents.send', runsIn: 'main' });
+    expect(c?.cli).toBeUndefined(); // the terminal's `status` is Task 8
+    expect(c?.args?.map((a) => [a.name, a.type])).toEqual([['id', 'string'], ['fresh', 'boolean'], ['wait', 'boolean'], ['timeout', 'string']]);
+
+    expect(await run('agent.askStatus', { id: 's1' })).toEqual({ ok: true, value: { asked: true, receipt: 'Asked for status at 14:05. Typed into tmux pane %1.' } });
+    expect(api.askStatus).toHaveBeenLastCalledWith('s1', { fresh: false });
+    await run('agent.askStatus', { id: 's1', fresh: true, wait: true, timeout: '20' });
+    expect(api.askStatus).toHaveBeenLastCalledWith('s1', { fresh: true, waitMs: 20_000 });
+    await run('agent.askStatus', { id: 's1', wait: true });
+    expect(api.askStatus).toHaveBeenLastCalledWith('s1', { fresh: false, waitMs: 300_000 });
+    await run('agent.askStatus', { id: 's1', wait: true, timeout: 'soon' });
+    expect(api.askStatus).toHaveBeenLastCalledWith('s1', { fresh: false, waitMs: 300_000 });
+
+    const shown: AskStatusResult = { asked: false, shown: 'recent', reason: 'Showing the status from 14:02, which you got 3 minutes ago.', more: '' };
+    api.askStatus.mockResolvedValueOnce(shown);
+    expect(await run('agent.askStatus', { id: 's1' })).toEqual({ ok: true, value: shown });
+    api.askStatus.mockResolvedValueOnce({ asked: false, held: 'blocked', detail: 'The session has ended. Resume it to ask for status.' });
+    expect(await run('agent.askStatus', { id: 's1' })).toEqual({ ok: false, error: 'The session has ended. Resume it to ask for status.' });
+    expect((await run('agent.askStatus', {})).ok).toBe(false);
+  });
+
+  it('agent.askStatus waits its own timeout plus 10 s with wait on, and the terminal needs cli.allowSend', async () => {
+    vi.useFakeTimers();
+    try {
+      const { reg, api } = setup({});
+      api.askStatus.mockImplementation(() => new Promise(() => {}));
+      const p = reg.execute('agent.askStatus', { id: 's1', wait: true, timeout: '60' }, { kind: 'ui' }, DEFAULT_SETTINGS);
+      let settled = false;
+      void p.then(() => (settled = true));
+      await vi.advanceTimersByTimeAsync(69_999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await p).toMatchObject({ ok: false, error: expect.stringContaining('70 s') });
+      const quick = reg.execute('agent.askStatus', { id: 's1' }, { kind: 'ui' }, DEFAULT_SETTINGS);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await quick).toMatchObject({ ok: false, error: expect.stringContaining('30 s') });
+      expect(await reg.execute('agent.askStatus', { id: 's1' }, { kind: 'cli' }, DEFAULT_SETTINGS)).toEqual({ ok: false, error: SEND_OFF });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('app.focus brings the window forward', async () => {

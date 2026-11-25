@@ -58,6 +58,8 @@ import type { LocalModels } from './models/setup';
 import type { Secrets } from './config/secrets';
 import { Search } from './search';
 import { TranscriptSearch } from './search/transcripts';
+import { StatusWatch } from './status/facts';
+import { blockedWhy, freshNoteFor, paneName, promptToSend, shownResult, statusChoice, statusReceipt, type AskStatusResult, type StatusUpdateRef } from '../shared/status';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -139,6 +141,8 @@ const SIGNED_OUT_ASK = 'AWS sign-in expired. Sign in so the app can read and rep
 const SIGNIN_MS = 300_000; // the browser sign-in waits on the user
 const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answered with key presses
 const held = (detail: string): SendResult => ({ ok: false, held: 'error', detail });
+/** A message typed from the app, matched to its transcript echo; `status`: Ask for status's prompt. */
+type Sent = { text: string; askId?: string; status?: boolean };
 
 /**
  * `asks` with no options for any question of a multi-question AskUserQuestion (one ask per question,
@@ -179,8 +183,14 @@ export class Core {
   private toolRuns = new Map<string, TranscriptEntry[]>();
   private prompts = new Map<string, string>(); // AskUserQuestion tool use id -> the entry its asks came from
   private caughtUp = new Map<string, number>(); // ask id -> when a catch-up read stored it without notifying
-  private appSent = new Map<string, { text: string; askId?: string }[]>();
+  private appSent = new Map<string, Sent[]>();
   private wantUpdate = new Set<string>();
+  /** Each session's status facts (ask-for-status spec 5.3), in memory. */
+  private readonly statusWatch = new StatusWatch();
+  /** The status request whose reply wantUpdate waits for, per session: the update's `asked`. */
+  private asking = new Map<string, NonNullable<StatusUpdateRef['asked']>>();
+  /** askStatus calls waiting for the session's next update (`waitMs`). */
+  private replies = new Map<string, Set<(r: StatusUpdateRef | null) => void>>();
   /** Sessions whose turn ended, with the item marked turn-end (null: none); a late agent line takes the mark (Review Focus 2). */
   private turnEnd = new Map<string, string | null>();
   /** Each session's latest agent or tools item, for the Snapshot. */
@@ -253,6 +263,7 @@ export class Core {
       },
       send: (id, text, askId, images) => this.send(id, text, askId, images),
       answerOption: (askId, i) => this.answerOption(askId, i),
+      askStatus: (id, opts) => this.askStatus(id, opts ?? {}),
       markHandled: async (id) => this.updateAsk(id, markHandled),
       reopen: async (id) => this.updateAsk(id, reopen),
       setMuted: async (id, muted) => {
@@ -398,6 +409,9 @@ export class Core {
       const a = repo.latestActivity(s.id);
       if (a) this.activity.set(s.id, { text: a.text, ts: a.ts });
     }
+    // Each session's last update, unwatched since it came: only the 5-minute rule can reuse it (spec 5.3, 8.1).
+    const lasts = repo.lastUpdates();
+    this.statusWatch.load(new Map(lasts.map((l) => [l.sessionId, l.update])), new Map(lasts.map((l) => [l.sessionId, l.since])), now());
     // Seed reminder clocks for existing open asks so they don't burst at first poll (Ruling 25)
     for (const a of repo.openAsks()) this.caughtUp.set(a.id, now());
     this.rereadTextAsks();
@@ -434,7 +448,11 @@ export class Core {
           runner,
           projectsDir: this.deps.projectsDir,
           offset: (p) => repo.offset(p, id),
-          onLines: (sid, lines, off, catchUp) => this.ingest(sid, lines, off, catchUp)
+          onLines: (sid, lines, off, catchUp) => this.ingest(sid, lines, off, catchUp),
+          onStopped: (sid) => {
+            this.statusWatch.followerStopped(sid, now());
+            this.changed();
+          }
         })
       );
       this.reviews.set(
@@ -460,6 +478,7 @@ export class Core {
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
     for (const r of this.registries.values()) r.stop();
+    for (const waiting of this.replies.values()) for (const done of [...waiting]) done(null);
     await Promise.all([...this.queues.values(), this.modelCheck, this.reviewPoll.catch(() => {})]);
     await Promise.all([...this.reviews.values()].map((r) => r.close()));
   }
@@ -562,7 +581,8 @@ export class Core {
       ...(bedrockAuth && { bedrockAuth }),
       ...(this.deps.secrets && { secrets: this.deps.secrets.list() }),
       ...(modelSetup && { modelSetup }),
-      ...this.deps.updates?.state()
+      ...this.deps.updates?.state(),
+      statusFacts: this.statusWatch.all()
     };
   }
 
@@ -595,7 +615,10 @@ export class Core {
       return;
     }
     // Stop: the session went idle now, before `claude agents --json` says so.
-    if (s && s.status !== 'idle') this.store({ ...s, status: 'idle' });
+    if (s && s.status !== 'idle') {
+      this.store({ ...s, status: 'idle' });
+      this.statusWatch.status(s.id, 'idle', this.deps.now());
+    }
     this.later(m.sessionId, () => this.detect({ type: 'status', sessionId: m.sessionId, status: 'idle', at: this.deps.now() }));
     if (s?.status === 'busy') this.turnFinished(s);
   }
@@ -735,6 +758,11 @@ export class Core {
     this.deps.runners.delete(id);
     this.closeMachineAsk(id);
     this.setMachine({ id, label: id, state: 'unreachable', since: this.deps.now(), enabled: false });
+    this.statusWatch.machine(id, this.sessionsOn(id), 'unreachable', this.deps.now()); // not watched while it's off
+  }
+
+  private sessionsOn(machine: MachineId): string[] {
+    return [...this.sessions.values()].filter((s) => s.machine === machine).map((s) => s.id);
   }
 
   /** A signed-out machine is a blocked ask (spec 6.4); it closes when the machine connects again. */
@@ -803,6 +831,7 @@ export class Core {
     if (!old || !this.running || this.monitor(mon.id) !== mon) return;
     const m: Machine = { ...old, state: mon.state, since: mon.since };
     this.setMachine(m);
+    this.statusWatch.machine(m.label, this.sessionsOn(m.id), m.state, this.deps.now());
     if (m.state === 'signed-out') this.openMachineAsk(m);
     if (m.state === 'connected') this.closeMachineAsk(m.id);
     // Followers stop with the connection; when it's back they carry on from the stored offsets, as a gap.
@@ -825,6 +854,7 @@ export class Core {
     for (const old of ended) this.setStatus({ ...old, status: 'ended' }, old);
     for (const l of live) {
       const old = this.sessions.get(l.id);
+      if (old && (old.pid !== l.pid || old.status === 'ended')) this.statusWatch.restarted(l.id, this.deps.now()); // a new process, or back after ending
       this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now(), trashedAt: old?.trashedAt ?? null, seenAt: old?.seenAt ?? this.deps.now() }, old);
       // Auto-open newly discovered sessions that match a recent launch (T21b)
       if (!old) this.checkLaunchedMatch(l);
@@ -859,6 +889,7 @@ export class Core {
     if (old && JSON.stringify(old) === JSON.stringify(s)) return;
     this.store(s);
     if (!old || old.status === s.status) return;
+    this.statusWatch.status(s.id, s.status, this.deps.now());
     if (s.status === 'busy') this.turnEnd.delete(s.id);
     // Busy again after it was seen waiting on the hook's prompt; a busy that only catches up with the turn that asked doesn't count.
     const waited = this.notBusyAt.get(s.id);
@@ -907,13 +938,17 @@ export class Core {
         last = Math.max(last, it.ts);
         if (it.kind === 'user') {
           this.turnEnd.delete(sessionId);
-          if (it.source === 'terminal' && isStatusRequest(it.text)) this.wantUpdate.add(sessionId); // a reply in this batch is marked
+          if (it.mark === 'status') this.statusAsked(sessionId, it); // a reply in this batch is marked
         }
         if ((it.kind === 'agent' || it.kind === 'tools') && it.ts >= (this.activity.get(sessionId)?.ts ?? -Infinity))
           this.activity.set(sessionId, { text: it.text, ts: it.ts });
-        if (it.kind !== 'agent') continue;
-        const update = this.maybeUpdate(s, it, !!catchUp && now() - it.ts > QUIET_MS);
-        if (this.turnEnd.has(sessionId) && this.sessions.get(sessionId)?.status !== 'busy') this.setTurnEnd(sessionId, update ? null : it);
+        let update = false;
+        if (it.kind === 'agent') {
+          update = this.maybeUpdate(s, it, !!catchUp && now() - it.ts > QUIET_MS);
+          if (this.turnEnd.has(sessionId) && this.sessions.get(sessionId)?.status !== 'busy') this.setTurnEnd(sessionId, update ? null : it);
+        }
+        // What it did after its last update: the unchanged rule needs none (spec 5.3).
+        if (!update && (it.kind === 'agent' || it.kind === 'user' || it.kind === 'tools') && this.statusWatch.facts(sessionId)?.last) this.statusWatch.items(sessionId, 1);
       }
       const item = items.find((i) => i.id === entry.uuid && i.kind === 'agent') ?? null;
       if (entry.type === 'assistant' && !entry.isSidechain) this.later(sessionId, () => this.closeHookAsks(sessionId, entry.ts));
@@ -961,14 +996,23 @@ export class Core {
       const sent = this.takeSent(sessionId, it.text);
       it.source = sent ? 'app' : 'terminal';
       if (sent?.askId) it.askId = sent.askId;
+      // Ask for status's echo, or any message worded as a status request, wherever it was typed (spec 5.2).
+      if (sent?.status || isStatusRequest(it.text)) it.mark = 'status';
     }
     return items;
   }
 
-  private takeSent(sessionId: string, text: string): { text: string; askId?: string } | undefined {
+  private takeSent(sessionId: string, text: string): Sent | undefined {
     const list = this.appSent.get(sessionId) ?? [];
     const i = list.findIndex((x) => x.text.trim() === text.trim());
     return i < 0 ? undefined : list.splice(i, 1)[0];
+  }
+
+  /** A status request's echo was read: the next agent item is its reply, and the session waits for it. */
+  private statusAsked(sessionId: string, it: ThreadItem): void {
+    this.wantUpdate.add(sessionId);
+    this.asking.set(sessionId, { itemId: it.id, ts: it.ts, text: it.text });
+    if (!this.statusWatch.facts(sessionId)?.pending) this.statusWatch.asked(sessionId, it.ts); // typed elsewhere; askStatus set it at the send
   }
 
   /** Marks the agent's reply to a status request `update`; `quiet` (an old catch-up line) and a viewed thread get no panel. */
@@ -976,6 +1020,13 @@ export class Core {
   private maybeUpdate(s: Session, item: ThreadItem, quiet: boolean): boolean {
     if (!this.wantUpdate.delete(s.id)) return false;
     this.deps.repo.setMark(item.id, 'update');
+    const asked = this.asking.get(s.id);
+    this.asking.delete(s.id);
+    const ref: StatusUpdateRef = { itemId: item.id, ts: item.ts, text: item.text, ...(asked && { asked }) };
+    this.statusWatch.updated(s.id, ref);
+    // Read after the turn ended (the Stop hook came first): it's seen idle after the update now.
+    if (this.sessions.get(s.id)?.status === 'idle') this.statusWatch.status(s.id, 'idle', this.deps.now());
+    for (const done of [...(this.replies.get(s.id) ?? [])]) done(ref);
     if (!quiet && this.viewing !== s.id) this.notify({ event: 'update', sessionId: s.id, askId: null, title: s.name, body: item.text, options: [] });
     return true;
   }
@@ -1205,7 +1256,11 @@ export class Core {
 
   // --- sending ---
 
-  private async send(sessionId: string, text: string, askId?: string, images: ImageUpload[] = []): Promise<SendResult> {
+  /**
+   * `status`: Ask for status's prompt, whose echo is marked `status`; `receipt`: the receipt to write in place of the
+   * sender's, given it.
+   */
+  private async send(sessionId: string, text: string, askId?: string, images: ImageUpload[] = [], opts: { status?: boolean; receipt?: (r: string) => string } = {}): Promise<SendResult> {
     const s = this.sessions.get(sessionId);
     if (!s) return held('Unknown session');
     let message = text;
@@ -1224,16 +1279,59 @@ export class Core {
       }
     }
     // Registered before typing: the transcript echo can be read before send() returns.
-    const sent = { text: message, askId };
+    const sent: Sent = { text: message, askId, ...(opts.status && { status: true }) };
     this.appSent.set(sessionId, [...(this.appSent.get(sessionId) ?? []), sent].slice(-SENT_MAX));
     const r = await this.deps.sender.send(s, message);
     if (!r.ok) {
       this.appSent.set(sessionId, (this.appSent.get(sessionId) ?? []).filter((x) => x !== sent));
       return r;
     }
-    if (isStatusRequest(text)) this.wantUpdate.add(sessionId);
-    this.receipt(s, r.receipt, askId);
-    return r;
+    // A status request's reply is marked from its echo on (itemsFor), not from here: text already on its way isn't the reply.
+    const receipt = opts.receipt?.(r.receipt) ?? r.receipt;
+    this.receipt(s, receipt, askId);
+    return { ...r, receipt };
+  }
+
+  /** Ask for status (spec 5.2): blocked, then (unless `fresh`) pending or reusable, else it types the status prompt. */
+  private async askStatus(sessionId: string, opts: { fresh?: boolean; waitMs?: number }): Promise<AskStatusResult> {
+    const s = this.sessions.get(sessionId);
+    if (!s) return { asked: false, held: 'blocked', detail: `There's no agent ${sessionId}.` };
+    const m = this.machines.get(s.machine);
+    const why = blockedWhy(s, m, this.deps.repo.openAsks());
+    if (why) return { asked: false, held: 'blocked', detail: why };
+    const { prompt, reuseWithinMin } = this.settings().status;
+    const at = this.deps.now(), facts = this.statusWatch.facts(sessionId), fresh = opts.fresh === true, busy = s.status === 'busy';
+    if (!fresh) {
+      const c = statusChoice(facts, s, m, at, reuseWithinMin);
+      if (c.kind !== 'ask') return shownResult(s.name, c, at, reuseWithinMin, busy);
+    }
+    const receipt = statusReceipt({ at, target: paneName(s), remote: s.machine !== 'local', busy, fresh, note: freshNoteFor(s.name, facts, s, m, at, fresh) });
+    // Waiting starts before typing: the echo and the reply can be read before send() returns.
+    const reply = opts.waitMs ? this.nextReply(sessionId, opts.waitMs) : undefined;
+    const before = facts?.last;
+    const r = await this.send(sessionId, promptToSend(prompt), undefined, [], { status: true, receipt: () => receipt });
+    if (!r.ok) {
+      reply?.cancel();
+      return { asked: false, held: r.held, detail: r.detail };
+    }
+    if (this.statusWatch.facts(sessionId)?.last === before) this.statusWatch.asked(sessionId, at); // unless its reply was read already
+    this.changed();
+    return reply ? { asked: true, receipt, reply: await reply.promise } : { asked: true, receipt };
+  }
+
+  /** The session's next marked update, or null after `ms`. */
+  private nextReply(sessionId: string, ms: number): { promise: Promise<StatusUpdateRef | null>; cancel(): void } {
+    const waiting = this.replies.get(sessionId) ?? this.replies.set(sessionId, new Set()).get(sessionId)!;
+    let resolve!: (r: StatusUpdateRef | null) => void;
+    const promise = new Promise<StatusUpdateRef | null>((r) => (resolve = r));
+    const done = (r: StatusUpdateRef | null): void => {
+      clearTimeout(timer);
+      waiting.delete(done);
+      resolve(r);
+    };
+    const timer = setTimeout(() => done(null), ms);
+    waiting.add(done);
+    return { promise, cancel: () => done(null) };
   }
 
   private async answerOption(askId: string, optionIndex: number): Promise<SendResult> {

@@ -1,7 +1,11 @@
 import type { Caller, CommandInfo, CommandResult, RunCommand } from '../../shared/commands';
 import type { Settings } from '../../shared/types';
 
-export type Command = CommandInfo & { run?: (args: Record<string, unknown>) => Promise<unknown> };
+export type Command = CommandInfo & {
+  run?: (args: Record<string, unknown>) => Promise<unknown>;
+  /** How long `run` may take with these args, in place of TIMEOUT_MS (such as agent.askStatus waiting for a reply). */
+  timeoutMs?: (args: Record<string, unknown>) => number;
+};
 
 /** IPC args are untrusted: anything but a plain object becomes `{}`. */
 export function argsOf(x: unknown): Record<string, unknown> {
@@ -13,7 +17,7 @@ export const SEND_OFF = 'Sending text from the terminal is off. Set cli.allowSen
 
 /**
  * Every command (spec 5.1). `execute` never throws: an unknown id, a missing capability, a thrown handler
- * or a 30 s timeout all come back as `{ ok: false }`. `runsIn: 'renderer'` commands go to `toRenderer`.
+ * or a timeout (30 s, or the command's own timeoutMs) all come back as `{ ok: false }`. `runsIn: 'renderer'` commands go to `toRenderer`.
  */
 export class CommandRegistry {
   private cmds = new Map<string, Command>();
@@ -31,7 +35,7 @@ export class CommandRegistry {
   }
 
   list(): CommandInfo[] {
-    return [...this.cmds.values()].map(({ run: _run, ...info }) => info);
+    return [...this.cmds.values()].map(({ run: _run, timeoutMs: _ms, ...info }) => info);
   }
 
   byShortName(name: string): CommandInfo | undefined {
@@ -49,8 +53,9 @@ export class CommandRegistry {
     }
     if (!c.run) return { ok: false, error: `${c.title} has no handler.` };
     let timer: NodeJS.Timeout | undefined;
+    const ms = c.timeoutMs?.(args) ?? TIMEOUT_MS;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`${c.title} took longer than 30 s and was stopped.`)), TIMEOUT_MS);
+      timer = setTimeout(() => reject(new Error(`${c.title} took longer than ${Math.round(ms / 1000)} s and was stopped.`)), ms);
     });
     try {
       return { ok: true, value: await Promise.race([c.run(args), timeout]) };

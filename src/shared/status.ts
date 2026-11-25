@@ -236,3 +236,23 @@ export function menuSub(s: Session, m: Machine | undefined, asks: Ask[], f: Stat
 
   return '';
 }
+
+/** "tmux pane x" or "herdr pane x", as receipts and tooltips name the pane ('' when it's in neither). */
+export function paneName(s: Session): string {
+  return s.target.kind === 'none' ? '' : `${s.target.kind} pane ${s.target.label}`;
+}
+
+/** What askStatus returns when `c` shows something instead of asking (Core's and FakeCore's alike). */
+export function shownResult(name: string, c: Exclude<StatusChoice, { kind: 'ask' }>, now: number, reuseWithinMin: number, busy: boolean): AskStatusResult {
+  const said = { reason: whyLine(name, c, now), more: moreLine(name, c, now, reuseWithinMin, busy) };
+  return c.kind === 'pending' ? { asked: false, shown: c.kind, ...said, askedAt: c.askedAt } : { asked: false, shown: c.kind, ...said, update: c.update };
+}
+
+/**
+ * The "Asked fresh: …" sentence of a receipt: only when the previous update would have been shown as unchanged but
+ * for a gap (spec 5.2), not when the agent visibly did something, and never on Ask anyway.
+ */
+export function freshNoteFor(name: string, f: StatusFacts | undefined, s: Session, m: Machine | undefined, now: number, fresh: boolean): string {
+  if (fresh || !f?.gap) return '';
+  return statusChoice({ ...f, gap: undefined, pending: undefined }, s, m, now, 0).kind === 'unchanged' ? freshNote(name, f) : '';
+}

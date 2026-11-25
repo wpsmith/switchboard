@@ -18,6 +18,8 @@ import { openDb } from './store/db';
 import { Search } from './search';
 import { TranscriptSearch } from './search/transcripts';
 import { INSTALLED } from './cli/install';
+import { DEFAULT_SETTINGS } from '../shared/defaults';
+import { blockedWhy, freshNoteFor, paneName, promptToSend, shownResult, statusChoice, statusReceipt, type AskStatusResult } from '../shared/status';
 
 /** One machine's transcript lines in a fixture: what its grep stream prints, `delayMs` after it starts; then it exits `exit` (0) with `stderr`. */
 export interface TranscriptLines {
@@ -90,6 +92,9 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * after `delayMs`.
  * readConfigFile serves settings.json as the settings that differ from the defaults (or, until a form edit, the text
  * writeConfigFile last saved, comments and all), and keybindings.json as the bindings added after the defaults.
+ * Ask for status: the fixture's optional `statusFacts` are the Snapshot's; askStatus applies Core's rule (blockedWhy,
+ * statusChoice) to them, and a send (`sendResult` ok) adds a `status` user item and the receipt to the thread and sets
+ * pending. With `waitMs` it returns at once with no reply (reply: null): no agent answers here.
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -116,6 +121,7 @@ export class FakeCore {
     cliConflicts: Record<string, string> = {},
     transcripts?: Record<MachineId, TranscriptLines>
   ) {
+    this.snap = { ...snap, statusFacts: snap.statusFacts ?? {} };
     const started = Date.now();
     const now = (): number => (home.now ?? started) + Date.now() - started;
     registerClaudeCommands(this.commands);
@@ -161,6 +167,27 @@ export class FakeCore {
       answerOption: async (askId) => {
         if (sendResult.ok) close(askId, 'answered');
         return sendResult;
+      },
+      askStatus: async (id, opts = {}): Promise<AskStatusResult> => {
+        const s = this.snap.sessions.find((x) => x.id === id);
+        if (!s) return { asked: false, held: 'blocked', detail: `There's no agent ${id}.` };
+        const m = this.snap.machines.find((x) => x.id === s.machine);
+        const why = blockedWhy(s, m, this.snap.asks);
+        if (why) return { asked: false, held: 'blocked', detail: why };
+        const { prompt, reuseWithinMin } = this.snap.settings.status ?? DEFAULT_SETTINGS.status; // older fixtures have none
+        const t = now(), f = this.snap.statusFacts[id], fresh = opts.fresh === true, busy = s.status === 'busy';
+        if (!fresh) {
+          const c = statusChoice(f, s, m, t, reuseWithinMin);
+          if (c.kind !== 'ask') return shownResult(s.name, c, t, reuseWithinMin, busy);
+        }
+        if (!sendResult.ok) return { asked: false, held: sendResult.held, detail: sendResult.detail };
+        const receipt = statusReceipt({ at: t, target: paneName(s), remote: s.machine !== 'local', busy, fresh, note: freshNoteFor(s.name, f, s, m, t, fresh) });
+        (threads[id] ??= []).push(
+          { id: `status-${t}`, sessionId: id, kind: 'user', ts: t, text: promptToSend(prompt), source: 'app', mark: 'status' },
+          { id: `receipt-${t}`, sessionId: id, kind: 'receipt', ts: t, text: receipt }
+        );
+        this.patch({ statusFacts: { ...this.snap.statusFacts, [id]: { ...(f ?? { since: 0 }), pending: { ts: t } } } });
+        return { asked: true, receipt, ...(opts.waitMs && { reply: null }) };
       },
       launch: sent,
       relayNotes: sent,
@@ -340,6 +367,6 @@ export class FakeCore {
       search?: { transcripts?: Record<MachineId, TranscriptLines> };
     };
     const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, now, cliConflicts, search, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now }, cliConflicts, search?.transcripts);
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [], statusFacts: snap.statusFacts ?? {} }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now }, cliConflicts, search?.transcripts);
   }
 }
