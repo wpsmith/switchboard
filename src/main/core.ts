@@ -55,7 +55,8 @@ import { openTunnel } from './machines/tunnel';
 import { composeMessage, copyToRemote, saveAttachments } from './send/attachments';
 import type { LocalModels } from './models/setup';
 import type { Secrets } from './config/secrets';
-import { Search } from './search';
+import { Search, transcriptsEnabled } from './search';
+import { TranscriptSearch } from './search/transcripts';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -235,9 +236,10 @@ export class Core {
     const launcher = new Launcher(deps.runners, deps.now);
     for (const { host } of deps.hosts ?? []) if (this.hostOn(host) && !deps.runners.has(host) && deps.connect) deps.runners.set(host, deps.connect(host));
     for (const [id, runner] of deps.runners) if (id !== 'local') this.addMonitor(id, runner);
+    const sessions = () => [...this.sessions.values()];
     const search = new Search({
-      db: repo.db, repo, sessions: () => [...this.sessions.values()], machines: () => [...this.machines.values()],
-      runners: deps.runners, projectsDir: deps.projectsDir
+      db: repo.db, repo, sessions, machines: () => [...this.machines.values()], runners: deps.runners, projectsDir: deps.projectsDir,
+      transcripts: new TranscriptSearch({ repo, runners: deps.runners, projectsDir: deps.projectsDir, sessions })
     });
     this.api = {
       getSnapshot: async () => this.snapshot(),
@@ -280,8 +282,7 @@ export class Core {
         this.emitter.on('snapshot', cb);
         return () => this.emitter.off('snapshot', cb);
       },
-      // Stage 1 (R3): stored messages only; transcripts come with Task 12.
-      search: async (id, q, f) => search.run(id, q, { ...f, transcripts: false }),
+      search: async (id, q, f) => search.run(id, q, transcriptsEnabled() ? f : { ...f, transcripts: false }),
       cancelSearch: async (id) => search.cancel(id),
       getAround: async (sid, itemId) => search.around(sid, itemId),
       onSearchEvent: (cb) => search.on('event', cb),
