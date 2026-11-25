@@ -162,12 +162,15 @@ export class SshRunner implements CommandRunner {
 
   private startMaster(): Master {
     const key = this.key;
-    let proc: { stop(): void } | undefined;
-    const m: Master = { ready: Promise.resolve(UP), stop: () => proc?.stop() };
+    let proc: { stop(): void } | undefined, stopped = false;
+    const m: Master = { ready: Promise.resolve(UP), stop: () => ((stopped = true), proc?.stop()) };
     m.ready = (async () => {
-      // A master that answers isn't ours (one a crash left behind): it goes, so the master here can listen.
-      if ((await this.control(['-O', 'check'])).code === 0) await this.control(['-O', 'exit']);
-      const s = this.local.stream(['ssh', '-o', 'ControlMaster=yes', '-N', ...this.base], () => {});
+      const old = await this.control(['-O', 'check']);
+      if (old.code === 0) await this.endStale(old.stderr);
+      if (stopped || this.off.closed) return TURNED_OFF; // closed while that ran: start nothing
+      // ControlPersist=no and ForkAfterAuthentication=no: a `Host *` line in ~/.ssh/config must not send it to the
+      // background, where it would escape its group (and the foreground's exit 0 would read as a failure).
+      const s = this.local.stream(['ssh', '-o', 'ControlMaster=yes', '-o', 'ControlPersist=no', '-o', 'ForkAfterAuthentication=no', '-N', ...this.base], () => {});
       proc = s;
       let ended: RunResult | undefined;
       void s.done.then((r) => {
@@ -181,6 +184,26 @@ export class SshRunner implements CommandRunner {
       }
     })();
     return m;
+  }
+
+  /**
+   * A master that answers isn't this one's: a crash left it. One this class ran leads its own group with its
+   * ProxyCommand, so that group ends; `-O exit` would hang up only the ProxyCommand and orphan its plugin. An older
+   * build's ControlPersist master leads no group, so it gets `-O exit`.
+   */
+  // ponytail: the control folder is per user, so a second Switchboard (a dev build beside the installed one) ends the
+  // other's master each time it connects. Give dev builds their own folder if both are run against one host.
+  private async endStale(check: string): Promise<void> {
+    const pid = Number(/pid=(\d+)/.exec(check)?.[1]);
+    let ended = false;
+    try {
+      if (pid > 1) ended = process.kill(-pid, 'SIGTERM');
+    } catch {
+      // not a group leader
+    }
+    if (!ended) await this.control(['-O', 'exit']);
+    // Until its socket is gone: a new master can't listen while it's there, and would run unshared.
+    for (let i = 0; i < 20 && (await this.control(['-O', 'check'])).code === 0; i++) await new Promise((r) => setTimeout(r, MASTER_POLL_MS));
   }
 
   /** Ends every master: the app is quitting. */

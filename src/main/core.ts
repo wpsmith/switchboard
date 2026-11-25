@@ -480,13 +480,14 @@ export class Core {
 
   async stop(): Promise<void> {
     this.running = false;
+    // First: quitting gives stop() a few seconds, and a call stuck on ssh must not keep a master (and its plugin) alive.
+    for (const r of this.deps.runners.values()) if (r instanceof SshRunner) void r.close();
     this.search.stopAll(); // a transcript search's grep streams and worker would outlive the app
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
     for (const r of this.registries.values()) r.stop();
     await Promise.all([...this.queues.values(), this.modelCheck, this.reviewPoll.catch(() => {})]);
     await Promise.all([...this.reviews.values()].map((r) => r.close()));
-    for (const r of this.deps.runners.values()) if (r instanceof SshRunner) void r.close(); // each master, with its ProxyCommand
   }
 
   /**

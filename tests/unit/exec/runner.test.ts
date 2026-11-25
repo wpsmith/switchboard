@@ -106,6 +106,23 @@ describe('SshRunner', () => {
     expect(calls.at(-1)!.argv.slice(-2)).toEqual(['cutlass', `echo 'it'\\''s'`]); // the host, then one command line
   });
 
+  test('closed while it checks for a master left by a crash, it starts none', async () => {
+    let answer: ((r: { code: number; stdout: string; stderr: string }) => void) | undefined;
+    let streams = 0;
+    const local: CommandRunner = {
+      machine: 'local',
+      run: () => new Promise((r) => (answer = r)), // the first `-O check`, held
+      stream: () => (streams++, { stop() {}, done: new Promise<never>(() => {}) })
+    };
+    const runner = new SshRunner({ host: 'cutlass', controlDir: '/sb-close', local });
+    const call = runner.run(['true']);
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    await runner.close();
+    answer!({ code: 255, stdout: '', stderr: '' }); // no master: one would start now
+    expect((await call).code).toBe(255);
+    expect(streams).toBe(0);
+  });
+
   test('uses the host as its machine id', () => {
     expect(new SshRunner({ host: 'cutlass', controlDir: '/d' }).machine).toBe('cutlass');
   });
@@ -188,12 +205,15 @@ describe('LocalRunner', () => {
   test('reap: once a command exits, what it left in its group ends too', async () => {
     const r = await new LocalRunner({ reap: true }).run(['sh', '-c', 'sleep 30 & echo $!'], { timeoutMs: 25_000 });
     expect(r.code).toBe(0); // not a timeout: the child holding stdout was ended
+    expect(Number(r.stdout)).toBeGreaterThan(1);
     await gone(Number(r.stdout));
   });
 
   test('a timeout ends the whole group, even when the command itself has already exited', async () => {
-    const r = await new LocalRunner().run(['sh', '-c', 'sleep 30 & echo $!'], { timeoutMs: 1000 });
+    // 10 s: long after sh has printed and exited, even when a busy Mac is slow to start it.
+    const r = await new LocalRunner().run(['sh', '-c', 'sleep 30 & echo $!'], { timeoutMs: 10_000 });
     expect(r.code).toBe(124);
+    expect(Number(r.stdout), 'the sleep printed its pid').toBeGreaterThan(1);
     await gone(Number(r.stdout));
   });
 

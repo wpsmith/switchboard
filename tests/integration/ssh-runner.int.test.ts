@@ -107,9 +107,22 @@ describe('SshRunner over the harness', () => {
       await none();
     }, 90_000);
 
+    // Review C1: a `Host *` ControlPersist line in ~/.ssh/config must not fork the master away from its group.
+    test('with ControlPersist yes in the ssh config, the master still runs here and ends with the host', async () => {
+      const persist = path.join(stubs, 'ssh_config_persist');
+      fs.writeFileSync(persist, fs.readFileSync(cfg, 'utf8') + '\nHost *\n  ControlPersist yes\n');
+      const r = new SshRunner({ host: 'proxied', controlDir: fs.mkdtempSync('/tmp/sb-ctl-'), configFile: persist });
+      expect(await r.run(['echo', 'hi'])).toMatchObject({ code: 0, stdout: 'hi\n' });
+      await r.close();
+      await none();
+    }, 90_000);
+
     test('probes with no master, and a call that times out, leave no proxy behind', async () => {
       const p = runner({ master: false });
-      for (let i = 0; i < 3; i++) expect((await p.run(['true'], { timeoutMs: 30_000 })).code).toBe(0);
+      for (let i = 0; i < 3; i++) {
+        const r = await p.run(['true'], { timeoutMs: 30_000 });
+        expect(r.code, r.stderr).toBe(0);
+      }
       await none();
       expect((await p.run(['sleep', '30'], { timeoutMs: 2000 })).code).toBe(124);
       await none();

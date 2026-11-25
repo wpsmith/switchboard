@@ -47,13 +47,13 @@ export class LocalRunner implements CommandRunner {
     const [cmd, ...args] = this.terminalArgv(argv);
     const child = spawn(cmd, args, { env: this.env ?? process.env, detached: true, stdio: 'pipe' });
     let stderr = '';
-    let killed = false;
+    let killed = false, closed = false;
     child.stdout.setEncoding('utf8').on('data', onData);
     child.stderr.setEncoding('utf8').on('data', (c: string) => (stderr += c));
     child.stdin.on('error', () => {}); // the child may exit before reading its input
     child.stdin.end(input);
     const stop = (): void => {
-      if (killed) return;
+      if (killed || closed) return; // ended, and its pipes with it: its group id may already be another's
       killed = true;
       // The whole group, even once the command itself has exited: what it started may still hold the pipes.
       if (child.pid !== undefined) endGroup(child.pid);
@@ -65,7 +65,10 @@ export class LocalRunner implements CommandRunner {
     if (this.reap) child.on('exit', () => child.pid !== undefined && endGroup(child.pid));
     const done = new Promise<RunResult>((resolve) => {
       child.on('error', (e) => resolve({ code: 127, stdout: '', stderr: stderr + e.message }));
-      child.on('close', (code) => resolve({ code: killed ? 124 : (code ?? 128), stdout: '', stderr }));
+      child.on('close', (code) => {
+        closed = true;
+        resolve({ code: killed ? 124 : (code ?? 128), stdout: '', stderr });
+      });
     });
     return { stop, done };
   }
@@ -75,9 +78,11 @@ const GRACE_MS = 2000;
 
 /**
  * SIGTERM to the process group (spawn's `detached` made the command its leader), then SIGKILL to what's left after
- * GRACE_MS. A group with members keeps its id, so this reaches no other program's group.
+ * GRACE_MS. A group with members keeps its id, so the SIGTERM reaches no other program's group.
  */
-function endGroup(pgid: number): void {
+// ponytail: a group that empties within GRACE_MS frees its id, and the SIGKILL would reach a new group given that id
+// in those 2 s. PIDs climb to 99999 before macOS reuses one, so that takes a 2 s burst of ~100k processes.
+export function endGroup(pgid: number): void {
   const kill = (sig: NodeJS.Signals): boolean => {
     try {
       process.kill(-pgid, sig);
