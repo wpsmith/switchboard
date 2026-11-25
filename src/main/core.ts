@@ -191,7 +191,6 @@ export class Core {
   private asking = new Map<string, NonNullable<StatusUpdateRef['asked']>>();
   /** askStatus calls waiting for the session's next update (`waitMs`). */
   private replies = new Map<string, Set<(r: StatusUpdateRef | null) => void>>();
-  /** askStatus sends still typing, by session: when they were asked. A second plain ask meanwhile shows pending. */
   /** When the Stop hook last said idle, until a transcript item is read: a busy poll soon after is stale. */
   private stoppedAt = new Map<string, number>();
   /** Sessions whose update was read while they already looked idle: idleAt waits for the hook, a busy-to-idle, or an idle poll. */
