@@ -3,6 +3,7 @@
 // folder of synthetic transcripts (tests/fixtures/search). Nothing here is mocked.
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { spawnSync } from 'node:child_process';
+import { Worker, type WorkerOptions } from 'node:worker_threads';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -32,9 +33,22 @@ function projects(name: string, extra: (dir: string) => void = () => {}): string
   return root;
 }
 
-function source(projectsDir: string, sessions: Session[], runners: [MachineId, CommandRunner][] = [['local', local]]) {
-  return new mod.TranscriptSearch({ repo, runners: new Map(runners), projectsDir, sessions: () => sessions });
+/** Every worker the sources start, with whether it has exited. */
+const workers: { exited: Promise<number> }[] = [];
+/** The built search worker chunk, started as the built `?nodeWorker` factory would; it records each worker's exit. */
+function createWorker(o: WorkerOptions): Worker {
+  const chunks = path.join(tmp, 'build/main/chunks');
+  const w = new Worker(path.join(chunks, fs.readdirSync(chunks).find((f) => /^search-worker-.*\.js$/.test(f))!), o);
+  workers.push({ exited: new Promise((res) => w.once('exit', res)) });
+  return w;
 }
+
+function source(projectsDir: string, sessions: Session[], runners: [MachineId, CommandRunner][] = [['local', local]]) {
+  return new mod.TranscriptSearch({ repo, runners: new Map(runners), projectsDir, sessions: () => sessions, createWorker });
+}
+
+/** Whether `p` settles within `ms`. */
+const within = (p: Promise<unknown>, ms: number) => Promise.race([p.then(() => true), new Promise((res) => setTimeout(() => res(false), ms))]);
 
 let fixtures: string;
 beforeAll(async () => {
@@ -64,6 +78,7 @@ describe('TranscriptSearch on This Mac', () => {
     expect(events.every((e) => e.id === 1 && e.removedHits === 0)).toBe(true);
     expect(last(events, 'local')!.status).toEqual({ state: 'done', n: 6 });
     expect(events.some((e) => e.status.state === 'searching' && e.status.total === 2)).toBe(true);
+    expect(await within(workers.at(-1)!.exited, 5000)).toBe(true); // every machine done: its worker ends
   });
 
   test('Tool output on adds the tool-output part; a typo still finds it', async () => {
@@ -96,6 +111,41 @@ describe('TranscriptSearch on This Mac', () => {
     const events = await start(source(fixtures, [session(SID_A, 'local')], [['local', local], ['gpu-box', broken]]), 8, ['timeout'], F, ['local', 'gpu-box']).settled;
     expect(last(events, 'gpu-box')!.status).toEqual({ state: 'failed', n: 0, error: 'spawn sh ENOENT' });
     expect(last(events, 'local')!.status.state).toBe('done');
+  });
+
+  test('a hit lands only on a session listed on its own machine, even with the same session id on two', async () => {
+    // build-box is This Mac again, with HOME at a temp folder, so its '' root is that folder's ~/.claude/projects.
+    const home = path.join(tmp, 'home-build-box');
+    fs.cpSync(FIXTURES, path.join(home, '.claude/projects/-home-dev-demo'), { recursive: true });
+    const box = new LocalRunner({ env: { ...process.env, HOME: home } });
+    const sessions = [session(SID_A, 'local'), session(SID_D, 'local'), session(SID_A, 'build-box')];
+    const events = await start(source(fixtures, sessions, [['local', local], ['build-box', box]]), 12, ['timeout'], F, ['local', 'build-box']).settled;
+    const all = [...hitsOf(events, 'local'), ...hitsOf(events, 'build-box')];
+    expect(all.every((h) => h.key.startsWith(`${h.machine}:`))).toBe(true);
+    expect(lines(hitsOf(events, 'build-box'))).toEqual(lines(hitsOf(events, 'local')));
+    expect(hitsOf(events, 'build-box').every((h) => h.sessionId === SID_A && h.file!.startsWith(home))).toBe(true);
+    // SID_D is listed on This Mac only: its build-box copy is dropped.
+    const intro = await start(source(fixtures, sessions, [['local', local], ['build-box', box]]), 13, ['intro'], F, ['local', 'build-box']).settled;
+    expect(lines(hitsOf(intro, 'local'))).toEqual(['1 you', '2 claude']);
+    expect(hitsOf(intro, 'build-box')).toEqual([]);
+  });
+
+  test('a long line split across chunks is found whole; a line over the worker\'s cap is skipped', async () => {
+    const line = (text: string, n: number) => JSON.stringify({
+      type: 'user', uuid: `long-${n}`, sessionId: SID_A, timestamp: '2026-11-20T10:00:00.000Z', isSidechain: false, message: { role: 'user', content: text }
+    });
+    const root = projects('long', (dir) => {
+      fs.mkdirSync(dir, { recursive: true });
+      // Far over one pipe read (64 KB), with the word at its very end.
+      fs.writeFileSync(path.join(dir, 'a.jsonl'), line(`${'filler '.repeat(60_000)}farwordend`, 1) + '\n');
+      // Over MAX_LINE (8 MB): dropped, not rescanned chunk after chunk.
+      fs.writeFileSync(path.join(dir, 'b.jsonl'), line(`farwordend ${'filler '.repeat(1_300_000)}`, 2) + '\n');
+    });
+    const events = await start(source(root, [session(SID_A, 'local')]), 14, ['farwordend'], F, ['local']).settled;
+    const hits = hitsOf(events);
+    expect(hits.map((h) => path.basename(h.file!))).toEqual(['a.jsonl']);
+    expect(hits[0].snippet.text.endsWith('farwordend')).toBe(true);
+    expect(events.at(-1)!.status).toEqual({ state: 'done', n: 1 });
   });
 
   test('stops a machine at TX_CAP hits, capped', async () => {
@@ -158,6 +208,7 @@ describe('TranscriptSearch on This Mac', () => {
       expect(pids).toBe('');
       await new Promise((res) => setTimeout(res, 500)); // a late worker post would land here
       expect(r.events).toHaveLength(stoppedAt);
+      expect(await within(workers.at(-1)!.exited, 5000), 'stop() terminates the worker').toBe(true);
     });
   });
 });

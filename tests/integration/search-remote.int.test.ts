@@ -47,7 +47,8 @@ beforeAll(async () => {
   for (const s of sessions) repo.upsertSession(s);
   repo.addItems([{ id: STORED, sessionId: SID_A, kind: 'agent', ts: Date.parse('2026-11-20T10:00:03.000Z'), text: 'I will raise the timeout and rerun the check.' }]);
   src = new mod.TranscriptSearch({ repo, runners: new Map([[host, ssh]]), projectsDir: '/nonexistent', sessions: () => sessions });
-  localSrc = new mod.TranscriptSearch({ repo, runners: new Map([['local', new LocalRunner()]]), projectsDir: projects, sessions: () => sessions });
+  const here = [session(SID_A, 'local'), session(SID_D, 'local')]; // the same ids, listed on This Mac
+  localSrc = new mod.TranscriptSearch({ repo, runners: new Map([['local', new LocalRunner()]]), projectsDir: projects, sessions: () => here });
   await h.exec(['sh', '-c', 'sleep 1 && touch "$0"', MARKER]); // every file the searches might write is newer
 });
 

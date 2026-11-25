@@ -4,13 +4,49 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import type { HitRole, SearchHit } from '../../shared/search';
 import { matchText, snippet } from '../../shared/search-match';
-import { LineBuffer } from '../transcript/follow';
 import { parseGrepLine, parseMarker } from './grep';
 import { SNIP_WINDOW } from './messages';
 import { linePartsOf } from './parts';
 
 /** The worker batches its posts this often, at most. */
 export const POST_MS = 100;
+/** The longest line the worker searches, in characters. */
+export const MAX_LINE = 8 * 1024 * 1024;
+
+/**
+ * Splits a stream into lines, looking at each chunk once: a line that comes in many chunks is joined only at its end,
+ * not re-split on every chunk.
+ * ponytail: a line over MAX_LINE (a huge tool output, say) is dropped unread; raise it if such lines must be found.
+ */
+export class Lines {
+  private rest: string[] = [];
+  private size = 0;
+  private over = false;
+
+  push(chunk: string): string[] {
+    const out: string[] = [];
+    let at = 0;
+    for (let nl = chunk.indexOf('\n'); nl >= 0; nl = chunk.indexOf('\n', at)) {
+      this.add(chunk.slice(at, nl));
+      if (!this.over) out.push(this.rest.join(''));
+      this.rest = [];
+      this.size = 0;
+      this.over = false;
+      at = nl + 1;
+    }
+    this.add(chunk.slice(at));
+    return out;
+  }
+
+  private add(s: string): void {
+    if (this.over || !s) return;
+    this.size += s.length;
+    if (this.size > MAX_LINE) {
+      this.over = true;
+      this.rest = [];
+    } else this.rest.push(s);
+  }
+}
 
 export interface WorkerInit {
   words: string[];
@@ -39,7 +75,7 @@ export interface FromWorker {
 }
 
 interface Machine {
-  buf: LineBuffer;
+  buf: Lines;
   hits: RawHit[];
   done: number;
   total: number | null;
@@ -90,7 +126,7 @@ if (parentPort && Array.isArray(init?.words)) {
 
   port.on('message', (msg: ToWorker) => {
     let m = machines.get(msg.machine);
-    if (!m) machines.set(msg.machine, (m = { buf: new LineBuffer(), hits: [], done: 0, total: null, dirty: false }));
+    if (!m) machines.set(msg.machine, (m = { buf: new Lines(), hits: [], done: 0, total: null, dirty: false }));
     if ('chunk' in msg) {
       for (const l of m.buf.push(msg.chunk)) take(m, l);
       const wait = lastPost + POST_MS - Date.now();

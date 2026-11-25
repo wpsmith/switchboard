@@ -1,7 +1,7 @@
 // Checks the built main process (npm run build): each worker chunk (the transcript scan's, and the search's from
-// src/main/search/worker.ts), and every chunk it imports, never imports out/main/index.js, which would start a whole
+// src/main/search/search-worker.ts), and every chunk it imports, never imports out/main/index.js, which would start a whole
 // second main process inside the worker. Rollup may hoist code a worker shares with main into the entry chunk; this
-// catches that. Each check is skipped until out/main holds its chunk.
+// catches that. Skipped until there is a build; once there is, each chunk must be in it.
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,9 +21,10 @@ function reachable(file: string, seen = new Set<string>()): Set<string> {
 
 describe.each([
   ['scan', chunk(/^scan-worker-.*\.js$/)],
-  ['search', chunk(/^worker-.*\.js$/)] // src/main/search/worker.ts
+  ['search', chunk(/^search-worker-.*\.js$/)]
 ])('the built %s worker', (_name, worker) => {
-  it.skipIf(!worker)('never imports index.js', () => {
+  it.skipIf(!fs.existsSync(CHUNKS))('never imports index.js', () => {
+    expect(worker, 'its chunk is in out/main/chunks').toBeDefined();
     const files = reachable(path.join(CHUNKS, worker!));
     expect(files.size).toBeGreaterThan(1); // it imports shared code from a chunk, so the walk did run
     expect([...files]).not.toContain(path.join(MAIN, 'index.js'));

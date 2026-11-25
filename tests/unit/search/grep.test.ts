@@ -81,8 +81,19 @@ describe('parseGrepLine and the markers', () => {
   });
 });
 
-// Each test spawns real shells; the Mac runs these slowly under load.
-describe('SEARCH_SH', { timeout: 30_000 }, () => {
+// Each run spawns real shells, and the Mac runs them slowly under load (one took 30 s at load ~90): the runs the cases
+// share happen once, in beforeAll, and every test and hook here gets 90 s.
+describe('SEARCH_SH', { timeout: 90_000 }, () => {
+  let plain: ReturnType<typeof run>, typo: ReturnType<typeof run>, skip: ReturnType<typeof run>, home: ReturnType<typeof run>;
+  beforeAll(() => {
+    plain = run([root, grepPattern('timeout'), '0']);
+    typo = run([root, grepPattern('tiemout'), '0']);
+    skip = run([root, grepPattern('timeout'), '1']);
+    const dir = path.join(tmp, 'home');
+    fs.cpSync(FIXTURES, path.join(dir, '.claude/projects/-Users-me-Projects-demo'), { recursive: true });
+    home = run(['', grepPattern('timeout'), '0'], { home: dir });
+  }, 90_000);
+
   test('is the spec 5.9 script, with PER_FILE 200 and BATCH_FILES 64', () => {
     expect(PER_FILE).toBe(200);
     expect(BATCH_FILES).toBe(64);
@@ -92,7 +103,7 @@ describe('SEARCH_SH', { timeout: 30_000 }, () => {
   });
 
   test('prints @@total, the hits as file:line:json, and @@done per batch; exit 0', () => {
-    const r = run([root, grepPattern('timeout'), '0']);
+    const r = plain;
     expect(r.status).toBe(0);
     expect(r.out[0]).toBe('@@total 2');
     expect(r.out.at(-1)).toBe('@@done 2');
@@ -102,22 +113,18 @@ describe('SEARCH_SH', { timeout: 30_000 }, () => {
   });
 
   test('a typo still finds the lines', () => {
-    expect(run([root, grepPattern('tiemout'), '0']).hits).toHaveLength(7);
+    expect(typo.hits).toHaveLength(7);
   });
 
   test('skip=1 drops tool_result lines', () => {
-    const r = run([root, grepPattern('timeout'), '1']);
-    expect(r.status).toBe(0);
-    expect(r.hits.map((h) => h.line).sort()).toEqual([1, 2, 3, 5, 6, 7]);
-    expect(r.out.at(-1)).toBe('@@done 2');
+    expect(skip.status).toBe(0);
+    expect(skip.hits.map((h) => h.line).sort()).toEqual([1, 2, 3, 5, 6, 7]);
+    expect(skip.out.at(-1)).toBe('@@done 2');
   });
 
   test('an empty root means $HOME/.claude/projects', () => {
-    const home = path.join(tmp, 'home');
-    fs.cpSync(FIXTURES, path.join(home, '.claude/projects/-Users-me-Projects-demo'), { recursive: true });
-    const r = run(['', grepPattern('timeout'), '0'], { home });
-    expect(r.out[0]).toBe('@@total 2');
-    expect(r.hits).toHaveLength(7);
+    expect(home.out[0]).toBe('@@total 2');
+    expect(home.hits).toHaveLength(7);
   });
 
   test('a missing root gives @@total 0 and exit 0', () => {

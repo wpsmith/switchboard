@@ -1,12 +1,12 @@
 /// <reference types="electron-vite/node" />
-import type { Worker } from 'node:worker_threads';
+import type { Worker, WorkerOptions } from 'node:worker_threads';
 import { sinceMs, type SearchEvent, type SearchFilters, type SearchHit } from '../../shared/search';
 import type { CommandRunner, MachineId, RunResult, Session } from '../../shared/types';
 import type { Repo } from '../store/repo';
 import { SEARCH_SH, grepPattern } from './grep';
 import type { TranscriptSource } from './index';
-import type { FromWorker, ToWorker, WorkerInit } from './worker';
-import createWorker from './worker?nodeWorker';
+import type { FromWorker, ToWorker, WorkerInit } from './search-worker';
+import createWorker from './search-worker?nodeWorker';
 
 /** The most transcript hits one machine gives a search; then its stream stops (plan Global Constraints). */
 export const TX_CAP = 2000;
@@ -18,6 +18,8 @@ export interface TranscriptDeps {
   projectsDir: string;
   /** Every session, removed ones too: hits of any other session are dropped (spec 5.3). */
   sessions(): Session[];
+  /** The worker factory; tests pass one that watches the worker's exit. Default: the `?nodeWorker` one. */
+  createWorker?: (o: WorkerOptions) => Worker;
 }
 
 interface Run {
@@ -48,7 +50,7 @@ export class TranscriptSearch implements TranscriptSource {
     };
 
     try {
-      worker = createWorker({ workerData: { words, sinceMs: sinceMs(f.since, Date.now()), toolOutput: f.toolOutput } satisfies WorkerInit });
+      worker = (this.deps.createWorker ?? createWorker)({ workerData: { words, sinceMs: sinceMs(f.since, Date.now()), toolOutput: f.toolOutput } satisfies WorkerInit });
     } catch (e) {
       const error = `The search worker didn't start: ${e instanceof Error ? e.message : String(e)}`;
       for (const [m, r] of runs) finish(m, r, { state: 'failed', n: 0, error });
@@ -109,10 +111,11 @@ export class TranscriptSearch implements TranscriptSource {
     return { stop: stopAll };
   }
 
-  /** The worker's hits, deduped against stored items, mapped to listed sessions, and split by removed (spec 5.3, 5.8). */
+  /** The worker's hits, deduped against stored items, mapped to the sessions listed on their machine, and split by removed (spec 5.3, 5.8). */
   private place(msg: FromWorker, f: SearchFilters): { hits: SearchHit[]; removedHits: number } {
     const stored = this.deps.repo.existingIds([...new Set(msg.hits.filter((h) => h.role === 'claude' || h.role === 'you').map((h) => h.uuid))]);
-    const sessions = new Map(this.deps.sessions().map((s) => [s.id, s]));
+    // A session id is its file's name, so the same id can be listed on two machines: a hit keeps to its own.
+    const sessions = new Map(this.deps.sessions().filter((s) => s.machine === msg.machine).map((s) => [s.id, s]));
     const hits: SearchHit[] = [];
     let removedHits = 0;
     for (const h of msg.hits) {
