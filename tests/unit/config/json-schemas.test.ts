@@ -16,21 +16,14 @@ const RES = path.resolve(import.meta.dirname, '../../../resources/schemas');
 
 /** Every built-in command, search included: the shipped schema lists them all. */
 function allCommands() {
-  const before = process.env.SWITCHBOARD_SEARCH;
-  process.env.SWITCHBOARD_SEARCH = '1';
-  try {
-    const reg = new CommandRegistry(() => {});
-    registerBuiltins(reg, {} as CoreApi, { focusWindow() {}, toWindow() {} });
-    registerClaudeCommands(reg);
-    registerHomeCommands(reg);
-    // Core's own (core.ts), registered with handlers that need a running Core.
-    reg.register({ id: 'app.installCommand', title: 'App: Install the switchboard Command', category: 'App', runsIn: 'main' });
-    reg.register({ id: 'app.uninstallCommand', title: 'App: Uninstall the switchboard Command', category: 'App', runsIn: 'main' });
-    return reg.list();
-  } finally {
-    if (before === undefined) delete process.env.SWITCHBOARD_SEARCH;
-    else process.env.SWITCHBOARD_SEARCH = before;
-  }
+  const reg = new CommandRegistry(() => {});
+  registerBuiltins(reg, {} as CoreApi, { focusWindow() {}, toWindow() {} });
+  registerClaudeCommands(reg);
+  registerHomeCommands(reg);
+  // Core's own (core.ts), registered with handlers that need a running Core.
+  reg.register({ id: 'app.installCommand', title: 'App: Install the switchboard Command', category: 'App', runsIn: 'main' });
+  reg.register({ id: 'app.uninstallCommand', title: 'App: Uninstall the switchboard Command', category: 'App', runsIn: 'main' });
+  return reg.list();
 }
 
 describe('settingsJsonSchema', () => {

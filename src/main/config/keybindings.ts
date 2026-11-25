@@ -5,7 +5,6 @@ import path from 'node:path';
 import type { ConfigProblem, Keybinding } from '../../shared/types';
 import { CLAUDE_KEYBINDINGS } from '../commands/claude';
 import { HOME_KEYBINDINGS } from '../commands/home';
-import { searchEnabled } from '../search';
 import { appendToArray, parseJsonc } from './jsonc';
 
 /** Search (search spec 5.10): ⌘⇧F even while typing; ⌘G and ⇧⌘G only while a find state is on screen. ⌘F stays free. */
@@ -30,7 +29,7 @@ export const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: 'cmd+down', command: 'asks.next', when: '!textInputFocus' },
   ...HOME_KEYBINDINGS, // ⌘1 to ⌘3 (home feed spec 5.7)
   ...CLAUDE_KEYBINDINGS,
-  ...(searchEnabled() ? SEARCH_KEYBINDINGS : [])
+  ...SEARCH_KEYBINDINGS
 ];
 
 const KEPT = 'Your last saved keyboard shortcuts are still in use.';

@@ -201,7 +201,4 @@ function build(): void {
   paintField();
 }
 
-// Only with search switched on (ruling R4): main shows no field until the search.* commands are registered.
-void window.inbox.listCommands().then((cmds) => {
-  if (cmds.some((c) => c.id === 'search.open')) build();
-}).catch(console.error);
+build();

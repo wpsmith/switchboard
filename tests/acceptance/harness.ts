@@ -256,7 +256,6 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     SWITCHBOARD_CLAUDE_SETTINGS: claudeSettings,
     SWITCHBOARD_CLASSIFIER: 'off',            // never the real model (Ruling 11)
     SWITCHBOARD_BACKGROUND: '1',              // never take focus from the user's apps
-    SWITCHBOARD_SEARCH: '1',                  // search's dark launch (src/main/search/index.ts)
     // Claude settings editor: paths that don't exist, so no real managed, Desktop or MCP file is ever listed.
     SWITCHBOARD_CLAUDE_MANAGED: path.join(root, 'absent', 'managed-settings.json'),
     SWITCHBOARD_DESKTOP_CONFIG_LIBRARY: path.join(root, 'absent', 'configLibrary'),

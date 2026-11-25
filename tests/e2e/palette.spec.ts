@@ -26,11 +26,9 @@ const CLI = path.resolve(import.meta.dirname, '../../out/cli/switchboard.js');
 /** Runs the built `switchboard` command against this app's socket (plan Task 7). */
 const fromCli = (...argv: string[]) => promisify(execFile)(process.execPath, [CLI, ...argv], { env: { ...process.env, SWITCHBOARD_DATA_DIR: f.dataDir }, timeout: 20_000 });
 
-// A test tagged @messages runs on messagesFixture(); one tagged @search-off, without search (rule R4).
+// A test tagged @messages runs on messagesFixture().
 test.beforeEach(async ({}, info) => {
-  f = await (info.tags.includes('@messages') ? launchFake(messagesFixture())
-    : info.tags.includes('@search-off') ? launchFake(FIXTURE, [], { SWITCHBOARD_SEARCH: '0' })
-    : launchFake());
+  f = await (info.tags.includes('@messages') ? launchFake(messagesFixture()) : launchFake());
   await expect(f.window.locator('.head .name')).not.toBeEmpty();
 });
 test.afterEach(async () => f?.close());
@@ -321,12 +319,12 @@ test('% tokens go over the shared filters: they carry over, and deleting a token
   await expect.poll(lastFilters).toMatchObject({ since: '7d', machine: 'all' });
 });
 
-test('quick open placeholder mentions % when search is available', async () => {
+test('quick open placeholder mentions %', async () => {
   await f.window.keyboard.press('Meta+P');
   await expect(field()).toHaveAttribute('placeholder', 'Search agents by name, or start with % to search messages');
 });
 
-test('quick open no-match mentions % when search is available', async () => {
+test('quick open no-match mentions %', async () => {
   await f.window.keyboard.press('Meta+P');
   await f.window.keyboard.type('xyznonexistent');
   await expect(palette().locator('.none')).toHaveText('No matching agents. Type % to search messages, > for commands.');
@@ -339,13 +337,4 @@ test('% alone shows the tips, and words that match nothing say so', async () => 
   await field().fill('% xyzzyplugh');
   await expect(palette().locator('.none')).toHaveText('No matches for “xyzzyplugh”');
   await expect(rows()).toHaveCount(0);
-});
-
-test('without search (its dark launch), % is not a mode and the copy stays as it was', { tag: '@search-off' }, async () => {
-  await f.window.keyboard.press('Meta+P');
-  await expect(field()).toHaveAttribute('placeholder', 'Search agents by name');
-  await field().fill('% migration');
-  await expect(field()).toHaveAttribute('aria-label', 'Type an agent name');
-  await expect(palette().locator('.none')).toHaveText('No matching agents. Type > for commands.');
-  expect(await callsOf('search')).toEqual([]);
 });
