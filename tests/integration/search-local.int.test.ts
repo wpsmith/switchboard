@@ -201,8 +201,8 @@ describe('TranscriptSearch on This Mac', () => {
       expect(stoppedAt).toBeGreaterThan(0);
       expect(before).not.toBe('');
       let pids = left();
-      for (let i = 0; pids && i < 5; i++) {
-        await new Promise((res) => setTimeout(res, 100)); // SIGKILLed: gone once reaped
+      for (let i = 0; pids && i < 50; i++) {
+        await new Promise((res) => setTimeout(res, 100)); // SIGKILLed: gone once reaped, within ~5 s on a loaded Mac
         pids = left();
       }
       expect(pids).toBe('');

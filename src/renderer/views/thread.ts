@@ -27,7 +27,7 @@ let marked: string | null = null; // the find key the marks were drawn for; null
  * Scrolls to this message in that session and highlights it once the thread shows it (a to-do row's click, prototype
  * marker 6; a search hit), paging back as pageTarget says. Dropped when found, gone, or another session is drawn.
  */
-export const flashAt = (t: Target): void => {
+export const flashAt = (t: Target | null): void => {
   flash = t;
 };
 
