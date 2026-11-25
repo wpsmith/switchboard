@@ -2,6 +2,16 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.49.0] - 2026-11-25
+
+### Added
+
+- **search:** Transcript results, machine progress and transcript cards
+
+### Fixed
+
+- **search:** Streamed results keep scroll and focus, no early no-match, failed chip test, load-tolerant search specs
+
 ## [0.48.0] - 2026-11-25
 
 ### Fixed
