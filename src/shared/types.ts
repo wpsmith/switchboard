@@ -150,9 +150,10 @@ export interface Settings {
     /**
      * 'ollama': a local model through Ollama's Anthropic-compatible API (spec 6.4.1, Task G1). 'gateway': an
      * OpenAI-compatible server (`{baseUrl}/chat/completions`). 'anthropic' is the Anthropic API, coming soon: until it
-     * comes, it means rules only.
+     * comes, it means rules only. Unset in settings.json, it's chosen automatically by what's available
+     * (asks/auto-provider.ts); the Snapshot and the classifier always get the one in force.
      */
-    provider: 'ollama' | 'bedrock' | 'gateway' | 'anthropic' | 'off';
+    provider?: 'ollama' | 'bedrock' | 'gateway' | 'anthropic' | 'off';
     region?: string;
     profile?: string;
     /** The OpenAI-compatible gateway's base URL, http or https, such as `https://gateway.example.com/v1`. */
@@ -220,6 +221,8 @@ export interface Snapshot {
   reviews: Review[];
   settings: Settings;
   classifierStatus: 'model' | 'rules-only';
+  /** Why the provider in force was chosen automatically (no classifier.provider in settings.json), e.g. "Ollama is installed". */
+  classifierAuto?: string;
   /** Which API keys are saved (spec 6.4.1). Never the keys themselves: they stay in main. */
   secrets?: Record<SecretName, boolean>;
   /** How Bedrock signs in, while it's the provider. */
@@ -340,3 +343,16 @@ export interface HookMessage {
   };
   tty: string | null;
 }
+
+/** A hook in a Claude settings file that looks like a notification script (spec 6.9, hooks/notify-hooks.ts). */
+export interface NotifyHook {
+  id: string;
+  path: string;
+  /** How the screen names the file, e.g. `~/.claude/settings.json` or `api-7a: .claude/settings.local.json`. */
+  file: string;
+  event: string;
+  command: string;
+  /** What in the command matched, in words: `terminal-notifier`, `afplay (plays a sound)`. */
+  matched: string;
+}
+

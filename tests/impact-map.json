@@ -89,7 +89,7 @@
       "accept": ["tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts", "tests/acceptance/home-feed.accept.spec.ts", "tests/acceptance/harness.accept.spec.ts"]
     },
     {
-      "files": ["src/renderer/views/ask-detection.ts", "src/main/models/**"],
+      "files": ["src/renderer/views/ask-detection.ts", "src/main/models/**", "src/main/asks/auto-provider.ts"],
       "e2e": ["tests/e2e/ask-detection.spec.ts", "tests/e2e/core-ui.spec.ts", "tests/e2e/settings-modal.spec.ts"]
     },
     {

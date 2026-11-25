@@ -39,7 +39,8 @@ describe('settingsJsonSchema', () => {
 
   test('each property has its JSON type, description, enum and default', () => {
     expect(s.properties['notify.soundsOn']).toMatchObject({ type: 'boolean', default: true, description: 'Play sounds.' });
-    expect(s.properties['classifier.provider']).toMatchObject({ type: 'string', enum: ['ollama', 'bedrock', 'gateway', 'anthropic', 'off'], default: 'ollama' });
+    expect(s.properties['classifier.provider']).toMatchObject({ type: 'string', enum: ['ollama', 'gateway', 'bedrock', 'anthropic', 'off'] });
+    expect(s.properties['classifier.provider']).not.toHaveProperty('default'); // unset: chosen by what's available
     expect(s.properties['notify.reminderEveryMin']).toMatchObject({ type: 'number', enum: [15, 30, 60] });
     expect(s.properties.retentionDays).toMatchObject({ type: 'number', default: 365 });
     expect(s.properties.hosts).toMatchObject({ type: 'object', additionalProperties: { type: 'boolean' } });

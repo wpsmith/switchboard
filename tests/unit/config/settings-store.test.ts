@@ -279,7 +279,7 @@ describe('movePreferences', () => {
     movePreferences(fresh, s2, path.join(dir, 'backup-new.json'));
     expect(fs.existsSync(file)).toBe(false);
     expect(fs.existsSync(path.join(dir, 'backup-new.json'))).toBe(false);
-    expect(s2.get().classifier).toEqual({ provider: 'ollama' });
+    expect(s2.get().classifier).toEqual({}); // no provider: chosen by what's available (asks/auto-provider.ts)
     expect(fresh.settings()).toEqual({ preferencesMoved: true });
   });
 

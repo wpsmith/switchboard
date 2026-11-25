@@ -26,7 +26,11 @@ const EFFECT_TESTS: Record<string, string[]> = {
   'notify.quiet.to': ['tests/unit/notify/policy.test.ts :: notify.quiet.from and notify.quiet.to set the window'],
   'notify.soundsOn': ['tests/unit/notify/panels.test.ts :: sounds off (the menu bar switch) keeps the panel and drops the sound', 'tests/unit/tray.test.ts :: Mute sounds is a checkbox'],
   retentionDays: ['tests/unit/core.test.ts :: a changed retentionDays is the one the next prune uses'],
-  'classifier.provider': ['tests/unit/asks/classifier.test.ts :: reads the settings on each call, so a new provider or model applies at once'],
+  'classifier.provider': [
+    'tests/unit/asks/classifier.test.ts :: reads the settings on each call, so a new provider or model applies at once',
+    'tests/unit/asks/auto-provider.test.ts :: fills in the picked provider only when none is set',
+    'tests/unit/core.test.ts :: the automatic provider fills in an unset one'
+  ],
   'classifier.region': ['tests/unit/asks/classifier.test.ts :: falls back to Settings.classifier, then us-west-2'],
   'classifier.profile': ['tests/unit/asks/classifier.test.ts :: falls back to Settings.classifier, then us-west-2', 'tests/unit/asks/classifier.test.ts :: a saved key wins over any profile'],
   'classifier.baseUrl': ['tests/unit/asks/classifier.test.ts :: the gateway client goes to the base URL'],

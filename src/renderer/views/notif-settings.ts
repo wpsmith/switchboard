@@ -12,7 +12,7 @@ const TYPES: { id: NotifyEvent; label: string; hint: string }[] = [
   { id: 'reminder', label: 'Reminders for unanswered asks', hint: 'Repeats while an ask waits. See Reminders below.' },
   { id: 'failed', label: 'A workflow or agent failed', hint: 'Including an agent that ran out of retries. Stays on screen until you act.' },
   { id: 'machine', label: 'A machine went offline or needs sign-in', hint: '' },
-  { id: 'turn-finished', label: 'A session finished its turn', hint: 'What your notify.sh pop-up panels showed. Noisy, so badge only by default.' }
+  { id: 'turn-finished', label: 'A session finished its turn', hint: 'Every time a session stops. Noisy, so badge only by default.' }
 ];
 // Spec 6.9: "panel and sound, panel, badge only, or off" (the prototype's banners are panels here).
 const DELIVERY: [Delivery, string][] = [

@@ -18,6 +18,7 @@ import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
 import type { ClassifyFn, CommandRunner, Delivery, RunResult, Session } from '../../src/shared/types';
 import { tempSettings } from '../helpers/settings';
 import { Secrets } from '../../src/main/config/secrets';
+import type { AutoPick } from '../../src/main/asks/auto-provider';
 import { Search } from '../../src/main/search';
 import { DEFAULT_FILTERS } from '../../src/shared/search';
 
@@ -106,7 +107,7 @@ interface World {
 let w: World;
 let tmp: string;
 
-function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } = {}): World {
+function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb>; auto?: AutoPick } = {}): World {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-'));
   const projectsDir = path.join(tmp, 'projects');
   const transcriptOf = (sid: string) => path.join(projectsDir, '-private-tmp-pa-fx', `${sid}.jsonl`);
@@ -174,6 +175,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb> } 
     pageTitle: async () => null,
     appInstalled: (app) => (app === 'iterm' ? iterm.installed : !!iterm.ghostty),
     // MOCK: base64 stands in for safeStorage (the Keychain), which only runs inside Electron.
+    ...(opts.auto && { classifierAuto: () => opts.auto }),
     secrets: new Secrets(path.join(tmp, 'secrets.json'), { available: () => true, encrypt: (v) => Buffer.from(Buffer.from(v).toString('base64')), decrypt: (b) => Buffer.from(b.toString(), 'base64').toString() })
   });
   const notes: NotifyRequest[] = [];
@@ -607,7 +609,7 @@ describe('Core', () => {
     const s = w.core.snapshot();
     expect(s.settings.notify.soundsOn).toBe(false);
     expect(s.settings.hooksOffered).toBe(true);
-    expect(s.settings.classifier).toEqual({ provider: 'ollama', setupDismissed: true });
+    expect(s.settings.classifier).toEqual({ setupDismissed: true }); // no provider named, and no automatic choice in this world
     expect(s.settings).not.toHaveProperty('preferencesMoved');
     expect(s.configProblems).toEqual([]);
 
@@ -618,6 +620,20 @@ describe('Core', () => {
     expect(w.repo.settings().imported).toBe(true);
     expect(w.core.snapshot().settings.notify.soundsOn).toBe(false);
     expect(w.core.snapshot().configProblems[0].message).toMatch(/^settings\.json has an error on line 1/);
+  });
+
+  // Spec 6.4.1: with no provider in settings.json, the automatic choice is in force and the Snapshot says why;
+  // a provider the user picked is never replaced.
+  test('the automatic provider fills in an unset one, with its reason, and never an explicit choice', async () => {
+    await w.core.stop();
+    w = makeWorld({ auto: { provider: 'gateway', why: 'an OpenAI-compatible gateway is set up' } });
+    const c = w.core;
+    expect(c.snapshot().settings.classifier.provider).toBe('gateway');
+    expect(c.snapshot().classifierAuto).toBe('an OpenAI-compatible gateway is set up');
+    await c.api.updateSettings({ classifier: { provider: 'off' } });
+    expect(c.snapshot().settings.classifier.provider).toBe('off');
+    expect(c.snapshot().classifierAuto).toBeUndefined();
+    expect(JSON.parse(fs.readFileSync(path.join(tmp, 'User', 'settings.json'), 'utf8'))['classifier.provider']).toBe('off');
   });
 
   // Spec 6.4.1: API keys go to Secrets, never settings.json; the Snapshot says only which are saved.

@@ -56,6 +56,7 @@ import { openTunnel } from './machines/tunnel';
 import { composeMessage, copyToRemote, saveAttachments } from './send/attachments';
 import type { LocalModels } from './models/setup';
 import type { Secrets } from './config/secrets';
+import { withProvider, type AutoPick } from './asks/auto-provider';
 import { Search } from './search';
 import { TranscriptSearch } from './search/transcripts';
 
@@ -78,10 +79,12 @@ export interface CoreDeps {
   classifier: { status(): Snapshot['classifierStatus']; model?(): string | null; auth?(): Snapshot['bedrockAuth'] };
   /** API keys (spec 6.4.1), kept with safeStorage; main passes them, tests may leave them out (none can be saved). */
   secrets?: Pick<Secrets, 'set' | 'clear' | 'list'>;
+  /** The provider in force while settings.json names none (spec 6.4.1), and why; tests may leave it out. */
+  classifierAuto?: () => AutoPick | undefined;
   pollMs: number;
   now(): number;
   projectsDir: string;
-  /** Replacing notify.sh in Claude's settings.json; main passes it, tests may leave it out. */
+  /** Installing Switchboard's hook in Claude's settings.json, and the other notification hooks; main passes it, tests may leave it out. */
   hookSetup?: HookSetup;
   /** Retry delays for an offline remote machine (spec 6.8); tests shorten them. */
   backoffMs?: number[];
@@ -365,7 +368,7 @@ export class Core {
         }
         return r.hash;
       },
-      ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply') })
+      ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply'), hookScan: async () => [], hookFix: notYet('hookFix') })
     };
     deps.updates?.onChange(() => this.changed());
     deps.models?.onChange(() => this.changed());
@@ -528,7 +531,8 @@ export class Core {
   /** The preferences, with the app state the database keeps. */
   private settings(): Settings {
     const { preferencesMoved: _, ...state } = this.deps.repo.settings();
-    return deepMerge(this.deps.settings.get(), state);
+    const s = deepMerge(this.deps.settings.get(), state);
+    return { ...s, classifier: withProvider(s.classifier, this.deps.classifierAuto?.()) };
   }
 
   snapshot(): Snapshot {
@@ -542,6 +546,7 @@ export class Core {
     const modelSetup = this.deps.models?.view();
     const classifierModel = this.deps.classifier.model?.();
     const bedrockAuth = this.deps.classifier.auth?.();
+    const auto = this.deps.settings.get().classifier.provider ? undefined : this.deps.classifierAuto?.();
 
     return {
       ...(this.importing && { importing: this.importing }),
@@ -560,6 +565,7 @@ export class Core {
       classifierStatus: this.modelReady() ? 'model' : 'rules-only',
       ...(classifierModel && { classifierModel }),
       ...(bedrockAuth && { bedrockAuth }),
+      ...(auto && { classifierAuto: auto.why }),
       ...(this.deps.secrets && { secrets: this.deps.secrets.list() }),
       ...(modelSetup && { modelSetup }),
       ...this.deps.updates?.state()

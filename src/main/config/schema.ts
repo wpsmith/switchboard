@@ -64,9 +64,10 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('notify.soundsOn', 'boolean', 'Notifications', 'Play sounds.'),
   spec('retentionDays', 'number', 'Storage', 'Days to keep the threads of inactive sessions. Checked at launch and once a day.'),
   // 'anthropic' (the Anthropic API) is coming soon: it stays valid so a file naming it reads cleanly, and means rules only.
-  spec('classifier.provider', 'enum', 'Model settings', 'Which model reads agent messages for questions: ollama, bedrock, gateway (OpenAI-compatible) or off.', [
-    ['ollama', 'A local model through Ollama (classifier.model).'], ['bedrock', 'Claude on Amazon Bedrock (classifier.region, classifier.profile or a saved key).'],
-    ['gateway', 'An OpenAI-compatible server (classifier.baseUrl, classifier.gatewayModel).'], ['anthropic', `The Anthropic API. ${SOON}`],
+  // Unset by default: chosen by what's available (asks/auto-provider.ts), and any choice is written to the file.
+  spec('classifier.provider', 'enum', 'Model settings', 'Which model reads agent messages for questions. Unset, the first available of ollama, gateway and bedrock, else off.', [
+    ['ollama', 'A local model through Ollama (classifier.model).'], ['gateway', 'An OpenAI-compatible server (classifier.baseUrl, classifier.gatewayModel).'],
+    ['bedrock', 'Claude on Amazon Bedrock (classifier.region, classifier.profile or a saved key).'], ['anthropic', `The Anthropic API. ${SOON}`],
     ['off', 'No model: rules alone find questions.']
   ]),
   spec('classifier.region', 'string', 'Model settings', "The AWS region for Bedrock, when Claude Code's settings.json env sets no AWS_REGION; unset is us-west-2."),

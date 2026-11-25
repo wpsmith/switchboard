@@ -1208,3 +1208,9 @@ dialog.smodal::backdrop { background: var(--backdrop); }
 .srch .pfoot { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--line); padding: 6px 12px; font-size: 11.5px; color: var(--ink-3); }
 .srch .pfoot .sp { flex: 1; }
 /* end search */
+
+/* Settings → Claude Code hook: the other notification hooks, one card each. */
+.hooks .nhook { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; display: grid; gap: 6px; max-width: 760px; }
+.hooks .nhw { font-size: 12.5px; color: var(--ink-2); }
+.hooks .nhook .line { justify-content: space-between; margin: 0; }
+.hooks .nhook .macts { display: flex; gap: 6px; }

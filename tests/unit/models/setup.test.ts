@@ -31,10 +31,11 @@ async function ollama(have: string[]) {
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, finish };
 }
 
-function make(url: string, cfg: Settings['classifier']) {
+function make(url: string, cfg: Settings['classifier'], probeAlways?: () => boolean) {
   const ran: string[][] = [];
   const m = new LocalModels({
     cfg: () => cfg,
+    probeAlways,
     save: (model) => (cfg = { ...cfg, model }),
     run: async (argv) => (ran.push(argv), { code: 0, stdout: '', stderr: '' }),
     ollamaUrl: url,
@@ -57,6 +58,20 @@ describe('LocalModels', () => {
     await m.check();
     expect(m.view()).toBeUndefined();
     expect(m.rulesOnly()).toBe(false);
+  });
+
+  // Spec 6.4.1: while the provider is chosen automatically, Ollama is checked whatever is in force, as it comes first.
+  it('with probeAlways, checks Ollama under another provider and says what it found, but shows no setup', async () => {
+    const { url } = await ollama(['qwen3:latest']);
+    const auto = make(url, { provider: 'off' }, () => true).m;
+    expect(auto.probed()).toBeNull();
+    await auto.check();
+    expect(auto.probed()).toBe('no-model');
+    expect(auto.view()).toBeUndefined();
+    expect(auto.rulesOnly()).toBe(false);
+    const chosen = make(url, { provider: 'off' }, () => false).m;
+    await chosen.check();
+    expect(chosen.probed()).toBeNull(); // an explicit choice: Ollama isn't checked
   });
 
   it('is rules only until the local model is ready', async () => {

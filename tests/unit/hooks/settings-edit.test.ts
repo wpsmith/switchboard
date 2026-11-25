@@ -12,17 +12,19 @@ describe('planHookEdit with real nested shape', () => {
   );
   const hookCmd = '/usr/local/bin/switchboard-hook';
 
-  it('removes notify.sh entries and adds switchboard-hook entries in nested groups', () => {
+  it('adds switchboard-hook entries in groups of their own, and leaves every other hook (a notify script too) for Settings to offer', () => {
     const result = planHookEdit(fixtureContent, hookCmd);
+    const original = JSON.parse(fixtureContent);
 
-    expect(result.removed).toBe(2);
+    expect(result.removed).toBe(0);
     expect(result.added).toBe(2);
 
     const parsed = JSON.parse(result.after);
 
-    // Stop should have one group with the switchboard-hook
-    expect(parsed.hooks.Stop).toHaveLength(1);
-    expect(parsed.hooks.Stop[0]).toEqual({
+    // Stop keeps the notify script's group and gains one with the switchboard-hook
+    expect(parsed.hooks.Stop).toHaveLength(2);
+    expect(parsed.hooks.Stop[0]).toEqual(original.hooks.Stop[0]);
+    expect(parsed.hooks.Stop[1]).toEqual({
       hooks: [{
         type: 'command',
         command: `${hookCmd} stop`,
@@ -30,9 +32,8 @@ describe('planHookEdit with real nested shape', () => {
       }]
     });
 
-    // Notification should have one group with the switchboard-hook
-    expect(parsed.hooks.Notification).toHaveLength(1);
-    expect(parsed.hooks.Notification[0]).toEqual({
+    expect(parsed.hooks.Notification).toHaveLength(2);
+    expect(parsed.hooks.Notification[1]).toEqual({
       hooks: [{
         type: 'command',
         command: `${hookCmd} notification`,
@@ -57,7 +58,7 @@ describe('planHookEdit with real nested shape', () => {
     expect(parsed.statusLine).toEqual(original.statusLine);
   });
 
-  it('preserves non-notify.sh hooks in a Stop group that also contains notify.sh', () => {
+  it('leaves a group with a notify script and another hook as it is', () => {
     const mixedContent = JSON.stringify({
       hooks: {
         Stop: [
@@ -77,18 +78,10 @@ describe('planHookEdit with real nested shape', () => {
     const result = planHookEdit(mixedContent, hookCmd);
     const parsed = JSON.parse(result.after);
 
-    expect(result.removed).toBe(2);
+    expect(result.removed).toBe(0);
     expect(result.added).toBe(2);
-
-    // Stop should have one group with both other-hook and switchboard-hook
-    expect(parsed.hooks.Stop).toHaveLength(1);
-    expect(parsed.hooks.Stop[0].hooks).toHaveLength(2);
-
-    const otherHook = parsed.hooks.Stop[0].hooks.find((h: any) => h.command === 'other-hook');
-    expect(otherHook).toBeDefined();
-
-    const switchboardHook = parsed.hooks.Stop[0].hooks.find((h: any) => h.command.includes('switchboard-hook'));
-    expect(switchboardHook).toBeDefined();
+    expect(parsed.hooks.Stop[0]).toEqual(JSON.parse(mixedContent).hooks.Stop[0]);
+    expect(parsed.hooks.Stop[1].hooks[0].command).toBe(`${hookCmd} stop`);
   });
 
   it('is idempotent when run a second time', () => {
@@ -123,10 +116,10 @@ describe('planHookEdit with real nested shape', () => {
     });
   });
 
-  it('includes a diff', () => {
+  it('includes a diff of what it adds', () => {
     const result = planHookEdit(fixtureContent, hookCmd);
     expect(result.diff).toBeTruthy();
-    expect(result.diff).toContain('notify.sh');
+    expect(result.diff).not.toContain('notify');
     expect(result.diff).toContain('switchboard-hook');
   });
 });
@@ -217,7 +210,7 @@ describe('planHookEdit recognises any Switchboard entry by switchboard-hook.js (
     expect(r).toMatchObject({ removed: 0, added: 0, update: false, after: before + '\n' });
   });
 
-  it('a notify.sh swap alone is no update', () => {
+  it('adding the hook beside a notify script is no update', () => {
     const r = planHookEdit(settings([{ type: 'command', command: 'bash "$HOME/.claude/hooks/notify.sh" stop', timeout: 10 }], []), NEW);
     expect(r.update).toBe(false);
   });
@@ -229,7 +222,7 @@ describe('planHookEdit recognises any Switchboard entry by switchboard-hook.js (
     expect(JSON.parse(r.after).hooks.Stop[0].hooks[0]).toEqual({ type: 'prompt', prompt: 'Check the work' });
   });
 
-  it('adds hooks when there is no notify.sh and no hooks key', () => {
+  it('adds hooks when there is no hooks key', () => {
     const noHooksContent = JSON.stringify({
       some: 'setting',
       other: 'value'

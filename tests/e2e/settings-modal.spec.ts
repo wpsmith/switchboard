@@ -124,7 +124,7 @@ test('Model settings: one Model dropdown, four providers to pick, five coming so
   const model = ui.getByRole('combobox', { name: 'Model', exact: true });
   await expect(model).toHaveValue('off');
   await expect(ui.locator('.provs .hint')).toHaveText('Rules only.'); // the chosen one's description
-  await expect(model.locator('> option')).toHaveText(['Local model (Ollama)', 'Amazon Bedrock', 'OpenAI-compatible gateway', 'Off']);
+  await expect(model.locator('> option')).toHaveText(['Local model (Ollama)', 'OpenAI-compatible gateway', 'Amazon Bedrock', 'Off']);
   for (const o of await model.locator('> option').all()) await expect(o).toBeEnabled();
   const soon = model.locator('optgroup[label="Coming soon"] option');
   await expect(soon).toHaveText(['Anthropic subscription', 'Anthropic API', 'OpenAI', 'xAI Grok', 'Google Gemini']);
@@ -138,6 +138,18 @@ test('Model settings: one Model dropdown, four providers to pick, five coming so
   await expect(ui.locator('.provs .hint')).toHaveText('Any server with a /chat/completions endpoint, such as LiteLLM, vLLM or LM Studio.');
   await expect(ui.getByRole('textbox', { name: 'Base URL' })).toBeVisible();
   await expect(model).toBeFocused();
+});
+
+test('a provider chosen automatically says why, and Keep this choice writes it', async () => {
+  f = await launchFake(fixture({ provider: 'ollama' }, { classifierAuto: 'Ollama is installed, with no model yet' }));
+  const w = f.window;
+  await openSettings(w, 'Model settings');
+  const ui = modal(w).locator('.asks-ui');
+  await expect(ui.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('ollama');
+  await expect(ui.locator('.provs .auto')).toContainText('Chosen automatically: Ollama is installed, with no model yet.');
+  await ui.getByRole('button', { name: 'Keep this choice' }).click();
+  await expect.poll(() => fakeCalls(w)).toContainEqual({ method: 'updateSettings', args: [{ classifier: { provider: 'ollama' } }] });
+  await expect(ui.locator('.provs .auto')).toHaveCount(0);
 });
 
 test("someone on the Anthropic API sees it's coming soon, and rules only", async () => {

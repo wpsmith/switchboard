@@ -108,7 +108,7 @@ export class FakeCore {
     threads: Record<string, ThreadItem[]> = {},
     sendResult: SendResult = { ok: true, receipt: 'Typed by FakeCore' },
     folders: Record<string, string[]> = {},
-    hooks: HookSetup = { hookPlan: async () => ({ needed: false, diff: '', settingsPath: '' }), hookApply: async () => ({ backupPath: '' }) },
+    hooks: HookSetup = { hookPlan: async () => ({ needed: false, diff: '', settingsPath: '' }), hookApply: async () => ({ backupPath: '' }), hookScan: async () => [], hookFix: async () => ({ receipts: [] }) },
     checks: Record<MachineId, MachineState> = {},
     models: { setups?: ModelSetup[]; hfModels?: HfModel[]; quants?: Record<string, string[]> } = {},
     claudeFiles: string[] = [],
@@ -272,7 +272,7 @@ export class FakeCore {
         const machines = this.snap.machines.map((m) => (m.id === 'local' ? m : { ...m, enabled: settings.hosts[m.id] ?? m.enabled }));
         const n = patch.cli?.shortName, what = typeof n === 'string' ? cliConflicts[n] : undefined;
         const cli = patch.cli && 'shortName' in patch.cli ? { cliNote: what ? { text: `\`${n}\` is already ${what}`, undo: false } : undefined } : {};
-        this.snap = { ...this.snap, settings, machines, ...cli };
+        this.snap = { ...this.snap, settings, machines, ...cli, ...(patch.classifier?.provider && { classifierAuto: undefined }) }; // a choice, as Core: no longer automatic
         this.emitter.emit('snapshot', this.snap);
       },
       onSnapshot: (cb) => {

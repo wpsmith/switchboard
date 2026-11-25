@@ -162,7 +162,7 @@ An ask is anything that is waiting on the user. The kinds:
    - **Local model (the user, 2026-11-21):** Ollama's Anthropic-compatible API at `http://127.0.0.1:11434`. Nothing leaves the Mac.
      - **Choosing a model:** Settings has a model picker. It lists the models Ollama already has, and searches Hugging Face for GGUF models (the public `huggingface.co/api/models` search, no account). Choosing one pulls it through Ollama (`hf.co/<owner>/<repo>[:<quant>]`), showing progress, and makes it the model.
      - **Don't assume Ollama:** on first launch, and whenever no model is set up, the app shows a setup card. It checks in order and says what's missing: Ollama installed (link to ollama.com/download), Ollama running ("Open Ollama"), and a model pulled (the picker, with the recommended model first). Until then, ask detection is rules only, and the app says so. The app never installs Ollama itself.
-     - **Defaults:** new installs use the local provider. An existing settings file keeps its provider.
+     - **Defaults (the user, 2026-11-25):** with no `classifier.provider` in settings.json, the provider in force is the first available of: the local model, when Ollama is installed and answering (with no model yet, the setup card shows); the OpenAI-compatible gateway, when it has a URL and a model; Bedrock, when there's a saved key or an AWS profile; else off. Model settings lists them in that order and says "Chosen automatically: …" with why, with **Keep this choice** to write it. Any choice the user makes is written to settings.json and never replaced; Reset in All settings goes back to the automatic one. An existing settings file keeps its provider.
      - **Recommended model:** chosen by scoring candidates against Haiku on the hand-labelled corpus (`tests/fixtures/agent-messages-corpus.json`). It must have recall within 0.02 of Haiku's, a flag rate no more than 3 points higher, and a median call under 2 s on Apple silicon. The comparison is recorded in `docs/spikes/`.
 4. **Privacy:** the text of agent messages is sent to that provider. The user's own messages and tool output are never sent.
 5. **If the model can't be reached** or returns an error, the rules' answer stands, and the app shows "Model settings: rules only". Nothing is held back while waiting for the model; a model "yes" can raise an ask a moment later.
@@ -226,7 +226,7 @@ A false alarm costs one click ("Mark handled"). A missed ask is the failure this
 - **The signed-out ask is actionable** (the user, 2026-11-20). Clicking it, or its "Sign in to AWS" button, opens that confirmation. It also has an **"I've signed in"** button for when he signed in another way. That button checks the machine at once, and if it now connects, the ask closes and the session list refreshes. If it's still signed out, it says so in the ask.
 - **Remote sessions** work like local ones: list sessions, read transcripts, send to panes, start sessions, run `lavish-axi`. Everything goes over the shared connection.
 
-### 6.9 Notifications (the app's own panels; they replace notify.sh)
+### 6.9 Notifications (the app's own panels)
 
 - **How they're shown:** the app's own floating panels, not macOS notifications. They sit bottom-right on the main display and stack, newest on top, like `notify.sh` today.
   - They don't take focus, and they show on every Space and over full-screen apps. In Electron: a frameless, transparent window of type `panel`, always on top, visible on all workspaces.
@@ -257,11 +257,12 @@ A false alarm costs one click ("Mark handled"). A missed ask is the failure this
   Each type can be set to panel and sound, panel, badge only, or off. A muted session is badge only. Quiet hours make everything badge only.
 - **macOS Focus** doesn't apply to the app's own panels. "Follow macOS Focus" stays in the design only if the builder finds a dependable way to read whether Focus is on (see risk 3). Otherwise it's dropped, and quiet hours remain.
 - **Detecting an update you asked for:** the user sent a message that asks for status ("update", "status", "where are you" and similar), and the next agent text reply arrives while he isn't looking at that session's thread. My call; easy to tune.
-- **Replacing notify.sh** (approved by the user):
-  - On first run, the app shows the planned change to `~/.claude/settings.json`, then makes it once he confirms, keeping a backup. It removes the `notify.sh` Stop and Notification entries and adds the app's own small hook command for both events.
+- **Installing Switchboard as a Claude Code hook** (approved by the user; made generic 2026-11-25), on Settings → Claude Code hook:
+  - On first run, the app shows the planned change to `~/.claude/settings.json`, then makes it once he confirms, keeping a backup. It adds the app's own small hook command for the Stop and Notification events, and leaves every other hook as it is.
+  - **Other notification hooks:** the screen also lists hooks in the Claude settings files the app knows (the user's, and each known project's `.claude/settings.json` and `.claude/settings.local.json`; managed files are read only) that look like notification scripts. The match is narrow, and the screen says what matched: a script named for notifying (`notify.sh`, `claude-notify`), `terminal-notifier`, `osascript … display notification`, `notify-send`, `alerter`, `ntfy`, Pushover, `afplay` or `say`. The word "notification" alone doesn't count, as hooks on that event pass it. Each has **Replace with Switchboard** (it goes, and Switchboard's hook is made sure of in the user's file; in that file, in the same write), **Remove** and **Keep** (hidden until the screen is opened again). Nothing changes without a click; each change backs the file up first and shows a receipt with the backup's path.
   - The hook passes each event to the running app, for example over a local socket. The event carries the session ID, the hook event name, its message, the environment variables that locate the terminal (`TMUX_PANE`, `ITERM_SESSION_ID`, `__CFBundleIdentifier`) and the controlling tty.
   - It skips headless runs, and it exits at once and silently if the app isn't running. Asks in transcripts are still caught when the app starts, and prompts on screen are found again.
-  - `notify.sh` itself is left on disk, unused.
+  - A script a hook ran is never deleted; only the hook entry goes.
 
 ### 6.10 Starting sessions
 
@@ -359,7 +360,7 @@ There's no Apple Developer ID, so Electron's built-in updater (Squirrel.Mac need
 2. **No Apple Developer ID.** It's a locally installed app only, so notifications are the app's own panels (6.9).
 3. **Blocked vs. went ahead:** yes, and "waiting" wording counts as blocked (6.4).
 4. **AWS sign-in:** always ask first, either to run the command or to have the user run it (6.8).
-5. **notify.sh:** replaced entirely by the app (4, 6.9).
+5. **Notification scripts:** the app's own hook and panels take over; other notification hooks are offered for replacing or removing (4, 6.9).
 6. **The `claude` shell function:** in place, in `~/.dotfiles/.autoload/.functions` (4).
 7. **Name:** Switchboard (the user, 2026-11-19). The app, window, data folder (`~/Library/Application Support/Switchboard/`), hook and test settings all use it. The doc and plan file names keep their original `agent-inbox` names.
 8. **Local model:** a local model through Ollama, any GGUF model from Hugging Face. New installs are walked through setting up Ollama and a model; a recommended model is chosen by scoring against Haiku (the user, 2026-11-21; 6.4.1).
