@@ -76,6 +76,22 @@ describe('MessageSearch', () => {
     expect(h.snippet.text.slice(a, b)).toBe('timeout');
   });
 
+  test('a match deep inside a ~1500-word message is still found, scored and marked', () => {
+    const { repo, search } = setup([session('api-7a')]);
+    const filler = Array.from({ length: 1500 }, (_, n) => ['the', 'worker', 'thread', 'and', 'retried'][n % 5]).join(' ');
+    // An early one-typo word (2), then the exact word near the end (3): the score is the exact word's.
+    repo.addItems([item('deep', 'api-7a', 'agent', NOW, `Saw a migratoin. ${filler} Then the migration lock held. ${filler.slice(0, 200)}`)]);
+    const [h] = search('migration lock').hits;
+    expect(h.score).toBe(6);
+    expect(h.snippet.before).toBe(false);
+    const marked = h.snippet.ranges.map(([a, b]) => h.snippet.text.slice(a, b));
+    expect(marked).toEqual(['migratoin']);
+    // Only the exact word deep in the text: found, and the snippet is around it.
+    const [d] = search('held').hits;
+    expect(d.snippet.before).toBe(true);
+    expect(d.snippet.ranges.map(([a, b]) => d.snippet.text.slice(a, b))).toEqual(['held']);
+  });
+
   describe('filters', () => {
     const sessions = [session('api-7a', 'local'), session('docs-91', 'build-box'), session('eval-12', 'gpu-box')];
     function seeded() {
@@ -304,7 +320,7 @@ describe('MessageSearch', () => {
     expect(r.hits.length).toBeGreaterThan(0);
   }, 120_000);
 
-  test.skipIf(!process.env.SB_PERF)('timing: 2000 candidate rows of ~200 words (logged, not asserted)', () => {
+  test.skipIf(!process.env.SB_PERF).each([200, 1500])('timing: 2000 candidate rows of ~%i words (logged, not asserted)', (length) => {
     const { repo, search } = setup([session('s0')]);
     const vocab = ['migration', 'deployment', 'configuration', 'environment', 'repository', 'authentication', 'performance',
       'the', 'and', 'with', 'before', 'after', 'lockfile', 'transaction', 'database', 'connection', 'timeout', 'retrying',
@@ -313,7 +329,7 @@ describe('MessageSearch', () => {
     const rnd = (k: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 16) % k;
     const items: ThreadItem[] = [];
     for (let n = 0; n < 2000; n++) {
-      const text = ['migration', 'lock', ...Array.from({ length: 198 }, () => vocab[rnd(vocab.length)])].join(' ');
+      const text = ['migration', 'lock', ...Array.from({ length: length - 2 }, () => vocab[rnd(vocab.length)])].join(' ');
       items.push(item(`i${n}`, 's0', 'agent', NOW - n * 1000, text));
     }
     repo.addItems(items);
@@ -327,6 +343,6 @@ describe('MessageSearch', () => {
       }
       return `${q}: ${best.toFixed(0)} ms (${hits} hits)`;
     };
-    console.info(`[search timing] 2000 rows x 200 words, best of 3: ${['migratoin lock', 'migration', 'deploymnet configuraiton'].map(time).join('; ')}`);
+    console.info(`[search timing] 2000 rows x ${length} words, best of 3: ${['migratoin lock', 'migration', 'deploymnet configuraiton'].map(time).join('; ')}`);
   }, 300_000);
 });

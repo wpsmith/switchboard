@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalize, queryWords, wordScore, matchText, snippet, parseTokens, withinOneEdit } from '../../../src/shared/search-match.js';
+import { normalize, queryWords, wordScore, matchText, matchSnippet, snippet, parseTokens, withinOneEdit } from '../../../src/shared/search-match.js';
 
 describe('normalize', () => {
   it('strips combining marks and lowercases', () => {
@@ -130,6 +130,86 @@ describe('matchText', () => {
 
     expect(substring.score).toBeGreaterThan(typo.score);
     expect(typo.score).toBeGreaterThan(dropped.score);
+  });
+
+  it('agrees with the regex-split reference on many random texts, unicode and long ones included', () => {
+    const { texts, queries } = randomCases();
+    for (const text of texts) for (const q of queries) expect(matchText(q, text)).toEqual(referenceMatchText(q, text));
+  });
+});
+
+/** matchText as it was before the long-message work (a regex split, every word scored): the reference it must agree with. */
+function referenceMatchText(words: string[], text: string): { score: number; ranges: [number, number][] } | null {
+  if (!words.length) return null;
+  const textWords = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
+  const norms = textWords.map((m) => normalize(m[0]));
+  let total = 0;
+  const all: [number, number][] = [];
+  for (const q of words) {
+    let best = 0;
+    norms.forEach((nw, i) => {
+      const score = wordScore(q, nw);
+      if (!score) return;
+      const start = textWords[i].index!, raw = textWords[i][0];
+      const k = nw.indexOf(q);
+      all.push(score === 3 && nw.length === raw.length ? [start + k, start + k + q.length] : [start, start + raw.length]);
+      best = Math.max(best, score);
+    });
+    if (!best) return null;
+    total += best;
+  }
+  all.sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const [s, e] of all) {
+    const last = merged[merged.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else merged.push([s, e]);
+  }
+  return { score: total, ranges: merged };
+}
+
+/** Random texts (ASCII, accents, combining marks, CJK, emoji, İ, the Kelvin sign; short and ~1500 words) and query word lists. */
+function randomCases() {
+  let seed = 7;
+  const rnd = (k: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 16) % k;
+  const vocab = ['migration', 'Migrations', 'lock', 'unlocked', 'timeout', 'tmeout', 'deploy', 'café', 'Café', 'crème', 'naïve',
+    'straße', 'İstanbul', 'Kelvin', 'ci', 'pci', 'cicd', 'x2', '42', '東京', 'test_case', 'mgrtion', 'migratoin', 'a', 'the'];
+  const seps = [' ', ' ', ' ', ', ', '. ', '\n', ' — ', ' → ', '-', '_', ' 🎉 ', '’'];
+  const text = (n: number) => Array.from({ length: n }, () => vocab[rnd(vocab.length)] + seps[rnd(seps.length)]).join('');
+  const texts = [
+    '', 'lock', ...Array.from({ length: 60 }, () => text(1 + rnd(40))),
+    ...Array.from({ length: 6 }, () => text(1500)),
+    // ASCII-only long texts, the fast path: the words late, early, or both
+    ...Array.from({ length: 6 }, (_, i) => {
+      const filler = Array.from({ length: 1500 }, () => ['the', 'and', 'worker', 'thread'][rnd(4)]).join(' ');
+      return [i % 2 ? 'migration lock' : '', filler, i % 3 ? 'unlocked migratoin mgrtion' : '', filler].join(' ');
+    })
+  ];
+  const queries = [['lock'], ['migratoin'], ['migration', 'lock'], ['mgrtion'], ['cafe'], ['ci'], ['pc'], ['kelvin'], ['istanbul'],
+    ['strase'], ['東京'], ['x2'], ['42', 'the'], ['tmeout', 'deploy'], ['zebra'], ['migratoin', 'lock', 'creme'], ['a']];
+  return { texts, queries };
+}
+
+describe('matchSnippet', () => {
+  it('gives matchText’s score and the snippet of its ranges, for every window', () => {
+    const { texts, queries } = randomCases();
+    for (const len of [20, 100, 600])
+      for (const text of texts)
+        for (const q of queries) {
+          const m = referenceMatchText(q, text);
+          expect(matchSnippet(q, text, len)).toEqual(m && { score: m.score, snippet: snippet(text, m.ranges, len) });
+        }
+  });
+
+  it('finds and marks a match deep inside a long message, and a better one after an early typo', () => {
+    const filler = 'the worker thread and '.repeat(400); // ~8800 characters
+    const deep = matchSnippet(['migration'], `${filler}then the migration ran`, 600)!;
+    expect(deep.snippet.before).toBe(true);
+    expect(deep.snippet.ranges.map(([a, b]) => deep.snippet.text.slice(a, b))).toEqual(['migration']);
+    // An early typo scores 2, but the exact word later makes it 3 (and the snippet still starts at the typo).
+    const later = matchSnippet(['migration'], `a migratoin here ${filler} migration`, 600)!;
+    expect(later.score).toBe(3);
+    expect(later.snippet.text.startsWith('a migratoin')).toBe(true);
   });
 });
 

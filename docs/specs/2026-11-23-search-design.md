@@ -147,6 +147,7 @@ From every surface, opening a result runs the same `openHit` (5.6). Each keystro
   - The ranges index the original text and are merged.
   - A substring hit marks just the matched part, when the word normalises to the same length. Otherwise it marks the whole word, as typo and dropped-letter hits always do.
 - **`snippet(text, ranges, len)`** gives `{ text, ranges, before, after }`. It is a window of `len` characters that starts up to 45 characters before the first range, at a word boundary. `before` and `after` say whether it was cut, and the renderer adds "… ".
+- **`matchSnippet(words, text, len)`** gives `matchText`'s score and `snippet` of its ranges, the same values, but stops reading a long text once every word's best score is known (a 3, or a 2 where the text can't hold a 3) and the window is covered. Stored-message search uses it (5.11).
 
 ### 5.3 What is searched, and no duplicates
 
@@ -276,7 +277,7 @@ The machine strip (`aria-label="Machines searched"`) has one chip per machine in
   - **Expanding each word:** the terms with `wordScore > 0`, best score first, then most documents, at most 64. The raw word is always added as a prefix term (`"word"*`), so words stored in the last minute still match.
   - **The MATCH expression:** `("t1" OR "t2" OR "w"*) AND (…)`. Every term is double-quoted, with `"` doubled, so the query can't inject FTS syntax.
   - **The query:** a join of `items_fts`, `items` and `sessions`, with `MATCH ?` and `ts >= ?` (and machine or where on `sessions.machine`), `ORDER BY i.ts DESC LIMIT 2000`.
-  - **Then:** `matchText` over each row for its score and ranges, and `snippet(…, 600)`. The hits are split into kept and removed, then grouped (`groupHits`, `src/shared/search.ts`).
+  - **Then:** `matchSnippet(…, 600)` over each row for its score and snippet (`matchText` and `snippet`, without marking past the window). The hits are split into kept and removed, then grouped (`groupHits`, `src/shared/search.ts`).
 - **`TranscriptSearch` (`src/main/search/transcripts.ts`)**, for each machine in scope that is connected, or `'local'`:
   - It runs `runner.stream(['sh', '-c', SEARCH_SH, 'sh', root, pattern, skip], onData)`.
     - `root` is `projectsDir` on This Mac and `''` on a remote, where the script uses `$HOME/.claude/projects`.
@@ -363,7 +364,7 @@ The machine strip (`aria-label="Machines searched"`) has one chip per machine in
 
 ### 5.12 Code layout
 
-- `src/shared/search-match.ts`: `normalize`, `queryWords`, `wordScore`, `matchText`, `snippet` and `parseTokens` (pure; used by main, the worker and the renderer).
+- `src/shared/search-match.ts`: `normalize`, `queryWords`, `wordScore`, `matchText`, `matchSnippet`, `snippet` and `parseTokens` (pure; used by main, the worker and the renderer).
 - `src/shared/search.ts`: the types, `DEFAULT_FILTERS`, `groupHits`, `mergeEvent` and `sinceMs`.
 - `src/main/search/messages.ts`, `grep.ts` (`grepPattern`, `SEARCH_SH`), `parts.ts`, `worker.ts`, `transcripts.ts` and `index.ts` (the `Search` class Core and FakeCore use: `search`, `cancel`, `getAround`, events).
 - `src/renderer/search/state.ts` (the shared query, filters, results, selection and recent searches), `results.ts` (the grouped list, machine strip, count line and empty states, in full, compact and flat forms), `overlay.ts`, `view.ts` (registers `{ kind: 'search' }`), `sidebar-field.ts` and `find.ts` (the thread's find state, marks, cards and find bar).

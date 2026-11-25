@@ -84,60 +84,79 @@ export function wordScore(q: string, w: string): 0 | 1 | 2 | 3 {
   return 0;
 }
 
+const WORD_CHAR = /[\p{L}\p{N}]/u;
+/** Whether the code point c is in [\p{L}\p{N}]: ASCII by range, the rest by the regex. */
+const isWordChar = (c: number) =>
+  c < 128 ? (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || (c >= 48 && c <= 57) : WORD_CHAR.test(String.fromCodePoint(c));
+
 /**
- * Matches query words against text. Returns score and ranges, or null if any word doesn't match.
+ * Whether no word of text can hold q (a 3), for a q of 4 letters or more (the only ones a 2 is possible for). Only an
+ * all-ASCII text (in its letters and digits) can say so, as lowering it is normalising it: q just isn't in it. `lower`
+ * is that lowered text, or null when the text isn't all ASCII.
  */
-export function matchText(
-  words: string[],
-  text: string
-): { score: number; ranges: [number, number][] } | null {
+const no3 = (q: string, lower: string | null) => lower !== null && !lower.includes(q);
+
+/** text lowered, when that is its normal form (its letters and digits are all ASCII); else null. */
+function asciiLower(text: string): string | null {
+  const lower = text.toLowerCase();
+  if (lower.length !== text.length) return null;
+  for (const m of text.matchAll(/[^\x00-\x7f]+/g)) if (WORD_CHAR.test(m[0])) return null;
+  return lower;
+}
+
+/**
+ * matchText's rule over text's words, in order. With a finite `window` it stops at the first word starting `window`
+ * characters past the first mark's word once no query word's best can rise (a 3, or a 2 where `no3` says no 3 exists):
+ * the score is then exact, and the ranges are all a `window`-character snippet shows (search spec 5.11: long messages).
+ * ponytail: a row whose best words sit at its end, or a typo query over a text with non-ASCII letters, still scans it
+ * whole (~1.4x faster than the regex split, not the early stop's 5-20x); bound the scan to a prefix if that ever bites.
+ */
+function scan(words: string[], text: string, window: number): { score: number; ranges: [number, number][] } | null {
   if (!words.length) return null;
 
-  const textWords = [...text.matchAll(/[\p{L}\p{N}]+/gu)];
-  const norms = new Map<string, string>(); // and normalises each distinct one once
-  const normalizedWords = textWords.map((m) => {
-    let n = norms.get(m[0]);
-    if (n === undefined) norms.set(m[0], (n = normalize(m[0])));
-    return n;
-  });
+  const best = new Array<number>(words.length).fill(0);
+  // A text repeats its words: each distinct one is normalised and scored once (its score for every query word).
+  const scored = new Map<string, { nw: string; scores: number[] } | null>();
+  const allRanges: [number, number][] = [];
+  let stopAt = Infinity;
+  let lower: string | null | undefined;
+  const capped: boolean[] = []; // a query word's best is 2 and no 3 exists
+  const settled = () => best.every((b, w) => b === 3 || (b === 2 && (capped[w] ??= no3(words[w], (lower ??= asciiLower(text))))));
+
+  // Words are runs of [\p{L}\p{N}]; the step past the end closes the last one.
+  for (let i = 0, c = 0, from = -1; i <= text.length; i += c > 0xffff ? 2 : 1) {
+    c = i < text.length ? text.codePointAt(i)! : 0;
+    if (isWordChar(c)) {
+      if (from < 0) from = i;
+      continue;
+    }
+    if (from < 0) continue;
+    const start = from, end = i;
+    from = -1;
+    if (start >= stopAt && settled()) break;
+    const raw = text.slice(start, end);
+    let s = scored.get(raw);
+    if (s === undefined) {
+      const nw = normalize(raw);
+      const scores = words.map((q) => wordScore(q, nw));
+      scored.set(raw, (s = scores.some((x) => x > 0) ? { nw, scores } : null));
+    }
+    if (!s) continue;
+    if (!allRanges.length) stopAt = end + window;
+    for (let w = 0; w < words.length; w++) {
+      const score = s.scores[w];
+      if (!score) continue;
+      if (score > best[w]) best[w] = score;
+      // A substring hit marks just the matched part when the word normalises to the same length (no combining marks)
+      const k = score === 3 && s.nw.length === end - start ? s.nw.indexOf(words[w]) : -1;
+      allRanges.push(k >= 0 ? [start + k, start + k + words[w].length] : [start, end]);
+    }
+  }
 
   let totalScore = 0;
-  const allRanges: [number, number, number][] = [];
-
-  for (const q of words) {
-    let bestScore = 0;
-    const ranges: [number, number, number][] = [];
-    const scores = new Map<string, number>(); // a text repeats its words: each distinct one is scored once
-
-    for (let i = 0; i < normalizedWords.length; i++) {
-      const nw = normalizedWords[i];
-      let score = scores.get(nw);
-      if (score === undefined) scores.set(nw, (score = wordScore(q, nw)));
-      if (score > 0) {
-        const match = textWords[i];
-        const start = match.index!;
-        const end = start + match[0].length;
-
-        // For substring matches, try to mark just the matched part if lengths match after normalization
-        if (score === 3) {
-          const k = nw.indexOf(q);
-          if (k >= 0 && nw.length === match[0].length) {
-            // Simple case: no combining marks
-            ranges.push([start + k, start + k + q.length, score]);
-          } else {
-            ranges.push([start, end, score]);
-          }
-        } else {
-          ranges.push([start, end, score]);
-        }
-
-        if (score > bestScore) bestScore = score;
-      }
-    }
-
-    if (bestScore === 0) return null;
-    totalScore += bestScore;
-    allRanges.push(...ranges);
+  for (const x of best) {
+    if (!x) return null;
+    totalScore += x;
   }
 
   // Merge overlapping ranges
@@ -153,6 +172,26 @@ export function matchText(
   }
 
   return { score: totalScore, ranges: merged };
+}
+
+/**
+ * Matches query words against text. Returns score and ranges, or null if any word doesn't match.
+ */
+export function matchText(words: string[], text: string): { score: number; ranges: [number, number][] } | null {
+  return scan(words, text, Infinity);
+}
+
+/**
+ * `matchText` then `snippet(text, ranges, len)`, the same score and snippet, without marking words past the snippet:
+ * a long text is scanned only until every word's best is known and the window is covered.
+ */
+export function matchSnippet(
+  words: string[],
+  text: string,
+  len: number
+): { score: number; snippet: ReturnType<typeof snippet> } | null {
+  const m = scan(words, text, text.length <= len ? Infinity : len);
+  return m && { score: m.score, snippet: snippet(text, m.ranges, len) };
 }
 
 /**
