@@ -35,6 +35,10 @@ export interface InboxApi {
   /** images (spec 6.5, Task 31): pasted, dropped or picked in the composer; saved as PNGs and listed after the text. */
   send(sessionId: string, text: string, askId?: string, images?: ImageUpload[]): Promise<SendResult>;
   answerOption(askId: string, optionIndex: number): Promise<SendResult>;
+  /** Takes a held message off Snapshot.resends (Edit, Delete): its text, or null if it's gone or being typed right now. */
+  cancelResend(id: string): Promise<string | null>;
+  /** Send again: a given-up held message, sent now as a new send. */
+  sendAgain(id: string): Promise<SendResult>;
   markHandled(askId: string): Promise<void>;
   reopen(askId: string): Promise<void>;
   toggleTodo(itemId: string): Promise<void>;
@@ -152,6 +156,8 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   markSeen: 'inbox:markSeen',
   send: 'inbox:send',
   answerOption: 'inbox:answerOption',
+  cancelResend: 'inbox:cancelResend',
+  sendAgain: 'inbox:sendAgain',
   markHandled: 'inbox:markHandled',
   reopen: 'inbox:reopen',
   toggleTodo: 'inbox:toggleTodo',

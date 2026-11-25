@@ -48,7 +48,7 @@ function isQuietHours(now: Date, from: string, to: string): boolean {
 }
 
 export function soundFor(event: NotifyEvent): 'Sosumi' | 'Glass' | null {
-  if (event === 'blocked' || event === 'failed') {
+  if (event === 'blocked' || event === 'failed' || event === 'not-sent') {
     return 'Sosumi';
   }
   if (event === 'update' || event === 'turn-finished') {
@@ -58,7 +58,7 @@ export function soundFor(event: NotifyEvent): 'Sosumi' | 'Glass' | null {
 }
 
 export function autoCloseMs(event: NotifyEvent): number | null {
-  if (event === 'blocked' || event === 'failed') {
+  if (event === 'blocked' || event === 'failed' || event === 'not-sent') {
     return null;
   }
   if (event === 'turn-finished') {

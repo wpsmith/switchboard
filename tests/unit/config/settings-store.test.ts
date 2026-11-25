@@ -221,7 +221,7 @@ describe('movePreferences', () => {
   test('every preference set to a non-default value moves, and app state stays in the database', () => {
     const changed: Settings = {
       notify: {
-        delivery: { blocked: 'off', 'went-ahead': 'badge', update: 'off', reminder: 'badge', failed: 'panel', machine: 'off', 'turn-finished': 'panel+sound' },
+        delivery: { blocked: 'off', 'went-ahead': 'badge', update: 'off', reminder: 'badge', failed: 'panel', machine: 'off', 'turn-finished': 'panel+sound', 'not-sent': 'badge' },
         reminderEveryMin: 15,
         reminderMax: 5,
         quiet: { on: true, from: '22:00', to: '07:30' },
@@ -238,6 +238,7 @@ describe('movePreferences', () => {
       view: { default: 'focus' },
       sidebar: { visible: false },
       terminal: { app: 'terminal' },
+      send: { autoResend: 3 },
       appearance: { palette: 'paper', mode: 'dark', markFollowsAccent: false, customPalettes: [{ id: 'custom:test', name: 'Test', basedOn: 'slate', light: {}, dark: {}, overrides: { light: [], dark: [] } }] },
       hooksOffered: true,
       imported: true,

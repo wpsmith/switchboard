@@ -1,7 +1,7 @@
 // The composer and its read-only states (prototype markers 15, 16; spec 6.5 "The composer" and "Images").
 // It is built once per session and mode, so a redraw never wipes a half-typed reply or its images; a mode
 // change (the machine dropping off and coming back) rebuilds it with the draft kept.
-import type { ImageUpload, MachineId, MachineState, Session } from '../../shared/types';
+import type { ImageUpload, MachineId, MachineState, Resend, Session } from '../../shared/types';
 import { esc } from '../format';
 import { machineOf, navigate, online, snapshot, STATE_WORD } from '../router';
 import { execute } from '../commands';
@@ -29,7 +29,7 @@ export function renderComposer(root: HTMLElement, s: Session): void {
     const label = esc(M?.label ?? s.machine);
     root.innerHTML =
       mode === 'ok'
-        ? `<div class="replying" hidden></div><div class="held" role="status" hidden></div>
+        ? `<div class="replying" hidden></div><div class="resends" role="status" hidden></div><div class="held" role="status" hidden></div>
        <div class="thumbs" hidden></div>
        <form class="crow" id="cform"><button class="attach" type="button" aria-label="Attach image" title="Attach image">${CLIP}</button><input type="file" accept="image/*" multiple hidden>
        <textarea id="cin" autocomplete="off" aria-label="Message ${esc(s.name)}" aria-describedby="chint" rows="1"></textarea><button class="send" type="submit">Send</button></form>
@@ -154,7 +154,8 @@ async function submit(sessionId: string, root: HTMLElement): Promise<void> {
       : askId
         ? await window.inbox.send(sessionId, text, askId)
         : await window.inbox.send(sessionId, text);
-    held = r.ok ? null : r.detail; // spec 6.5: a held text stays, with the reason, and is never sent later on its own
+    // Held: the text stays, with the reason. Unless it waits to be resent (send.autoResend): then it's listed above the box.
+    held = r.ok || r.resend ? null : r.detail;
   } catch (err) {
     held = String(err);
   }
@@ -186,6 +187,7 @@ function paint(s: Session): void {
   replying.innerHTML = ask ? `Replying to: <b>${esc(ask.question)}</b><button class="linkbtn" type="button" data-cancel="1">Cancel</button>` : '';
   held.hidden = !state.held;
   held.textContent = state.held ? `Not sent: ${state.held}` : '';
+  paintResends(el.querySelector<HTMLElement>('.resends'), (snapshot().resends ?? []).filter((p) => p.sessionId === s.id));
   input.placeholder = ask ? 'Your answer…' : `Message ${s.name}…`;
   const shown = state.images.map((i) => `${i.name}|${i.dataBase64.length}`).join('/');
   if (thumbs.dataset.shown !== shown) {
@@ -197,6 +199,47 @@ function paint(s: Session): void {
   }
 }
 
+/** The session's held messages: waiting to be resent, or given up on with Send again. */
+function paintResends(box: HTMLElement | null, list: Resend[]): void {
+  if (!box) return;
+  const shown = JSON.stringify(list);
+  if (box.dataset.shown === shown) return; // a redraw mustn't eat a click
+  box.dataset.shown = shown;
+  box.hidden = !list.length;
+  const act = (k: string, id: string, label: string, cls = 'linkbtn') => `<button class="${cls}" type="button" data-${k}="${esc(id)}">${label}</button>`;
+  box.innerHTML = list
+    .map((p) => {
+      const what =
+        p.state === 'waiting'
+          ? `Not sent yet — will resend when Claude's input box is back (${p.tries + 1} of ${p.of})`
+          : `Still not sent — ${p.detail.replace(/\.$/, '')}. Send again?`;
+      const again = p.state === 'gave-up' ? act('again', p.id, 'Send again', 'chip pri') : '';
+      return `<div class="resend" data-state="${p.state}"><span class="rtext">${esc(p.text)}</span><span class="why">${esc(what)}</span>${again}${act('edit', p.id, 'Edit')}${act('drop', p.id, 'Delete')}</div>`;
+    })
+    .join('');
+}
+
+document.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest<HTMLButtonElement>('.compose .resends button');
+  if (!b) return;
+  b.disabled = true;
+  const { again, edit, drop } = b.dataset;
+  if (again) {
+    void window.inbox.sendAgain(again).then((r) => showHeld(r.ok || r.resend ? null : r.detail), (err: unknown) => showHeld(String(err)));
+  } else if (edit || drop) {
+    void window.inbox.cancelResend((edit ?? drop)!).then((text) => {
+      if (text === null) return; // being typed right now, or gone: it can't come back to be sent twice
+      if (edit) {
+        const input = el?.querySelector<HTMLTextAreaElement>('#cin');
+        if (!input) return;
+        input.value = state.draft = state.draft.trim() ? `${state.draft}\n${text}` : text;
+        grow(input);
+        input.focus();
+      }
+    });
+  }
+});
+
 /** "Answer in thread": the composer replies to this ask until it's sent or cancelled. */
 export function replyTo(askId: string): void {
   state.replyTo = askId;
@@ -206,7 +249,7 @@ export function replyTo(askId: string): void {
 }
 
 /** Shows why a send was held (also used by quick answers). */
-export function showHeld(detail: string): void {
+export function showHeld(detail: string | null): void {
   state.held = detail;
   const s = current();
   if (s) paint(s);

@@ -21,7 +21,7 @@ const pad = (n: number): string => String(n).padStart(2, '0');
 
 /**
  * Types replies into a session's pane, after checking the pane still runs this session's Claude
- * and shows its input box (spec 6.5). Nothing that is held is ever retried later.
+ * and shows its input box (spec 6.5). It never retries: Core resends some holds (send/resend.ts).
  */
 export class Sender {
   // ponytail: one global queue. tmux's 'switchboard' paste buffer is shared by every pane on a
@@ -48,7 +48,7 @@ export class Sender {
       if (c.blocked) return held('menu-showing', 'Claude is showing a menu');
       const state = classifyScreen(c.screen);
       if (!canType(state)) {
-        return state === 'unknown' ? held('error', "Claude's input box isn't showing") : held('menu-showing', 'Claude is showing a menu');
+        return state === 'unknown' ? held('not-ready', "Claude's input box isn't showing") : held('menu-showing', 'Claude is showing a menu');
       }
       if (inputDraft(c.screen) !== '') {
         return held('error', "Claude's input box already has text in it");
@@ -168,7 +168,8 @@ export class Sender {
       if (cap.code !== 0) return held('pane-gone', `${NOT_SENT}tmux pane ${t.label} is gone`);
       const state = classifyScreen(cap.stdout);
       if (canType(state) && inputDraft(cap.stdout) !== '') return null;
-      if (state === 'menu' || state === 'permission' || state === 'trust') return held('menu-showing', `${NOT_SENT}Claude is showing a menu`);
+      // 'error', not 'menu-showing': the text is in the box already, so it must never be resent on its own.
+      if (state === 'menu' || state === 'permission' || state === 'trust') return held('error', `${NOT_SENT}Claude is showing a menu`);
       if (Date.now() >= until) {
         return held('error', NOT_SENT + (canType(state) ? "Claude's input box looks empty" : "Claude's input box isn't showing"));
       }
