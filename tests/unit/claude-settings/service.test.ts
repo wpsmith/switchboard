@@ -119,6 +119,7 @@ test('a save backs the file up, and listBackups and readBackup find it', async (
   const backups = await svc.api.listBackups(paths.claudeSettings);
   expect(backups).toHaveLength(1);
   expect(backups[0].file.startsWith(paths.backupsDir)).toBe(true);
+  expect(path.dirname(backups[0].file)).toBe((await svc.api.openSettingsFile(paths.claudeSettings)).backupsFolder);
   expect(await svc.api.readBackup(paths.claudeSettings, backups[0].file)).toBe(before);
 });
 

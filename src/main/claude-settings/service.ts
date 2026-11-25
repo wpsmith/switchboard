@@ -17,7 +17,7 @@ import { valueOf, type InsightsRefiner } from './model';
 import { listsOf, ruleMatches, ruleReaches } from './rules';
 import { runScan, type ScanResult } from './scan';
 import type { SchemaCache } from './schema-cache';
-import { hashText, listBackups, readBackup, writeSettingsFile } from './write';
+import { backupsFolder, hashText, listBackups, readBackup, writeSettingsFile } from './write';
 
 const DEBOUNCE_MS = 200;
 /** fs.watch on a folder (FSEvents) goes live a moment after it returns, longer on a busy Mac; a change in that gap,
@@ -121,7 +121,7 @@ export class ClaudeSettingsService {
           this.opened = { path: ref.path, cwd: ref.project?.cwd }; // a fresh scan for this open
         }
         void schemas.refreshIfStale(); // never throws; the next open picks up a newer copy
-        const opened: OpenedFile = { ref, text, hash, schema: null, schemaDate: null, rulePattern: null };
+        const opened: OpenedFile = { ref, text, hash, schema: null, schemaDate: null, rulePattern: null, backupsFolder: await backupsFolder(ref, paths.backupsDir) };
         if (CLAUDE_SCHEMA.has(ref.kind)) {
           const c = schemas.current();
           opened.schema = c.schema;
@@ -262,7 +262,7 @@ export class ClaudeSettingsService {
           const result: WriteResult = next === null
             ? { ok: false, reason: 'conflict', message: `${name} changed on disk` }
             : next === text
-              ? { ok: false, reason: 'unchanged', message: `${name} has none of those lines now, so it wasn't written` }
+              ? { ok: false, reason: 'unchanged', message: `${name} has none of those lines now` }
               : await writeSettingsFile(ref, next, g.hash, { saveAnyway: true, backupsDir: paths.backupsDir, rulePattern: schemas.rulePattern(), now: o.now });
           out.push({ path: p, result });
         }

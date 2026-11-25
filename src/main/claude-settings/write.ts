@@ -180,6 +180,12 @@ export async function pruneBackups(folder: string, name: string, keep: string, n
   return doomed;
 }
 
+/** The data folder's backup folder for the file, symlinks resolved. */
+export async function backupsFolder(ref: Pick<SettingsFileRef, 'path' | 'kind'>, backupsDir: string): Promise<string> {
+  const real = (await realTarget(ref.path, fsp).catch(() => null)) ?? ref.path;
+  return path.join(backupsDir, ref.kind, stableId(real));
+}
+
 /** The file's backups, newest first: the data folder's, plus for claude-user the older ones beside the file. */
 export async function listBackups(ref: Pick<SettingsFileRef, 'path' | 'kind'>, backupsDir: string): Promise<BackupInfo[]> {
   const real = (await realTarget(ref.path, fsp).catch(() => null)) ?? ref.path;
