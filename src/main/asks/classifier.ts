@@ -176,24 +176,30 @@ export function createClassifier(
  * around it); a missing `blocked` is false and `options` keeps only strings. Null when there is none.
  */
 export function parseVerdict(text: string): Verdict | null {
+  for (const v of jsonObjects(text)) {
+    const o = v as { is_ask?: unknown; blocked?: unknown; options?: unknown };
+    if (typeof o.is_ask !== 'boolean') continue;
+    return {
+      isAsk: o.is_ask,
+      blocked: o.blocked === true,
+      options: Array.isArray(o.options) ? o.options.filter((x: unknown): x is string => typeof x === 'string') : [],
+    };
+  }
+  return null;
+}
+
+/** Every JSON object in `text` that parses, in order, after dropping `<think>` blocks; braces inside strings don't count. */
+export function* jsonObjects(text: string): Generator<unknown> {
   const t = text.replace(/<think>[\s\S]*?<\/think>/g, '');
   for (let start = t.indexOf('{'); start >= 0; start = t.indexOf('{', start + 1)) {
     const end = objectEnd(t, start);
     if (end < 0) continue;
-    let v: any;
     try {
-      v = JSON.parse(t.slice(start, end + 1));
+      yield JSON.parse(t.slice(start, end + 1));
     } catch {
-      continue;
+      // not JSON from here: try the next brace
     }
-    if (typeof v?.is_ask !== 'boolean') continue;
-    return {
-      isAsk: v.is_ask,
-      blocked: v.blocked === true,
-      options: Array.isArray(v.options) ? v.options.filter((o: unknown): o is string => typeof o === 'string') : [],
-    };
   }
-  return null;
 }
 
 /** Where the object opened at `start` closes, minding strings; -1 if it never does. */

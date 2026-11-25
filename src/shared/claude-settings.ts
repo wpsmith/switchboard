@@ -61,8 +61,11 @@ export interface Insights {
   suggestions: Suggestion[];
 }
 
-/** Why writeSettingsFile wrote nothing, or (for 'write' after the rename) why the read-back failed (spec 5.5). */
-export type WriteRefusal = 'not-listed' | 'read-only' | 'syntax' | 'shape' | 'rule' | 'conflict' | 'backup' | 'write';
+/**
+ * Why writeSettingsFile wrote nothing, or (for 'write' after the rename) why the read-back failed (spec 5.5).
+ * 'unchanged': removeRuleFromProjects found none of the lines it was to remove, so it wrote nothing.
+ */
+export type WriteRefusal = 'not-listed' | 'read-only' | 'syntax' | 'shape' | 'rule' | 'conflict' | 'backup' | 'write' | 'unchanged';
 export type WriteResult =
   | { ok: true; hash: string; backup: string | null; created: boolean; createdDir: boolean; mode: number; at: number }
   | { ok: false; reason: WriteRefusal; message: string; rules?: string[]; line?: number };

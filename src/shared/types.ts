@@ -164,6 +164,11 @@ export interface Settings {
     /** "Not now" on the local model setup card; Settings → Model settings still has the steps. */
     setupDismissed?: boolean;
   };
+  /** The Claude settings editor (claude settings editor spec 5.10). */
+  claude: {
+    /** The local Ollama model that groups permission insights; unset picks one (`pickInsightsModel`). */
+    insights: { model?: string };
+  };
   hosts: Record<MachineId, boolean>;
   launchAtLogin: boolean;
   /** The `switchboard` terminal command (spec 5.5, 5.6). */

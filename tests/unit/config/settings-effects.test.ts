@@ -32,6 +32,7 @@ const EFFECT_TESTS: Record<string, string[]> = {
   'classifier.baseUrl': ['tests/unit/asks/classifier.test.ts :: the gateway client goes to the base URL'],
   'classifier.gatewayModel': ['tests/unit/asks/classifier.test.ts :: asks for its own model, with JSON in the system prompt', 'tests/integration/openai-gateway.int.test.ts :: the classifier answers through the gateway with its own client, key and model'],
   'classifier.model': ['tests/unit/asks/classifier.test.ts :: reads the settings on each call, so a new provider or model applies at once'],
+  'claude.insights.model': ['tests/unit/claude-settings/model.test.ts :: takes the setting, then the local ask-detection model, then qwen3, else none'],
   hosts: [
     'tests/unit/core.machines.test.ts :: turning hosts on and off applies without a restart',
     'tests/unit/core.machines.test.ts :: a host turned off in settings.json by hand stops at once',

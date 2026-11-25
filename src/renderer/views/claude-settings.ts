@@ -12,6 +12,7 @@ import type { OpenedFile } from '../../shared/ipc';
 import { esc, hhmm, home } from '../format';
 import { versionsBanner, versionsPanel } from '../claude/versions';
 import { diskBanner, onDiskChange } from '../claude/disk';
+import { insightsPanel } from '../claude/insights-panel';
 
 export interface OpenFile {
   ref: SettingsFileRef;
@@ -35,6 +36,7 @@ export let current: OpenFile | null = null;
  */
 export const panels: { right: ((root: HTMLElement, f: OpenFile) => string | null)[]; banners: ((f: OpenFile) => string)[] } = { right: [], banners: [] };
 panels.right.push(versionsPanel);
+panels.right.push(insightsPanel);
 panels.banners.push(diskBanner, versionsBanner);
 window.inbox.onClaudeEvent(onDiskChange);
 
@@ -300,7 +302,7 @@ async function save(): Promise<boolean> {
 }
 
 async function write(anyway: boolean, problems: number, text = editor!.text()): Promise<boolean> {
-  const f = current!, mine = ++saveSeq;
+  const f = current!, mine = ++saveSeq, had = f.banner;
   saving = true;
   draw();
   let r: WriteResult;
@@ -316,7 +318,8 @@ async function write(anyway: boolean, problems: number, text = editor!.text()): 
     f.baseHash = r.hash;
     f.diskText = text;
     f.receipt = { at: r.at, result: r, anyway: problems };
-    f.restoredFrom = f.banner = undefined;
+    f.restoredFrom = undefined;
+    if (had) f.banner = undefined; // a change on disk reported while this save ran keeps its bar: the disk isn't ours
     message = null;
     if (r.created) await loadList().catch(console.error); // it's in the list now, not "Missing"
   } else if (r.reason === 'rule' && !anyway) {
@@ -334,7 +337,7 @@ const ruleLine = (text: string, rule: string): number =>
 // ---------- dialogs ----------
 
 /** A modal <dialog> over the Settings modal; Esc and Cancel close it. `act` gets each button's data-act. */
-function dialog(html: string, act: (name: string, d: HTMLDialogElement) => void, onClose: () => void): HTMLDialogElement {
+export function dialog(html: string, act: (name: string, d: HTMLDialogElement) => void, onClose: () => void): HTMLDialogElement {
   const d = document.createElement('dialog');
   d.className = 'dlg';
   d.setAttribute('aria-labelledby', 'cs-dlg-ttl');

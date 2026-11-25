@@ -1,4 +1,4 @@
-// The OpenAI-compatible gateway (spec 6.4.1) against a real server: ollama/ollama in Testcontainers, pinned (the
+// The OpenAI-compatible gateway (spec 6.4.1) against a real server: ollama/ollama in Testcontainers (./ollama-container.ts), pinned (the
 // 0.40.17 tag, or else the 0.32.14 image by digest, whichever Docker has), serving /v1/chat/completions, with qwen3:0.6b (small) inside it. The models
 // live in a named Docker volume, so only the first run downloads them. The classifier builds its own client
 // (makeClient), so the real fetch, URL joining, bearer key and JSON-schema output all run. The text is synthetic.
@@ -8,20 +8,14 @@
 // MOCK: when neither pinned image is in Docker's cache (Docker Hub unreachable), a node:http stub on 127.0.0.1 stands
 // in, answering /v1/chat/completions with a fixed verdict, and 404 for any other model. It says so on the console.
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { execFileSync } from 'node:child_process';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
+import type { StartedTestContainer } from 'testcontainers';
+import { dockerUp, GATE_MODEL, OLLAMA_IMAGE, OLLAMA_IMAGES, OLLAMA_MODEL, startOllama } from './ollama-container';
 import { createClassifier } from '../../src/main/asks/classifier';
 import { openAiCompatible } from '../../src/main/asks/openai-compatible';
 
-/** Never `latest`: a tag that moves. The digest is Ollama 0.32.14, for a Mac that can't reach Docker Hub for 0.40.17. */
-const IMAGES = ['ollama/ollama:0.40.17', 'ollama/ollama@sha256:9d30908e41144b1f1da89b9d8e33c07e4aeb43ff41a8660241b1686e2cc330ad'];
-const MODEL = 'qwen3:0.6b';
-// llama.cpp starts a thread per core and spins them; with the other suites holding the cores, two of these containers
-// took the Docker VM's 18 CPUs (load 320) and a one-token reply took minutes. So the container gets THREADS CPUs, one
-// request at a time, and serves a copy of the model that runs THREADS threads.
-const GATE_MODEL = 'sb-gate-qwen3:0.6b', THREADS = 4;
+const MODEL = OLLAMA_MODEL;
 const SCHEMA = {
   type: 'object',
   properties: { is_ask: { type: 'boolean' }, blocked: { type: 'boolean' }, options: { type: 'array', items: { type: 'string' } } },
@@ -33,23 +27,7 @@ let c: StartedTestContainer | undefined, stub: http.Server | undefined, base: st
 let served = MODEL; // what the requests name: GATE_MODEL in the container, MODEL on the stub
 const auth: (string | undefined)[] = []; // what the stub was sent as Authorization
 
-const cached = (image: string) => {
-  try {
-    execFileSync('docker', ['image', 'inspect', image], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-};
-const dockerUp = (() => {
-  try {
-    execFileSync('docker', ['info'], { stdio: 'ignore', timeout: 60_000 });
-    return true;
-  } catch {
-    return false;
-  }
-})();
-const IMAGE = dockerUp ? IMAGES.find(cached) : undefined;
+const IMAGE = OLLAMA_IMAGE;
 const MODEL_MS = 300_000; // a test, and the classifier's own timeout within it, on a CPU model in Docker under load
 const SKIP = dockerUp ? '' : 'skipped: Docker is not available';
 if (SKIP) process.stderr.write(`openai-gateway: ${SKIP}\n`);
@@ -74,26 +52,12 @@ async function startStub(): Promise<string> {
 describe.skipIf(!!SKIP)(SKIP || 'OpenAI-compatible gateway on Ollama', () => {
   beforeAll(async () => {
     if (IMAGE) {
-      c = await new GenericContainer(IMAGE)
-        .withExposedPorts(11434)
-        .withEnvironment({ OLLAMA_KEEP_ALIVE: '-1', OLLAMA_NUM_PARALLEL: '1', OLLAMA_MAX_LOADED_MODELS: '1' }) // loaded once, kept through the retries
-        .withResourcesQuota({ cpu: THREADS })
-        .withBindMounts([{ source: 'sb-insights-ollama-models', target: '/root/.ollama' }]) // shared with the insights test
-        .withWaitStrategy(Wait.forHttp('/api/version', 11434))
-        .start();
-      const have = await c.exec(['ollama', 'list']); // pull only what the volume lacks: no registry call otherwise
-      const pull = have.output.includes(MODEL) ? have : await c.exec(['ollama', 'pull', MODEL]);
-      if (pull.exitCode !== 0) throw new Error(`ollama pull ${MODEL} failed: ${pull.output.slice(-500)}`);
-      const made = await c.exec(['sh', '-c', `printf 'FROM ${MODEL}\\nPARAMETER num_thread ${THREADS}\\n' > /tmp/Modelfile && ollama create ${GATE_MODEL} -f /tmp/Modelfile`]);
-      if (made.exitCode !== 0) throw new Error(`ollama create ${GATE_MODEL} failed: ${made.output.slice(-500)}`);
+      let root: string;
+      ({ c, base: root } = await startOllama()); // the shared setup, model loaded
       served = GATE_MODEL;
-      base = `http://127.0.0.1:${c.getMappedPort(11434)}/v1`;
-      // Load the model now, so no test pays for it.
-      const t0 = performance.now();
-      await openAiCompatible(base).messages.create({ model: served, max_tokens: 1, messages: [{ role: 'user', content: 'hi' }] });
-      process.stderr.write(`openai-gateway: ${served} (${THREADS} threads) loaded in ${Math.round(performance.now() - t0)} ms\n`);
+      base = `${root}/v1`;
     } else {
-      console.warn(`openai-gateway: none of ${IMAGES.join(', ')} is in Docker's cache; using a stub HTTP server instead of Ollama (MOCK)`);
+      console.warn(`openai-gateway: none of ${OLLAMA_IMAGES.join(', ')} is in Docker's cache; using a stub HTTP server instead of Ollama (MOCK)`);
       base = await startStub();
     }
   }, 900_000);

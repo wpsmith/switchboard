@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   classifier: {
     provider: 'ollama'
   },
+  claude: { insights: {} },
   hosts: {},
   launchAtLogin: true,
   cli: { aliases: {}, allowSend: false },
