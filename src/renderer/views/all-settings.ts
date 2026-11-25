@@ -44,7 +44,7 @@ function statusNote(id: string, v: unknown): string {
   if (id === 'status.reuseWithinMin') return `<span class="pv"><span class="pvl">${esc(UNCHANGED_NOTE)}</span></span>`;
   if (id !== 'status.prompt') return '';
   const t = String(v ?? '');
-  return `<span class="pv" aria-live="polite"><span class="pvl">Preview: typed into the agent as one message, then Enter</span><span class="m me"><span class="txt">${esc(promptToSend(t))}</span></span><span class="warn">${esc(promptWarn(t))}</span></span>`;
+  return `<span class="pv"><span class="pvl">Preview: typed into the agent as one message, then Enter</span><span class="m me"><span class="txt">${esc(promptToSend(t))}</span></span><span class="warn" aria-live="polite">${esc(promptWarn(t))}</span></span>`;
 }
 
 function rowHtml(s: SettingSpec, settings: Settings): string {

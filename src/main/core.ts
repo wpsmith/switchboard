@@ -192,7 +192,6 @@ export class Core {
   /** askStatus calls waiting for the session's next update (`waitMs`). */
   private replies = new Map<string, Set<(r: StatusUpdateRef | null) => void>>();
   /** askStatus sends still typing, by session: when they were asked. A second plain ask meanwhile shows pending. */
-  private asksInFlight = new Map<string, number>();
   /** When the Stop hook last said idle, until a transcript item is read: a busy poll soon after is stale. */
   private stoppedAt = new Map<string, number>();
   /** Sessions whose update was read while they already looked idle: idleAt waits for the hook, a busy-to-idle, or an idle poll. */
@@ -1318,25 +1317,29 @@ export class Core {
     if (why) return { asked: false, held: 'blocked', detail: why };
     const { prompt, reuseWithinMin } = this.settings().status;
     const at = this.deps.now(), fresh = opts.fresh === true, busy = s.status === 'busy';
-    const typing = this.asksInFlight.get(sessionId), stored = this.statusWatch.facts(sessionId);
-    const facts = typing === undefined ? stored : { since: 0, ...stored, pending: { ts: typing } }; // still typing counts as pending
+    const stored = this.statusWatch.facts(sessionId);
     if (!fresh) {
-      const c = statusChoice(facts, s, m, at, reuseWithinMin);
+      const c = statusChoice(stored, s, m, at, reuseWithinMin);
       if (c.kind !== 'ask') return shownResult(s.name, c, at, reuseWithinMin, busy);
     }
     const receipt = statusReceipt({ at, target: paneName(s), remote: s.machine !== 'local', busy, fresh, note: freshNoteFor(s.name, stored, s, m, fresh) });
     // Waiting starts before typing: the echo and the reply can be read before send() returns.
     const reply = opts.waitMs ? this.nextReply(sessionId, opts.waitMs) : undefined;
-    const before = stored?.last;
-    this.asksInFlight.set(sessionId, at);
+    // Pending from now, so a second ask while this one types shows it, and so does the window; a held send takes it back.
+    const before = stored?.pending;
+    this.statusWatch.asked(sessionId, at);
+    this.changed();
     let r: SendResult;
     try {
       r = await this.send(sessionId, promptToSend(prompt), undefined, [], { status: true, receipt: () => receipt });
-      if (r.ok && this.statusWatch.facts(sessionId)?.last === before) this.statusWatch.asked(sessionId, at); // unless its reply was read already
-    } finally {
-      this.asksInFlight.delete(sessionId); // ponytail: an Ask anyway typing alongside is forgotten here too; pending covers it once sent
+    } catch (e) {
+      this.statusWatch.unasked(sessionId, at, before);
+      reply?.cancel();
+      throw e;
     }
     if (!r.ok) {
+      this.statusWatch.unasked(sessionId, at, before);
+      this.changed();
       reply?.cancel();
       return { asked: false, held: r.held, detail: r.detail };
     }

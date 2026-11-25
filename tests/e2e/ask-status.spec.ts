@@ -21,7 +21,7 @@ function fixture(): string {
   const machines: Machine[] = [
     { id: 'local', label: 'This Mac', state: 'connected', since: ago(600), enabled: true },
     { id: 'build-box', label: 'build-box', state: 'connected', since: ago(600), enabled: true },
-    { id: 'gpu-box', label: 'gpu-box', state: 'signed-out', since: ago(50), enabled: true }
+    { id: 'cutlass', label: 'cutlass', state: 'signed-out', since: ago(50), enabled: true }
   ];
   const session = (name: string, o: Partial<Session> = {}): Session => ({
     id: name, machine: 'local', name, cwd: `/Users/me/Projects/demo/${name}`, transcriptPath: `/Users/me/.claude/projects/demo/${name}.jsonl`,
@@ -36,7 +36,7 @@ function fixture(): string {
     session('infra-tf-5e', { machine: 'build-box', status: 'busy' }),
     session('legacy-81', { target: { kind: 'none' } }),
     session('ingest-4c', { status: 'ended' }),
-    session('cutlass', { machine: 'gpu-box' })
+    session('cutlass', { machine: 'cutlass' })
   ];
   const threads: Record<string, ThreadItem[]> = Object.fromEntries(sessions.map((s) => [s.id, []]));
   const item = (sid: string, kind: ThreadItem['kind'], ts: number, text: string, extra: Partial<ThreadItem> = {}): ThreadItem => {
@@ -106,8 +106,8 @@ test('the header icon sits before the bell, with the state class each state draw
 const TIPS: [string, string, string][] = [
   ['claymore-b8', 'Ask claymore-b8 for status (⇧⌘U)', 'Types your status prompt into tmux pane claymore:0.'],
   ['infra-tf-5e', 'Ask infra-tf-5e for status (⇧⌘U)', "Types your status prompt into tmux pane infra:0, over SSH. It's busy, so it waits in Claude's queue."],
-  ['eval-runner-12', `Asked eval-runner-12 at ${hhmm(ago(1))} (1 minute ago); no reply yet`, "It's busy, so your message is still in Claude's queue. Click to see it, or ask anyway."],
-  ['docs-91', `Showing the update from ${hhmm(ago(3))} (3 minutes ago)`, 'Click to read it. Ask anyway from there.'],
+  ['eval-runner-12', `Asked eval-runner-12 at ${hhmm(ago(1))} (1 min ago); no reply yet`, "It's busy, so your message is still in Claude's queue. Click to see it, or ask anyway."],
+  ['docs-91', `Showing the update from ${hhmm(ago(3))} (3 min ago)`, 'Click to read it. Ask anyway from there.'],
   ['stretch-3f', `Showing the update from ${hhmm(ago(11))}: nothing has changed since`, 'Click to read it. Ask anyway from there.'],
   ['legacy-81', "Can't ask legacy-81 for status", "It isn't in tmux or herdr, so Switchboard can read it but can't type into it."]
 ];
@@ -149,7 +149,7 @@ test('a disabled icon is focusable and aria-disabled; its click toasts the reaso
 test('a signed-out machine disables it with the sign-in reason', async () => {
   await openAgent(w, 'cutlass');
   await icon().hover();
-  await expect(tip().locator('.t2')).toHaveText('gpu-box is signed out. Sign in to AWS to reach this agent.');
+  await expect(tip().locator('.t2')).toHaveText('cutlass is signed out. Sign in to AWS to reach this agent.');
 });
 
 test('clicking a recent update pins the card with spec 5.4 lines, types nothing; × closes it', async () => {
@@ -168,6 +168,18 @@ test('clicking a recent update pins the card with spec 5.4 lines, types nothing;
   await expect(receipts()).toHaveCount(1); // the fixture's, none new
   await card().getByRole('button', { name: 'Close' }).click();
   await expect(card()).toHaveCount(0);
+});
+
+test('the pinned card keeps keyboard focus and its scroll across Snapshots', async () => {
+  await openAgent(w, 'docs-91');
+  await icon().click();
+  const anyway = card().getByRole('button', { name: 'Ask anyway' });
+  await anyway.focus();
+  await f.app.evaluate(({ ipcMain }) => void ipcMain.emit('inbox:__patch', {}, { todos: [] })); // any Snapshot
+  await expect(w.locator('.msgs')).toBeVisible();
+  await expect.poll(() => fakeCalls(w).then((c) => c.filter((x) => x.method === 'getThread').length)).toBeGreaterThan(1); // it redrew
+  await expect(anyway).toBeFocused();
+  await expect(card()).toHaveAttribute('role', 'status'); // its appearance is announced
 });
 
 test('Show in thread scrolls to and flashes the update', async () => {
@@ -275,6 +287,19 @@ test('Ask anyway from the dialog asks fresh and toasts, since the thread is not 
   await expect(d).toHaveCount(0);
   expect((await askCalls()).at(-1)).toEqual({ method: 'askStatus', args: ['docs-91', { fresh: true }] });
   await expect(w.locator('.toast[role="status"]')).toHaveText('Asked docs-91 for status. The reply shows in Home, and as a panel if you are elsewhere.');
+});
+
+test('other [data-ask] buttons (Waiting rows and Focus cards hold ask ids) never ask for status', async () => {
+  await openAgent(w, 'claymore-b8');
+  await w.evaluate(() => {
+    const b = document.createElement('button');
+    b.dataset.ask = 'docs-91';
+    document.querySelector('.bar')!.append(b);
+    b.click();
+    b.remove();
+  });
+  await expect(w.getByRole('dialog', { name: 'Previous status update from docs-91' })).toHaveCount(0);
+  expect(await askCalls()).toEqual([]);
 });
 
 test('a send from elsewhere toasts, with the busy note for a busy agent', async () => {

@@ -37,11 +37,8 @@ export const promptToSend = (setting: string | undefined): string => {
 export const hhmm = (ts: number): string =>
   new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-const ago = (ageMin: number): string => {
-  if (ageMin < 1) return 'less than a minute ago';
-  if (ageMin < 2) return '1 minute ago';
-  return Math.floor(ageMin) + ' minutes ago';
-};
+/** The tooltip's short form (spec 5.1): "1 min ago". */
+const agoShort = (m: number): string => (m < 1 ? 'just now' : Math.floor(m) + ' min ago');
 
 const mins = (m: number): string => {
   if (m < 1) return 'less than a minute';
@@ -124,7 +121,7 @@ export function askTip(s: Session, m: Machine | undefined, asks: Ask[], f: Statu
     const ageMin = (now - c.askedAt) / 60_000;
     const busyNote = s.status === 'busy' ? "It's busy, so your message is still in Claude's queue. " : '';
     return [
-      `Asked ${s.name} at ${hhmm(c.askedAt)} (${ago(ageMin)}); no reply yet`,
+      `Asked ${s.name} at ${hhmm(c.askedAt)} (${agoShort(ageMin)}); no reply yet`,
       busyNote + 'Click to see it, or ask anyway.',
     ];
   }
@@ -132,7 +129,7 @@ export function askTip(s: Session, m: Machine | undefined, asks: Ask[], f: Statu
   if (c.kind === 'recent') {
     const ageMin = (now - c.update.ts) / 60_000;
     return [
-      `Showing the update from ${hhmm(c.update.ts)} (${ago(ageMin)})`,
+      `Showing the update from ${hhmm(c.update.ts)} (${agoShort(ageMin)})`,
       'Click to read it. Ask anyway from there.',
     ];
   }
@@ -266,7 +263,7 @@ export const cardTitle = (kind: Exclude<StatusChoice['kind'], 'ask'>): string =>
 /** The card's age chip: "From 14:02 · 3 min old", or "Asked 14:04 · 1 min ago". */
 export function ageChip(c: Exclude<StatusChoice, { kind: 'ask' }>, now: number): string {
   const m = (now - (c.kind === 'pending' ? c.askedAt : c.update.ts)) / 60_000;
-  if (c.kind === 'pending') return `Asked ${hhmm(c.askedAt)} · ${m < 1 ? 'just now' : Math.floor(m) + ' min ago'}`;
+  if (c.kind === 'pending') return `Asked ${hhmm(c.askedAt)} · ${agoShort(m)}`;
   return `From ${hhmm(c.update.ts)} · ${oldShort(m)}`;
 }
 
@@ -291,4 +288,4 @@ export function promptWarn(v: string): string {
 }
 
 /** Under status.reuseWithinMin: the unchanged rule has no setting (spec 5.8). */
-export const UNCHANGED_NOTE = "Not a setting: when Switchboard is certain the agent has done nothing since its last update, it always shows that update. It only does so when it's sure, so there's nothing to turn off. Ask anyway is always there.";
+export const UNCHANGED_NOTE = "Not a setting: when Switchboard is certain the agent has done nothing since its last update, it always shows that update. It only does so when it's sure, so there's nothing to turn off. \"Ask anyway\" is always there.";

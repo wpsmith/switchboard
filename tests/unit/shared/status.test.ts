@@ -329,7 +329,7 @@ describe('askTip', () => {
     const s = makeSession({ status: 'busy' });
     const m = makeMachine();
     const [line1, line2] = askTip(s, m, [], facts, now, 5);
-    expect(line1).toBe('Asked build-task at 14:04 (1 minute ago); no reply yet');
+    expect(line1).toBe('Asked build-task at 14:04 (1 min ago); no reply yet');
     expect(line2).toBe("It's busy, so your message is still in Claude's queue. Click to see it, or ask anyway.");
   });
 
@@ -341,7 +341,7 @@ describe('askTip', () => {
     const s = makeSession({ status: 'idle' });
     const m = makeMachine();
     const [line1, line2] = askTip(s, m, [], facts, now, 5);
-    expect(line1).toBe('Asked build-task at 14:04 (1 minute ago); no reply yet');
+    expect(line1).toBe('Asked build-task at 14:04 (1 min ago); no reply yet');
     expect(line2).toBe('Click to see it, or ask anyway.');
   });
 
@@ -353,7 +353,7 @@ describe('askTip', () => {
     const s = makeSession();
     const m = makeMachine();
     const [line1, line2] = askTip(s, m, [], facts, now, 5);
-    expect(line1).toBe('Showing the update from 14:02 (3 minutes ago)');
+    expect(line1).toBe('Showing the update from 14:02 (3 min ago)');
     expect(line2).toBe('Click to read it. Ask anyway from there.');
   });
 

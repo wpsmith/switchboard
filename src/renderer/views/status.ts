@@ -42,6 +42,7 @@ export function askIcon(s: Session, where: 'head' | 'row' | 'mini'): string {
 export function reuseCard(s: Session, c: Shown, inDialog: boolean): string {
   const now = Date.now(), id = esc(s.id);
   const x = inDialog ? '' : `<button type="button" class="x" data-ask-close aria-label="Close">×</button>`;
+  const live = inDialog ? '' : ' role="status"'; // pinned, it appears without taking focus: say so
   const top = (icon: string): string =>
     `<div class="rh">${icon}<b>${cardTitle(c.kind)}</b><span class="agechip">${esc(ageChip(c, now))}</span><span class="sp"></span>${x}</div>
     <div class="rwhy">${esc(whyLine(s.name, c, now))}</div><div class="rmore">${esc(moreLine(s.name, c, now, reuseMin(), s.status === 'busy'))}</div>`;
@@ -50,10 +51,10 @@ export function reuseCard(s: Session, c: Shown, inDialog: boolean): string {
       inDialog ? `<button type="button" class="chip" data-ask-open="${id}">Open thread</button>` : link
     }<span class="chint">${esc(nothingTyped(s))}</span></div>`;
   if (c.kind === 'pending') {
-    return `<section class="reuse pend" aria-label="Status request waiting for a reply">${top(ASKI(13))}${acts(`<button type="button" class="linkbtn" data-ask-question="${id}">Show my question</button>`)}</section>`;
+    return `<section class="reuse pend"${live} aria-label="Status request waiting for a reply">${top(ASKI(13))}${acts(`<button type="button" class="linkbtn" data-ask-question="${id}">Show my question</button>`)}</section>`;
   }
   const asked = askedLine(c.update);
-  return `<section class="reuse" aria-label="Previous status update">${top(UPD)}${asked ? `<div class="asked">${esc(asked)}</div>` : ''}
+  return `<section class="reuse"${live} aria-label="Previous status update">${top(UPD)}${asked ? `<div class="asked">${esc(asked)}</div>` : ''}
     <div class="md rbody">${renderMarkdown(c.update.text)}</div>${acts(`<button type="button" class="linkbtn" data-ask-show="${esc(c.update.itemId)}" data-ask-ts="${c.update.ts}">Show in thread</button>`)}</section>`;
 }
 
@@ -131,17 +132,19 @@ export function toast(text: string): void {
     t.setAttribute('role', 'status');
     document.body.append(t);
   }
-  t.textContent = text;
+  // Filled on the next frame: a live region inserted with its text already in it may not be read out
+  requestAnimationFrame(() => (t.textContent = text));
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.remove(), 6000);
 }
 
 document.addEventListener('click', (e) => {
-  const b = (e.target as Element).closest<HTMLElement>('[data-ask], [data-ask-anyway], [data-ask-close], [data-ask-open], [data-ask-show], [data-ask-question]');
+  // Only the icon's data-ask is a session id: the sidebar's Waiting rows and Focus cards keep ask ids in theirs.
+  const b = (e.target as Element).closest<HTMLElement>('.aski[data-ask], [data-ask-anyway], [data-ask-close], [data-ask-open], [data-ask-show], [data-ask-question]');
   if (!b) return;
   const d = b.closest('dialog');
-  const { ask, askAnyway, askOpen, askShow, askQuestion } = b.dataset;
-  if (ask) return void askStatus(ask);
+  const { askAnyway, askOpen, askShow, askQuestion } = b.dataset;
+  if (b.matches('.aski[data-ask]')) return void askStatus(b.dataset.ask!);
   if (askAnyway) {
     d?.close();
     return void askStatus(askAnyway, true);

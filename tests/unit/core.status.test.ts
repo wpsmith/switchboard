@@ -242,6 +242,24 @@ describe('Core: ask for status', () => {
     expect(w.pastes()).toBe(pastes + 1);
   });
 
+  test('while the prompt is being typed the Snapshot already shows pending; a held send takes it back', async () => {
+    const w = local();
+    await w.start();
+    w.slow.ms = 300;
+    let typed = false;
+    const asking = w.core.api.askStatus(SID).finally(() => (typed = true));
+    await until(() => w.facts()?.pending?.ts === w.clock.t); // the window's card and icon see it while it types
+    expect(typed).toBe(false);
+    expect(await asking).toMatchObject({ asked: true });
+    expect(w.facts()?.pending).toEqual({ ts: w.clock.t });
+    w.slow.ms = 0;
+    w.update('All done.');
+    await until(() => w.facts()?.pending === undefined);
+    w.setScreen('idle-draft');
+    expect(await w.core.api.askStatus(SID, { fresh: true })).toMatchObject({ asked: false, held: 'error' });
+    expect(w.facts()?.pending).toBeUndefined();
+  });
+
   test('blocked: an open permission ask, read-only and ended; a sender hold passes through; none types or writes a receipt', async () => {
     const w = local();
     await w.start();

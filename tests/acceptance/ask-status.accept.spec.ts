@@ -81,6 +81,8 @@ test('asking again within 5 minutes shows the update', async () => {
   await askIcon.click();
 
   await expect(acc.window.locator('.receipt', { hasText: 'Asked for status at' })).toBeVisible({ timeout: 5000 });
+  // As test 1: Claude replies only after it has read the prompt (its echo in the transcript)
+  await expect(acc.window.locator('.m.me', { hasText: 'Status request' })).toBeVisible();
 
   await s.say('Documentation review is 80% complete. Found 12 outdated sections.');
 
@@ -108,13 +110,13 @@ test('asking again within 5 minutes shows the update', async () => {
 
 // Spec 5.9: "| `agent.askStatus` | Agent: Ask for Status | `agentOpen` | ⇧⌘U (`cmd+shift+u`) |"
 test('⇧⌘U does the same as the icon', async () => {
-  const s = await acc.addSession('api-7a');
+  const s = await acc.addSession('claymore-b8');
   await s.setStatus('idle');
 
-  await expect.poll(async () => (await snapshot()).sessions.find((x) => x.name === 'api-7a')?.status,
-    { message: 'api-7a is idle', timeout: DETECT_MS }).toBe('idle');
+  await expect.poll(async () => (await snapshot()).sessions.find((x) => x.name === 'claymore-b8')?.status,
+    { message: 'claymore-b8 is idle', timeout: DETECT_MS }).toBe('idle');
 
-  const row = acc.window.locator('.side').getByText('api-7a', { exact: true }).first();
+  const row = acc.window.locator('.side').getByText('claymore-b8', { exact: true }).first();
   await expect(row).toBeVisible({ timeout: 10_000 });
   await row.click();
 

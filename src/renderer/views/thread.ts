@@ -172,18 +172,20 @@ function loadEarlier(root: HTMLElement): void {
   });
 }
 
-let headDrawn = '';
+const drawn = new WeakMap<Element, string>();
 
 /**
- * Redraws the header only when it changed. A redraw replaces its buttons: keyboard focus on one with a tooltip (the
- * Ask for status icon) goes to its replacement, and a tooltip showing follows it.
+ * Redraws a slot (the header, the status card) only when its HTML changed, so focus and scroll inside it survive
+ * Snapshots. A redraw replaces its buttons: keyboard focus goes to the replacement with the same first data-*
+ * attribute, and a tooltip showing follows its element.
  */
-function drawHead(el: HTMLElement, html: string): void {
-  if (html === headDrawn && el.childElementCount) return;
-  const tid = tipId(), focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.head [data-tipid]')?.dataset.tipid;
-  headDrawn = html;
+function draw(el: HTMLElement, html: string): void {
+  if (drawn.get(el) === html) return;
+  const a = document.activeElement, key = a && el.contains(a) ? [...a.attributes].find((x) => x.name.startsWith('data-')) : undefined;
+  const tid = tipId();
+  drawn.set(el, html);
   el.innerHTML = html;
-  if (focused) el.querySelector<HTMLElement>(`[data-tipid="${CSS.escape(focused)}"]`)?.focus();
+  if (key) el.querySelector<HTMLElement>(`[${key.name}="${CSS.escape(key.value)}"]`)?.focus();
   syncTip(el, tid);
 }
 
@@ -206,16 +208,15 @@ registerView('session', (root, v) => {
   }
   if (!findState()) clearFind(false); // moved here other than by openHit: the find state was another session's
   if (!root.querySelector('.msgs')) {
-    root.innerHTML = `<div class="head"></div><div class="tabs"></div><div class="pins"></div><div class="find srch"></div><div class="msgs" id="msgs"></div><div class="compose"></div>`;
+    root.innerHTML = `<div class="head"></div><div class="tabs"></div><div class="pins"><div class="stpin"></div><div class="apins"></div></div><div class="find srch"></div><div class="msgs" id="msgs"></div><div class="compose"></div>`;
     bar = null;
     const same = thread.id === s.id;
     thread = { id: s.id, snap: null, items: same ? thread.items : [], html: '', more: same && thread.more, loading: false };
   }
-  drawHead(root.querySelector('.head')!, head);
+  draw(root.querySelector('.head')!, head);
   root.querySelector('.tabs')!.innerHTML = reviewTabs(s, 'thread');
-  const pins = root.querySelector<HTMLElement>('.pins')!;
-  renderPins(pins, s);
-  pins.insertAdjacentHTML('afterbegin', pinnedCard(s)); // the status card, under the header (spec 5.4)
+  draw(root.querySelector<HTMLElement>('.pins .stpin')!, pinnedCard(s)); // the status card, under the header (spec 5.4)
+  renderPins(root.querySelector<HTMLElement>('.pins .apins')!, s);
   renderComposer(root.querySelector('.compose')!, s);
   if (thread.snap !== snap) {
     thread.snap = snap;
