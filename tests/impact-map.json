@@ -193,7 +193,7 @@
       "files": ["src/shared/search-match.ts", "src/shared/search.ts", "src/main/search/**", "src/renderer/search/**"],
       "unit": ["tests/unit/shared/search-match.test.ts", "tests/unit/shared/search.test.ts", "tests/unit/search/messages.test.ts", "tests/unit/search/service.test.ts", "tests/unit/search/parts.test.ts", "tests/unit/search/grep.test.ts", "tests/unit/renderer/search-state.test.ts"],
       "e2e": ["tests/e2e/search-overlay.spec.ts", "tests/e2e/search-open.spec.ts", "tests/e2e/search-view.spec.ts", "tests/e2e/search-sidebar.spec.ts", "tests/e2e/thread-paging.spec.ts", "tests/e2e/palette.spec.ts"],
-      "accept": ["tests/acceptance/search.accept.spec.ts"]
+      "accept": ["tests/acceptance/search.accept.spec.ts", "tests/acceptance/search-transcripts.accept.spec.ts"]
     }
   ]
 }
