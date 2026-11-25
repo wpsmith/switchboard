@@ -51,14 +51,17 @@ const marker = (app: string) => fs.readFileSync(path.join(app, 'Contents/MacOS/S
 const ghCalls = () => fs.readFileSync(path.join(gh, 'calls'), 'utf8').trim().split('\n');
 const stub = (name: string, body: string) => fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
 
+/** The install log once the script prints its last line, just before it exits. */
 async function installLog(): Promise<string> {
   const log = path.join(dataDir, 'updates/install.log');
-  for (let i = 0; i < 100; i++) {
-    const text = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
+  // The script starts a dozen processes (its stubs freshly written, so macOS checks each); on a busy Mac that alone has
+  // taken over 10 s. Wait well inside the test's 120 s for the line itself, not a fixed number of polls.
+  let text = '';
+  for (const end = Date.now() + 90_000; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) {
+    text = fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '';
     if (/^(installed|restored|failed)/m.test(text)) return text;
-    await new Promise((r) => setTimeout(r, 100));
   }
-  throw new Error('the install script never finished');
+  throw new Error(`the install script never finished; its log: ${JSON.stringify(text)}`);
 }
 
 beforeEach(() => {
