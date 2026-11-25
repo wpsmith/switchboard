@@ -46,6 +46,8 @@ export interface StubSession {
   pid: number;           // the stub's pid, as `claude agents --json` reports it
   say(text: string): Promise<void>;               // appends an assistant text line to the transcript
   sayApiError(text: string): Promise<void>;       // appends an API error line, as Claude Code writes one when a turn fails
+  // appends an assistant tool_use line and the user tool_result line that answers it, as Claude Code writes a tool run
+  sayToolRun(name: string, input: object, output: string): Promise<void>;
   typeInTerminal(text: string): Promise<void>;    // appends a typed user line the app didn't send
   setStatus(status: Status): Promise<void>;       // what `claude agents --json` reports
   setScreen(name: string): Promise<void>;         // a file in tests/fixtures/screens, without .txt
@@ -136,6 +138,23 @@ function apiErrorLine(text: string, s: { id: string; cwd: string }, at = new Dat
     error: 'overloaded', isApiErrorMessage: true,
     uuid: randomUUID(), timestamp: at.toISOString(), userType: 'external', entrypoint: 'cli',
     cwd: s.cwd, sessionId: s.id, version: '2.1.329', gitBranch: 'HEAD' }) + '\n';
+}
+
+// A tool run as Claude Code writes it (tests/fixtures/transcript-lavish.jsonl): the assistant's tool_use line, then
+// the user line holding its tool_result, linked by tool_use_id and sourceToolAssistantUUID.
+function toolRunLines(name: string, input: object, output: string, s: { id: string; cwd: string }, at = new Date()): string {
+  const common = { userType: 'external', entrypoint: 'cli', cwd: s.cwd, sessionId: s.id, version: '2.1.329', gitBranch: 'HEAD' };
+  const callUuid = randomUUID(), toolId = `toolu_accept_${randomUUID()}`;
+  const call = { parentUuid: null, isSidechain: false, type: 'assistant',
+    message: { model: 'claude-opus-5-5', id: `msg_accept_${randomUUID()}`, type: 'message', role: 'assistant',
+      content: [{ type: 'tool_use', id: toolId, name, input }], stop_reason: 'tool_use' },
+    uuid: callUuid, timestamp: at.toISOString(), ...common };
+  const result = { parentUuid: callUuid, isSidechain: false, type: 'user',
+    message: { role: 'user', content: [{ tool_use_id: toolId, type: 'tool_result', content: output, is_error: false }] },
+    uuid: randomUUID(), timestamp: new Date(at.getTime() + 1).toISOString(),
+    toolUseResult: { stdout: output, stderr: '', interrupted: false, isImage: false, noOutputExpected: false },
+    sourceToolAssistantUUID: callUuid, ...common };
+  return JSON.stringify(call) + '\n' + JSON.stringify(result) + '\n';
 }
 
 // Claude Code's text for a tool use the user turned down at the permission prompt.
@@ -256,6 +275,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     SWITCHBOARD_CLAUDE_SETTINGS: claudeSettings,
     SWITCHBOARD_CLASSIFIER: 'off',            // never the real model (Ruling 11)
     SWITCHBOARD_BACKGROUND: '1',              // never take focus from the user's apps
+    SWITCHBOARD_TRANSCRIPTS: '1',             // transcript search's dark launch (R6; Task 12 removes it)
     // Claude settings editor: paths that don't exist, so no real managed, Desktop or MCP file is ever listed.
     SWITCHBOARD_CLAUDE_MANAGED: path.join(root, 'absent', 'managed-settings.json'),
     SWITCHBOARD_DESKTOP_CONFIG_LIBRARY: path.join(root, 'absent', 'configLibrary'),
@@ -347,6 +367,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
         id, name, pid,
         async say(text) { fs.appendFileSync(transcript, transcriptLine('assistant', text, s)); },
         async sayApiError(text) { fs.appendFileSync(transcript, apiErrorLine(text, s)); },
+        async sayToolRun(name, input, output) { fs.appendFileSync(transcript, toolRunLines(name, input, output, s)); },
         async typeInTerminal(text) { fs.appendFileSync(transcript, transcriptLine('user', text, s)); },
         async setStatus(status) { row.status = status; writeAgents(); },
         async setScreen(n) { fs.writeFileSync(path.join(state, 'screen'), n); },
@@ -460,6 +481,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
       id, name, pid,
       async say(text) { await remoteAppend(transcript, transcriptLine('assistant', text, s)); },
       async sayApiError(text) { await remoteAppend(transcript, apiErrorLine(text, s)); },
+      async sayToolRun(name, input, output) { await remoteAppend(transcript, toolRunLines(name, input, output, s)); },
       async typeInTerminal(text) { await remoteAppend(transcript, transcriptLine('user', text, s)); },
       async setStatus(status) { row.status = status; await writeRemoteAgents(); },
       async setScreen(n) { await remoteWrite(`${state}/screen`, n); },

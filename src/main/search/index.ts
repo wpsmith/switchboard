@@ -6,7 +6,10 @@ import { queryWords } from '../../shared/search-match';
 import type { Repo } from '../store/repo';
 import { MessageSearch } from './messages';
 
-/** Transcript search on the given machines (Task 11 implements it); `emit` takes its events, `stop` ends them. */
+/** Dark launch until Stage 2 is complete (Task 12 removes this): Core searches transcripts only with SWITCHBOARD_TRANSCRIPTS=1 (R6). */
+export const transcriptsEnabled = (): boolean => process.env.SWITCHBOARD_TRANSCRIPTS === '1';
+
+/** Transcript search on the given machines (TranscriptSearch, transcripts.ts); `emit` takes its events, `stop` ends them. */
 export interface TranscriptSource {
   start(id: number, words: string[], f: SearchFilters, machines: MachineId[], emit: (e: SearchEvent) => void): { stop(): void };
 }
@@ -17,10 +20,9 @@ export interface SearchDeps {
   /** Every session, removed ones too: their hits are counted apart (spec 5.8). */
   sessions(): Session[];
   machines(): Machine[];
-  /** For the transcript source (Task 11). */
   runners: Map<MachineId, CommandRunner>;
   projectsDir: string;
-  /** Undefined in stage 1: then no transcripts are searched. */
+  /** Undefined: no transcripts are searched (FakeCore until Task 12). */
   transcripts?: TranscriptSource;
 }
 
@@ -65,10 +67,14 @@ export class Search {
     }
 
     if (searching && reachable.length) {
+      // Current before start, so an event emitted inside start isn't dropped.
+      const cur = { id, stop: () => {} };
+      this.current = cur;
       const run = this.deps.transcripts!.start(id, words, f, reachable, (e) => {
-        if (e.id === id && this.current?.id === id) this.emitter.emit('event', e);
+        // A machine's count is its stored hits plus its transcript hits.
+        if (e.id === id && this.current === cur) this.emitter.emit('event', { ...e, status: { ...e.status, n: e.status.n + (n.get(e.machine) ?? 0) } });
       });
-      this.current = { id, stop: () => run.stop() };
+      cur.stop = () => run.stop();
     }
     return { id, groups, removedHits, capped, machines };
   }
