@@ -87,7 +87,9 @@ npm run test:full                      # every suite
 
 `test:impact` always runs the typecheck. Unit and integration tests come from `vitest related` (the tests that
 import a changed file); e2e and acceptance specs come from `tests/impact-map.json`, which maps source globs to
-spec globs, and a selected spec adds a build. Changed test files always run. Changes only under `docs/` or to
+spec globs, and a selected spec adds a build. So does a unit or integration test that reads the build
+(`build-monaco`, `build-scan-worker`, `cli.int`), and the build always runs right after the typecheck, before any
+tests, so none of them reads a previous build's `out/`. Changed test files always run. Changes only under `docs/` or to
 `*.md` run the typecheck alone. It runs everything instead, and says why, when a risky shared file changes
 (`src/shared/types.ts`, `src/shared/ipc.ts`, `src/preload/`, `src/main/index.ts`, `core.ts`, `fake-core.ts`,
 `store/db.ts`, `send/`, `transcript/parse.ts`, `package.json`, the lockfile, the build and test configs, the
