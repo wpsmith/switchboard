@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.54.0] - 2026-11-25
+
+### Fixed
+
+- A failed update copy moves the half copy aside and logs restored only when the old app is back
+
 ## [0.53.0] - 2026-11-25
 
 Maintenance only: no changes to the app.
