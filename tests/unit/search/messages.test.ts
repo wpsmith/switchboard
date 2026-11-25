@@ -153,18 +153,35 @@ describe('MessageSearch', () => {
     expect(small.search('build').hits).toHaveLength(2000);
   });
 
-  test('a word stored after the vocabulary was cached still matches by its exact prefix; typos of it once the cache expires', () => {
-    const { repo, clock, search } = setup([session('api-7a')]);
+  test('a typo of a word stored after the vocabulary was cached matches at once: new items refresh it', () => {
+    const { repo, search } = setup([session('api-7a')]);
     repo.addItems([item('o', 'api-7a', 'agent', NOW, 'nothing yet')]);
     expect(search('nothing').hits).toHaveLength(1); // caches the vocabulary
     repo.addItems([item('z', 'api-7a', 'agent', NOW, 'the zebrafish assay ran')]);
-    expect(search('zebrafish').hits.map((h) => h.key)).toEqual(['z']);
-    expect(search('zebra').hits.map((h) => h.key)).toEqual(['z']);
-    expect(search('zebrafsh').hits).toEqual([]); // the typo needs the vocabulary
-    clock.now += VOCAB_TTL_MS - 1;
-    expect(search('zebrafsh').hits).toEqual([]);
-    clock.now += 2;
     expect(search('zebrafsh').hits.map((h) => h.key)).toEqual(['z']);
+    expect(search('zebra').hits.map((h) => h.key)).toEqual(['z']);
+  });
+
+  test('with no new items the vocabulary is reused until VOCAB_TTL_MS', () => {
+    const { db, repo, clock, search } = setup([session('api-7a')]);
+    repo.addItems([item('o', 'api-7a', 'agent', NOW, 'nothing yet')]);
+    // SPY (not a mock): counts the vocabulary scans on the real database.
+    let scans = 0;
+    const prepare = db.prepare.bind(db);
+    db.prepare = (sql: string) => {
+      const s = prepare(sql);
+      if (!sql.includes('items_vocab')) return s;
+      const all = s.all.bind(s);
+      return Object.assign(s, { all: (...a: any[]) => (scans++, all(...a)) });
+    };
+    search('nothing');
+    search('nothng');
+    clock.now += VOCAB_TTL_MS - 1;
+    search('nothing');
+    expect(scans).toBe(1);
+    clock.now += 1;
+    search('nothing');
+    expect(scans).toBe(2);
   });
 
   test('each word expands to at most TERMS_PER_WORD terms, best score then most documents first', () => {

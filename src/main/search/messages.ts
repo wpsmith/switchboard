@@ -21,12 +21,13 @@ const quote = (s: string) => `"${s.replaceAll('"', '""')}"`;
  * Stored-message search (search spec 5.9): the agent and user items, through the items_fts index of migration 6.
  *
  * Each query word expands through the index's vocabulary with the shared matcher, so typos and dropped letters find
- * their FTS terms; the raw word is always added as a prefix term, so words stored since the vocabulary was read still
- * match. The newest STORED_CAP candidates are then scored and marked with `matchText`, exactly as transcripts are.
+ * their FTS terms; the raw word is always added as a prefix term too. The newest STORED_CAP candidates are then scored and marked with `matchText`, exactly as transcripts are.
  */
 export class MessageSearch {
   private vocab: { term: string; doc: number }[] = [];
   private vocabAt = -Infinity;
+  /** `max(rowid)` of items when the vocabulary was read. */
+  private vocabTop: number | null = null;
   /** Each word's kept terms, for the current vocabulary. */
   private expanded = new Map<string, string[]>();
   private statements = new Map<string, StatementSync>();
@@ -89,11 +90,16 @@ export class MessageSearch {
     return { hits, capped };
   }
 
-  /** Reads the vocabulary at most once per VOCAB_TTL_MS. */
+  /**
+   * Reads the vocabulary again when items were added since the last read (one cheap `max(rowid)`), so a typo of a word
+   * stored seconds ago matches, and at least once per VOCAB_TTL_MS (retention's deletes don't move `max(rowid)`).
+   */
   private refreshVocab(now: number): void {
-    if (now - this.vocabAt < VOCAB_TTL_MS) return;
+    const { top } = this.statement('SELECT max(rowid) AS top FROM items').get() as { top: number | null };
+    if (now - this.vocabAt < VOCAB_TTL_MS && top === this.vocabTop) return;
     this.vocab = this.statement('SELECT term, doc FROM items_vocab').all() as { term: string; doc: number }[];
     this.vocabAt = now;
+    this.vocabTop = top;
     this.expanded.clear();
   }
 
