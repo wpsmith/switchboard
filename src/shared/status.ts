@@ -1,4 +1,4 @@
-import type { Session, Machine, Ask } from './types';
+import type { Session, Machine, Ask, HeldReason } from './types';
 
 export const DEFAULT_STATUS_PROMPT = 'Quick status update: what have you done, what are you doing now, and is anything blocking you?';
 
@@ -27,7 +27,7 @@ export type StatusChoice =
 export type AskStatusResult =
   | { asked: true; receipt: string; reply?: StatusUpdateRef | null }
   | { asked: false; shown: 'pending' | 'recent' | 'unchanged'; reason: string; more: string; update?: StatusUpdateRef; askedAt?: number }
-  | { asked: false; held: string; detail: string };
+  | { asked: false; held: HeldReason | 'blocked'; detail: string };
 
 export const promptToSend = (setting: string | undefined): string => {
   const trimmed = setting?.trim() || '';
