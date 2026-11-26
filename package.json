@@ -1,6 +1,6 @@
 {
   "name": "switchboard",
-  "version": "0.62.0",
+  "version": "0.63.0",
   "private": true,
   "description": "A macOS inbox for Claude Code sessions: answer their questions and read their threads in one place.",
   "repository": {
