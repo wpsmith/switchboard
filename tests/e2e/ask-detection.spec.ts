@@ -116,6 +116,25 @@ test('Not now hides the card; Settings → Model settings, or the rules-only lin
   await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ classifier: { provider: 'bedrock' } }] });
 });
 
+// The user's ask: don't assume Ollama is installed. A first launch with nothing available (the provider chosen
+// automatically is off) still says to set up Ollama and add a model, until Not now.
+test('a first launch with no model available shows the setup card, and Model settings says off was chosen automatically', async () => {
+  const file = fixture('not-installed', { classifierAuto: 'no model is set up' });
+  const snap = JSON.parse(fs.readFileSync(file, 'utf8'));
+  snap.settings.classifier = { provider: 'off' }; // what Core shows: the automatic choice
+  fs.writeFileSync(file, JSON.stringify(snap));
+  f = await launchFake(file);
+  await expect(card(f)).toBeVisible();
+  await expect(current(f)).toContainText('Install Ollama');
+  await openSettings(f.window, 'Model settings');
+  const ui = f.window.locator('dialog.smodal .asks-ui');
+  await expect(ui.getByRole('combobox', { name: 'Model', exact: true })).toHaveValue('off');
+  await expect(ui.locator('.provs .auto')).toContainText('Chosen automatically: no model is set up.');
+  await f.window.keyboard.press('Escape');
+  await card(f).getByRole('button', { name: 'Not now' }).click();
+  await expect(card(f)).toHaveCount(0);
+});
+
 test('an existing Bedrock setup shows no card', async () => {
   f = await launchFake();
   await expect(f.window.locator('.head .name')).not.toBeEmpty();

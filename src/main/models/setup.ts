@@ -35,9 +35,13 @@ export class LocalModels {
     this.listeners.push(cb);
   }
 
-  /** What Snapshot.modelSetup shows: only for the local provider, once checked. */
+  /**
+   * What Snapshot.modelSetup shows, once checked: for the local provider, and while the provider is chosen
+   * automatically and nothing is available (off), so a first launch still says to set up Ollama and add a model.
+   */
   view(): ModelSetup | undefined {
-    if (this.deps.cfg().provider !== 'ollama' || !this.setup) return undefined;
+    const p = this.deps.cfg().provider, nothingYet = p === 'off' && !!this.deps.probeAlways?.();
+    if ((p !== 'ollama' && !nothingYet) || !this.setup) return undefined;
     return this.pulling ? { ...this.setup, pull: this.pulling } : this.setup;
   }
 
