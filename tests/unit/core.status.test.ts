@@ -591,6 +591,81 @@ describe('Core: ask for status through the held-send queue', () => {
     w.say('Pass 2 is done.');
     await until(() => w.item('Pass 2 is done.')?.mark === 'update');
   });
+
+  test('a status prompt queued behind an earlier held message: pending, then both typed, the echo is marked status, its reply update', async () => {
+    const w = local({ screenMs: 30 });
+    await w.start();
+    w.setScreen('shell');
+    const send1 = await w.core.api.send(SID, 'work on the export');
+    expect(send1).toMatchObject({ ok: false, resend: expect.any(String) });
+    const at = w.clock.t;
+    const r = await w.core.api.askStatus(SID, { fresh: true });
+    expect(r).toMatchObject({ asked: false, shown: 'pending', askedAt: at, reason: WAITING });
+    const q = queued(w);
+    expect(q).toHaveLength(2);
+    expect(q[0]).toMatchObject({ text: 'work on the export' });
+    expect(q[1]).toMatchObject({ text: DEFAULT_STATUS_PROMPT, status: true });
+    expect(w.facts()?.pending).toEqual({ ts: at });
+    w.setScreen('idle');
+    await until(() => w.pastes() === 2);
+    await until(() => queued(w).length === 0);
+    expect(w.inputs[0]).toBe('work on the export');
+    expect(w.inputs[1]).toBe(DEFAULT_STATUS_PROMPT);
+    const statusReceipt = w.receipts().find((r) => r.text.includes('Asked for status'));
+    expect(statusReceipt).toBeDefined();
+    expect(statusReceipt?.text).toContain('Asked for status');
+    w.type('work on the export');
+    w.say('Starting the export.');
+    w.type(DEFAULT_STATUS_PROMPT);
+    w.say('Done: the export is complete.');
+    await until(() => w.thread().find((i) => i.kind === 'user' && i.text === DEFAULT_STATUS_PROMPT)?.mark === 'status');
+    await until(() => w.item('Done: the export is complete.')?.mark === 'update');
+    expect(w.facts()?.pending).toBeUndefined();
+  });
+
+  test('mute, remove, and end while a status prompt is queued: dropped and not pending, nothing typed', async () => {
+    {
+      const w = local({ screenMs: 30 });
+      await w.start();
+      await held(w);
+      const at = w.clock.t;
+      expect(w.facts()?.pending).toEqual({ ts: at });
+      expect(queued(w)).toHaveLength(1);
+      await w.core.api.setMuted(SID, true);
+      await until(() => queued(w).length === 0);
+      expect(w.facts()?.pending).toBeUndefined();
+      w.setScreen('idle');
+      await new Promise((r) => setTimeout(r, 150));
+      expect(w.pastes()).toBe(0);
+    }
+    {
+      const w = local({ screenMs: 30 });
+      await w.start();
+      await held(w);
+      expect(w.facts()?.pending).toBeDefined();
+      expect(queued(w)).toHaveLength(1);
+      await w.core.api.trashSession(SID);
+      await until(() => queued(w).length === 0);
+      expect(w.facts()?.pending).toBeUndefined();
+      w.setScreen('idle');
+      await new Promise((r) => setTimeout(r, 150));
+      expect(w.pastes()).toBe(0);
+    }
+    {
+      const w = local({ screenMs: 30 });
+      await w.start();
+      await held(w);
+      expect(w.facts()?.pending).toBeDefined();
+      expect(queued(w)).toHaveLength(1);
+      w.agents.splice(0, 1);
+      await until(() => w.session()?.status === 'ended');
+      await until(() => queued(w).length === 0);
+      expect(w.facts()?.pending).toBeUndefined();
+      w.setScreen('idle');
+      await new Promise((r) => setTimeout(r, 150));
+      expect(w.pastes()).toBe(0);
+    }
+  });
 });
 
 // The remote poll's output as sh prints it: each command's output, then its exit code.
