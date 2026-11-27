@@ -67,7 +67,7 @@ test('⌘P lists agents; typing part of a name filters them, and Enter opens the
   await f.window.keyboard.press('Meta+P');
   await expect(field()).toHaveAttribute('aria-label', 'Type an agent name');
   await expect(rows()).toHaveCount(7);
-  await f.window.keyboard.type('strtwk');
+  await f.window.keyboard.type('strtch');
   await expect(rows()).toHaveCount(2);
   await expect(rows().nth(0)).toContainText('stretch');
   await f.window.keyboard.press('ArrowDown');

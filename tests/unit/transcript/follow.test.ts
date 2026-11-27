@@ -9,7 +9,9 @@ import { LineBuffer, LocalFollower, RemoteFollower } from '../../../src/main/tra
 
 const bytes = (s: string): number => Buffer.byteLength(s, 'utf8');
 
-async function waitFor(cond: () => boolean, ms = 2000): Promise<void> {
+// RemoteFollower's first data waits on `tail` starting, which took 1.6 s at load 130; the wait is for the condition,
+// so a generous deadline costs nothing when the Mac is idle.
+async function waitFor(cond: () => boolean, ms = 20_000): Promise<void> {
   const end = Date.now() + ms;
   while (!cond()) {
     if (Date.now() > end) throw new Error('timed out waiting');
@@ -61,7 +63,7 @@ const kinds: [string, (file: string, offset: number, on: (l: string[], o: number
   ['RemoteFollower', (f, o, on) => new RemoteFollower(new LocalRunner(), f, o, on)],
 ];
 
-describe.each(kinds)('%s', (_name, make) => {
+describe.each(kinds)('%s', { timeout: 30_000 }, (_name, make) => {
   function follow(file: string, offset: number): { got: string[]; last: () => Emit | undefined } {
     const emits: Emit[] = [];
     const f = make(file, offset, (lines, o) => emits.push({ lines, offset: o }));
@@ -97,13 +99,16 @@ describe.each(kinds)('%s', (_name, make) => {
   test('a write that splits a multi-byte character still yields correct text', async () => {
     const file = tempFile();
     const r = follow(file, 0);
+    // A first line, once emitted, says the follower is live, so the two halves below are two reads, not one.
+    fs.appendFileSync(file, '{"w":0}\n');
+    await waitFor(() => r.got.length === 1);
     const all = Buffer.from('{"t":"😀"}\n', 'utf8');
     fs.appendFileSync(file, all.subarray(0, 8)); // ends two bytes into the emoji
     await new Promise((res) => setTimeout(res, 50));
     fs.appendFileSync(file, all.subarray(8));
-    await waitFor(() => r.got.length === 1);
-    expect(r.got).toEqual(['{"t":"😀"}']);
-    expect(r.last()!.offset).toBe(all.length);
+    await waitFor(() => r.got.length === 2);
+    expect(r.got).toEqual(['{"w":0}', '{"t":"😀"}']);
+    expect(r.last()!.offset).toBe(bytes('{"w":0}\n') + all.length);
   });
 
   test('started at a non-zero offset, it never emits earlier lines', async () => {

@@ -11,13 +11,13 @@ describe('parseLavishList', () => {
   });
 
   it('parses the real 12-row fixture correctly', () => {
-    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-real.txt'), 'utf-8');
+    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-sample.txt'), 'utf-8');
     const reviews = parseLavishList(stdout, 'local');
     expect(reviews).toHaveLength(12);
   });
 
   it('extracts id from URL path segment', () => {
-    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-real.txt'), 'utf-8');
+    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-sample.txt'), 'utf-8');
     const reviews = parseLavishList(stdout, 'local');
     const issue506 = reviews.find((r) => r.file.endsWith('issue-506-a11y-wcag-aa.html'));
     expect(issue506).toBeDefined();
@@ -25,28 +25,28 @@ describe('parseLavishList', () => {
   });
 
   it('parses pendingNotes from pending_prompts', () => {
-    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-real.txt'), 'utf-8');
+    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-sample.txt'), 'utf-8');
     const reviews = parseLavishList(stdout, 'local');
     const issue506 = reviews.find((r) => r.file.endsWith('issue-506-a11y-wcag-aa.html'));
     expect(issue506?.pendingNotes).toBe(8);
   });
 
   it('sets listening to false when listener is none', () => {
-    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-real.txt'), 'utf-8');
+    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-sample.txt'), 'utf-8');
     const reviews = parseLavishList(stdout, 'local');
     const issue506 = reviews.find((r) => r.file.endsWith('issue-506-a11y-wcag-aa.html'));
     expect(issue506?.listening).toBe(false);
   });
 
   it('parses status correctly', () => {
-    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-real.txt'), 'utf-8');
+    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-sample.txt'), 'utf-8');
     const reviews = parseLavishList(stdout, 'local');
     const issue506 = reviews.find((r) => r.file.endsWith('issue-506-a11y-wcag-aa.html'));
     expect(issue506?.status).toBe('feedback');
   });
 
   it('initializes sessionId and lastSessionUuid to null', () => {
-    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-real.txt'), 'utf-8');
+    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-sample.txt'), 'utf-8');
     const reviews = parseLavishList(stdout, 'local');
     const issue506 = reviews.find((r) => r.file.endsWith('issue-506-a11y-wcag-aa.html'));
     expect(issue506?.sessionId).toBeNull();
@@ -54,7 +54,7 @@ describe('parseLavishList', () => {
   });
 
   it('assigns the machine id to each review', () => {
-    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-real.txt'), 'utf-8');
+    const stdout = readFileSync(join(__dirname, '../../fixtures/lavish-list-sample.txt'), 'utf-8');
     const reviews = parseLavishList(stdout, 'claymore');
     expect(reviews.every((r) => r.machine === 'claymore')).toBe(true);
   });

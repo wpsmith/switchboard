@@ -7,7 +7,7 @@ sessions[12]{file,status,url,pending_prompts,listener}:
   /Users/someone/Projects/agents/demo-agents/.claude/worktrees/pr-monitoring/.lavish/animation-example.html,open,"http://127.0.0.1:4387/session/451f209ab8271ce7",0,none
   /Users/someone/Projects/cb-scratch/assistant-redesign/index.html,open,"http://127.0.0.1:4387/session/7763cdb795946f63",0,none
   /Users/someone/Projects/cb-scratch/cutlass-design/index.html,open,"http://127.0.0.1:4387/session/3022f418d0855950",0,none
-  /Users/someone/Projects/work/confirm-demo-app-migrate/planning/ux/review/index.html,open,"http://127.0.0.1:4387/session/91c0cfd85a10b892",0,none
+  /Users/someone/Projects/work/work-stretch-migrate/planning/ux/review/index.html,open,"http://127.0.0.1:4387/session/91c0cfd85a10b892",0,none
   /Users/someone/Projects/personal/assistant/.lavish/app-designs.html,open,"http://127.0.0.1:4387/session/e889b8f61d00f059",0,none
   /Users/someone/Projects/personal/RR/ios/RegalRecovery/.lavish/balance-icon.html,open,"http://127.0.0.1:4387/session/07b3300f0e249603",0,none
   /Users/someone/Projects/personal/RR/ios/RegalRecovery/.lavish/prayer-icon-options.html,open,"http://127.0.0.1:4387/session/0529a07314967e1f",0,none
