@@ -118,7 +118,8 @@ export class ChannelLimit {
 
 const TURNED_OFF: RunResult = { code: 255, stdout: '', stderr: 'This machine is turned off in Settings.' };
 const UP: RunResult = { code: 0, stdout: '', stderr: '' };
-const MASTER_MS = 30_000; // to connect, as long as a command gets
+/** How long a master gets to connect: a command's 30 s, or longer when ConnectTimeout alone allows more. */
+const masterMs = (o: SshOpts): number => Math.max(30_000, ((o.connectTimeoutS ?? 10) + 20) * 1000);
 const MASTER_POLL_MS = 250; // how often `-O check` asks whether it's listening yet
 interface Master {
   ready: Promise<RunResult>;
@@ -184,7 +185,7 @@ export class SshRunner implements CommandRunner {
       for (const t0 = Date.now(); ; await new Promise((r) => setTimeout(r, MASTER_POLL_MS))) {
         if (ended) return ended.code === 0 ? { ...ended, code: 255 } : ended; // it couldn't connect: why is on stderr
         if ((await this.control(['-O', 'check'])).code === 0) return UP;
-        if (Date.now() - t0 > MASTER_MS) return (s.stop(), { code: 124, stdout: '', stderr: `No connection to ${this.machine} within ${MASTER_MS / 1000} s.` });
+        if (Date.now() - t0 > masterMs(this.opts)) return (s.stop(), { code: 124, stdout: '', stderr: `No connection to ${this.machine} within ${masterMs(this.opts) / 1000} s.` });
       }
     })();
     return m;
