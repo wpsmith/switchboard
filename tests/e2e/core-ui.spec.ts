@@ -342,7 +342,7 @@ test('no import progress line once the import is done', async () => {
 test('a sidebar section collapses and expands from its header, and sections are divided by a bar', async () => {
   f = await launchFake();
   const head = f.window.locator('.side .grp', { hasText: 'Waiting on you' });
-  const asks = f.window.locator('.side [data-ask]');
+  const asks = f.window.locator('.side .item[data-ask]');
   await expect(asks).toHaveCount(4);
   await expect(head).toHaveAttribute('aria-expanded', 'true');
   await head.click();

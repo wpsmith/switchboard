@@ -87,7 +87,7 @@ test('Start session calls launch and shows the receipt', async () => {
 });
 
 test('herdr preview shows two-step command', async () => {
-  await f.window.getByLabel('herdr').check();
+  await f.window.getByRole('radio', { name: 'herdr' }).check();
   await expect(preview()).toHaveText("pane=$(herdr pane split --direction right --cwd ~/'Projects/personal/assistant')   # new pane, prints its id\nherdr agent start assistant --kind claude --pane \"$pane\" -- --dangerously-skip-permissions --verbose --chrome");
   await field('Session name').fill('cb_worker v2');
   await field('First message (optional)').fill('go');
@@ -105,7 +105,7 @@ test('Settings lists the ~/.claude variants; picking one adds --settings to the 
   await expect(preview()).toContainText("--chrome --settings '/fake/.claude/settings.bedrock.json'");
   await expect.poll(calls).toContainEqual({ method: 'updateSettings', args: [{ launch: { settingsFile: '/fake/.claude/settings.bedrock.json' } }] });
 
-  await f.window.getByLabel('herdr').check();
+  await f.window.getByRole('radio', { name: 'herdr' }).check();
   await expect(preview()).toContainText("--chrome --settings '/fake/.claude/settings.bedrock.json'");
   await f.window.getByRole('button', { name: 'Start session' }).click();
   await expect.poll(calls).toContainEqual({
