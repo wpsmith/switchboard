@@ -50,13 +50,15 @@ BACKUPS="$HOME/Library/Application Support/Switchboard/app-backups"
 LOCK=${SWITCHBOARD_SHIP_LOCK:-/tmp/switchboard-ship.lock}
 LOGS="$HOME/Library/Logs/Switchboard"
 KEEP=3
-SLUG=wpsmith/switchboard
-# This Mac's ssh key isn't loaded and the GITHUB_TOKEN in the environment can't write, so git and gh use gh's own login.
-PUSH=(env -u GITHUB_TOKEN git -c http.postBuffer=524288000 -c credential.helper= -c 'credential.helper=!env -u GITHUB_TOKEN gh auth git-credential' push -q "https://github.com/$SLUG.git")
-GH=(env -u GITHUB_TOKEN gh)
 
 say() { echo "ship: $*"; }
 die() { echo "ship: $*" >&2; exit 1; }
+# owner/repo from package.json's repository url, the same place the app's updater reads it.
+SLUG=$(node -p 'require("./package.json").repository.url.match(/github\.com[/:](.+?)(\.git)?$/)[1]' 2>/dev/null) ||
+  die "package.json needs a GitHub repository url"
+# This Mac's ssh key isn't loaded and the GITHUB_TOKEN in the environment can't write, so git and gh use gh's own login.
+PUSH=(env -u GITHUB_TOKEN git -c http.postBuffer=524288000 -c credential.helper= -c 'credential.helper=!env -u GITHUB_TOKEN gh auth git-credential' push -q "https://github.com/$SLUG.git")
+GH=(env -u GITHUB_TOKEN gh)
 # Prints a command the way a shell would read it back (as release.sh does).
 show() {
   local out=() a
@@ -341,10 +343,11 @@ dirty=$(git status --porcelain -- . ':(exclude)docs/')
 $dirty"
 
 # The changelog entry for version $1 from the commits in the range $2: feat is Added, perf and refactor are Changed,
-# fix is Fixed; docs only when there's nothing else. chore, test, merges and anything not type(scope): text are left out.
+# fix is Fixed; docs only when there's nothing else. chore, test, merges and anything not type(scope): text are left out,
+# and so is any commit naming someone in personal-names.sha256, so the public notes never carry a real name.
 changelog_entry() {
-  git log --reverse --no-merges --format=%s "$2" | awk -v version="$1" -v date="$(date +%F)" '
-    tolower($0) ~ /brand/ || !match($0, /^[a-z]+(\([^)]*\))?!?: /) { next }
+  git log --reverse --no-merges --format=%s "$2" | node scripts/personal-names.mjs --drop | awk -v version="$1" -v date="$(date +%F)" '
+    !match($0, /^[a-z]+(\([^)]*\))?!?: /) { next }
     {
       head = substr($0, 1, RLENGTH - 2); text = substr($0, RLENGTH + 1)
       type = head; sub(/[(!].*/, "", type)

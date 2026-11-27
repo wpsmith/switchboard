@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - macOS only. Use the Homebrew `node` for tooling (`which node` must resolve to `/opt/homebrew/bin/node`; it has been unlinked twice, so run `brew link node` if it's missing). Electron bundles its own Node.
-- **Package installs need the user's approval first** (his global rule). Show the exact `npm install` list and wait. Pin the versions npm resolves in `package-lock.json`.
+- **Package installs need the user's approval first** (their global rule). Show the exact `npm install` list and wait. Pin the versions npm resolves in `package-lock.json`.
 - Commit messages must **not** contain `Co-Authored-By` or any other AI attribution. Use conventional commit prefixes. Work on branch `v1`, never on `main`.
 - Never read `~/.ssh` key files or AWS credential files. Reading `~/.ssh/config` is allowed (the user said so). SSH and AWS CLI calls use the user's own config.
 - Tests must never touch the user's real state:
@@ -84,7 +84,7 @@
 | W8 | T25, then T26 | stage 3 suite; T26 turns A3 green |
 | W9a | **A4** (stage 4 acceptance tests, red) | fails on assertions only |
 | W9 | T27, T28 in parallel, then T29 | stage 4 suite; T29 turns A4 green |
-| W10 | T30 (v1 acceptance, packaging) | the user signs off |
+| W10 | T30 (v1 acceptance, packaging) | The user signs off |
 
 **Human checkpoints:**
 - T1: approve the package install.
@@ -109,7 +109,7 @@
 - Produces these npm scripts: `dev`, `build`, `typecheck`, `test` (Vitest on `tests/unit`), `test:int` (Vitest on `tests/integration`, 120 s timeout), `test:e2e` (Playwright project `e2e`), `test:accept` (Playwright project `accept`, files `tests/acceptance/*.accept.spec.ts`, 180 s per test, one worker), `pack` (electron-builder `--mac dir`).
 
 - [ ] **Step 1:** Run `git init`, then `git checkout -b v1`. Add a `.gitignore` covering `node_modules`, `out`, `dist`, `.vite`, `*.db` and `test-results`.
-- [ ] **Step 2:** Show the user this install list and wait for his approval:
+- [ ] **Step 2:** Show the user this install list and wait for their approval:
   - dev dependencies: `electron electron-vite vite typescript vitest @playwright/test playwright testcontainers electron-builder @types/node`
   - dependencies: `@anthropic-ai/sdk @anthropic-ai/bedrock-sdk`
 - [ ] **Step 3:** Install, then write the configs. The window title is `Switchboard`, and the window is 1180×760.
@@ -1128,7 +1128,7 @@ test('a review whose session has ended can relaunch it', async () => {
   - `matchReview(file: string, candidates: { sessionUuid: string; ts: number; files: string[]; live: boolean; sessionId: string | null }[]): { sessionId: string | null; lastSessionUuid: string | null }`. It takes the latest candidate that ran `lavish-axi` on the file.
 - [ ] **Step 1: Write the failing tests.**
   - `parseLavishList` on `lavish-list.txt` returns one review per row.
-  - Using the hook output saved in this conversation as a second fixture (`lavish-list-real.txt`, the 12-row listing from 2026-11-19), the review whose file ends `issue-506-a11y-wcag-aa.html` has `id: '84a1e981699ae73d'`, `pendingNotes: 8`, `listening: false` and `status: 'feedback'`.
+  - Using the hook output saved in this conversation as a second fixture (`lavish-list-sample.txt`, the 12-row listing from 2026-11-19), the review whose file ends `issue-506-a11y-wcag-aa.html` has `id: '84a1e981699ae73d'`, `pendingNotes: 8`, `listening: false` and `status: 'feedback'`.
   - `matchReview` picks the latest of two candidates.
   - A dead latest candidate gives `{ sessionId: null, lastSessionUuid: <its uuid> }`.
   - No candidates gives two `null`s.
@@ -1165,7 +1165,7 @@ test('a review whose session has ended can relaunch it', async () => {
     - relay asks for confirmation (spec 6.7: "The app asks the user before doing it").
 - [ ] **Step 2:** Run `npx vitest run tests/unit/lavish/reviews.test.ts && npm run test:int -- lavish && npm run test:e2e -- reviews`. Expected: FAIL.
 - [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Run the same commands. Expected: PASS. Then do a manual check with the user on one real review that has unsent notes (for example issue 588), with his OK, because relaying consumes the notes.
+- [ ] **Step 4:** Run the same commands. Expected: PASS. Then do a manual check with the user on one real review that has unsent notes (for example issue 588), with their OK, because relaying consumes the notes.
 - [ ] **Step 5:** Run `npm run build && npm run test:accept -- stage3`. Expected: PASS. Fix any failure in its owner's files, starting with a failing unit test.
 - [ ] **Step 6:** Commit with `feat: lavish reviews in threads, tabs, relay and relaunch; stage 3 acceptance green`.
 
@@ -1292,7 +1292,7 @@ test('nothing was installed on the remote', async () => { /* after the run, the 
 - [ ] **Step 4:** First run on the real machine, with the user:
   - the import runs and its progress is shown;
   - the `settings.json` change is shown and confirmed, and the backup exists;
-  - his next session's Stop event comes through the app's hook, and `notify.sh` no longer shows panels.
+  - their next session's Stop event comes through the app's hook, and `notify.sh` no longer shows panels.
 - [ ] **Step 5:** Commit with `chore: v1 acceptance and packaging`. Then ask the user whether to tag `v1.0.0`.
 
 ---
