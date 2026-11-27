@@ -3,6 +3,7 @@
 // clean-tree and branch checks see real git. HOME is a temp dir. No mocks; nothing is built or installed.
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,7 +32,8 @@ function repo(branch = 'main'): string {
   const dir = tmp();
   fs.mkdirSync(path.join(dir, 'scripts'));
   fs.copyFileSync(SCRIPT, path.join(dir, 'scripts/ship.sh'));
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', version: '0.1.0' }));
+  fs.copyFileSync(path.join(path.dirname(SCRIPT), 'personal-names.mjs'), path.join(dir, 'scripts/personal-names.mjs'));
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', repository: { url: 'https://github.com/someone/switchboard.git' }, version: '0.1.0' }));
   git(dir, 'init', '-q', '-b', branch);
   git(dir, 'add', '.');
   git(dir, 'commit', '-q', '-m', 'init');
@@ -118,8 +120,8 @@ describe('ship.sh --dry-run', () => {
       'ditto dist/mac-arm64/Switchboard.app /Applications/Switchboard.app',
       'xattr -dr com.apple.quarantine /Applications/Switchboard.app',
       'open /Applications/Switchboard.app',
-      "env -u GITHUB_TOKEN git -c http.postBuffer=524288000 -c credential.helper= -c 'credential.helper=!env -u GITHUB_TOKEN gh auth git-credential' push -q https://github.com/wpsmith/switchboard.git main v0.2.0",
-      expect.stringMatching(/^env -u GITHUB_TOKEN gh release create v0\.2\.0 dist\/Switchboard-0\.2\.0-arm64\.dmg dist\/Switchboard-0\.2\.0-arm64\.zip -R wpsmith\/switchboard --title 'Switchboard 0\.2\.0' --notes-file \S+\/Library\/Logs\/Switchboard\/release-0\.2\.0\.notes\.md --latest=false$/)
+      "env -u GITHUB_TOKEN git -c http.postBuffer=524288000 -c credential.helper= -c 'credential.helper=!env -u GITHUB_TOKEN gh auth git-credential' push -q https://github.com/someone/switchboard.git main v0.2.0",
+      expect.stringMatching(/^env -u GITHUB_TOKEN gh release create v0\.2\.0 dist\/Switchboard-0\.2\.0-arm64\.dmg dist\/Switchboard-0\.2\.0-arm64\.zip -R someone\/switchboard --title 'Switchboard 0\.2\.0' --notes-file \S+\/Library\/Logs\/Switchboard\/release-0\.2\.0\.notes\.md --latest=false$/)
     ]);
     expect(r.out).toMatch(/^mv \/Applications\/Switchboard\.app '.*\/Library\/Application Support\/Switchboard\/app-backups\/Switchboard \S+ \d{4}-\d\d-\d\d \d{4}\.app'$/m);
     expect(r.out).toContain('/tmp/switchboard-ship.lock');
@@ -135,7 +137,11 @@ describe('ship.sh --dry-run', () => {
   test('the changelog entry covers the commits since the last tag, grouped by type', () => {
     const dir = repo();
     git(dir, 'tag', '-a', 'v0.1.0', '-m', 'Switchboard 0.1.0');
-    for (const m of ['feat(home): a Focus view', 'fix: a stuck ask closes', 'refactor(core): one sender', 'chore: bump a dependency', 'test: steadier e2e', 'docs: a spec', 'not conventional', 'feat: built with Brand kit']) {
+    // A name in personal-names.sha256 keeps its commit out of the notes.
+    fs.writeFileSync(path.join(dir, 'personal-names.sha256'), `# a comment\n\n${createHash('sha256').update('acme').digest('hex')}\n`);
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'chore: personal names');
+    for (const m of ['feat(home): a Focus view', 'fix: a stuck ask closes', 'refactor(core): one sender', 'chore: bump a dependency', 'test: steadier e2e', 'docs: a spec', 'not conventional', 'feat: built with ACME kit']) {
       git(dir, 'commit', '-q', '--allow-empty', '-m', m);
     }
     const r = ship(dir, ['--dry-run']);
@@ -207,7 +213,7 @@ describe('ship.sh full test gate', () => {
 
   test('a record more than 5 versions back refuses; --require-full-every changes the 5', () => {
     const dir = repo();
-    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', version: '0.6.0' }));
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', repository: { url: 'https://github.com/someone/switchboard.git' }, version: '0.6.0' }));
     git(dir, 'commit', '-q', '-am', 'v');
     record(dir, '0.1.0'); // shipping 0.7.0: six versions on
     const strict = ship(dir, ['--dry-run']);

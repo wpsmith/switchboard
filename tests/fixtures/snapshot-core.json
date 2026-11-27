@@ -32,7 +32,7 @@
       "machine": "local",
       "name": "stretch-3f",
       "cwd": "/Users/me/Projects/work/stretch",
-      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects/work-stretch/5e550002-0000-4000-8000-000000000002.jsonl",
+      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects-work-stretch/5e550002-0000-4000-8000-000000000002.jsonl",
       "pid": 51002,
       "status": "busy",
       "target": {
@@ -117,7 +117,7 @@
       "machine": "local",
       "name": "stretch-81",
       "cwd": "/Users/me/Projects/work/stretch-new",
-      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects/work-stretch-new/5e550007-0000-4000-8000-000000000007.jsonl",
+      "transcriptPath": "/Users/me/.claude/projects/-Users-me-Projects-work-stretch-new/5e550007-0000-4000-8000-000000000007.jsonl",
       "pid": 52081,
       "status": "idle",
       "target": {
