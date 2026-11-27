@@ -313,3 +313,29 @@ export function promptWarn(v: string): string {
 
 /** Under status.reuseWithinMin: the unchanged rule has no setting (spec 5.8). */
 export const UNCHANGED_NOTE = "Not a setting: when Switchboard is certain the agent has done nothing since its last update, it always shows that update. It only does so when it's sure, so there's nothing to turn off. \"Ask anyway\" is always there.";
+
+// --- Home (spec 5.5): the update card's age, the line when Ask for status would show that card, the pending rows.
+
+/** An update card's time and age: "14:02 · 3 min old" (an hour or more: "14:02 · 2h old"). */
+export function cardAge(ts: number, now: number): string {
+  const m = (now - ts) / 60_000;
+  return `${hhmm(ts)} · ${m < 60 ? oldShort(m) : Math.floor(m / 60) + 'h old'}`;
+}
+
+/** On the update card Ask for status would show: "Ask for status shows the status from 13:54: …". */
+export const showsLine = (name: string, c: Extract<StatusChoice, { kind: 'recent' | 'unchanged' }>, now: number): string =>
+  whyLine(name, c, now).replace(/^Showing/, 'Ask for status shows');
+
+/** The tooltip's tail on that card's Ask anyway. */
+export const ANYWAY_SENDS = 'Ask anyway sends a new request.';
+
+/** The heading over Home's pending rows. */
+export const pendingHeading = (n: number): string => `Asked for status · ${n} · waiting for the reply`;
+
+/** A pending agent's row under Now: when it was asked and why no reply yet, or its prompt still waiting to be typed. */
+export function pendingRow(c: Extract<StatusChoice, { kind: 'pending' }>, busy: boolean, now: number): string {
+  if (c.queued) return waitingToAsk(c.queued);
+  const m = (now - c.askedAt) / 60_000;
+  const ago = m < 1 ? 'just now' : m < 60 ? Math.floor(m) + ' min ago' : Math.floor(m / 60) + 'h ' + Math.floor(m % 60) + 'm ago';
+  return `Asked for status ${ago}${busy ? ". It's busy, so it's in Claude's queue." : '. Waiting for its reply.'}`;
+}

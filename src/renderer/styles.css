@@ -1262,3 +1262,25 @@ dialog.stdlg { width: 560px; }
 .swipe.open .aski { display: none; }
 .askedmark { display: inline-flex; align-items: center; color: var(--teal); }
 /* end ask for status */
+/* Ask for status on Home (ask-for-status spec 5.5; plan Task 6): Running now is a div holding buttons, so only its
+   title's Show all button filters and the tile itself doesn't react; its rows end with the icon and its foot asks all.
+   Feed cards: the icon, Ask anyway with "Ask for status shows …", and the dashed teal pending rows under Now. */
+div.tile:not(.on):hover { border-color: var(--line); }
+.tile.on { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); background: var(--teal-soft); }
+.tile .tl button.go { font: inherit; border: 0; background: none; padding: 0; }
+div.tile .tl .fbtn:not(.on) { background: none; color: var(--ink-3); }
+div.tile .tl .fbtn:not(.on):is(:hover, :focus-visible) { background: var(--teal-soft); color: var(--teal); }
+div.tile .tl .fbtn:not(.on):active { background: var(--teal); color: var(--on-teal); }
+.tile.run .ls .t { flex: 1; }
+.tile .ls .aski { width: 22px; height: 20px; }
+.tiles .tile { height: 172px; } /* room for Running now's foot under its three rows */
+.tile .foot { margin-top: auto; display: flex; gap: 8px; align-items: center; min-width: 0; font-size: 11.5px; color: var(--ink-2); }
+.tile .foot .lnk { display: inline-flex; gap: 4px; align-items: center; min-width: 0; padding: 1px 4px; margin-left: -4px; font-size: 11.5px; }
+.tile .foot .lnk span { overflow: hidden; text-overflow: ellipsis; }
+.tile .foot .more { margin-left: auto; white-space: nowrap; flex: none; }
+.fc .acts .aski, .fc.mini .line .aski { width: 24px; height: 22px; }
+.fc .acts .chip svg { vertical-align: -2px; margin-right: 4px; }
+.rwhy.small { font-size: 12px; font-weight: 500; color: var(--teal); margin-top: 4px; }
+.fr.pend { border: 1px dashed var(--teal); background: var(--teal-soft); margin-bottom: 6px; }
+.fr.pend > svg { color: var(--teal); }
+/* end ask for status on Home */

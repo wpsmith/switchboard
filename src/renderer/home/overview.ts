@@ -1,11 +1,13 @@
 // Overview (home feed spec 5.8, 5.9; the mockup's renderB): four tiles above Home's feed. Waiting on you opens
 // Focus; the other three filter the feed, and pressing the pressed tile again (or Show everything) clears it.
-import type { Ask } from '../../shared/types';
+import type { Ask, Session } from '../../shared/types';
 import { clockStyle } from '../../shared/clock';
 import { clock, esc, minsSince } from '../format';
 import { stripMarkdown } from '../markdown';
 import { refresh, snapshot, STATE_WORD } from '../router';
 import { paint, showHome } from '../views/home';
+import { ASKI, askIcon } from '../views/status';
+import { execute } from '../commands';
 import { busy, count, feedGroups, feedHtml, homeHead, I, sinceWord, sortToggle } from './cards';
 import { openNeeds, type FeedRow } from './order';
 import { home } from './state';
@@ -35,12 +37,20 @@ function waitingTile(): string {
     <ul class="ls">${open.length ? split : ''}${[...open].sort((x, y) => x.since - y.since).slice(0, 2).map((a) => li('', label(a), line(a.question))).join('')}</ul></button>`;
 }
 
+/**
+ * Running now (ask-for-status spec 5.5): a div, since it holds buttons. Its title's Show all button is the filter,
+ * each row ends with the Ask for status icon, and the foot asks all running (Task 7's command).
+ */
 function runningTile(): string {
-  const b = busy(), more = b.length - 3;
-  return `<button type="button" class="tile" data-tile="running" aria-pressed="${home.filter === 'running'}">
-    <span class="tl">Running now${go('running', 'Running now')}</span>
+  const b = busy(), more = b.length - 3, on = home.filter === 'running';
+  const filter = `<button type="button" class="go fbtn${on ? ' on' : ''}" data-tile="running" aria-pressed="${on}" aria-label="Show all" data-tip="${on ? 'Show everything' : 'Show only Running now'}" data-tipid="go-running">${I.filter}</button>`;
+  const row = (s: Session): string =>
+    `<li><span class="dot busy"></span><b>${esc(s.name)}</b><span class="t">${esc(s.activity ? line(s.activity.text) : '')}</span>${askIcon(s, 'mini')}</li>`;
+  return `<div class="tile run${on ? ' on' : ''}" role="group" aria-label="Running now">
+    <span class="tl">Running now${filter}</span>
     ${big(String(b.length), `<small>agent${b.length === 1 ? '' : 's'} busy</small>`)}
-    <ul class="ls">${b.slice(0, 3).map((s) => li('<span class="dot busy"></span>', s.name, s.activity ? line(s.activity.text) : '')).join('')}${more > 0 ? `<li><span class="t">+${more} more</span></li>` : ''}</ul></button>`;
+    <ul class="ls">${b.slice(0, 3).map(row).join('')}</ul>
+    <span class="foot"><button type="button" class="lnk t" data-askall>${ASKI(13)}<span data-tip="Ask all running for status…" data-tip-trunc data-tipid="askall">Ask all running for status…</span></button>${more > 0 ? `<span class="more">+${more} more</span>` : ''}</span></div>`;
 }
 
 function finishedRow(r: FeedRow): string {
@@ -87,6 +97,7 @@ export function renderOverview(root: HTMLElement): void {
 }
 
 document.addEventListener('click', (e) => {
+  if ((e.target as Element).closest('.hpane [data-askall]')) return void execute('agents.askStatusAll');
   const t = (e.target as Element).closest<HTMLElement>('.hpane [data-tile]');
   if (!t) return;
   const k = t.dataset.tile as Filter | 'waiting';

@@ -37,7 +37,8 @@ describe('map rules', () => {
   test('home: the home specs and the home feed acceptance', () => {
     for (const f of ['src/renderer/home/cards.ts', 'src/renderer/views/home.ts']) {
       const p = run(f);
-      expect(names(p.e2e)).toEqual(['home-card-markdown.spec.ts', 'home-feed.spec.ts', 'home-focus.spec.ts', 'home-overview.spec.ts', 'home-parity.spec.ts', 'home-permission-outcome.spec.ts', 'home-shell.spec.ts']);
+      const ask = f === 'src/renderer/home/cards.ts' ? ['ask-status-home.spec.ts'] : []; // the feed's Ask for status
+      expect(names(p.e2e)).toEqual([...ask, 'home-card-markdown.spec.ts', 'home-feed.spec.ts', 'home-focus.spec.ts', 'home-overview.spec.ts', 'home-parity.spec.ts', 'home-permission-outcome.spec.ts', 'home-shell.spec.ts']);
       expect(names(p.accept)).toEqual(['home-feed.accept.spec.ts']);
       expect(p.build).toBe(true);
     }
@@ -80,7 +81,7 @@ describe('map rules', () => {
   });
 
   test('the reason names the map glob', () => {
-    const why = [...run('src/renderer/home/cards.ts').e2e.values()][0];
+    const why = run('src/renderer/home/cards.ts').e2e.get('tests/e2e/home-feed.spec.ts')!;
     expect([...why]).toEqual(['tests/e2e/home-*.spec.ts (map: src/renderer/home/**)']);
   });
 });

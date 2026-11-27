@@ -41,7 +41,8 @@ test('a failure card is red, with how long ago it stopped, the error and the las
 
 test('feed times are relative today and "yesterday HH:MM" before midnight', async () => {
   const w = await open();
-  await expect(w.locator('.fc.t', { hasText: 'export stands' }).locator('.who .tm')).toHaveText(/^(\d+m|\d+h|now)$/);
+  // An update card shows its time and age (ask-for-status spec 5.5); turn cards stay relative.
+  await expect(w.locator('.fc.t', { hasText: 'export stands' }).locator('.who .tm')).toHaveText(/^\d\d:\d\d · (just now|\d+ min old|\d+h old)$/);
   await expect(w.locator('section[aria-label="Yesterday"] .tm').first()).toHaveText(/^yesterday \d\d:\d\d$/);
 });
 
@@ -151,7 +152,8 @@ test('the summary line shows its full text in a tooltip only when it is cut off,
 
 test('Overview: each tile filter is an icon with a tooltip, pressed while its filter is on', async () => {
   const w = await open('Meta+2');
-  const go = (k: string) => w.locator(`.tiles [data-tile="${k}"] .go.fbtn`);
+  // Running now's filter is the button itself (its tile is a div holding row icons, ask-for-status spec 5.5).
+  const go = (k: string) => w.locator(k === 'running' ? '.tiles button.go.fbtn[data-tile="running"]' : `.tiles [data-tile="${k}"] .go.fbtn`);
   await expect(go('running')).toHaveAttribute('data-tip', 'Show only Running now');
   await expect(go('machines')).toHaveAttribute('data-tip', 'Show only Machines');
   await expect(go('finished')).toHaveAttribute('data-tip', /^Show only Finished since \d\d:\d\d$/);
@@ -160,8 +162,8 @@ test('Overview: each tile filter is an icon with a tooltip, pressed while its fi
 
   await go('running').hover();
   await expect(tipBox(w)).toHaveText('Show only Running now');
-  await go('running').click(); // the icon is part of the tile button
-  await expect(w.locator('.tiles [data-tile="running"]')).toHaveAttribute('aria-pressed', 'true');
+  await go('running').click();
+  await expect(go('running')).toHaveAttribute('aria-pressed', 'true');
   await expect(go('running')).toHaveClass(/\bon\b/);
   await expect(go('running')).toHaveAttribute('data-tip', 'Show everything');
   await expect(tipBox(w)).toHaveText('Show everything');
@@ -172,12 +174,12 @@ test('Overview: each tile filter is an icon with a tooltip, pressed while its fi
   await w.mouse.move(0, 0);
   expect(await go('running').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe(on); // stays pressed off hover
 
-  await w.locator('.tiles [data-tile="running"]').click();
+  await go('running').click();
   await expect(go('running')).not.toHaveClass(/\bon\b/);
   await expect(go('running')).toHaveAttribute('data-tip', 'Show only Running now');
 
-  // From the keyboard: focusing a tile shows its icon's tooltip.
-  await w.locator('.tiles [data-tile="running"]').focus();
+  // From the keyboard: focusing a tile shows its icon's tooltip. Running now's last stop is Ask all running.
+  await w.locator('.tiles .tile:has([data-tile="running"]) .foot button').focus();
   await w.keyboard.press('Tab');
   await expect(w.locator('.tiles [data-tile="finished"]')).toBeFocused();
   await expect(tipBox(w)).toHaveText(/^Show only Finished since/);

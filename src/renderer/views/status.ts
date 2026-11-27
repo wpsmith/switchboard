@@ -38,6 +38,19 @@ function iconState(s: Session): { why: string | null; kind: StatusChoice['kind']
   return { why, kind: why ? 'ask' : choiceOf(s).kind, tip };
 }
 
+/** What Ask for status shows instead of asking, when that is the update `itemId` (spec 5.5's home card); else null. */
+export function showsUpdate(s: Session, itemId: string): Extract<StatusChoice, { kind: 'recent' | 'unchanged' }> | null {
+  if (blockedWhy(s, machineOf(s), snapshot().asks)) return null; // a click says why it can't, it shows nothing
+  const c = choiceOf(s);
+  return (c.kind === 'recent' || c.kind === 'unchanged') && c.update.itemId === itemId ? c : null;
+}
+
+/** The session's status request still waiting for its reply (or its prompt queued to be typed), else null. */
+export function pendingAsk(s: Session): Extract<StatusChoice, { kind: 'pending' }> | null {
+  const c = choiceOf(s);
+  return c.kind === 'pending' ? c : null;
+}
+
 /** The Ask for status icon button (spec 5.1): a filled dot while asked, a ring when clicking shows the previous update. */
 export function askIcon(s: Session, where: 'head' | 'row' | 'mini'): string {
   const { why, kind: k, tip: [t1, t2] } = iconState(s);
