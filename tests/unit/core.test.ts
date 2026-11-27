@@ -323,6 +323,7 @@ describe('Core', () => {
   test('after a status request from the app, the next agent item notifies update unless that session is viewed', async () => {
     w.core.setViewing(SID);
     await w.core.api.send(SID, 'give me an update');
+    w.type('give me an update'); // the echo: its reply is the next agent line (ask-for-status spec 8.4)
     w.say('Pass 2 is done.');
     await until(() => thread().some((i) => i.text === 'Pass 2 is done.'));
     await new Promise((r) => setTimeout(r, 50));
@@ -330,6 +331,7 @@ describe('Core', () => {
 
     w.core.setViewing(null);
     await w.core.api.send(SID, 'give me an update');
+    w.type('give me an update'); // the echo: its reply is the next agent line (ask-for-status spec 8.4)
     w.say('Pass 3 is done.');
     const upd = await until(() => w.notes.find((n) => n.event === 'update'));
     expect(upd).toMatchObject({ sessionId: SID, title: 'pa-fx-tmux', body: 'Pass 3 is done.' });
@@ -720,6 +722,7 @@ describe('Core', () => {
   test('api.setViewing is core.setViewing (Ruling 26): a viewed session gets no update panel', async () => {
     await w.core.api.setViewing(SID);
     await w.core.api.send(SID, 'give me an update');
+    w.type('give me an update'); // the echo: its reply is the next agent line (ask-for-status spec 8.4)
     w.say('Pass 3 is done.');
     await until(() => thread().some((i) => i.text === 'Pass 3 is done.'));
     await new Promise((r) => setTimeout(r, 50));
@@ -1397,6 +1400,7 @@ describe('Core: marks, activity and seen', () => {
   test('an app status request marks the reply update; it notifies only when the thread is not viewed (spec 6, core 2)', async () => {
     w.core.setViewing(SID);
     await w.core.api.send(SID, 'give me an update');
+    w.type('give me an update'); // the echo: its reply is the next agent line (ask-for-status spec 8.4)
     w.say('Pass 2 is done.');
     await until(() => item('Pass 2 is done.')?.mark === 'update');
     await settle();
@@ -1404,6 +1408,7 @@ describe('Core: marks, activity and seen', () => {
 
     w.core.setViewing(null);
     await w.core.api.send(SID, 'give me an update');
+    w.type('give me an update'); // the echo: its reply is the next agent line (ask-for-status spec 8.4)
     w.say('Pass 3 is done.');
     await until(() => item('Pass 3 is done.')?.mark === 'update');
     await settle();
@@ -1458,6 +1463,7 @@ describe('Core: marks, activity and seen', () => {
 
   test('an update the turn ends on stays update', async () => {
     await w.core.api.send(SID, 'give me an update');
+    w.type('give me an update'); // the echo: its reply is the next agent line (ask-for-status spec 8.4)
     w.say('Pass 2 is done.');
     await until(() => item('Pass 2 is done.')?.mark === 'update');
     goIdle();

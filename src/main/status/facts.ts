@@ -21,6 +21,12 @@ export class StatusWatch {
     facts.pending = { ts };
   }
 
+  /** A send that was held: the ask made at `ts` is taken back, leaving what was pending before (if its reply hasn't come). */
+  unasked(sessionId: string, ts: number, before: StatusFacts['pending']): void {
+    const facts = this.sessions.get(sessionId);
+    if (facts?.pending?.ts === ts) facts.pending = before;
+  }
+
   updated(sessionId: string, ref: StatusUpdateRef): void {
     this.sessions.set(sessionId, {
       last: ref,

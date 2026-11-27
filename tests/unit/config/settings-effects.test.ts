@@ -54,6 +54,8 @@ const EFFECT_TESTS: Record<string, string[]> = {
   'view.default': ['tests/e2e/home-shell.spec.ts :: view.default picks the launch view'],
   'home.sortOrder': ['tests/e2e/home-feed.spec.ts :: the sort toggle reverses Earlier today and is kept across a reload'],
   'sidebar.visible': ['tests/e2e/sidebar-collapse.spec.ts :: sidebar.visible false opens with the sidebar hidden'],
+  'status.prompt': ['tests/unit/core.status.test.ts :: status.prompt is what Ask for status types; empty or whitespace types the default'],
+  'status.reuseWithinMin': ['tests/unit/core.status.test.ts :: status.reuseWithinMin: an update under it is shown instead, one over it asks again, and 0 turns it off'],
   'terminal.app': ['tests/unit/core.test.ts :: an explicit terminal.app, pick Terminal', 'tests/unit/core.test.ts :: an explicit ghostty wins'],
   'appearance.palette': ['tests/e2e/appearance.spec.ts :: palette and mode switch live, without a reload'],
   'appearance.mode': ['tests/e2e/appearance.spec.ts :: palette and mode switch live, without a reload'],

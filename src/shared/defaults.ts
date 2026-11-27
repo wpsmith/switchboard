@@ -1,6 +1,7 @@
 // Default settings for Switchboard
 
 import type { SecretName, Settings } from './types';
+import { DEFAULT_STATUS_PROMPT } from './status';
 
 export { CHANNELS } from './ipc';
 
@@ -36,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebar: { visible: true },
   send: { autoResend: 1 },
   terminal: { app: 'auto' },
+  status: { prompt: DEFAULT_STATUS_PROMPT, reuseWithinMin: 5 },
   appearance: { palette: 'switchboard', mode: 'system', markFollowsAccent: true, customPalettes: [] }
 };
 

@@ -11,6 +11,7 @@ import { navigate, refresh, registerView, snapshot } from '../router';
 import { execute } from '../commands';
 import { keepFocus, loadCommands, shortcutNote, shortcutRows, wireRecorder } from './keybindings';
 import type { JsonEditor, Marker } from '../claude/monaco';
+import { promptToSend, promptWarn, UNCHANGED_NOTE } from '../../shared/status';
 
 let query = '';
 let cliError = ''; // why the last Install or Uninstall click failed
@@ -38,10 +39,18 @@ function editor(s: SettingSpec, v: unknown): string {
   }
 }
 
+/** Under the Status settings (spec 5.8): what status.prompt types, as your bubble, and that the unchanged rule has no setting. */
+function statusNote(id: string, v: unknown): string {
+  if (id === 'status.reuseWithinMin') return `<span class="pv"><span class="pvl">${esc(UNCHANGED_NOTE)}</span></span>`;
+  if (id !== 'status.prompt') return '';
+  const t = String(v ?? '');
+  return `<span class="pv"><span class="pvl">Preview: typed into the agent as one message, then Enter</span><span class="m me"><span class="txt">${esc(promptToSend(t))}</span></span><span class="warn" aria-live="polite">${esc(promptWarn(t))}</span></span>`;
+}
+
 function rowHtml(s: SettingSpec, settings: Settings): string {
   const v = valueAt(settings, s.id), changed = !same(v, s.default);
   const reset = changed ? `<span class="amod">Modified</span>${s.type === 'map' || s.type === 'list' ? '' : `<button class="chip ghost" data-reset="1">Reset</button>`}` : '';
-  return `<div class="arow" data-id="${esc(s.id)}"><div><code>${esc(s.id)}</code><span class="hint">${esc(s.description)}</span></div>
+  return `<div class="arow" data-id="${esc(s.id)}"><div><code>${esc(s.id)}</code><span class="hint">${esc(s.description)}</span>${statusNote(s.id, v)}</div>
     <div class="aed">${reset}${editor(s, v)}</div></div>`;
 }
 
@@ -275,6 +284,12 @@ const specOf = (el: Element) => BUILTIN_SETTINGS.find((s) => s.id === el.closest
 
 document.addEventListener('input', (e) => {
   const el = e.target as Element;
+  const pv = el.closest('.aset [data-id="status.prompt"]')?.querySelector('.pv');
+  if (pv) { // the preview follows the typing; the value is saved on change
+    const t = (el as HTMLInputElement).value;
+    pv.querySelector('.txt')!.textContent = promptToSend(t);
+    pv.querySelector('.warn')!.textContent = promptWarn(t);
+  }
   if (!el.matches('.aset input[type=search]')) return;
   query = (el as HTMLInputElement).value;
   drawList(el.closest('.aset')!.querySelector<HTMLElement>('.alist')!);

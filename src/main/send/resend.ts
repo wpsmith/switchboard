@@ -39,10 +39,10 @@ export class Resends {
    * After a send: a retryable hold waits for `of` resends (none: given up at once) and comes back with its id; anything
    * else is given back as it is. A reply to an ask supersedes that ask's earlier reply.
    */
-  hold(sessionId: string, text: string, askId: string | undefined, r: SendResult, of: number): SendResult {
+  hold(sessionId: string, text: string, askId: string | undefined, r: SendResult, of: number, status = false): SendResult {
     if (r.ok || !retryable(r)) return r;
     if (askId) this.list = this.list.filter((p) => !(p.sessionId === sessionId && p.askId === askId && this.typing.get(sessionId) !== p.id));
-    const p = { id: randomUUID(), sessionId, text, ...(askId && { askId }), tries: 0, of, state: 'waiting' as const, detail: r.detail, notBefore: 0 };
+    const p = { id: randomUUID(), sessionId, text, ...(askId && { askId }), ...(status && { status: true as const }), tries: 0, of, state: 'waiting' as const, detail: r.detail, notBefore: 0 };
     this.list.push(p);
     if (of <= 0) this.giveUp(p);
     this.deps.changed();

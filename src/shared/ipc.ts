@@ -20,6 +20,7 @@ import type {
 import type { CommandInfo, CommandResult, RunCommand } from './commands';
 import type { BackupInfo, Insights, SettingsFileRef, WriteResult } from './claude-settings';
 import type { SearchEvent, SearchFilters, SearchResults } from './search';
+import type { AskStatusResult } from './status';
 
 /** Thread items per getThread page; a shorter page means the session's first item is in it. */
 export const THREAD_PAGE = 500;
@@ -35,6 +36,11 @@ export interface InboxApi {
   /** images (spec 6.5, Task 31): pasted, dropped or picked in the composer; saved as PNGs and listed after the text. */
   send(sessionId: string, text: string, askId?: string, images?: ImageUpload[]): Promise<SendResult>;
   answerOption(askId: string, optionIndex: number): Promise<SendResult>;
+  /**
+   * Ask for status (ask-for-status spec 5.2): blocked, pending or reusable, it says why and types nothing; otherwise it
+   * types `status.prompt` and writes its receipt. `fresh` (Ask anyway) always types; `waitMs` waits that long for the reply.
+   */
+  askStatus(sessionId: string, opts?: { fresh?: boolean; waitMs?: number }): Promise<AskStatusResult>;
   /** Takes a held message off Snapshot.resends (Edit, Delete): its text, or null if it's gone or being typed right now. */
   cancelResend(id: string): Promise<string | null>;
   /** Send again: a given-up held message, sent now as a new send. */
@@ -156,6 +162,7 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   markSeen: 'inbox:markSeen',
   send: 'inbox:send',
   answerOption: 'inbox:answerOption',
+  askStatus: 'inbox:askStatus',
   cancelResend: 'inbox:cancelResend',
   sendAgain: 'inbox:sendAgain',
   markHandled: 'inbox:markHandled',

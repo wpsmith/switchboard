@@ -38,7 +38,8 @@ export class LocalFollower {
   private decoder = new StringDecoder('utf8'); // holds a multi-byte character split across reads
   private out: OffsetLines;
 
-  constructor(private path: string, startOffset: number, onLines: OnLines) {
+  /** `onEnded`: the watch failed (stop() doesn't call it). */
+  constructor(private path: string, startOffset: number, onLines: OnLines, private onEnded?: () => void) {
     this.readPos = startOffset;
     this.out = new OffsetLines(startOffset, onLines);
   }
@@ -46,7 +47,10 @@ export class LocalFollower {
   start(): void {
     if (this.watcher) return;
     this.watcher = fs.watch(this.path, () => this.read());
-    this.watcher.on('error', () => this.stop()); // file deleted: stop rather than crash the main process
+    this.watcher.on('error', () => {
+      this.stop(); // file deleted: stop rather than crash the main process
+      this.onEnded?.();
+    });
     this.read();
     // On macOS a file watch is a kqueue event that libuv registers only at the next poll phase, so a
     // write landing before then fires no event. Two check phases always have a poll between them, so
@@ -88,7 +92,8 @@ export class RemoteFollower {
   /** The stream ended (stopped, or the connection dropped); a new follower carries on from the stored offset. */
   ended = false;
 
-  constructor(private runner: CommandRunner, private path: string, private startOffset: number, onLines: OnLines) {
+  /** `onEnded`: the stream ended by itself, such as the connection dropping (stop() doesn't call it). */
+  constructor(private runner: CommandRunner, private path: string, private startOffset: number, onLines: OnLines, private onEnded?: () => void) {
     this.out = new OffsetLines(startOffset, onLines);
   }
 
@@ -99,7 +104,10 @@ export class RemoteFollower {
       if (this.handle) this.out.push(text);
     });
     this.handle = h;
-    void h.done.then(() => (this.ended = true));
+    void h.done.then(() => {
+      this.ended = true;
+      if (this.handle === h) this.onEnded?.();
+    });
   }
 
   stop(): void {

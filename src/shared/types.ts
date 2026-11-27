@@ -1,5 +1,7 @@
 // Domain types for Switchboard
 
+import type { StatusFacts } from './status';
+
 export type MachineId = string; // 'local' or an ssh Host alias
 export type MachineState = 'connected' | 'connecting' | 'signed-out' | 'unreachable';
 
@@ -63,8 +65,8 @@ export interface ThreadItem {
   source?: 'app' | 'terminal';
   askId?: string;
   reviewId?: string;
-  /** `update`: it answers a status request; `turn-end`: the last agent line of a finished turn. */
-  mark?: 'update' | 'turn-end';
+  /** `update`: it answers a status request; `turn-end`: the last agent line of a finished turn; `status`: a status request (user items). */
+  mark?: 'update' | 'turn-end' | 'status';
 }
 
 /** A home feed row (spec 5.8); `asked` is the status request an `update` answers. */
@@ -200,6 +202,8 @@ export interface Settings {
   terminal: { app: 'auto' | 'iterm' | 'ghostty' | 'terminal' };
   /** App state: when the user last chose Mark all as seen; unset means everything since yesterday is new. */
   homeSeenAt?: number;
+  /** Ask for status (ask-for-status spec 5.8): what it types, and how long an update is shown instead of asking again. */
+  status: { prompt: string; reuseWithinMin: number };
   /** Appearance settings (colour palettes spec 5.2). */
   appearance: {
     palette: string;
@@ -245,6 +249,8 @@ export interface Snapshot {
   resends?: Resend[];
   /** What installing the `switchboard` command last did or found in the way (spec 5.5); `undo` offers Undo. */
   cliNote?: { text: string; undo: boolean };
+  /** Ask for status (ask-for-status spec 5.3): each session's status facts, by session id; in memory in main. */
+  statusFacts: Record<string, StatusFacts>;
 }
 
 /** One entry of keybindings.json (spec 5.4). `command: "-id"` removes the earlier bindings of `id` (of `key` only, if given). */
@@ -323,6 +329,8 @@ export interface Resend {
   of: number;
   state: 'waiting' | 'gave-up';
   detail: string;
+  /** Ask for status's prompt, or text worded as a status request: its echo is marked `status` (ask-for-status 5.2). */
+  status?: true;
 }
 
 // Interfaces shared across wave W2, so parallel tasks compile against the same shapes:

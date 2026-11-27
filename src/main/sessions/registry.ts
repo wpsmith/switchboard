@@ -55,6 +55,8 @@ export class Registry {
       projectsDir: string;
       offset(path: string): number;
       onLines(sessionId: string, lines: string[], newOffset: number, catchUp: CatchUp | null): void;
+      /** A session's follower stopped by itself (a remote stream ended, a local watch failed), not by stop(). */
+      onStopped?(sessionId: string): void;
     }
   ) {
     this.remote = d.runner.machine !== 'local';
@@ -128,7 +130,8 @@ export class Registry {
         at = off;
         this.d.onLines(s.id, lines, off, catchUp);
       };
-      const f = this.remote ? new RemoteFollower(this.d.runner, s.transcriptPath, start, onLines) : new LocalFollower(s.transcriptPath, start, onLines);
+      const ended = () => this.d.onStopped?.(s.id);
+      const f = this.remote ? new RemoteFollower(this.d.runner, s.transcriptPath, start, onLines, ended) : new LocalFollower(s.transcriptPath, start, onLines, ended);
       this.followers.set(s.id, f);
       f.start();
     }

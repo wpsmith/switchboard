@@ -24,6 +24,7 @@ export const DEFAULT_KEYBINDINGS: Keybinding[] = [
   // "with confirm" (spec 5.4): the key asks first; the palette and the confirm itself remove at once.
   { key: 'backspace', command: 'agent.remove', when: 'agentOpen && !textInputFocus && !dialogOpen', args: { confirm: true } },
   { key: 'cmd+shift+m', command: 'agent.toggleMute', when: 'agentOpen' },
+  { key: 'cmd+shift+u', command: 'agent.askStatus', when: 'agentOpen' }, // ask-for-status spec 5.9
   // Not while typing: there ⌘↑ and ⌘↓ move the caret to the start and end, as usual.
   { key: 'cmd+up', command: 'asks.previous', when: '!textInputFocus' },
   { key: 'cmd+down', command: 'asks.next', when: '!textInputFocus' },
