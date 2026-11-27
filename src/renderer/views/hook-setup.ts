@@ -11,7 +11,6 @@ import { openAsks } from './sidebar';
 type Plan = Awaited<ReturnType<Window['inbox']['hookPlan']>>;
 type Receipt = { path: string; backupPath: string; what: string };
 let state: { plan?: Plan; found?: NotifyHook[]; backupPath?: string; error?: string; busy?: boolean; receipts: Receipt[]; kept: Set<string> } = { receipts: [], kept: new Set() };
-let drawn = ''; // a redraw would drop keyboard focus from the buttons
 
 // At launch it's the main pane's, not the Settings modal's: an offer, not something that holds up the window.
 if (location.hash === '#hook-setup') navigate({ kind: 'hook' }, true);
@@ -27,9 +26,11 @@ registerView('hook', (root) => {
     state = { receipts: [], kept: new Set() };
     load();
   }
+  // Per pane: the launch offer (main pane) and Settings → Claude Code hook (the modal) can both be up. A redraw of
+  // the same state is skipped, as it would drop keyboard focus from the buttons.
   const key = JSON.stringify({ ...state, kept: [...state.kept] });
-  if (key === drawn && root.querySelector('.hooks')) return;
-  drawn = key;
+  if (key === root.dataset.drawn && root.querySelector('.hooks')) return;
+  root.dataset.drawn = key;
   root.innerHTML = `<div class="head"><div class="ttl"><span class="name">Claude Code hook</span><span class="path">Install Switchboard as a Claude Code hook: Claude Code then tells it when a session stops or needs you, for its panels, sounds and badges.</span></div></div>
     <div class="nset hooks">${state.error ? `<div class="line" role="alert">Couldn't change it: ${esc(state.error)}</div>` : ''}${install()}${others()}</div>`;
 });
