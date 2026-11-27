@@ -200,6 +200,7 @@
       "files": ["tests/integration/harness/**"],
       "int": "all", "accept": ["tests/acceptance/harness-remote.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts"]
     },
+    { "files": ["personal-names.sha256", "scripts/personal-names.mjs"], "unit": ["tests/unit/no-personal-names.test.ts", "tests/unit/ship.test.ts", "tests/unit/update/release.test.ts"] },
     { "files": ["build/icon*", "scripts/make-icon.mjs", "scripts/eval-classifier.ts", "scripts/retag-versions.sh", "LICENSE", ".gitignore"], "_note": "no test covers these" },
     {
       "files": ["src/shared/search-match.ts", "src/shared/search.ts", "src/main/search/**", "src/renderer/search/**"],

@@ -1,6 +1,6 @@
 # Stage 1 smoke test (real sessions)
 
-For the user to run by hand against his own Claude Code sessions, after `npm run test:accept -- stage1` is green.
+For the user to run by hand against their own Claude Code sessions, after `npm run test:accept -- stage1` is green.
 The acceptance suite uses a stub `claude`; this checklist is the only place stage 1 meets the real one.
 
 Fill in each **Result** line: pass / fail, plus what you saw if it wasn't what's expected.
