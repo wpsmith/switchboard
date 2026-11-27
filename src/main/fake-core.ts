@@ -8,7 +8,7 @@ import { DEFAULT_KEYBINDINGS } from './config/keybindings';
 import { isDeepStrictEqual } from 'node:util';
 import { parseJsonc } from './config/jsonc';
 import { BUILTIN_SETTINGS, configTextError, fromFlat, keybindingsJsonSchema, settingsJsonSchema, toFlat } from './config/schema';
-import type { CommandRunner, FeedEntry, RunResult, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
+import type { CommandRunner, FeedEntry, Resend, RunResult, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
@@ -65,7 +65,8 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
 /**
  * Stands in for Core in e2e tests (SWITCHBOARD_FAKE=<fixture.json>): serves the fixture's Snapshot,
  * plus its optional `threads` keyed by session id, and records every call for the tests to check.
- * An optional `sendResult` is what every send-like call returns (default: sent), and optional
+ * An optional `sendResult` is what every send-like call returns (default: sent); a held one with a `resend` id is listed in
+ * Snapshot.resends, as Core does. cancelResend takes it off (with its text), and sendAgain takes it off as sent. Optional
  * `folders` (folder path -> subfolder names) is what listFolders serves.
  * Tests push notify requests in with `emitNotify`, the way Core emits them.
  * `hooks` serves hookPlan/hookApply; by default nothing needs replacing.
@@ -154,9 +155,23 @@ export class FakeCore {
         return (home.feed ?? []).filter((e) => e.item.ts >= since && !gone.has(e.item.sessionId)).sort((a, b) => b.item.ts - a.item.ts).slice(0, FEED_MAX);
       },
       markSeen: async (id, ts) => raiseSeen(id, ts),
-      send: async (_id, _text, askId) => {
+      send: async (id, text, askId) => {
         if (sendResult.ok) close(askId, 'answered');
+        // A held result with a resend id waits in Snapshot.resends, as Core keeps it; tests patch it on from there.
+        if (!sendResult.ok && sendResult.resend) {
+          const p: Resend = { id: sendResult.resend, sessionId: id, text, ...(askId && { askId }), tries: 0, of: this.snap.settings.send?.autoResend ?? 1, state: 'waiting', detail: sendResult.detail };
+          this.patch({ resends: [...(this.snap.resends ?? []).filter((x) => x.id !== p.id), p] });
+        }
         return sendResult;
+      },
+      cancelResend: async (id) => {
+        const p = this.snap.resends?.find((x) => x.id === id);
+        this.patch({ resends: (this.snap.resends ?? []).filter((x) => x !== p) });
+        return p?.text ?? null;
+      },
+      sendAgain: async (id) => {
+        this.patch({ resends: (this.snap.resends ?? []).filter((x) => x.id !== id) });
+        return { ok: true, receipt: 'Typed by FakeCore' };
       },
       answerOption: async (askId) => {
         if (sendResult.ok) close(askId, 'answered');

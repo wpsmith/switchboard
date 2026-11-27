@@ -12,6 +12,7 @@ const defaultSettings: Settings = {
       failed: 'panel+sound',
       machine: 'panel',
       'turn-finished': 'badge',
+      'not-sent': 'panel+sound',
     },
     reminderEveryMin: 30,
     reminderMax: 3,
@@ -25,7 +26,7 @@ const defaultSettings: Settings = {
 };
 
 describe('decide', () => {
-  const EVENTS: NotifyEvent[] = ['blocked', 'went-ahead', 'update', 'reminder', 'failed', 'machine', 'turn-finished'];
+  const EVENTS: NotifyEvent[] = ['blocked', 'went-ahead', 'update', 'reminder', 'failed', 'machine', 'turn-finished', 'not-sent'];
   it.each(EVENTS)('notify.delivery.%s decides how that event is delivered, whatever it is set to', (event) => {
     for (const d of ['panel+sound', 'panel', 'badge', 'off'] as const) {
       const settings = { ...defaultSettings, notify: { ...defaultSettings.notify, delivery: { ...defaultSettings.notify.delivery, [event]: d } } };
@@ -134,6 +135,10 @@ describe('soundFor', () => {
     expect(soundFor('failed')).toBe('Sosumi');
   });
 
+  it('returns Sosumi for not-sent', () => {
+    expect(soundFor('not-sent')).toBe('Sosumi');
+  });
+
   it('returns Glass for update', () => {
     expect(soundFor('update')).toBe('Glass');
   });
@@ -154,6 +159,10 @@ describe('autoCloseMs', () => {
 
   it('returns null for failed', () => {
     expect(autoCloseMs('failed')).toBe(null);
+  });
+
+  it('returns null for not-sent: it stays until you act', () => {
+    expect(autoCloseMs('not-sent')).toBe(null);
   });
 
   it('returns 15000 for turn-finished', () => {

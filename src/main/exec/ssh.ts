@@ -1,6 +1,7 @@
 import type { CommandRunner, MachineId, RunResult } from '../../shared/types';
 import { shellLine } from './quote';
 import { LocalRunner } from './runner';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 
@@ -9,7 +10,7 @@ export interface SshOpts {
   controlDir: string;
   configFile?: string;
   connectTimeoutS?: number;
-  /** false: use a running master, but never start one (see SshRunner.prober). */
+  /** false: use the master while it's up, but never start one (see SshRunner.prober). */
   master?: boolean;
   /** true: for a terminal window, where ssh may ask for a password or host key (no BatchMode). */
   interactive?: boolean;
@@ -18,12 +19,13 @@ export interface SshOpts {
 }
 
 /**
- * Returns the default control directory path: /tmp/switchboard-<uid>/ssh.
+ * The control directory: /tmp/switchboard-<uid>-<8 hex of instance>/ssh. One per Switchboard (`instance` names it:
+ * its program and data folder), so a dev build, the installed app and test runs never share, or end, a master.
  * Short enough for macOS socket path limit (104 chars including %C hash and temp suffix).
  */
-export function defaultControlDir(): string {
+export function defaultControlDir(instance: string): string {
   const uid = os.userInfo().uid;
-  return `/tmp/switchboard-${uid}/ssh`;
+  return `/tmp/switchboard-${uid}-${createHash('sha256').update(instance).digest('hex').slice(0, 8)}/ssh`;
 }
 
 /**
@@ -38,6 +40,7 @@ export function ensureControlDir(dir: string): void {
 /**
  * One shared connection per host (spec 6.8). BatchMode means a password, host key or other prompt
  * fails at once instead of waiting for input (Review Focus 4); ConnectTimeout bounds the connect.
+ * ControlMaster=no: a call uses the master SshRunner runs, and never becomes one itself (see SshRunner.connected).
  */
 export function sshBaseArgs(o: SshOpts): string[] {
   const controlPath = `${o.controlDir}/%C`;
@@ -45,10 +48,9 @@ export function sshBaseArgs(o: SshOpts): string[] {
     ...(o.configFile ? ['-F', o.configFile] : []),
     ...(o.interactive ? [] : ['-o', 'BatchMode=yes']),
     '-o', `ConnectTimeout=${o.connectTimeoutS ?? 10}`,
-    '-o', o.master === false ? 'ControlMaster=no' : 'ControlMaster=auto',
+    '-o', 'ControlMaster=no',
     // ssh splits -o values on whitespace, and the app's data folder is under "Application Support".
     '-o', /\s/.test(controlPath) ? `ControlPath="${controlPath}"` : `ControlPath=${controlPath}`,
-    ...(o.master === false ? [] : ['-o', 'ControlPersist=10m']),
     '-o', 'ServerAliveInterval=15',
     '-o', 'ServerAliveCountMax=2',
     '--',
@@ -115,6 +117,13 @@ export class ChannelLimit {
 }
 
 const TURNED_OFF: RunResult = { code: 255, stdout: '', stderr: 'This machine is turned off in Settings.' };
+const UP: RunResult = { code: 0, stdout: '', stderr: '' };
+const MASTER_MS = 30_000; // to connect, as long as a command gets
+const MASTER_POLL_MS = 250; // how often `-O check` asks whether it's listening yet
+interface Master {
+  ready: Promise<RunResult>;
+  stop(): void;
+}
 
 /** Runs argv on a remote host as one shell command line: the command word, then each argument shq-quoted. */
 export class SshRunner implements CommandRunner {
@@ -123,55 +132,102 @@ export class SshRunner implements CommandRunner {
   private readonly base: string[];
   private readonly limit: ChannelLimit;
   private readonly key: string;
-  /** Per connection: the call that brought the master up, once it's up or while it's coming up. */
-  private static masters = new Map<string, Promise<RunResult>>();
+  /** Per connection: the master SshRunner runs, once it's up or while it's coming up. */
+  private static masters = new Map<string, Master>();
 
   /** off.closed: the host was turned off; shared with the prober. */
   constructor(private readonly opts: SshOpts, private readonly off = { closed: false }) {
     this.machine = opts.host;
-    this.local = opts.local ?? new LocalRunner();
+    this.local = opts.local ?? new LocalRunner({ reap: true });
     this.base = sshBaseArgs(opts);
     this.limit = ChannelLimit.for(opts.controlDir, opts.host);
     this.key = `${opts.controlDir}\0${opts.host}`;
   }
 
   /**
-   * With no master yet, ssh calls made at once each try to become it, and all but one say "ControlSocket ... already
-   * exists, disabling multiplexing" and connect on their own (through SSM, a slow session each). So one call brings the
-   * master up and the rest wait for it. Its failure is theirs: none of them could have connected either.
+   * One master per connection, which this class runs and ends, never ssh's ControlPersist: a master that forked into
+   * the background outlived the app, and when it exited it hung up only its ProxyCommand (`aws ssm start-session`),
+   * leaving session-manager-plugin orphaned under launchd. Run here, the master, its ProxyCommand and the plugin share
+   * one process group, which ends with it. Calls made at once wait for the one master rather than racing to be it, and
+   * its failure is theirs: none of them could have connected either.
    */
   private async connected(): Promise<RunResult | undefined> {
     if (this.off.closed) return TURNED_OFF;
     if (this.opts.master === false) return undefined; // the prober never starts one
-    let up = SshRunner.masters.get(this.key);
-    if (!up) SshRunner.masters.set(this.key, (up = this.local.run(this.argv(['true']), { timeoutMs: 30000 })));
-    const r = await up;
+    let m = SshRunner.masters.get(this.key);
+    if (!m) SshRunner.masters.set(this.key, (m = this.startMaster()));
+    const r = await m.ready;
     if (r.code === 0) return undefined;
-    if (SshRunner.masters.get(this.key) === up) SshRunner.masters.delete(this.key); // the next call tries again
+    if (SshRunner.masters.get(this.key) === m) SshRunner.masters.delete(this.key); // the next call tries again
     return r;
   }
 
-  /** The connection went (ssh's own exit 255), or a call didn't share it: the next calls bring a master up again first. */
-  private settled(r: RunResult): RunResult {
-    if (r.code === 255 || r.stderr.includes('disabling multiplexing')) SshRunner.masters.delete(this.key);
-    return r;
+  private startMaster(): Master {
+    const key = this.key;
+    let proc: { stop(): void } | undefined, stopped = false;
+    const m: Master = { ready: Promise.resolve(UP), stop: () => ((stopped = true), proc?.stop()) };
+    m.ready = (async () => {
+      const old = await this.control(['-O', 'check']);
+      if (old.code === 0) await this.endStale(old.stderr);
+      if (stopped || this.off.closed) return TURNED_OFF; // closed while that ran: start nothing
+      // ControlPersist=no and ForkAfterAuthentication=no: a `Host *` line in ~/.ssh/config must not send it to the
+      // background, where it would escape its group (and the foreground's exit 0 would read as a failure).
+      // ControlMaster=auto, not yes: only auto removes the socket a master killed with SIGKILL left (no master answers
+      // by now), so a stale file can't block the host for good.
+      const s = this.local.stream(['ssh', '-o', 'ControlMaster=auto', '-o', 'ControlPersist=no', '-o', 'ForkAfterAuthentication=no', '-N', ...this.base], () => {});
+      proc = s;
+      let ended: RunResult | undefined;
+      void s.done.then((r) => {
+        ended = r;
+        if (SshRunner.masters.get(key) === m) SshRunner.masters.delete(key); // gone: the next call starts another
+      });
+      for (const t0 = Date.now(); ; await new Promise((r) => setTimeout(r, MASTER_POLL_MS))) {
+        if (ended) return ended.code === 0 ? { ...ended, code: 255 } : ended; // it couldn't connect: why is on stderr
+        if ((await this.control(['-O', 'check'])).code === 0) return UP;
+        if (Date.now() - t0 > MASTER_MS) return (s.stop(), { code: 124, stdout: '', stderr: `No connection to ${this.machine} within ${MASTER_MS / 1000} s.` });
+      }
+    })();
+    return m;
+  }
+
+  /**
+   * A master that answers isn't this one's: a crash left it. One this class ran leads its own group with its
+   * ProxyCommand, so that group ends; `-O exit` would hang up only the ProxyCommand and orphan its plugin. An older
+   * build's ControlPersist master leads no group, so it gets `-O exit`.
+   */
+  private async endStale(check: string): Promise<void> {
+    const pid = Number(/pid=(\d+)/.exec(check)?.[1]);
+    let ended = false;
+    try {
+      if (pid > 1) ended = process.kill(-pid, 'SIGTERM');
+    } catch {
+      // not a group leader
+    }
+    if (!ended) await this.control(['-O', 'exit']);
+    // Until its socket is gone: a new master can't listen while it's there, and would run unshared.
+    for (let i = 0; i < 20 && (await this.control(['-O', 'check'])).code === 0; i++) await new Promise((r) => setTimeout(r, MASTER_POLL_MS));
+  }
+
+  /** Ends every master: the app is quitting. */
+  static closeAll(): void {
+    for (const m of SshRunner.masters.values()) m.stop();
+    SshRunner.masters.clear();
   }
 
   /**
    * The same host for MachineMonitor's probe: through the shared connection while it's up, otherwise a
-   * connection of its own. With ControlPersist, ssh sends a ProxyCommand's stderr to /dev/null, so SSM's
-   * ExpiredToken (signed out) would never be seen by a probe that starts the master.
+   * connection of its own, so a probe never waits on a master coming up.
    */
   prober(): SshRunner {
     return new SshRunner({ ...this.opts, master: false }, this.off);
   }
 
-  /** The host was turned off (spec 6.8): the shared connection exits, and nothing runs here again, so a call in flight can't reconnect. */
+  /** The host was turned off (spec 6.8): its master ends, and nothing runs here again, so a call in flight can't reconnect. */
   close(): Promise<RunResult> {
-    const r = this.control(['-O', 'exit']);
     this.off.closed = true;
-    SshRunner.masters.delete(this.key); // turned on again, a new runner brings a master up first
-    return r;
+    SshRunner.masters.get(this.key)?.stop();
+    SshRunner.masters.delete(this.key); // turned on again, a new runner starts a master first
+    return Promise.resolve({ code: 0, stdout: '', stderr: '' });
   }
 
   // ponytail: the timeout starts once a channel is free; a command waits only on other commands, which are bounded.
@@ -181,7 +237,7 @@ export class SshRunner implements CommandRunner {
     const release = await this.limit.acquire(false);
     try {
       if (this.off.closed) return TURNED_OFF;
-      return this.settled(await this.local.run(this.argv(argv), { ...opts, timeoutMs: opts?.timeoutMs ?? 30000 }));
+      return await this.local.run(this.argv(argv), { ...opts, timeoutMs: opts?.timeoutMs ?? 30000 });
     } finally {
       release();
     }
@@ -201,7 +257,7 @@ export class SshRunner implements CommandRunner {
       if (stopped || this.off.closed) return (release(), { code: 124, stdout: '', stderr: '' });
       const s = this.local.stream(this.argv(argv), onData);
       inner = s;
-      return s.done.finally(release).then((r) => this.settled(r));
+      return s.done.finally(release);
     }));
     return {
       stop: () => {

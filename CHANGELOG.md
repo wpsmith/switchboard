@@ -2,6 +2,52 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.63.0] - 2026-11-25
+
+Maintenance only: no changes to the app.
+
+## [0.62.0] - 2026-11-25
+
+### Changed
+
+- **spike:** Local model bake-off, with a held-out ask set
+
+## [0.61.0] - 2026-11-25
+
+### Fixed
+
+- **ssh:** No orphaned session-manager-plugin: SshRunner runs its own master, and ends each ssh's whole process group
+- **ssh:** Review follow-ups for the owned master
+- **ssh:** Masters end on will-quit too; a control folder per Switchboard; tests for each review point
+- **ssh:** The master uses ControlMaster=auto, so a socket a SIGKILLed master left can't block the host (review I3)
+
+## [0.60.0] - 2026-11-25
+
+Maintenance only: no changes to the app.
+
+## [0.59.0] - 2026-11-25
+
+### Added
+
+- **send:** Held messages resend on their own (send.autoResend), then ask to Send again
+
+## [0.58.0] - 2026-11-25
+
+### Added
+
+- **status:** Shared ask-for-status rule and copy
+- **status:** Per-session status facts
+
+### Fixed
+
+- **status:** Type held as HeldReason
+
+## [0.57.0] - 2026-11-25
+
+### Fixed
+
+- **classifier:** Temperature 0 for a model of the user's own (Ollama, gateway), not Bedrock
+
 ## [0.56.0] - 2026-11-25
 
 ### Changed

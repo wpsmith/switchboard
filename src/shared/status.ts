@@ -1,0 +1,238 @@
+import type { Session, Machine, Ask, HeldReason } from './types';
+
+export const DEFAULT_STATUS_PROMPT = 'Quick status update: what have you done, what are you doing now, and is anything blocking you?';
+
+export interface StatusUpdateRef {
+  itemId: string;
+  ts: number;
+  text: string;
+  asked?: { itemId: string; ts: number; text: string };
+}
+
+export interface StatusFacts {
+  pending?: { ts: number };
+  last?: StatusUpdateRef;
+  since: number;
+  gap?: { reason: string; at: number };
+  idleAt?: number;
+  busyAfter?: number;
+}
+
+export type StatusChoice =
+  | { kind: 'ask' }
+  | { kind: 'pending'; askedAt: number }
+  | { kind: 'recent'; update: StatusUpdateRef; since: number }
+  | { kind: 'unchanged'; update: StatusUpdateRef };
+
+export type AskStatusResult =
+  | { asked: true; receipt: string; reply?: StatusUpdateRef | null }
+  | { asked: false; shown: 'pending' | 'recent' | 'unchanged'; reason: string; more: string; update?: StatusUpdateRef; askedAt?: number }
+  | { asked: false; held: HeldReason | 'blocked'; detail: string };
+
+export const promptToSend = (setting: string | undefined): string => {
+  const trimmed = setting?.trim() || '';
+  return trimmed === '' ? DEFAULT_STATUS_PROMPT : trimmed;
+};
+
+export const hhmm = (ts: number): string =>
+  new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+const ago = (ageMin: number): string => {
+  if (ageMin < 1) return 'less than a minute ago';
+  if (ageMin < 2) return '1 minute ago';
+  return Math.floor(ageMin) + ' minutes ago';
+};
+
+const mins = (m: number): string => {
+  if (m < 1) return 'less than a minute';
+  if (m < 2) return '1 minute';
+  if (m < 60) return Math.floor(m) + ' minutes';
+  return Math.floor(m / 60) + 'h ' + Math.floor(m % 60) + 'm';
+};
+
+const oldShort = (m: number): string => {
+  if (m < 1) return 'just now';
+  return Math.floor(m) + ' min old';
+};
+
+export function blockedWhy(s: Session, m: Machine | undefined, asks: Ask[]): string | null {
+  if (s.status === 'ended') {
+    return 'The session has ended. Resume it to ask for status.';
+  }
+
+  if (!m || m.state !== 'connected') {
+    const label = m?.label || s.machine;
+    if (!m || m.state === 'signed-out') {
+      return `${label} is signed out. Sign in to AWS to reach this agent.`;
+    }
+    if (m.state === 'unreachable') {
+      return `${label} is unreachable.`;
+    }
+    if (m.state === 'connecting') {
+      return `${label} is connecting.`;
+    }
+  }
+
+  if (s.target.kind === 'none') {
+    return "It isn't in tmux or herdr, so Switchboard can read it but can't type into it.";
+  }
+
+  const blockingAsk = asks.find(a => a.sessionId === s.id && a.state === 'open' && (a.kind === 'permission' || a.kind === 'trust' || a.kind === 'question-prompt'));
+  if (blockingAsk) {
+    const promptType = blockingAsk.kind === 'permission' ? 'permission' : blockingAsk.kind === 'trust' ? 'trust' : 'question';
+    return `It's showing a ${promptType} prompt. Answer that first: free text is never typed into a menu.`;
+  }
+
+  return null;
+}
+
+export function statusChoice(f: StatusFacts | undefined, s: Session, m: Machine | undefined, now: number, reuseWithinMin: number): StatusChoice {
+  if (!f) {
+    return { kind: 'ask' };
+  }
+
+  if (f.pending) {
+    return { kind: 'pending', askedAt: f.pending.ts };
+  }
+
+  if (!f.last) {
+    return { kind: 'ask' };
+  }
+
+  const ageMin = (now - f.last.ts) / 60_000;
+
+  if (reuseWithinMin > 0 && ageMin < reuseWithinMin) {
+    return { kind: 'recent', update: f.last, since: f.since };
+  }
+
+  if (!f.gap && f.since === 0 && f.idleAt !== undefined && f.busyAfter === undefined && s.status === 'idle' && m?.state === 'connected') {
+    return { kind: 'unchanged', update: f.last };
+  }
+
+  return { kind: 'ask' };
+}
+
+export function askTip(s: Session, m: Machine | undefined, asks: Ask[], f: StatusFacts | undefined, now: number, reuseWithinMin: number): [string, string] {
+  const why = blockedWhy(s, m, asks);
+  if (why) {
+    return [`Can't ask ${s.name} for status`, why];
+  }
+
+  const c = statusChoice(f, s, m, now, reuseWithinMin);
+
+  if (c.kind === 'pending') {
+    const ageMin = (now - c.askedAt) / 60_000;
+    const busyNote = s.status === 'busy' ? "It's busy, so your message is still in Claude's queue. " : '';
+    return [
+      `Asked ${s.name} at ${hhmm(c.askedAt)} (${ago(ageMin)}); no reply yet`,
+      busyNote + 'Click to see it, or ask anyway.',
+    ];
+  }
+
+  if (c.kind === 'recent') {
+    const ageMin = (now - c.update.ts) / 60_000;
+    return [
+      `Showing the update from ${hhmm(c.update.ts)} (${ago(ageMin)})`,
+      'Click to read it. Ask anyway from there.',
+    ];
+  }
+
+  if (c.kind === 'unchanged') {
+    return [
+      `Showing the update from ${hhmm(c.update.ts)}: nothing has changed since`,
+      'Click to read it. Ask anyway from there.',
+    ];
+  }
+
+  const targetLabel = s.target.kind === 'tmux' ? `tmux pane ${s.target.label}` : s.target.kind === 'herdr' ? `herdr pane ${s.target.label}` : '';
+  const remote = s.machine !== 'local';
+  const busyNote = s.status === 'busy' ? " It's busy, so it waits in Claude's queue." : '';
+
+  return [
+    `Ask ${s.name} for status (⇧⌘U)`,
+    `Types your status prompt into ${targetLabel}${remote ? ', over SSH' : ''}.${busyNote}`,
+  ];
+}
+
+export function whyLine(name: string, c: StatusChoice, now: number): string {
+  if (c.kind === 'recent') {
+    const ageMin = (now - c.update.ts) / 60_000;
+    return `Showing the status from ${hhmm(c.update.ts)}, which you got ${mins(ageMin)} ago.`;
+  }
+
+  if (c.kind === 'unchanged') {
+    return `Showing the status from ${hhmm(c.update.ts)}: ${name} hasn't done anything since then (no new messages or tool calls).`;
+  }
+
+  if (c.kind === 'pending') {
+    const ageMin = (now - c.askedAt) / 60_000;
+    return `Asked at ${hhmm(c.askedAt)}, ${mins(ageMin)} ago; ${name} hasn't replied yet.`;
+  }
+
+  return '';
+}
+
+export function moreLine(name: string, c: StatusChoice, now: number, reuseWithinMin: number, busy: boolean): string {
+  if (c.kind === 'recent') {
+    const base = `Updates under ${reuseWithinMin} minutes old are shown instead of asking again.`;
+    if (c.since > 0) {
+      return base + ` It has kept working since: ${c.since} new transcript line${c.since === 1 ? '' : 's'}.`;
+    }
+    return base;
+  }
+
+  if (c.kind === 'unchanged') {
+    return `Read its transcript up to ${hhmm(now)} · no new lines since ${hhmm(c.update.ts)} · idle the whole time.`;
+  }
+
+  if (c.kind === 'pending') {
+    const busyNote = busy ? "It's busy, so your message is still in Claude's queue. " : '';
+    return busyNote + 'Ask anyway types a second copy.';
+  }
+
+  return '';
+}
+
+export function freshNote(name: string, f: StatusFacts | undefined): string {
+  if (!f || !f.gap || !f.last) {
+    return '';
+  }
+  return ` Asked fresh: ${f.gap.reason}, so Switchboard can't be sure ${name} did nothing since ${hhmm(f.last.ts)}.`;
+}
+
+export function statusReceipt(o: { at: number; target: string; remote: boolean; busy: boolean; fresh: boolean; note: string }): string {
+  const freshTag = o.fresh ? ' (Ask anyway)' : '';
+  const remoteTag = o.remote ? ', over SSH' : '';
+  const busyNote = o.busy ? " It's busy, so the message waits in Claude's queue until it finishes the current step." : '';
+
+  return `Asked for status at ${hhmm(o.at)}${freshTag}. Typed into ${o.target}${remoteTag}.${busyNote}${o.note}`;
+}
+
+export function menuSub(s: Session, m: Machine | undefined, asks: Ask[], f: StatusFacts | undefined, now: number, reuseWithinMin: number): string {
+  const why = blockedWhy(s, m, asks);
+  if (why) {
+    return why;
+  }
+
+  const c = statusChoice(f, s, m, now, reuseWithinMin);
+
+  if (c.kind === 'pending') {
+    const ageMin = (now - c.askedAt) / 60_000;
+    return `Asked ${mins(ageMin)} ago; no reply yet. Shows that`;
+  }
+
+  if (c.kind === 'recent') {
+    const ageMin = (now - c.update.ts) / 60_000;
+    return `Shows the status from ${hhmm(c.update.ts)} (${oldShort(ageMin)})`;
+  }
+
+  if (c.kind === 'unchanged') {
+    return `Shows the status from ${hhmm(c.update.ts)}: nothing since`;
+  }
+
+  if (s.status === 'busy') {
+    return "Busy: it waits in Claude's queue";
+  }
+
+  return '';
+}

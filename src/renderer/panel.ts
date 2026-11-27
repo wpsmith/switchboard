@@ -24,7 +24,8 @@ const WHAT: Record<NotifyEvent, (t: string) => string> = {
   reminder: (t) => `Still waiting: ${t}`,
   failed: (t) => `${t}: an agent failed`,
   machine: (t) => `${t} needs attention`,
-  'turn-finished': (t) => `${t} finished its turn`
+  'turn-finished': (t) => `${t} finished its turn`,
+  'not-sent': (t) => `A message to ${t} wasn't sent`
 };
 
 const v = JSON.parse(new URLSearchParams(location.search).get('n') ?? '{}') as PanelView;
@@ -94,8 +95,8 @@ async function answered(text: string, r: Promise<SendResult | void>): Promise<vo
   } catch (err) {
     res = { ok: false, held: 'error', detail: String(err) };
   }
-  if (res && !res.ok) {
-    held = res.detail; // spec 6.5: a held answer is never sent later on its own; say why
+  if (res && !res.ok && !res.resend) {
+    held = res.detail; // held, and not waiting to be resent (send.autoResend): say why
     const draft = document.querySelector<HTMLTextAreaElement>('.nform textarea')?.value;
     render();
     const input = document.querySelector<HTMLTextAreaElement>('.nform textarea');
@@ -106,7 +107,7 @@ async function answered(text: string, r: Promise<SendResult | void>): Promise<vo
     return;
   }
   mode = 'sent';
-  sent = `Sent "${text}" to ${v.title}`;
+  sent = res && !res.ok ? res.detail : `Sent "${text}" to ${v.title}`; // waiting to be resent: says so
   render();
   setTimeout(() => void window.panel.act({ kind: 'dismiss' }), SENT_MS);
 }

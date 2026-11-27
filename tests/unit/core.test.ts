@@ -107,7 +107,7 @@ interface World {
 let w: World;
 let tmp: string;
 
-function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb>; auto?: AutoPick } = {}): World {
+function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb>; screenMs?: number; auto?: AutoPick } = {}): World {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-'));
   const projectsDir = path.join(tmp, 'projects');
   const transcriptOf = (sid: string) => path.join(projectsDir, '-private-tmp-pa-fx', `${sid}.jsonl`);
@@ -166,6 +166,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb>; a
     detector: new AskDetector({ classify: opts.modelOff ? null : classify, minModelChars: 10, idGen: () => `ask-${++n}` }),
     classifier: { classify, status: () => model.status },
     pollMs: 25,
+    ...(opts.screenMs && { screenMs: opts.screenMs }),
     now: () => clock.t,
     projectsDir,
     attachmentsDir: path.join(tmp, 'attachments'),
@@ -1566,5 +1567,92 @@ describe('Core: search (search spec 5.9)', () => {
     worker.emit('message', { machine: 'local', hits: [{ uuid: 'u1', role: 'claude', sessionId: 'api-7a' }], done: 1, total: 2 });
     expect(ids).not.toHaveBeenCalled();
     expect(events).toEqual([]);
+  });
+});
+
+describe('auto-resend of held messages (send.autoResend)', () => {
+  // Screens read every 30 ms here, so a held message goes as soon as the input box is back.
+  beforeEach(async () => {
+    await w.core.stop();
+    fs.rmSync(tmp, { recursive: true, force: true });
+    w = makeWorld({ screenMs: 30 });
+    await w.core.start();
+    await until(() => session());
+  });
+  const pastes = () => w.calls.filter((c) => c.includes('paste-buffer')).length;
+  const resends = () => w.core.snapshot().resends ?? [];
+
+  test('held by a menu, it waits, then is typed exactly once when the input box is back, with a receipt', async () => {
+    w.setScreen('ask-menu');
+    const r = await w.core.api.send(SID, 'carry on');
+    expect(r).toMatchObject({ ok: false, held: 'menu-showing', detail: "Not sent yet — will resend when Claude's input box is back (1 of 1)", resend: expect.any(String) });
+    expect(resends()).toMatchObject([{ sessionId: SID, text: 'carry on', tries: 0, of: 1, state: 'waiting' }]);
+    await new Promise((res) => setTimeout(res, 150));
+    expect(pastes()).toBe(0); // the menu is still up: nothing is typed
+    w.setScreen('idle');
+    await until(() => thread().some((i) => i.kind === 'receipt'));
+    await until(() => !resends().length);
+    await new Promise((res) => setTimeout(res, 150));
+    expect(pastes()).toBe(1);
+    expect(w.inputs).toEqual(['carry on']);
+  });
+
+  test('0 resends: given up at once, with a not-sent notification; Send again sends it', async () => {
+    await w.core.api.updateSettings({ send: { autoResend: 0 } });
+    w.setScreen('ask-menu');
+    const r = await w.core.api.send(SID, 'carry on');
+    expect(r).toMatchObject({ ok: false, detail: 'Claude is showing a menu', resend: expect.any(String) });
+    expect(resends()).toMatchObject([{ state: 'gave-up', of: 0 }]);
+    expect(w.notes.find((n) => n.event === 'not-sent')).toMatchObject({ sessionId: SID, title: 'pa-fx-tmux', body: expect.stringContaining("Your message to pa-fx-tmux wasn't sent: Claude is showing a menu") });
+    w.setScreen('idle');
+    await new Promise((res) => setTimeout(res, 150));
+    expect(pastes()).toBe(0); // never on its own
+    expect(await w.core.api.sendAgain((r as { resend: string }).resend)).toMatchObject({ ok: true });
+    expect(w.inputs).toEqual(['carry on']);
+    expect(resends()).toEqual([]);
+  });
+
+  test('a second message held behind the first goes after it, in order', async () => {
+    w.setScreen('ask-menu');
+    await w.core.api.send(SID, 'first');
+    w.setScreen('idle'); // the box is back, but 'second' mustn't jump the queue
+    expect(await w.core.api.send(SID, 'second')).toMatchObject({ ok: false, resend: expect.any(String) });
+    await until(() => w.inputs.length === 2);
+    expect(w.inputs).toEqual(['first', 'second']);
+  });
+
+  test('muting the session, or deleting the message, cancels the resend', async () => {
+    w.setScreen('ask-menu');
+    await w.core.api.send(SID, 'a');
+    const b = await w.core.api.send(SID, 'b');
+    expect(await w.core.api.cancelResend((b as { resend: string }).resend)).toBe('b');
+    await w.core.api.setMuted(SID, true);
+    expect(resends()).toEqual([]);
+    w.setScreen('idle');
+    await new Promise((res) => setTimeout(res, 150));
+    expect(pastes()).toBe(0);
+  });
+
+  test('a reply to an ask answered in the terminal meanwhile is dropped, not typed', async () => {
+    w.say(MAILPIT);
+    const [ask] = await until(() => (openAsks().length === 1 ? openAsks() : null));
+    w.setScreen('ask-menu');
+    await w.core.api.send(SID, 'use 1025', ask.id);
+    w.type('use 2525');
+    await until(() => w.repo.ask(ask.id)?.state === 'answered-in-terminal');
+    w.setScreen('idle');
+    await until(() => !resends().length);
+    expect(pastes()).toBe(0);
+  });
+
+  test('a hold that cannot pass (the session is no longer in its pane) is not queued', async () => {
+    w.setScreen('ask-menu');
+    const s = session()!;
+    w.agents.splice(0, 1, { ...AGENT, pid: 12345 });
+    await until(() => session()?.pid === 12345);
+    const r = await w.core.api.send(s.id, 'hi');
+    expect(r).toMatchObject({ ok: false, held: 'read-only' });
+    expect(r).not.toHaveProperty('resend');
+    expect(resends()).toEqual([]);
   });
 });

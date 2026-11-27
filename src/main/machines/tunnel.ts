@@ -14,7 +14,7 @@ const freePort = (): Promise<number> =>
 
 /** `ssh -O forward -L <free>:127.0.0.1:<remotePort>` on the control master; close() cancels it. */
 export async function openTunnel(runner: SshRunner, remotePort = 4387): Promise<{ localPort: number; close(): Promise<void> }> {
-  // -O needs a running master; any command through the runner starts one (ControlMaster=auto).
+  // -O needs a running master; any command through the runner starts one (SshRunner.connected).
   const up = await runner.run(['true'], { timeoutMs: 15_000 });
   if (up.code !== 0) throw new Error(`ssh to ${runner.machine} failed: ${up.stderr.trim()}`);
   // ponytail: the free port could be taken between here and ssh's bind; ssh then fails and the next open retries.

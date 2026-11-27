@@ -38,12 +38,12 @@ describe('command lines', () => {
   test('remote tmux: ssh -t with the shared connection options and no BatchMode; the remote line quoted again', () => {
     const argv = remote('devbox').terminalArgv(tmuxAttachArgv('mailpit', '%3'));
     expect(argv).toEqual([
-      'ssh', '-t', '-o', 'ConnectTimeout=10', '-o', 'ControlMaster=auto', '-o', 'ControlPath=/tmp/sb-501/ssh/%C', '-o', 'ControlPersist=10m',
+      'ssh', '-t', '-o', 'ConnectTimeout=10', '-o', 'ControlMaster=no', '-o', 'ControlPath=/tmp/sb-501/ssh/%C',
       '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=2', '--', 'devbox',
       "tmux 'attach-session' '-t' '=mailpit' ';' 'select-window' '-t' '%3' ';' 'select-pane' '-t' '%3'"
     ]);
     expect(shellLine(argv)).toBe(
-      "ssh '-t' '-o' 'ConnectTimeout=10' '-o' 'ControlMaster=auto' '-o' 'ControlPath=/tmp/sb-501/ssh/%C' '-o' 'ControlPersist=10m' " +
+      "ssh '-t' '-o' 'ConnectTimeout=10' '-o' 'ControlMaster=no' '-o' 'ControlPath=/tmp/sb-501/ssh/%C' " +
         "'-o' 'ServerAliveInterval=15' '-o' 'ServerAliveCountMax=2' '--' 'devbox' " +
         `'tmux '\\''attach-session'\\'' '\\''-t'\\'' '\\''=mailpit'\\'' '\\'';'\\'' '\\''select-window'\\'' '\\''-t'\\'' '\\''%3'\\'' '\\'';'\\'' '\\''select-pane'\\'' '\\''-t'\\'' '\\''%3'\\'''`
     );

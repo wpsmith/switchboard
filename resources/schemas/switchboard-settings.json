@@ -127,6 +127,23 @@
       ],
       "default": "badge"
     },
+    "notify.delivery.not-sent": {
+      "type": "string",
+      "description": "How you're told when a message you sent wasn't typed in, its resends (send.autoResend) used up: panel and sound, panel, badge (a count on the Dock icon) or off.",
+      "enum": [
+        "panel+sound",
+        "panel",
+        "badge",
+        "off"
+      ],
+      "markdownEnumDescriptions": [
+        "A panel on screen and a sound.",
+        "A panel on screen, no sound.",
+        "Badge only: a count on the Dock icon, no panel or sound.",
+        "Not told."
+      ],
+      "default": "panel+sound"
+    },
     "notify.reminderEveryMin": {
       "type": "number",
       "description": "Minutes between reminders about an open question.",
@@ -236,6 +253,27 @@
       "type": "boolean",
       "description": "Open Switchboard when you log in.",
       "default": true
+    },
+    "send.autoResend": {
+      "type": "number",
+      "description": "How many times a message held because Claude's input box isn't showing (a menu is up, or the screen isn't ready) is resent on its own, each time once the box is back. Then it waits in the composer with Send again, and you're notified (notify.delivery.not-sent). 0 never resends.",
+      "enum": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "markdownEnumDescriptions": [
+        "Never: it waits for you to send it again.",
+        "Once.",
+        "Up to 2 times.",
+        "Up to 3 times.",
+        "Up to 4 times.",
+        "Up to 5 times."
+      ],
+      "default": 1
     },
     "launch.settingsFile": {
       "type": "string",
