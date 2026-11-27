@@ -62,6 +62,9 @@ const oldShort = (m: number): string => {
   return Math.floor(m) + ' min old';
 };
 
+/** An ask that shows a menu in the pane (permission, trust, question prompt): free text is never typed into one. */
+export const menuAsk = (a: Ask): boolean => a.kind === 'permission' || a.kind === 'trust' || a.kind === 'question-prompt';
+
 export function blockedWhy(s: Session, m: Machine | undefined, asks: Ask[]): string | null {
   if (s.status === 'ended') {
     return 'The session has ended. Resume it to ask for status.';
@@ -84,7 +87,7 @@ export function blockedWhy(s: Session, m: Machine | undefined, asks: Ask[]): str
     return "It isn't in tmux or herdr, so Switchboard can read it but can't type into it.";
   }
 
-  const blockingAsk = asks.find(a => a.sessionId === s.id && a.state === 'open' && (a.kind === 'permission' || a.kind === 'trust' || a.kind === 'question-prompt'));
+  const blockingAsk = asks.find(a => a.sessionId === s.id && a.state === 'open' && menuAsk(a));
   if (blockingAsk) {
     const promptType = blockingAsk.kind === 'permission' ? 'permission' : blockingAsk.kind === 'trust' ? 'trust' : 'question';
     return `It's showing a ${promptType} prompt. Answer that first: free text is never typed into a menu.`;
@@ -356,10 +359,9 @@ export const allRecentLine = (u: StatusUpdateRef, now: number): string => `statu
 /** Why a running agent isn't asked at all, in this order; null when it can be. */
 export function skipWhy(s: Session, asks: Ask[]): string | null {
   const open = asks.filter((a) => a.sessionId === s.id && a.state === 'open');
-  const menu = (a: Ask) => a.kind === 'permission' || a.kind === 'trust' || a.kind === 'question-prompt';
-  if (open.some((a) => !menu(a))) return 'Waiting on you: answer it instead';
+  if (open.some((a) => !menuAsk(a))) return 'Waiting on you: answer it instead';
   if (s.target.kind === 'none') return 'Read-only: not in tmux or herdr';
-  if (open.some(menu)) return 'At a prompt';
+  if (open.some(menuAsk)) return 'At a prompt';
   return null;
 }
 

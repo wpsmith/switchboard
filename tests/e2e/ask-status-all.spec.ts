@@ -6,16 +6,20 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
-import { DEFAULT_STATUS_PROMPT, hhmm, type StatusFacts } from '../../src/shared/status';
-import type { Ask, FeedEntry, Machine, Session, Settings, Snapshot, ThreadItem } from '../../src/shared/types';
-import { fakeCalls, launchFake, openAgent, type FakeApp } from './app';
+import { DEFAULT_STATUS_PROMPT, hhmm, waitingToAsk, type StatusFacts } from '../../src/shared/status';
+import type { Ask, FeedEntry, Machine, Resend, SendResult, Session, Settings, Snapshot, ThreadItem } from '../../src/shared/types';
+import { fakeCalls, launchFake, openAgent, patchSnapshot, type FakeApp } from './app';
 
 const MIN = 60_000;
 const NOW = new Date(2026, 10, 25, 14, 5).getTime();
 const ago = (m: number) => NOW - m * MIN;
 const DOCS_UPDATE = 'Two of the five pages are **written**; the API page is next.';
 
-function fixture(): string {
+/** `askHeld`: FakeCore holds those agents' sends; `askDelayMs`: each ask takes that long; `queued`: claymore-b8's status
+ * prompt waits in auto-resend; `noFacts`: no agent has a status update or a pending ask. */
+type Opts = { askHeld?: Record<string, SendResult>; askDelayMs?: number; queued?: boolean; noFacts?: boolean };
+
+function fixture(o: Opts = {}) {
   const machines: Machine[] = [
     { id: 'local', label: 'This Mac', state: 'connected', since: ago(600), enabled: true },
     { id: 'build-box', label: 'build-box', state: 'signed-out', since: ago(50), enabled: true }
@@ -50,32 +54,38 @@ function fixture(): string {
     id, sessionId, machine: 'local', kind, itemId: null, question: `Which way for ${sessionId}?`, context: '', options: ['Yes', 'No'], blocked: true,
     since: ago(2), state: 'open', answerItemId: null, closedAt: null
   } as Ask);
-  const statusFacts: Record<string, StatusFacts> = {
+  const statusFacts: Record<string, StatusFacts> = o.noFacts ? {} : {
     'eval-runner-12': { pending: { ts: ago(1) }, since: 0 },
     'docs-91': { last: { itemId: u.id, ts: u.ts, text: u.text, asked: { itemId: q.id, ts: q.ts, text: q.text } }, since: 1 }
   };
+  const resends: Resend[] = o.queued
+    ? [{ id: 'rs-1', sessionId: 'claymore-b8', text: DEFAULT_STATUS_PROMPT, tries: 0, of: 3, state: 'waiting', detail: "Claude's input box isn't showing", status: true }]
+    : [];
   const settings = { ...DEFAULT_SETTINGS, hooksOffered: true, homeSeenAt: ago(60) } as Settings;
   const snap = {
     version: '0.0.0-test', machines, sessions, asks: [ask('a-text', 'legacy-81', 'text'), ask('a-perm', 'ingest-4c', 'permission')],
-    todos: [], reviews: [], settings, classifierStatus: 'model', configProblems: [], statusFacts, threads, feed, now: NOW
+    todos: [], reviews: [], settings, classifierStatus: 'model', configProblems: [], statusFacts, resends, threads, feed, now: NOW,
+    askHeld: o.askHeld, askDelayMs: o.askDelayMs
   } as unknown as Snapshot;
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-status-all-')), 'status.json');
   fs.writeFileSync(file, JSON.stringify(snap));
-  return file;
+  return { file, snap };
 }
 
 let f: FakeApp;
 let w: Page;
 
-test.beforeEach(async () => {
-  f = await launchFake(fixture());
+async function launch(o: Opts = {}) {
+  await f?.close();
+  f = await launchFake(fixture(o).file);
   w = f.window;
   await w.clock.install({ time: NOW });
   await w.reload();
   await w.locator('html[data-keys-ready]').waitFor({ state: 'attached' });
   await w.keyboard.press('Meta+2');
   await expect(w.locator('.hpane .hhead .name')).toHaveText('Overview');
-});
+}
+test.beforeEach(() => launch());
 test.afterEach(async () => {
   await f?.close();
 });
@@ -220,4 +230,92 @@ test('from the palette, "Agents: Ask All Running for Status" opens the same conf
   await expect(confirmDlg()).toBeVisible();
   await expect(box('claymore-b8')).toBeChecked();
   await expect(go()).toHaveText('Ask 1, show 2');
+});
+
+test('the result dialog focuses Done, so Enter never sends a fresh prompt', async () => {
+  await openAll();
+  await go().click();
+  await expect(resultDlg().getByRole('button', { name: 'Done' })).toBeFocused();
+  await w.keyboard.press('Enter');
+  await expect(resultDlg()).toHaveCount(0);
+  expect(await askCalls()).toHaveLength(1);
+});
+
+test('while the sends run, Cancel and Esc wait for them', async () => {
+  test.setTimeout(60_000);
+  await launch({ askDelayMs: 5000 }); // two sends: ten seconds to try closing
+  await openAll();
+  await box('docs-91').check();
+  await go().click();
+  const cancel = confirmDlg().getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toHaveAttribute('aria-disabled', 'true');
+  await expect(go()).toBeDisabled();
+  await w.keyboard.press('Escape');
+  await w.keyboard.press('Escape');
+  await expect(confirmDlg()).toBeVisible();
+  await cancel.click({ force: true }); // aria-disabled: Playwright would wait for it to be enabled
+  await expect(confirmDlg()).toBeVisible();
+  await expect(resultDlg()).toBeVisible({ timeout: 20_000 });
+  expect((await askCalls()).map((c) => c.args[0])).toEqual(['claymore-b8', 'docs-91']);
+});
+
+test('what changed while the confirmation was open is read again at send', async () => {
+  const { snap } = fixture();
+  await openAll();
+  // eval-runner-12's reply arrives, docs-91's update is gone, and claymore-b8 goes idle
+  const reply = { itemId: 'eval-runner-12-r', ts: NOW, text: 'The eval is at run 5.' };
+  await patchSnapshot(f.app, {
+    statusFacts: { 'eval-runner-12': { last: reply, since: 0 }, 'docs-91': { since: 0 } },
+    sessions: snap.sessions.map((s) => (s.id === 'claymore-b8' ? { ...s, status: 'idle' as const } : s))
+  });
+  await go().click();
+  const r = resultDlg();
+  await expect(r.locator('h3')).toHaveText('Status from 3 running agents');
+  // docs-91 has nothing to show now, so it is asked as one click would; eval-runner-12 shows its reply
+  expect(await askCalls()).toEqual([
+    { method: 'askStatus', args: ['claymore-b8', { fresh: false }] },
+    { method: 'askStatus', args: ['docs-91', { fresh: false }] }
+  ]);
+  await expect(group(r, `Asked at ${hhmm(NOW)}`).locator('.row')).toHaveText([/claymore-b8\s*Typed into tmux pane claymore:0/, /docs-91\s*Busy/]);
+  const shown = group(r, 'Not asked again');
+  await expect(shown.locator('.row')).toHaveText([new RegExp(`eval-runner-12\\s*Showing the status from ${hhmm(NOW)}, which you got less than a minute ago\\.`)]);
+  await expect(shown.getByRole('button', { name: 'Show' })).toHaveCount(1);
+});
+
+test('a held send in the batch is skipped with its reason, and the others still go out', async () => {
+  await launch({ askHeld: { 'eval-runner-12': { ok: false, held: 'pane-gone', detail: 'The tmux pane eval:0 is gone.' } } });
+  await openAll();
+  await box('eval-runner-12').check();
+  await box('docs-91').check();
+  await go().click();
+  const r = resultDlg();
+  await expect(r.locator('h3')).toHaveText('Status from 2 running agents');
+  expect((await askCalls()).map((c) => c.args[0])).toEqual(['claymore-b8', 'eval-runner-12', 'docs-91']);
+  await expect(group(r, `Asked at ${hhmm(NOW)}`).locator('.row')).toHaveText([/claymore-b8/, /docs-91/]);
+  await expect(group(r, 'Skipped').locator('.row')).toHaveText([/infra-tf-5e/, /legacy-81/, /ingest-4c/, /eval-runner-12\s*The tmux pane eval:0 is gone\./]);
+});
+
+test('an agent whose prompt waits in auto-resend is listed unticked, and not asked again', async () => {
+  await launch({ queued: true });
+  await openAll();
+  const waiting = waitingToAsk({ tries: 0, of: 3 });
+  await expect(box('claymore-b8')).not.toBeChecked();
+  await expect(group(confirmDlg(), 'Will be asked').locator('.row', { hasText: 'claymore-b8' })).toContainText(waiting);
+  await expect(go()).toHaveText('Show 3 updates');
+  await go().click();
+  const shown = group(resultDlg(), 'Not asked again');
+  await expect(shown.locator('.row', { hasText: 'claymore-b8' })).toContainText(waiting);
+  await expect(shown.locator('.rrow', { hasText: 'claymore-b8' }).getByRole('button', { name: 'Show' })).toHaveCount(0);
+  expect(await askCalls()).toEqual([]);
+});
+
+test('Done, with nothing ticked and nothing to show, just closes', async () => {
+  await launch({ noFacts: true });
+  await openAll();
+  for (const id of ['claymore-b8', 'eval-runner-12', 'docs-91']) await box(id).uncheck();
+  await expect(go()).toHaveText('Done');
+  await go().click();
+  await expect(confirmDlg()).toHaveCount(0);
+  await expect(resultDlg()).toHaveCount(0);
+  expect(await askCalls()).toEqual([]);
 });

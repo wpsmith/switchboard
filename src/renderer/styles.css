@@ -1306,4 +1306,5 @@ dialog.askall[open] { gap: 4px; }
 .askall .lnk:hover { background: var(--tint-2); }
 .askall .rbody.inset { margin: 2px 6px 6px 30px; border: 0; padding: 6px 10px; background: var(--bar-2); border-radius: 8px; font-size: 12.5px; }
 .askall .acts { justify-content: flex-end; margin-top: 10px; }
+.askall .chip[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 /* end ask all running */
