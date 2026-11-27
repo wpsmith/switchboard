@@ -1,0 +1,13 @@
+Worker teardown timeout of 30000ms exceeded.
+
+Failed worker ran 32 tests, last 10 tests were:
+[e2e] › tests/e2e/claude-editor.spec.ts:74:1 › the Settings modal's Claude settings entry opens the list
+[e2e] › tests/e2e/claude-editor.spec.ts:154:1 › completion: schema keys and enum values, and tool names in permissions lists; nothing leaves file: or breaks the CSP
+[e2e] › tests/e2e/claude-editor.spec.ts:257:1 › a check the JSON worker never answers (it was stopped mid-save) gives up, and Save works again
+[e2e] › tests/e2e/claude-insights.spec.ts:77:1 › the project panel: grouped without a model, coverage, counts, risk and the wide note; deny and Show uses
+[e2e] › tests/e2e/claude-insights.spec.ts:152:1 › the user panel: promote from 3 projects; after Save it is Covered; Remove from 3 projects writes each file once, each line as spelled
+[e2e] › tests/e2e/claude-monaco.spec.ts:64:1 › the editor follows the system appearance
+[e2e] › tests/e2e/claude-versions.spec.ts:68:1 › Previous versions: two saves give two rows, newest first, with sizes; the older backup beside the file is tagged
+[e2e] › tests/e2e/claude-versions.spec.ts:182:1 › Compare with current counts the lines only in each; a backup the same as the file says so
+[e2e] › tests/e2e/claude-versions.spec.ts:253:1 › changed on disk with a changed buffer: Reload loads the disk text
+[e2e] › tests/e2e/claude-versions.spec.ts:291:1 › a save refused with conflict shows the bar: a new file someone else created before Save

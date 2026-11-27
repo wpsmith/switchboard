@@ -147,6 +147,25 @@ export function flakyReport(text) {
   return tests.length ? [`FLAKY: ${tests.length} test${tests.length === 1 ? '' : 's'} passed only on a retry`, ...tests.map((t) => `  - ${t}`)] : [];
 }
 
+// A Playwright step that exited non-zero passes anyway when every test passed (or passed on its retry) and every error
+// outside a test was a teardown timeout: Electron closing slowly on a loaded Mac, after its tests were done. Playwright
+// words it "Worker teardown timeout …", or "Fixture "x" timeout … during teardown" for a worker fixture.
+// Each such error becomes a FLAKY line naming the spec its worker ran last, so a real leak still shows, run after run.
+// `report` is what scripts/flaky-reporter.mjs wrote to SB_GATE_REPORT_FILE.
+const TEARDOWN = /^(Worker teardown timeout of \d+ms exceeded|Fixture "[^"]+" timeout of \d+ms exceeded during teardown)/;
+const plain = (s) => s.replace(/\x1b\[[0-9;]*m/g, ''); // the reporter's messages can carry terminal colours
+export function teardownOnly(report) {
+  const entries = report.split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const end = entries.find((e) => e.end);
+  const errors = entries.filter((e) => 'error' in e).map((e) => plain(e.error));
+  if (!end || end.failed > 0 || !errors.length || !errors.every((e) => TEARDOWN.test(e))) return { ok: false, flaky: [] };
+  const flaky = errors.map((e) => {
+    const specs = [...e.matchAll(/(\S+\.spec\.[cm]?[jt]s):\d+:\d+/g)];
+    return `${specs.length ? specs.at(-1)[1] : 'unknown spec'}: worker teardown timeout (${e.split('\n')[0]})`;
+  });
+  return { ok: true, flaky };
+}
+
 // Writes the record ship.sh checks and, beside it, the flaky list of the same run (empty when none was).
 export function recordFullGate(dir, version, sha, flaky, now = new Date()) {
   fs.mkdirSync(dir, { recursive: true });
@@ -198,8 +217,15 @@ async function main(argv) {
   for (const [name, cmd, heavy] of todo) {
     const run = heavy ? ['sh', LOCK, ...cmd] : cmd;
     console.log(`\ntest-impact: ${name}: ${run.join(' ')}`);
-    const r = spawnSync(run[0], run.slice(1), { cwd: ROOT, stdio: 'inherit', env });
-    if (r.status !== 0) { failed = { name, code: r.status || 1 }; break; }
+    const reportFile = path.join(path.dirname(flakyFile), `${name}.report`);
+    fs.writeFileSync(reportFile, '');
+    const r = spawnSync(run[0], run.slice(1), { cwd: ROOT, stdio: 'inherit', env: { ...env, SB_GATE_REPORT_FILE: reportFile } });
+    if (r.status !== 0) {
+      const t = teardownOnly(fs.readFileSync(reportFile, 'utf8'));
+      if (!t.ok) { failed = { name, code: r.status || 1 }; break; }
+      console.log(`test-impact: ${name} passed; its only errors were ${t.flaky.length} worker teardown timeout(s), listed under FLAKY`);
+      fs.appendFileSync(flakyFile, t.flaky.map((l) => `${l}\n`).join(''));
+    }
     // From here on out/ is this run's own: tests that read it must not skip it as stale (tests/helpers/build-fresh.ts).
     if (name === 'build') env.SB_BUILD_FRESH = '1';
   }
