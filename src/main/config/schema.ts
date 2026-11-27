@@ -19,6 +19,9 @@ export interface SettingSpec {
   enumDescriptions?: string[];
   /** More JSON Schema for settings.json's schema, such as a map's value type. */
   json?: object;
+  /** For 'number': the smallest and largest value it takes. */
+  min?: number;
+  max?: number;
 }
 
 export const valueAt = (o: unknown, id: string): unknown =>
@@ -97,6 +100,12 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('terminal.app', 'enum', 'General', 'Where Show in terminal opens a live session no window shows: auto is iTerm when installed, then Ghostty, else Terminal.', [
     ['auto', 'iTerm when installed, then Ghostty, else Terminal.'], ['iterm', 'iTerm.'], ['ghostty', 'Ghostty.'], ['terminal', "macOS's Terminal."]
   ]),
+  // Spec 5.8's words.
+  spec('status.prompt', 'string', 'Status', 'What Ask for status types. Empty or whitespace sends the default.'),
+  {
+    ...spec('status.reuseWithinMin', 'number', 'Status', 'Minutes after a status update during which Ask for status shows that update instead of asking again. 0 turns it off.'),
+    min: 0, max: 120
+  },
   spec('appearance.palette', 'string', 'Appearance', 'The colour palette: switchboard, paper, slate, contrast, solar, forest, dusk, graphite, rose, ocean, or a custom palette\'s id.'),
   spec('appearance.mode', 'enum', 'Appearance', 'Light, dark, or match the macOS appearance.', [['system', 'Match the macOS appearance.'], ['light', 'Always light.'], ['dark', 'Always dark.']]),
   spec('appearance.markFollowsAccent', 'boolean', 'Appearance', 'The logo mark in the title bar, the Dock and notification panels takes the palette\'s accent.'),
@@ -124,7 +133,7 @@ export function fits(spec: SettingSpec, v: unknown): boolean {
     case 'string':
       return typeof v === 'string';
     case 'number':
-      return typeof v === 'number' && Number.isFinite(v);
+      return typeof v === 'number' && Number.isFinite(v) && v >= (spec.min ?? -Infinity) && v <= (spec.max ?? Infinity);
     case 'enum':
       return (spec.enum ?? []).includes(v as string | number);
     case 'map':
@@ -135,7 +144,8 @@ export function fits(spec: SettingSpec, v: unknown): boolean {
 }
 
 const expected = (s: SettingSpec): string =>
-  s.type === 'enum' ? `one of ${(s.enum ?? []).map((e) => JSON.stringify(e)).join(', ')}` : s.type === 'map' ? 'an object' : s.type === 'list' ? 'a list' : `a ${s.type}`;
+  s.type === 'enum' ? `one of ${(s.enum ?? []).map((e) => JSON.stringify(e)).join(', ')}` : s.type === 'map' ? 'an object' : s.type === 'list' ? 'a list'
+    : s.min !== undefined && s.max !== undefined ? `a number from ${s.min} to ${s.max}` : `a ${s.type}`;
 
 /** The Settings tree from flat values, with defaults for the rest. A wrong type or an unknown key is a warning, and ignored. */
 export function fromFlat(flat: Record<string, unknown>, specs: SettingSpec[]): { settings: Settings; warnings: string[] } {
@@ -175,7 +185,10 @@ export function settingsJsonSchema(specs: SettingSpec[]): object {
   const properties: Record<string, object> = { $schema: { type: 'string', description: 'The JSON Schema for this file.' } };
   for (const s of specs) {
     const type = s.type === 'enum' ? (typeof s.enum?.[0] === 'number' ? 'number' : 'string') : JSON_TYPE[s.type];
-    properties[s.id] = { type, description: s.description, ...(s.enum && { enum: [...s.enum], markdownEnumDescriptions: s.enumDescriptions }), ...(s.default !== undefined && { default: s.default }), ...s.json };
+    properties[s.id] = {
+      type, description: s.description, ...(s.enum && { enum: [...s.enum], markdownEnumDescriptions: s.enumDescriptions }), ...(s.default !== undefined && { default: s.default }),
+      ...(s.min !== undefined && { minimum: s.min }), ...(s.max !== undefined && { maximum: s.max }), ...s.json
+    };
   }
   return { $schema: DRAFT, $id: SCHEMA_URL.settings, title: 'Switchboard settings.json', type: 'object', properties, additionalProperties: true };
 }

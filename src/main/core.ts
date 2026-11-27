@@ -60,6 +60,8 @@ import type { Secrets } from './config/secrets';
 import { withProvider, type AutoPick } from './asks/auto-provider';
 import { Search } from './search';
 import { TranscriptSearch } from './search/transcripts';
+import { StatusWatch } from './status/facts';
+import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, type AskStatusResult, type StatusFacts, type StatusUpdateRef } from '../shared/status';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -145,6 +147,8 @@ const SIGNED_OUT_ASK = 'AWS sign-in expired. Sign in so the app can read and rep
 const SIGNIN_MS = 300_000; // the browser sign-in waits on the user
 const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answered with key presses
 const held = (detail: string): SendResult => ({ ok: false, held: 'error', detail });
+/** A message typed from the app, matched to its transcript echo; `status`: Ask for status's prompt. */
+type Sent = { text: string; askId?: string; status?: boolean };
 const BEHIND: SendResult = { ok: false, held: 'not-ready', detail: 'An earlier message is still waiting to be sent' };
 
 /**
@@ -186,8 +190,24 @@ export class Core {
   private toolRuns = new Map<string, TranscriptEntry[]>();
   private prompts = new Map<string, string>(); // AskUserQuestion tool use id -> the entry its asks came from
   private caughtUp = new Map<string, number>(); // ask id -> when a catch-up read stored it without notifying
-  private appSent = new Map<string, { text: string; askId?: string }[]>();
+  private appSent = new Map<string, Sent[]>();
   private wantUpdate = new Set<string>();
+  /** Each session's status facts (ask-for-status spec 5.3), in memory. */
+  private readonly statusWatch = new StatusWatch();
+  /** The status request whose reply wantUpdate waits for, per session: the update's `asked`. */
+  private asking = new Map<string, NonNullable<StatusUpdateRef['asked']>>();
+  /**
+   * Status prompts held in the resend queue, by resend id, kept while they are on its list. `pending` from their ask
+   * (`at`) until typed; given up, cancelled or dropped, the pending record goes back to `before`. `receipt` is written
+   * when the queue (or Send again) types it; `typing` while the queue types it.
+   */
+  private queuedAsks = new Map<string, { sessionId: string; at: number; before: StatusFacts['pending']; receipt: (r: string) => string; pending: boolean; typing?: boolean }>();
+  /** askStatus calls waiting for the session's next update (`waitMs`). */
+  private replies = new Map<string, Set<(r: StatusUpdateRef | null) => void>>();
+  /** When the Stop hook last said idle, until a transcript item is read: a busy poll soon after is stale. */
+  private stoppedAt = new Map<string, number>();
+  /** Sessions whose update was read while they already looked idle: idleAt waits for the hook, a busy-to-idle, or an idle poll. */
+  private idleAfterReply = new Set<string>();
   /** Sessions whose turn ended, with the item marked turn-end (null: none); a late agent line takes the mark (Review Focus 2). */
   private turnEnd = new Map<string, string | null>();
   /** Each session's latest agent or tools item, for the Snapshot. */
@@ -224,9 +244,14 @@ export class Core {
       const s = this.sessions.get(p.sessionId);
       // A reply to an ask answered meanwhile (in the terminal, or another way) is no longer wanted.
       if (!s || (p.askId && this.deps.repo.ask(p.askId)?.state !== 'open')) return null;
-      return this.typeIn(s, p.text, p.askId, isStatusRequest(p.text));
+      const q = this.queuedAsks.get(p.id);
+      if (q) q.typing = true; // its own echo and reply can be read before typeIn returns
+      const r = await this.typeIn(s, p.text, p.askId, p.status === true, q?.receipt).finally(() => q && (q.typing = false));
+      if (r.ok) this.queuedAsks.delete(p.id); // typed: pending until its reply
+      return r;
     },
     gaveUp: (p) => {
+      this.unqueueAsk(p.id, true); // kept for Send again's receipt
       const name = this.sessions.get(p.sessionId)?.name ?? 'the session';
       this.notify({ event: 'not-sent', sessionId: p.sessionId, askId: null, title: name, body: `Your message to ${name} wasn't sent: ${p.detail}. Send it again from the thread.`, options: [] });
     },
@@ -274,12 +299,21 @@ export class Core {
         if (s) this.store({ ...s, seenAt: Math.max(s.seenAt ?? s.lastActivity, ts) });
       },
       send: (id, text, askId, images) => this.send(id, text, askId, images, true),
-      cancelResend: async (id) => this.resends.cancel(id)?.text ?? null,
-      sendAgain: async (id) => {
+      cancelResend: async (id) => {
         const p = this.resends.cancel(id);
-        return p ? this.send(p.sessionId, p.text, p.askId, [], true) : held('That message was already sent or removed');
+        if (p) this.unqueueAsk(p.id);
+        return p?.text ?? null;
+      },
+      sendAgain: async (id) => {
+        const q = this.queuedAsks.get(id);
+        const p = this.resends.cancel(id);
+        if (!p) return held('That message was already sent or removed');
+        this.unqueueAsk(id);
+        // Ask for status's prompt is asked again, with its receipt; anything else is a new send.
+        return q ? this.sendStatus(p.sessionId, p.text, q.receipt, this.deps.now()) : this.send(p.sessionId, p.text, p.askId, [], true, { status: p.status });
       },
       answerOption: (askId, i) => this.answerOption(askId, i),
+      askStatus: (id, opts) => this.askStatus(id, opts ?? {}),
       markHandled: async (id) => this.updateAsk(id, markHandled),
       reopen: async (id) => this.updateAsk(id, reopen),
       setMuted: async (id, muted) => {
@@ -425,6 +459,9 @@ export class Core {
       const a = repo.latestActivity(s.id);
       if (a) this.activity.set(s.id, { text: a.text, ts: a.ts });
     }
+    // Each session's last update, unwatched since it came: only the 5-minute rule can reuse it (spec 5.3, 8.1).
+    const lasts = repo.lastUpdates();
+    this.statusWatch.load(new Map(lasts.map((l) => [l.sessionId, l.update])), new Map(lasts.map((l) => [l.sessionId, l.since])), now());
     // Seed reminder clocks for existing open asks so they don't burst at first poll (Ruling 25)
     for (const a of repo.openAsks()) this.caughtUp.set(a.id, now());
     this.rereadTextAsks();
@@ -461,7 +498,11 @@ export class Core {
           runner,
           projectsDir: this.deps.projectsDir,
           offset: (p) => repo.offset(p, id),
-          onLines: (sid, lines, off, catchUp) => this.ingest(sid, lines, off, catchUp)
+          onLines: (sid, lines, off, catchUp) => this.ingest(sid, lines, off, catchUp),
+          onStopped: (sid) => {
+            this.statusWatch.followerStopped(sid, now());
+            this.changed();
+          }
         })
       );
       this.reviews.set(
@@ -489,6 +530,7 @@ export class Core {
     for (const t of this.timers.values()) clearTimeout(t);
     this.timers.clear();
     for (const r of this.registries.values()) r.stop();
+    for (const waiting of this.replies.values()) for (const done of [...waiting]) done(null);
     await Promise.all([...this.queues.values(), this.modelCheck, this.reviewPoll.catch(() => {})]);
     await Promise.all([...this.reviews.values()].map((r) => r.close()));
   }
@@ -595,7 +637,8 @@ export class Core {
       ...(auto && { classifierAuto: auto.why }),
       ...(this.deps.secrets && { secrets: this.deps.secrets.list() }),
       ...(modelSetup && { modelSetup }),
-      ...this.deps.updates?.state()
+      ...this.deps.updates?.state(),
+      statusFacts: this.statusWatch.all()
     };
   }
 
@@ -629,6 +672,11 @@ export class Core {
     }
     // Stop: the session went idle now, before `claude agents --json` says so.
     if (s && s.status !== 'idle') this.store({ ...s, status: 'idle' });
+    if (s) {
+      this.statusWatch.status(s.id, 'idle', this.deps.now()); // the turn ended, whatever the poll said
+      this.stoppedAt.set(s.id, this.deps.now());
+      this.idleAfterReply.delete(s.id);
+    }
     this.later(m.sessionId, () => this.detect({ type: 'status', sessionId: m.sessionId, status: 'idle', at: this.deps.now() }));
     if (s?.status === 'busy') this.turnFinished(s);
   }
@@ -768,6 +816,11 @@ export class Core {
     this.deps.runners.delete(id);
     this.closeMachineAsk(id);
     this.setMachine({ id, label: id, state: 'unreachable', since: this.deps.now(), enabled: false });
+    this.statusWatch.machine(id, this.sessionsOn(id), 'unreachable', this.deps.now()); // not watched while it's off
+  }
+
+  private sessionsOn(machine: MachineId): string[] {
+    return [...this.sessions.values()].filter((s) => s.machine === machine).map((s) => s.id);
   }
 
   /** A signed-out machine is a blocked ask (spec 6.4); it closes when the machine connects again. */
@@ -836,6 +889,7 @@ export class Core {
     if (!old || !this.running || this.monitor(mon.id) !== mon) return;
     const m: Machine = { ...old, state: mon.state, since: mon.since };
     this.setMachine(m);
+    this.statusWatch.machine(m.label, this.sessionsOn(m.id), m.state, this.deps.now());
     if (m.state === 'signed-out') this.openMachineAsk(m);
     if (m.state === 'connected') this.closeMachineAsk(m.id);
     // Followers stop with the connection; when it's back they carry on from the stored offsets, as a gap.
@@ -858,7 +912,10 @@ export class Core {
     for (const old of ended) this.setStatus({ ...old, status: 'ended' }, old);
     for (const l of live) {
       const old = this.sessions.get(l.id);
+      if (old && (old.pid !== l.pid || old.status === 'ended')) this.statusWatch.restarted(l.id, this.deps.now()); // a new process, or back after ending
       this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now(), trashedAt: old?.trashedAt ?? null, seenAt: old?.seenAt ?? this.deps.now() }, old);
+      // No busy reported for the turn whose reply was read while idle: the first poll still saying idle counts as seen idle.
+      if (this.idleAfterReply.delete(l.id) && l.status === 'idle') this.statusWatch.status(l.id, 'idle', this.deps.now());
       // Auto-open newly discovered sessions that match a recent launch (T21b)
       if (!old) this.checkLaunchedMatch(l);
     }
@@ -892,6 +949,12 @@ export class Core {
     if (old && JSON.stringify(old) === JSON.stringify(s)) return;
     this.store(s);
     if (!old || old.status === s.status) return;
+    // ponytail: a busy poll within 2 polls of the Stop hook, with no transcript line read since, is the poll catching up,
+    // not new work (any new turn writes a user line first, which counts in `since`); a real busy blip that short is missed.
+    const stopped = this.stoppedAt.get(s.id);
+    const stale = s.status === 'busy' && stopped !== undefined && this.deps.now() - stopped < 2 * this.deps.pollMs;
+    if (!stale) this.statusWatch.status(s.id, s.status, this.deps.now());
+    if (s.status === 'busy' && !stale) this.idleAfterReply.delete(s.id); // a busy-to-idle will set idleAt
     if (s.status === 'busy') this.turnEnd.delete(s.id);
     // Busy again after it was seen waiting on the hook's prompt; a busy that only catches up with the turn that asked doesn't count.
     const waited = this.notBusyAt.get(s.id);
@@ -935,18 +998,23 @@ export class Core {
       const items = this.itemsFor(sessionId, entry);
       if (items.length > 0 && repo.addItems(items) === 0) continue; // already stored: read twice
       if (catchUp?.gap) this.countGap(sessionId, items);
+      if (items.length) this.stoppedAt.delete(sessionId);
       if (entry.isApiError && !entry.isSidechain) apiError = true;
       for (const it of items) {
         last = Math.max(last, it.ts);
         if (it.kind === 'user') {
           this.turnEnd.delete(sessionId);
-          if (it.source === 'terminal' && isStatusRequest(it.text)) this.wantUpdate.add(sessionId); // a reply in this batch is marked
+          if (it.mark === 'status') this.statusAsked(sessionId, it); // a reply in this batch is marked
         }
         if ((it.kind === 'agent' || it.kind === 'tools') && it.ts >= (this.activity.get(sessionId)?.ts ?? -Infinity))
           this.activity.set(sessionId, { text: it.text, ts: it.ts });
-        if (it.kind !== 'agent') continue;
-        const update = this.maybeUpdate(s, it, !!catchUp && now() - it.ts > QUIET_MS);
-        if (this.turnEnd.has(sessionId) && this.sessions.get(sessionId)?.status !== 'busy') this.setTurnEnd(sessionId, update ? null : it);
+        let update = false;
+        if (it.kind === 'agent') {
+          update = this.maybeUpdate(s, it, !!catchUp && now() - it.ts > QUIET_MS);
+          if (this.turnEnd.has(sessionId) && this.sessions.get(sessionId)?.status !== 'busy') this.setTurnEnd(sessionId, update ? null : it);
+        }
+        // What it did after its last update: the unchanged rule needs none (spec 5.3).
+        if (!update && (it.kind === 'agent' || it.kind === 'user' || it.kind === 'tools') && this.statusWatch.facts(sessionId)?.last) this.statusWatch.items(sessionId, 1);
       }
       const item = items.find((i) => i.id === entry.uuid && i.kind === 'agent') ?? null;
       if (entry.type === 'assistant' && !entry.isSidechain) this.later(sessionId, () => this.closeHookAsks(sessionId, entry.ts));
@@ -994,14 +1062,23 @@ export class Core {
       const sent = this.takeSent(sessionId, it.text);
       it.source = sent ? 'app' : 'terminal';
       if (sent?.askId) it.askId = sent.askId;
+      // Ask for status's echo, or any message worded as a status request, wherever it was typed (spec 5.2).
+      if (sent?.status || isStatusRequest(it.text)) it.mark = 'status';
     }
     return items;
   }
 
-  private takeSent(sessionId: string, text: string): { text: string; askId?: string } | undefined {
+  private takeSent(sessionId: string, text: string): Sent | undefined {
     const list = this.appSent.get(sessionId) ?? [];
     const i = list.findIndex((x) => x.text.trim() === text.trim());
     return i < 0 ? undefined : list.splice(i, 1)[0];
+  }
+
+  /** A status request's echo was read: the next agent item is its reply, and the session waits for it. */
+  private statusAsked(sessionId: string, it: ThreadItem): void {
+    this.wantUpdate.add(sessionId);
+    this.asking.set(sessionId, { itemId: it.id, ts: it.ts, text: it.text });
+    if (!this.statusWatch.facts(sessionId)?.pending) this.statusWatch.asked(sessionId, it.ts); // typed elsewhere; askStatus set it at the send
   }
 
   /** Marks the agent's reply to a status request `update`; `quiet` (an old catch-up line) and a viewed thread get no panel. */
@@ -1009,6 +1086,20 @@ export class Core {
   private maybeUpdate(s: Session, item: ThreadItem, quiet: boolean): boolean {
     if (!this.wantUpdate.delete(s.id)) return false;
     this.deps.repo.setMark(item.id, 'update');
+    const asked = this.asking.get(s.id);
+    this.asking.delete(s.id);
+    const ref: StatusUpdateRef = { itemId: item.id, ts: item.ts, text: item.text, ...(asked && { asked }) };
+    this.statusWatch.updated(s.id, ref);
+    // An earlier request's reply: a status prompt still in the resend queue keeps the session pending.
+    for (const q of this.queuedAsks.values()) {
+      if (q.sessionId !== s.id || !q.pending || q.typing) continue; // being typed: this may be its own reply
+      this.statusWatch.asked(s.id, q.at);
+      q.before = undefined;
+    }
+    // Read while it already looks idle: the poll may lag behind the turn, so idleAt waits (see applyLive and hookEvent).
+    if (this.sessions.get(s.id)?.status === 'idle') this.idleAfterReply.add(s.id);
+    else this.idleAfterReply.delete(s.id);
+    for (const done of [...(this.replies.get(s.id) ?? [])]) done(ref);
     if (!quiet && this.viewing !== s.id) this.notify({ event: 'update', sessionId: s.id, askId: null, title: s.name, body: item.text, options: [] });
     return true;
   }
@@ -1240,8 +1331,13 @@ export class Core {
 
   // --- sending ---
 
-  /** `resend`: a send from the window, which a hold that can pass leaves waiting to be resent (send/resend.ts). */
-  private async send(sessionId: string, text: string, askId?: string, images: ImageUpload[] = [], resend = false): Promise<SendResult> {
+  /**
+   * `resend`: a send from the window, which a hold that can pass leaves waiting to be resent (send/resend.ts).
+   * `status`: Ask for status's prompt (or text worded as a status request), whose echo is marked `status`; `receipt`:
+   * the receipt to write in place of the sender's, given it. `ask`: a status prompt's ask, tracked in queuedAsks as soon
+   * as the queue holds it (before anything else can resend it).
+   */
+  private async send(sessionId: string, text: string, askId?: string, images: ImageUpload[] = [], resend = false, opts: { status?: boolean; receipt?: (r: string) => string; ask?: { at: number; before: StatusFacts['pending'] } } = {}): Promise<SendResult> {
     const s = this.sessions.get(sessionId);
     if (!s) return held('Unknown session');
     let message = text;
@@ -1261,23 +1357,123 @@ export class Core {
     }
     const of = this.settings().send.autoResend;
     // Behind an earlier held message, it waits its turn: sent now, it would go first.
-    if (resend && this.resends.waiting(sessionId, askId)) return this.resends.hold(sessionId, message, askId, BEHIND, of);
-    const r = await this.typeIn(s, message, askId, isStatusRequest(text));
-    return resend ? this.resends.hold(sessionId, message, askId, r, of) : r;
+    const status = opts.status === true || isStatusRequest(text);
+    const track = (h: SendResult): SendResult => {
+      if (opts.ask && opts.receipt && !h.ok && h.resend) {
+        const id = h.resend, pending = this.resends.all().some((p) => p.id === id && p.state === 'waiting');
+        this.queuedAsks.set(id, { sessionId, ...opts.ask, receipt: opts.receipt, pending });
+      }
+      return h;
+    };
+    if (resend && this.resends.waiting(sessionId, askId)) return track(this.resends.hold(sessionId, message, askId, BEHIND, of, status));
+    const r = await this.typeIn(s, message, askId, status, opts.receipt);
+    return resend ? track(this.resends.hold(sessionId, message, askId, r, of, status)) : r;
   }
 
-  private async typeIn(s: Session, message: string, askId: string | undefined, status: boolean): Promise<SendResult> {
+  private async typeIn(s: Session, message: string, askId: string | undefined, status: boolean, receiptFor?: (r: string) => string): Promise<SendResult> {
     // Registered before typing: the transcript echo can be read before send() returns.
-    const sent = { text: message, askId };
+    const sent: Sent = { text: message, askId, ...(status && { status: true }) };
     this.appSent.set(s.id, [...(this.appSent.get(s.id) ?? []), sent].slice(-SENT_MAX));
     const r = await this.deps.sender.send(s, message);
     if (!r.ok) {
       this.appSent.set(s.id, (this.appSent.get(s.id) ?? []).filter((x) => x !== sent));
       return r;
     }
-    if (status) this.wantUpdate.add(s.id);
-    this.receipt(s, r.receipt, askId);
+    // A status request's reply is marked from its echo on (itemsFor), not from here: text already on its way isn't the reply.
+    const receipt = receiptFor?.(r.receipt) ?? r.receipt;
+    this.receipt(s, receipt, askId);
+    return { ...r, receipt };
+  }
+
+  /**
+   * Ask for status (spec 5.2): blocked, then (unless `fresh`) pending or reusable, else it types the status prompt. It
+   * goes through the resend queue like any send from the window: one queued shows pending, even to Ask anyway.
+   */
+  private async askStatus(sessionId: string, opts: { fresh?: boolean; waitMs?: number }): Promise<AskStatusResult> {
+    const s = this.sessions.get(sessionId);
+    if (!s) return { asked: false, held: 'blocked', detail: `There's no agent ${sessionId}.` };
+    const m = this.machines.get(s.machine);
+    const why = blockedWhy(s, m, this.deps.repo.openAsks());
+    if (why) return { asked: false, held: 'blocked', detail: why };
+    const { prompt, reuseWithinMin } = this.settings().status;
+    const at = this.deps.now(), fresh = opts.fresh === true, busy = s.status === 'busy';
+    const stored = this.statusWatch.facts(sessionId);
+    const shown = (): AskStatusResult | null => {
+      const c = statusChoice(this.statusWatch.facts(sessionId), s, m, at, reuseWithinMin, queuedAsk(this.resends.all(), sessionId));
+      return c.kind === 'ask' ? null : shownResult(s.name, c, at, reuseWithinMin, busy);
+    };
+    if (!fresh || queuedAsk(this.resends.all(), sessionId)) {
+      const r = shown();
+      if (r) return r;
+    }
+    const note = freshNoteFor(s.name, stored, s, m, fresh);
+    // Written when it is typed, now or when the queue resends it.
+    const receipt = (): string => {
+      const cur = this.sessions.get(sessionId) ?? s;
+      return statusReceipt({ at: this.deps.now(), target: paneName(cur), remote: cur.machine !== 'local', busy: cur.status === 'busy', fresh, note });
+    };
+    // Waiting starts before typing: the echo and the reply can be read before send() returns.
+    const reply = opts.waitMs ? this.nextReply(sessionId, opts.waitMs) : undefined;
+    let r: SendResult;
+    try {
+      r = await this.sendStatus(sessionId, promptToSend(prompt), receipt, at);
+    } catch (e) {
+      reply?.cancel();
+      throw e;
+    }
+    if (!r.ok) {
+      reply?.cancel();
+      // ponytail: a queued ask returns at once, so --wait gets the pending result rather than waiting for the resend.
+      if (r.resend && this.queuedAsks.get(r.resend)?.pending) return shown()!;
+      return { asked: false, held: r.held, detail: r.detail };
+    }
+    return reply ? { asked: true, receipt: r.receipt, reply: await reply.promise } : { asked: true, receipt: r.receipt };
+  }
+
+  /**
+   * Types a status prompt through the resend queue, pending from `at`, so a second ask while it types shows it, and so
+   * does the window. Held and queued, it stays pending; any other hold takes it back.
+   */
+  private async sendStatus(sessionId: string, text: string, receipt: (r: string) => string, at: number): Promise<SendResult> {
+    const before = this.statusWatch.facts(sessionId)?.pending;
+    this.statusWatch.asked(sessionId, at);
+    this.changed();
+    let r: SendResult;
+    try {
+      r = await this.send(sessionId, text, undefined, [], true, { status: true, receipt, ask: { at, before } });
+    } catch (e) {
+      this.statusWatch.unasked(sessionId, at, before);
+      throw e;
+    }
+    if (!r.ok && !(r.resend && this.queuedAsks.get(r.resend)?.pending)) this.statusWatch.unasked(sessionId, at, before);
+    this.changed();
     return r;
+  }
+
+  /** A status prompt left the resend queue untyped (given up, cancelled, dropped): its pending record goes; `keep` keeps its receipt. */
+  private unqueueAsk(resendId: string, keep = false): void {
+    const q = this.queuedAsks.get(resendId);
+    if (!q) return;
+    if (!keep) this.queuedAsks.delete(resendId);
+    if (!q.pending) return;
+    q.pending = false;
+    this.statusWatch.unasked(q.sessionId, q.at, q.before);
+    this.changed();
+  }
+
+  /** The session's next marked update, or null after `ms`. */
+  private nextReply(sessionId: string, ms: number): { promise: Promise<StatusUpdateRef | null>; cancel(): void } {
+    const waiting = this.replies.get(sessionId) ?? this.replies.set(sessionId, new Set()).get(sessionId)!;
+    let resolve!: (r: StatusUpdateRef | null) => void;
+    const promise = new Promise<StatusUpdateRef | null>((r) => (resolve = r));
+    const done = (r: StatusUpdateRef | null): void => {
+      clearTimeout(timer);
+      waiting.delete(done);
+      resolve(r);
+    };
+    const timer = setTimeout(() => done(null), ms);
+    waiting.add(done);
+    return { promise, cancel: () => done(null) };
   }
 
   private resendsSnapshot(): Pick<Snapshot, 'resends'> {
@@ -1353,7 +1549,10 @@ export class Core {
   // --- plumbing ---
 
   private store(s: Session): void {
-    if (s.muted || s.trashedAt != null || s.status === 'ended') this.resends.dropSession(s.id); // none of its held messages go
+    if (s.muted || s.trashedAt != null || s.status === 'ended') {
+      this.resends.dropSession(s.id); // none of its held messages go
+      for (const [id, q] of this.queuedAsks) if (q.sessionId === s.id) this.unqueueAsk(id);
+    }
     this.sessions.set(s.id, s);
     this.deps.repo.upsertSession(s);
     this.changed();

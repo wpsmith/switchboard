@@ -5,7 +5,7 @@ import type { ArgSpec, RunCommand } from '../../shared/commands';
 import type { CoreApi } from '../../shared/ipc';
 import type { LaunchForm, SendResult } from '../../shared/types';
 import { finalSlug } from '../exec/quote';
-import type { Command, CommandRegistry } from './registry';
+import { TIMEOUT_MS, type Command, type CommandRegistry } from './registry';
 
 export interface BuiltinDeps {
   /** Opens the main window if it's closed, and brings it forward. */
@@ -23,6 +23,13 @@ const fail = (msg: string): never => {
 const sent = (r: SendResult): string => (r.ok ? r.receipt : fail(r.detail));
 
 const ID: ArgSpec = { name: 'id', type: 'string', description: 'The agent; the open one by default' };
+const WAIT_S = 300;
+const WAIT_MAX_S = 3600; // setTimeout fires at once past ~24 days, so a huge --timeout would end the wait at once
+/** agent.askStatus's --timeout, seconds as text, at most an hour; anything but a positive number is the default. */
+const waitMs = (a: Record<string, unknown>): number => {
+  const s = Number(a.timeout);
+  return Math.min(Number.isFinite(s) && s > 0 ? s : WAIT_S, WAIT_MAX_S) * 1000;
+};
 const ASK: ArgSpec = { name: 'askId', type: 'string', required: true, description: 'The ask' };
 
 export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: BuiltinDeps): void {
@@ -72,6 +79,22 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
     id: 'agent.send', title: 'Agent: Send Text', category: 'Agent', when: 'agentOpen', capability: 'agents.send',
     args: [ID, { name: 'text', type: 'string', positional: true, required: true, description: 'What to type into the agent' }],
     run: async (a) => sent(await api.send(need(a.id, 'an agent with --id'), need(a.text, 'the text to send')))
+  });
+
+  // Ask for status (ask-for-status spec 5.2, 5.9): the result says whether it typed, or what it showed instead and why.
+  cmd({
+    id: 'agent.askStatus', title: 'Agent: Ask for Status', category: 'Agent', when: 'agentOpen', capability: 'agents.send',
+    args: [
+      ID,
+      { name: 'fresh', type: 'boolean', description: 'Ask even when it would show the last update instead (Ask anyway)' },
+      { name: 'wait', type: 'boolean', description: 'After asking, wait for the reply' },
+      { name: 'timeout', type: 'string', description: `Seconds to wait for the reply; ${WAIT_S} by default` }
+    ],
+    timeoutMs: (a) => (a.wait === true ? waitMs(a) + 10_000 : TIMEOUT_MS),
+    run: async (a) => {
+      const r = await api.askStatus(need(a.id, 'an agent with --id'), { fresh: a.fresh === true, ...(a.wait === true && { waitMs: waitMs(a) }) });
+      return 'held' in r ? fail(r.detail) : r;
+    }
   });
 
   // --- Asks ---

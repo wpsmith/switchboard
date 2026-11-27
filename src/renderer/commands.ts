@@ -14,6 +14,8 @@ import { openPalette } from './views/palette';
 import { openSearchView } from './search/view';
 import { openSearchOverlay } from './search/overlay';
 import { closeFind, findState, step } from './search/find';
+import { onAskStatusError, onAskStatusResult } from './views/status';
+import type { AskStatusResult } from '../shared/status';
 
 /** The agent on screen, if any. */
 export function openAgent(): string | undefined {
@@ -48,7 +50,7 @@ export function context(): Record<string, boolean> {
 }
 
 /** The commands whose `id` arg is the open agent by default. */
-const ON_AGENT = new Set(['agent.remove', 'agent.restore', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send']);
+const ON_AGENT = new Set(['agent.remove', 'agent.restore', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send', 'agent.askStatus']);
 
 /**
  * Runs a command as the window's UI; ON_AGENT commands act on the open agent unless `args` name one.
@@ -56,8 +58,14 @@ const ON_AGENT = new Set(['agent.remove', 'agent.restore', 'agent.toggleMute', '
  */
 export async function execute(id: string, args: Record<string, unknown> = {}): Promise<CommandResult> {
   const agent = openAgent();
-  const r = await window.inbox.executeCommand(id, ON_AGENT.has(id) && args.id === undefined && agent ? { ...args, id: agent } : args);
+  const a = ON_AGENT.has(id) && args.id === undefined && agent ? { ...args, id: agent } : args;
+  const r = await window.inbox.executeCommand(id, a);
   if (!r.ok) console.error(`switchboard: ${id}: ${r.error}`);
+  // The icon, ⇧⌘U and the palette all come here, so they show the same card, dialog or toast (spec 5.9).
+  if (id === 'agent.askStatus' && typeof a.id === 'string') {
+    if (r.ok) onAskStatusResult(a.id, r.value as AskStatusResult);
+    else onAskStatusError(a.id, r.error);
+  }
   return r;
 }
 

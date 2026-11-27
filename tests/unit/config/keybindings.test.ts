@@ -29,6 +29,10 @@ describe('keybindings.json', () => {
     for (const b of [...HOME_KEYBINDINGS, ...CLAUDE_KEYBINDINGS]) expect(DEFAULT_KEYBINDINGS).toContainEqual(b);
   });
 
+  test('⇧⌘U asks the open agent for status (ask-for-status spec 5.9)', () => {
+    expect(DEFAULT_KEYBINDINGS).toContainEqual({ key: 'cmd+shift+u', command: 'agent.askStatus', when: 'agentOpen' });
+  });
+
   test('the search keys (search spec 5.10) are in the defaults', () => {
     expect(SEARCH_KEYBINDINGS).toEqual([
       { key: 'cmd+shift+f', command: 'search.open' },

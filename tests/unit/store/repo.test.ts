@@ -421,4 +421,26 @@ describe('Repo', () => {
       expect(repo.around('s', 'b')[1]).toMatchObject(item('b', 's', 'agent', 20));
     });
   });
+
+  // Ask for status (spec 5.3): at start, each session's newest update with its question, and the items after it.
+  test('lastUpdates: the newest update per session, the user item before it, and the agent, user and tools items after it, in one query', () => {
+    const db = openDb(':memory:'), repo = new Repo(db);
+    const it = (id: string, sessionId: string, kind: ThreadItem['kind'], ts: number, mark?: ThreadItem['mark']): ThreadItem => ({ id, sessionId, kind, ts, text: `t-${id}`, ...(mark && { mark }) });
+    repo.addItems([
+      it('q1', 'a', 'user', 10, 'status'), it('u1', 'a', 'agent', 11, 'update'),
+      it('q2', 'a', 'user', 20, 'status'), it('x2', 'a', 'agent', 20), it('u2', 'a', 'agent', 21, 'update'),
+      it('n1', 'a', 'agent', 21), it('n2', 'a', 'tools', 30), it('n3', 'a', 'user', 31), it('r', 'a', 'receipt', 32), it('g', 'a', 'gap', 33), it('e', 'a', 'agent', 34, 'turn-end'),
+      it('u3', 'b', 'agent', 5, 'update'),
+      it('z', 'c', 'agent', 50)
+    ]);
+    let queries = 0;
+    const prepare = db.prepare.bind(db);
+    db.prepare = ((sql: string) => (queries++, prepare(sql))) as typeof db.prepare;
+    const lasts = repo.lastUpdates();
+    expect(queries).toBe(1);
+    expect(lasts.sort((x, y) => x.sessionId.localeCompare(y.sessionId))).toEqual([
+      { sessionId: 'a', update: { itemId: 'u2', ts: 21, text: 't-u2', asked: { itemId: 'q2', ts: 20, text: 't-q2' } }, since: 4 },
+      { sessionId: 'b', update: { itemId: 'u3', ts: 5, text: 't-u3' }, since: 0 }
+    ]);
+  });
 });

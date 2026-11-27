@@ -13,6 +13,7 @@ import type {
   FeedEntry
 } from '../../shared/types';
 import { THREAD_PAGE } from '../../shared/ipc';
+import type { StatusUpdateRef } from '../../shared/status';
 
 // A type, not an interface: node:sqlite rows are Records, and only a type literal converts from one.
 type AskRow = {
@@ -261,6 +262,29 @@ export class Repo {
        ORDER BY ts DESC, rowid DESC LIMIT 1`,
       sessionId, sessionId
     )[0] ?? null;
+  }
+
+  /**
+   * Each session's newest `update` item (ask-for-status spec 5.3), with the user item before it as FEED_SQL pairs them,
+   * and how many agent, user and tools items came after it: one query, at start.
+   */
+  // ponytail: no index on mark, so this scans items once per launch; add items(mark) if launches get slow.
+  lastUpdates(): { sessionId: string; update: StatusUpdateRef; since: number }[] {
+    const rows = this.db.prepare(
+      `WITH last AS (
+         SELECT i.id, i.session_id, i.ts, i.text, i.rowid AS r FROM items i WHERE i.mark = 'update'
+         AND NOT EXISTS (SELECT 1 FROM items j WHERE j.session_id = i.session_id AND j.mark = 'update' AND (j.ts, j.rowid) > (i.ts, i.rowid))
+       )
+       SELECT l.id, l.session_id, l.ts, l.text, a.id AS a_id, a.ts AS a_ts, a.text AS a_text,
+         (SELECT COUNT(*) FROM items x WHERE x.session_id = l.session_id AND x.kind IN ('agent', 'user', 'tools') AND (x.ts, x.rowid) > (l.ts, l.r)) AS since
+       FROM last l LEFT JOIN items a ON a.id = (SELECT u.id FROM items u WHERE u.session_id = l.session_id AND u.kind = 'user' AND u.ts <= l.ts
+         ORDER BY u.ts DESC, u.rowid DESC LIMIT 1)`
+    ).all() as { id: string; session_id: string; ts: number; text: string; a_id: string | null; a_ts: number | null; a_text: string | null; since: number }[];
+    return rows.map((r) => ({
+      sessionId: r.session_id,
+      update: { itemId: r.id, ts: r.ts, text: r.text, ...(r.a_id !== null && { asked: { itemId: r.a_id, ts: r.a_ts!, text: r.a_text! } }) },
+      since: r.since
+    }));
   }
 
   /** The newest agent or tools item: what the session is doing. */

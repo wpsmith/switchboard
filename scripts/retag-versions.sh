@@ -32,6 +32,7 @@ done
 
 if [ "${#moved[@]}" = 0 ]; then echo "retag: every tag is already on its version commit"; exit 0; fi
 # This Mac's ssh key isn't loaded and the GITHUB_TOKEN in the environment can't write, so git uses gh's own login.
+slug=$(node -p 'require("./package.json").repository.url.match(/github\.com[/:](.+?)(\.git)?$/)[1]')
 push=(env -u GITHUB_TOKEN git -c credential.helper= -c 'credential.helper=!env -u GITHUB_TOKEN gh auth git-credential'
-  push -q https://github.com/wpsmith/switchboard.git "${moved[@]}")
+  push -q "https://github.com/$slug.git" "${moved[@]}")
 if [ "$dry" = 1 ]; then echo "${push[*]}"; else "${push[@]}"; echo "retag: moved ${#moved[@]} tags"; fi

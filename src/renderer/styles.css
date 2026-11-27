@@ -1212,6 +1212,48 @@ dialog.smodal::backdrop { background: var(--backdrop); }
 .srch .pfoot { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; border-top: 1px solid var(--line); padding: 6px 12px; font-size: 11.5px; color: var(--ink-3); }
 .srch .pfoot .sp { flex: 1; }
 /* end search */
+/* Ask for status (ask-for-status spec 5.1-5.4, 5.8): the icon, its two-line tooltip, the thread's tags, the card pinned
+   under the header or in a dialog, the toast, and the status.prompt preview. Ported from docs/designs/ask-for-status.html. */
+.aski { position: relative; flex: none; border: 0; background: none; color: var(--ink-2); width: 26px; height: 24px; border-radius: 6px; display: inline-grid; place-items: center; padding: 0; line-height: 0; }
+.head .aski { margin-left: 6px; }
+.aski:hover { background: var(--teal-soft); color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+.aski:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; background: var(--teal-soft); color: var(--teal); }
+.aski[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.aski[aria-disabled="true"]:hover { background: var(--tint-2); color: var(--ink-2); box-shadow: none; }
+.aski.st-reuse { color: var(--teal); }
+.aski.st-pending::after, .aski.st-reuse::after { content: ""; position: absolute; right: 2px; top: 2px; width: 7px; height: 7px; border-radius: 50%; }
+.aski.st-pending::after { background: var(--teal); box-shadow: 0 0 0 2px var(--win); }
+.aski.st-reuse::after { background: var(--win); box-shadow: inset 0 0 0 2px var(--teal), 0 0 0 1.5px var(--win); }
+.tipbox:has(.t2) { max-width: min(320px, calc(100vw - 16px)); }
+.tipbox .t1 { display: block; font-weight: 600; }
+.tipbox .t2 { display: block; margin-top: 2px; opacity: .82; }
+.tag.st { color: var(--teal); background: var(--teal-soft); }
+.m.supd .txt { border-left: 3px solid var(--teal); padding-left: 10px; }
+.m.supd .ulbl { color: var(--teal); display: inline-flex; gap: 4px; align-items: center; }
+.reuse { margin: 10px 18px 2px; border: 1px solid var(--line); border-left: 3px solid var(--teal); border-radius: 10px; background: var(--card); padding: 9px 12px 10px; display: grid; gap: 3px; max-height: 210px; overflow-y: auto; box-shadow: 0 6px 18px -14px var(--shadow); }
+.reuse.pend { border-left-color: var(--fill-2); }
+.reuse .rh { display: flex; gap: 7px; align-items: center; color: var(--teal); font-size: 12px; }
+.reuse .rh .x, .stdlg .dlgh .x { border: 0; background: none; color: var(--ink-3); font-size: 16px; line-height: 1; padding: 0 4px; border-radius: 5px; }
+.reuse .rh .x:hover, .stdlg .dlgh .x:hover { background: var(--tint-2); color: var(--ink); }
+.reuse .sp, .stdlg .sp { flex: 1; }
+.agechip { font-size: 11px; font-weight: 600; color: var(--ink-2); background: var(--tint-2); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.rwhy { font-weight: 600; font-size: 13px; color: var(--ink); }
+.rmore { font-size: 12px; color: var(--ink-2); }
+.reuse .asked { margin: 4px 0 2px; font-size: 12px; color: var(--ink-2); }
+.rbody { border-top: 1px solid var(--line); padding-top: 6px; }
+.reuse .acts { align-items: center; margin-top: 6px; }
+.reuse .chip.pri { display: inline-flex; gap: 5px; align-items: center; }
+dialog.stdlg { width: 560px; }
+.stdlg .dlgh { display: flex; gap: 7px; align-items: center; font-size: 13px; }
+.stdlg .reuse { margin: 0; max-height: 380px; box-shadow: none; }
+.toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: var(--ink); color: var(--on-ink); border-radius: 8px; padding: 7px 12px; font-size: 12.5px; max-width: 70%; box-shadow: 0 8px 20px -8px var(--shadow); z-index: 45; }
+.arow .pv { display: grid; gap: 4px; margin-top: 8px; max-width: 520px; }
+.arow .pvl { font-size: 11.5px; color: var(--ink-3); }
+.arow .pv .m.me { justify-self: end; }
+.arow .pv .txt { display: block; font-size: 12.5px; }
+.arow .pv .warn { font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.arow .pv .warn:empty { display: none; }
+/* end ask for status */
 
 /* Settings → Claude Code hook: the other notification hooks, one card each. */
 .hooks .nhook { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; display: grid; gap: 6px; max-width: 760px; }

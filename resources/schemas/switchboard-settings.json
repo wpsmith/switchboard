@@ -365,6 +365,18 @@
       ],
       "default": "auto"
     },
+    "status.prompt": {
+      "type": "string",
+      "description": "What Ask for status types. Empty or whitespace sends the default.",
+      "default": "Quick status update: what have you done, what are you doing now, and is anything blocking you?"
+    },
+    "status.reuseWithinMin": {
+      "type": "number",
+      "description": "Minutes after a status update during which Ask for status shows that update instead of asking again. 0 turns it off.",
+      "default": 5,
+      "minimum": 0,
+      "maximum": 120
+    },
     "appearance.palette": {
       "type": "string",
       "description": "The colour palette: switchboard, paper, slate, contrast, solar, forest, dusk, graphite, rose, ocean, or a custom palette's id.",

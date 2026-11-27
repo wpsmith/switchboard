@@ -68,6 +68,22 @@ describe('CommandRegistry', () => {
     expect(await p).toEqual({ ok: false, error: 'Slow took longer than 30 s and was stopped.' });
   });
 
+  it("a command's timeoutMs(args) replaces the 30 s limit, and list() leaves the function out", async () => {
+    vi.useFakeTimers();
+    const reg = new CommandRegistry(() => {});
+    const timeoutMs = vi.fn((a: Record<string, unknown>) => (a.wait === true ? 70_000 : 30_000));
+    reg.register({ id: 'slow', title: 'Slow', category: 'App', runsIn: 'main', run: () => new Promise(() => {}), timeoutMs });
+    const p = reg.execute('slow', { wait: true }, { kind: 'ui' }, DEFAULT_SETTINGS);
+    let settled = false;
+    void p.then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(69_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await p).toEqual({ ok: false, error: 'Slow took longer than 70 s and was stopped.' });
+    expect(timeoutMs).toHaveBeenCalledWith({ wait: true });
+    expect(reg.list()[0]).not.toHaveProperty('timeoutMs');
+  });
+
   it('sends renderer commands to the window', async () => {
     const toRenderer = vi.fn();
     const reg = new CommandRegistry(toRenderer);

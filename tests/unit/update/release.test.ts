@@ -29,7 +29,8 @@ function repo(): string {
   const dir = tmp();
   fs.mkdirSync(path.join(dir, 'scripts'));
   fs.copyFileSync(SCRIPT, path.join(dir, 'scripts/ship.sh'));
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', version: '0.1.0' }));
+  fs.copyFileSync(path.join(path.dirname(SCRIPT), 'personal-names.mjs'), path.join(dir, 'scripts/personal-names.mjs'));
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', repository: { url: 'https://github.com/someone/switchboard.git' }, version: '0.1.0' }));
   fs.writeFileSync(path.join(dir, '.gitignore'), 'dist/\n.superpowers/\n');
   // ship.sh refuses without a recent full test run (tests/unit/ship.test.ts covers that).
   fs.mkdirSync(path.join(dir, '.superpowers'));
@@ -123,7 +124,7 @@ describe('ship.sh release --dry-run', () => {
     const cmds = r.out.split('\n').filter((l) => /^(node|npm|npx|git|osascript|ditto|xattr|open|env) /.test(l));
     expect(cmds).toEqual([
       "git tag -a v0.1.0 -m 'Switchboard 0.1.0'",
-      expect.stringMatching(/^env -u GITHUB_TOKEN git .* push -q https:\/\/github\.com\/wpsmith\/switchboard\.git main v0\.1\.0$/),
+      expect.stringMatching(/^env -u GITHUB_TOKEN git .* push -q https:\/\/github\.com\/someone\/switchboard\.git main v0\.1\.0$/),
       expect.stringMatching(/^env -u GITHUB_TOKEN gh release create v0\.1\.0 dist\/Switchboard-0\.1\.0-arm64\.dmg dist\/Switchboard-0\.1\.0-arm64\.zip /)
     ]);
     expect(r.out).toMatch(/Pushed Switchboard 0\.1\.0 \(\w+\); its release is uploading in the background/);
@@ -197,10 +198,10 @@ describe('ship.sh --upload', () => {
     expect(r.code).toBe(0);
     const c = calls();
     expect(c[0]).toMatch(/^release view v0\.1\.0 .*--json isDraft/);
-    expect(c[1]).toMatch(/^release create v0\.1\.0 -R wpsmith\/switchboard --draft --verify-tag --title Switchboard 0\.1\.0 --notes-file \S+release-0\.1\.0\.notes\.md$/);
+    expect(c[1]).toMatch(/^release create v0\.1\.0 -R someone\/switchboard --draft --verify-tag --title Switchboard 0\.1\.0 --notes-file \S+release-0\.1\.0\.notes\.md$/);
     expect(c.filter((l) => l.startsWith('release upload'))).toEqual([
-      'release upload v0.1.0 dist/Switchboard-0.1.0-arm64.dmg -R wpsmith/switchboard --clobber',
-      'release upload v0.1.0 dist/Switchboard-0.1.0-arm64.zip -R wpsmith/switchboard --clobber'
+      'release upload v0.1.0 dist/Switchboard-0.1.0-arm64.dmg -R someone/switchboard --clobber',
+      'release upload v0.1.0 dist/Switchboard-0.1.0-arm64.zip -R someone/switchboard --clobber'
     ]);
     expect(c).toContainEqual(expect.stringMatching(/^release edit v0\.1\.0 .*--draft=false --latest=false/));
     expect(c.at(-1)).toMatch(/^release edit v0\.10\.0 .*--latest$/);
@@ -298,8 +299,8 @@ describe('ship.sh --upload', () => {
     expect(r.code).toBe(0);
     const c = calls().filter((l) => /^release (delete-asset|upload)/.test(l));
     expect(c).toEqual([
-      'release delete-asset v0.1.0 Switchboard-0.1.0-arm64.dmg -R wpsmith/switchboard --yes',
-      'release upload v0.1.0 dist/Switchboard-0.1.0-arm64.dmg -R wpsmith/switchboard --clobber'
+      'release delete-asset v0.1.0 Switchboard-0.1.0-arm64.dmg -R someone/switchboard --yes',
+      'release upload v0.1.0 dist/Switchboard-0.1.0-arm64.dmg -R someone/switchboard --clobber'
     ]);
   });
 
@@ -369,7 +370,7 @@ describe('ship.sh --release-pending', () => {
       git('commit', '-q', '--allow-empty', '-m', `chore: version ${v}`);
       git('tag', '-a', `v${v}`, '-m', `Switchboard ${v}`);
     }
-    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', version: '0.3.0' }));
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', repository: { url: 'https://github.com/someone/switchboard.git' }, version: '0.3.0' }));
     git('commit', '-q', '-am', 'later');
     fs.mkdirSync(path.join(dir, 'dist'));
     for (const v of ['0.1.0', '0.2.0']) for (const ext of ['dmg', 'zip']) fs.writeFileSync(path.join(dir, `dist/Switchboard-${v}-arm64.${ext}`), 'x');
@@ -387,7 +388,7 @@ describe('ship.sh --release-pending', () => {
     expect(r.out).toContain(`pending: v0.2.0 (${sha(dir, 'v0.2.0')})`);
     // v0.3.0 is the current version, so its rebuild is a ship.
     expect(r.out).toContain(`skipping v0.3.0 (${sha(dir, 'v0.3.0')}): its DMG or zip isn't in dist/; build and release it with: npm run ship -- --no-bump`);
-    expect(r.out).toMatch(/^env -u GITHUB_TOKEN git .* push -q https:\/\/github\.com\/wpsmith\/switchboard\.git v0\.2\.0$/m);
+    expect(r.out).toMatch(/^env -u GITHUB_TOKEN git .* push -q https:\/\/github\.com\/someone\/switchboard\.git v0\.2\.0$/m);
     expect(r.out).toContain('would upload 0.2.0 in the background, one at a time, newest first');
     expect(r.out).not.toMatch(/pending: v0\.1\.0/);
   });

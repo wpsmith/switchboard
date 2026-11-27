@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { BUILTIN_SETTINGS, fromFlat, toFlat } from '../../../src/main/config/schema';
+import { BUILTIN_SETTINGS, fromFlat, settingsJsonSchema, toFlat } from '../../../src/main/config/schema';
 import { DEFAULT_SETTINGS } from '../../../src/shared/defaults';
+import { DEFAULT_STATUS_PROMPT } from '../../../src/shared/status';
 
 describe('settings schema', () => {
   test('the defaults round-trip through toFlat and fromFlat unchanged', () => {
@@ -56,6 +57,24 @@ describe('settings schema', () => {
       expect(s.description, s.id).toMatch(/\S/);
       expect(s.category, s.id).toMatch(/\S/);
     }
+  });
+
+  test('the Status settings: the prompt, and reuseWithinMin from 0 to 120 (ask-for-status spec 5.8)', () => {
+    const of = (id: string) => BUILTIN_SETTINGS.find((s) => s.id === id);
+    expect(of('status.prompt')).toMatchObject({ type: 'string', default: DEFAULT_STATUS_PROMPT, category: 'Status' });
+    expect(of('status.prompt')?.description).toBe('What Ask for status types. Empty or whitespace sends the default.'); // spec 5.8, word for word
+    expect(of('status.reuseWithinMin')).toMatchObject({ type: 'number', default: 5, category: 'Status', min: 0, max: 120 });
+    expect(of('status.reuseWithinMin')?.description).toBe('Minutes after a status update during which Ask for status shows that update instead of asking again. 0 turns it off.');
+    expect(DEFAULT_SETTINGS.status).toEqual({ prompt: DEFAULT_STATUS_PROMPT, reuseWithinMin: 5 });
+    for (const [v, used] of [[0, 0], [120, 120], [7.5, 7.5], [-1, 5], [121, 5], ['3', 5]] as const) {
+      const r = fromFlat({ 'status.reuseWithinMin': v }, BUILTIN_SETTINGS);
+      expect(r.settings.status.reuseWithinMin, String(v)).toBe(used);
+      expect(r.warnings, String(v)).toHaveLength(used === v ? 0 : 1);
+    }
+    expect(fromFlat({ 'status.reuseWithinMin': 121 }, BUILTIN_SETTINGS).warnings[0]).toBe('"status.reuseWithinMin" should be a number from 0 to 120; the default is used.');
+    const props = (settingsJsonSchema(BUILTIN_SETTINGS) as { properties: Record<string, object> }).properties;
+    expect(props['status.reuseWithinMin']).toMatchObject({ type: 'number', minimum: 0, maximum: 120, default: 5 });
+    expect(fromFlat({}, BUILTIN_SETTINGS).settings.status).toEqual(DEFAULT_SETTINGS.status);
   });
 
   test('the appearance settings are in the schema', () => {

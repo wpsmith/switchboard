@@ -8,12 +8,12 @@ Clickable prototype: `docs/designs/app-designs.html` (open it in a browser). Its
 
 The user runs many Claude Code sessions at once, on this Mac and on EC2 machines, inside tmux or herdr. Two things keep going wrong:
 
-1. He asks a session for an update. It replies and carries on, and the reply scrolls out of view before he sees it.
-2. A session says it needs something from him, then keeps working. He misses the request, can't answer in time, and the agent asks again and again.
+1. The user asks a session for an update. It replies and carries on, and the reply scrolls out of view before they see it.
+2. A session says it needs something from them, then keeps working. The user misses the request, can't answer in time, and the agent asks again and again.
 
-He wants one desktop app that collects these messages, lets him reply in a threaded view, and keeps a record of his answers. It is a communication tool and a way to see into all running sessions. It is for him only. Agents never read from it.
+The user wants one desktop app that collects these messages, lets them reply in a threaded view, and keeps a record of their answers. It is a communication tool and a way to see into all running sessions. It is for them only. Agents never read from it.
 
-Success: no ask goes unseen, an update he asked for is always findable, and he can answer any session without hunting for its terminal.
+Success: no ask goes unseen, an update they asked for is always findable, and they can answer any session without hunting for its terminal.
 
 ## 2. Scope
 
@@ -42,7 +42,7 @@ Later, not in version 1: stage 5, workflows and agents (prototype markers 21–2
 - Agents reading the app's data, such as an answer bank they consult.
 - Phone or web access, other users, sync between machines.
 - Agents other than Claude Code (herdr can run others; ignore them).
-- A terminal emulator inside the app. The app sends text and reads transcripts; the user still uses his terminals.
+- A terminal emulator inside the app. The app sends text and reads transcripts; the user still uses their terminals.
 - Claude Code's session-to-session message sockets (ruled out, see section 5).
 
 **Anti-goals (it fails even if it works)**
@@ -57,7 +57,7 @@ Later, not in version 1: stage 5, workflows and agents (prototype markers 21–2
 - **Platform:** macOS only. Node 26.13.1 via Homebrew. The user's own machine.
 - **Transcripts:** `~/.claude/projects/<encoded folder>/<session-uuid>.jsonl`, one JSON object per line, each with a stable `uuid`, `parentUuid`, `type`, `timestamp`, `cwd` and `sessionId`. The format is not a published API and may change. A session that works in a worktree can log under the parent project's folder; the `cwd` field on each line is the reliable location.
 - **Sessions:** `claude agents --json` lists active sessions (interactive and background) with name, folder, status and, for tmux, the pane. `~/.claude/sessions/<pid>.json` holds similar data per process.
-- **Retention:** Claude Code deletes transcripts after `cleanupPeriodDays` (default 30; the user has not changed it; his oldest transcript is from Oct 20).
+- **Retention:** Claude Code deletes transcripts after `cleanupPeriodDays` (default 30; the user has not changed it; their oldest transcript is from Oct 20).
 - **Sending:** tested on 2026-11-19 with a scratch session.
   - `tmux send-keys` arrives as an ordinary user turn, and the agent treats it as the user's instruction.
   - A Claude session-to-session socket message was held for approval in the target terminal, because the sessions' permission modes differed. Once released, the agent treated it as a request from another session, not from the user.
@@ -136,7 +136,7 @@ An ask is anything that is waiting on the user. The kinds:
 | Kind | Detected from | Quick answers |
 |---|---|---|
 | Question prompt | an `AskUserQuestion` call | its options |
-| Question or request in text | **any** agent text message, not just the last in a turn, that asks the user something or needs something from him. That covers questions ("should I", "which", "do you want", ending in "?") and requests that aren't questions ("I need the staging URL; using the default for now", "let me know", "waiting for you to"). Detected by rules first, then by the model for messages the rules don't flag (see 6.4.1). | "X or Y" choices in the text, if clear |
+| Question or request in text | **any** agent text message, not just the last in a turn, that asks the user something or needs something from them. That covers questions ("should I", "which", "do you want", ending in "?") and requests that aren't questions ("I need the staging URL; using the default for now", "let me know", "waiting for you to"). Detected by rules first, then by the model for messages the rules don't flag (see 6.4.1). | "X or Y" choices in the text, if clear |
 | Permission or trust prompt | reading the pane's screen (`tmux capture-pane`, or `herdr pane read`), locally and on remotes. These prompts never reach the transcript. On this Mac, the app's own Notification hook (see 6.9) also gives an instant signal. *(My call: reading the screen works everywhere without installing anything on remotes.)* | Yes / No, when the screen shows them |
 | Review | a Lavish review whose `listener` is active for this session | none; open the review |
 | Machine sign-in | a remote machine in the signed-out state | Sign in to AWS |
@@ -171,7 +171,7 @@ An ask is anything that is waiting on the user. The kinds:
 **An ask closes** when:
 - The user answers it from the app or a notification. The app links the reply to that ask.
 - The user types a message into the session's terminal after the ask. This closes **only the most recent open ask**, marked "answered in terminal", and one click reopens it. Older open asks stay open. *(My call: guessing wrong should leave an ask open, not close it.)*
-- He marks it handled.
+- The user marks it handled.
 - For reviews, the notes are sent. For machines, the machine reconnects.
 
 The app records which message answered which ask, because transcripts don't record that.
@@ -223,7 +223,7 @@ A false alarm costs one click ("Mark handled"). A missed ask is the failure this
   - **I'll run it myself:** the app copies the command.
 
   It never runs on its own.
-- **The signed-out ask is actionable** (the user, 2026-11-20). Clicking it, or its "Sign in to AWS" button, opens that confirmation. It also has an **"I've signed in"** button for when he signed in another way. That button checks the machine at once, and if it now connects, the ask closes and the session list refreshes. If it's still signed out, it says so in the ask.
+- **The signed-out ask is actionable** (the user, 2026-11-20). Clicking it, or its "Sign in to AWS" button, opens that confirmation. It also has an **"I've signed in"** button for when they signed in another way. That button checks the machine at once, and if it now connects, the ask closes and the session list refreshes. If it's still signed out, it says so in the ask.
 - **Remote sessions** work like local ones: list sessions, read transcripts, send to panes, start sessions, run `lavish-axi`. Everything goes over the shared connection.
 
 ### 6.9 Notifications (the app's own panels)
@@ -256,9 +256,9 @@ A false alarm costs one click ("Mark handled"). A missed ask is the failure this
 
   Each type can be set to panel and sound, panel, badge only, or off. A muted session is badge only. Quiet hours make everything badge only.
 - **macOS Focus** doesn't apply to the app's own panels. "Follow macOS Focus" stays in the design only if the builder finds a dependable way to read whether Focus is on (see risk 3). Otherwise it's dropped, and quiet hours remain.
-- **Detecting an update you asked for:** the user sent a message that asks for status ("update", "status", "where are you" and similar), and the next agent text reply arrives while he isn't looking at that session's thread. My call; easy to tune.
+- **Detecting an update you asked for:** the user sent a message that asks for status ("update", "status", "where are you" and similar), and the next agent text reply arrives while they aren't looking at that session's thread. My call; easy to tune.
 - **Installing Switchboard as a Claude Code hook** (approved by the user; made generic 2026-11-25), on Settings → Claude Code hook:
-  - On first run, the app shows the planned change to `~/.claude/settings.json`, then makes it once he confirms, keeping a backup. It adds the app's own small hook command for the Stop and Notification events, and leaves every other hook as it is.
+  - On first run, the app shows the planned change to `~/.claude/settings.json`, then makes it once they confirm, keeping a backup. It adds the app's own small hook command for the Stop and Notification events, and leaves every other hook as it is.
   - **Other notification hooks:** the screen also lists hooks in the Claude settings files the app knows (the user's, and each known project's `.claude/settings.json` and `.claude/settings.local.json`; managed files are read only) that look like notification scripts. The match is narrow, and the screen says what matched: a script named for notifying (`notify.sh`, `claude-notify`), `terminal-notifier`, `osascript … display notification`, `notify-send`, `alerter`, `ntfy`, Pushover, `afplay` or `say`. The word "notification" alone doesn't count, as hooks on that event pass it. Each has **Replace with Switchboard** (it goes, and Switchboard's hook is made sure of in the user's file; in that file, in the same write), **Remove** and **Keep** (hidden until the screen is opened again). Nothing changes without a click; each change backs the file up first and shows a receipt with the backup's path.
   - The hook passes each event to the running app, for example over a local socket. The event carries the session ID, the hook event name, its message, the environment variables that locate the terminal (`TMUX_PANE`, `ITERM_SESSION_ID`, `__CFBundleIdentifier`) and the controlling tty.
   - It skips headless runs, and it exits at once and silently if the app isn't running. Asks in transcripts are still caught when the app starts, and prompts on screen are found again.

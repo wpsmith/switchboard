@@ -2,6 +2,25 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.65.0] - 2026-11-27
+
+### Added
+
+- **status:** Ask for status in core, command and key
+- **status:** Ask for status in the agent header
+- **status:** A status prompt goes through the held-send queue, pending while it waits
+
+### Fixed
+
+- **status:** App-start fresh note, one copy per ask, stale-poll certainty
+- **status:** The icon's position class no longer reads as the header (.head)
+- **status:** Review round 1
+- **status:** Review minors on the queued status prompt
+
+## [0.64.0] - 2026-11-27
+
+Maintenance only: no changes to the app.
+
 ## [0.63.0] - 2026-11-25
 
 Maintenance only: no changes to the app.

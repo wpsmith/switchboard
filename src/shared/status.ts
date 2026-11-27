@@ -1,4 +1,4 @@
-import type { Session, Machine, Ask, HeldReason } from './types';
+import type { Session, Machine, Ask, HeldReason, Resend } from './types';
 
 export const DEFAULT_STATUS_PROMPT = 'Quick status update: what have you done, what are you doing now, and is anything blocking you?';
 
@@ -20,9 +20,19 @@ export interface StatusFacts {
 
 export type StatusChoice =
   | { kind: 'ask' }
-  | { kind: 'pending'; askedAt: number }
+  | { kind: 'pending'; askedAt: number; queued?: Queued }
   | { kind: 'recent'; update: StatusUpdateRef; since: number }
   | { kind: 'unchanged'; update: StatusUpdateRef };
+
+/** A status prompt held in auto-resend's queue: the queue's own count (send/resend.ts waitingText). */
+export type Queued = Pick<Resend, 'tries' | 'of'>;
+
+/** The session's status prompt waiting in Snapshot.resends to be resent, if one is. */
+export const queuedAsk = (resends: Resend[] | undefined, sessionId: string): Resend | undefined =>
+  resends?.find((p) => p.sessionId === sessionId && p.status && p.state === 'waiting');
+
+/** A queued status prompt, in the card and the icon's tooltip. */
+export const waitingToAsk = (q: Queued): string => `Waiting to ask — Claude's input box isn't showing (resend ${q.tries + 1} of ${q.of})`;
 
 export type AskStatusResult =
   | { asked: true; receipt: string; reply?: StatusUpdateRef | null }
@@ -37,11 +47,8 @@ export const promptToSend = (setting: string | undefined): string => {
 export const hhmm = (ts: number): string =>
   new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-const ago = (ageMin: number): string => {
-  if (ageMin < 1) return 'less than a minute ago';
-  if (ageMin < 2) return '1 minute ago';
-  return Math.floor(ageMin) + ' minutes ago';
-};
+/** The tooltip's short form (spec 5.1): "1 min ago". */
+const agoShort = (m: number): string => (m < 1 ? 'just now' : Math.floor(m) + ' min ago');
 
 const mins = (m: number): string => {
   if (m < 1) return 'less than a minute';
@@ -86,13 +93,14 @@ export function blockedWhy(s: Session, m: Machine | undefined, asks: Ask[]): str
   return null;
 }
 
-export function statusChoice(f: StatusFacts | undefined, s: Session, m: Machine | undefined, now: number, reuseWithinMin: number): StatusChoice {
-  if (!f) {
-    return { kind: 'ask' };
+/** `queued`: the session's status prompt waiting in the held-send queue, which is pending however the facts read. */
+export function statusChoice(f: StatusFacts | undefined, s: Session, m: Machine | undefined, now: number, reuseWithinMin: number, queued?: Queued): StatusChoice {
+  if (f?.pending || queued) {
+    return { kind: 'pending', askedAt: f?.pending?.ts ?? now, ...(queued && { queued: { tries: queued.tries, of: queued.of } }) };
   }
 
-  if (f.pending) {
-    return { kind: 'pending', askedAt: f.pending.ts };
+  if (!f) {
+    return { kind: 'ask' };
   }
 
   if (!f.last) {
@@ -112,19 +120,23 @@ export function statusChoice(f: StatusFacts | undefined, s: Session, m: Machine 
   return { kind: 'ask' };
 }
 
-export function askTip(s: Session, m: Machine | undefined, asks: Ask[], f: StatusFacts | undefined, now: number, reuseWithinMin: number): [string, string] {
+export function askTip(s: Session, m: Machine | undefined, asks: Ask[], f: StatusFacts | undefined, now: number, reuseWithinMin: number, queued?: Queued): [string, string] {
   const why = blockedWhy(s, m, asks);
   if (why) {
     return [`Can't ask ${s.name} for status`, why];
   }
 
-  const c = statusChoice(f, s, m, now, reuseWithinMin);
+  const c = statusChoice(f, s, m, now, reuseWithinMin, queued);
+
+  if (c.kind === 'pending' && c.queued) {
+    return [waitingToAsk(c.queued), 'Click to see it. Ask anyway adds no second copy.'];
+  }
 
   if (c.kind === 'pending') {
     const ageMin = (now - c.askedAt) / 60_000;
     const busyNote = s.status === 'busy' ? "It's busy, so your message is still in Claude's queue. " : '';
     return [
-      `Asked ${s.name} at ${hhmm(c.askedAt)} (${ago(ageMin)}); no reply yet`,
+      `Asked ${s.name} at ${hhmm(c.askedAt)} (${agoShort(ageMin)}); no reply yet`,
       busyNote + 'Click to see it, or ask anyway.',
     ];
   }
@@ -132,7 +144,7 @@ export function askTip(s: Session, m: Machine | undefined, asks: Ask[], f: Statu
   if (c.kind === 'recent') {
     const ageMin = (now - c.update.ts) / 60_000;
     return [
-      `Showing the update from ${hhmm(c.update.ts)} (${ago(ageMin)})`,
+      `Showing the update from ${hhmm(c.update.ts)} (${agoShort(ageMin)})`,
       'Click to read it. Ask anyway from there.',
     ];
   }
@@ -165,6 +177,7 @@ export function whyLine(name: string, c: StatusChoice, now: number): string {
   }
 
   if (c.kind === 'pending') {
+    if (c.queued) return waitingToAsk(c.queued);
     const ageMin = (now - c.askedAt) / 60_000;
     return `Asked at ${hhmm(c.askedAt)}, ${mins(ageMin)} ago; ${name} hasn't replied yet.`;
   }
@@ -183,6 +196,10 @@ export function moreLine(name: string, c: StatusChoice, now: number, reuseWithin
 
   if (c.kind === 'unchanged') {
     return `Read its transcript up to ${hhmm(now)} · no new lines since ${hhmm(c.update.ts)} · idle the whole time.`;
+  }
+
+  if (c.kind === 'pending' && c.queued) {
+    return `Asked at ${hhmm(c.askedAt)}. It's typed when the input box is back; Ask anyway adds no second copy.`;
   }
 
   if (c.kind === 'pending') {
@@ -208,13 +225,17 @@ export function statusReceipt(o: { at: number; target: string; remote: boolean; 
   return `Asked for status at ${hhmm(o.at)}${freshTag}. Typed into ${o.target}${remoteTag}.${busyNote}${o.note}`;
 }
 
-export function menuSub(s: Session, m: Machine | undefined, asks: Ask[], f: StatusFacts | undefined, now: number, reuseWithinMin: number): string {
+export function menuSub(s: Session, m: Machine | undefined, asks: Ask[], f: StatusFacts | undefined, now: number, reuseWithinMin: number, queued?: Queued): string {
   const why = blockedWhy(s, m, asks);
   if (why) {
     return why;
   }
 
-  const c = statusChoice(f, s, m, now, reuseWithinMin);
+  const c = statusChoice(f, s, m, now, reuseWithinMin, queued);
+
+  if (c.kind === 'pending' && c.queued) {
+    return waitingToAsk(c.queued);
+  }
 
   if (c.kind === 'pending') {
     const ageMin = (now - c.askedAt) / 60_000;
@@ -236,3 +257,59 @@ export function menuSub(s: Session, m: Machine | undefined, asks: Ask[], f: Stat
 
   return '';
 }
+
+/** "tmux pane x" or "herdr pane x", as receipts and tooltips name the pane ('' when it's in neither). */
+export function paneName(s: Session): string {
+  return s.target.kind === 'none' ? '' : `${s.target.kind} pane ${s.target.label}`;
+}
+
+/** What askStatus returns when `c` shows something instead of asking (Core's and FakeCore's alike). */
+export function shownResult(name: string, c: Exclude<StatusChoice, { kind: 'ask' }>, now: number, reuseWithinMin: number, busy: boolean): AskStatusResult {
+  const said = { reason: whyLine(name, c, now), more: moreLine(name, c, now, reuseWithinMin, busy) };
+  return c.kind === 'pending' ? { asked: false, shown: c.kind, ...said, askedAt: c.askedAt } : { asked: false, shown: c.kind, ...said, update: c.update };
+}
+
+/**
+ * The "Asked fresh: …" sentence of a receipt: only when certainty failed because of a gap (spec 5.2), not because the
+ * agent visibly did something, and never on Ask anyway. idleAt isn't required: a gap (an app start) can hide it.
+ */
+export function freshNoteFor(name: string, f: StatusFacts | undefined, s: Session, m: Machine | undefined, fresh: boolean): string {
+  if (fresh || !f?.gap || f.since !== 0 || f.busyAfter !== undefined || s.status !== 'idle' || m?.state !== 'connected') return '';
+  return freshNote(name, f);
+}
+
+// --- The window's other words (spec 5.2, 5.4, 5.8): the card's title, chip and lines, the toasts, the settings preview.
+
+/** The card's title for what it shows. */
+export const cardTitle = (kind: Exclude<StatusChoice['kind'], 'ask'>, queued = false): string =>
+  kind === 'pending' ? (queued ? 'Waiting to ask' : 'Waiting for its reply') : kind === 'recent' ? 'Recent status' : 'Nothing has changed';
+
+/** The card's age chip: "From 14:02 · 3 min old", or "Asked 14:04 · 1 min ago". */
+export function ageChip(c: Exclude<StatusChoice, { kind: 'ask' }>, now: number): string {
+  const m = (now - (c.kind === 'pending' ? c.askedAt : c.update.ts)) / 60_000;
+  if (c.kind === 'pending') return `Asked ${hhmm(c.askedAt)} · ${agoShort(m)}`;
+  return `From ${hhmm(c.update.ts)} · ${oldShort(m)}`;
+}
+
+/** "You asked “…” at 13:52" above the update, or '' when the question isn't known. */
+export const askedLine = (u: StatusUpdateRef): string => (u.asked ? `You asked “${u.asked.text}” at ${hhmm(u.asked.ts)}` : '');
+
+/** The card's foot: nothing happened in the pane. */
+export const nothingTyped = (s: Session): string => `Nothing was typed into ${paneName(s)}.`;
+
+/** The toast after a send whose thread isn't on screen. */
+export const sentToast = (s: Session): string =>
+  `Asked ${s.name} for status.${s.status === 'busy' ? " It's busy, so it waits in Claude's queue." : ''} The reply shows in Home, and as a panel if you are elsewhere.`;
+
+/** The toast when it can't ask (blocked, or a held send). */
+export const cantToast = (name: string, why: string): string => `Can't ask ${name} for status. ${why}`;
+
+/** The status.prompt preview's warning: empty, too long, or ''. */
+export function promptWarn(v: string): string {
+  if (!v.trim()) return 'Empty: the default is sent.';
+  if (v.length > 400) return 'Long prompts work, but a short one gets a short answer.';
+  return '';
+}
+
+/** Under status.reuseWithinMin: the unchanged rule has no setting (spec 5.8). */
+export const UNCHANGED_NOTE = "Not a setting: when Switchboard is certain the agent has done nothing since its last update, it always shows that update. It only does so when it's sure, so there's nothing to turn off. \"Ask anyway\" is always there.";
