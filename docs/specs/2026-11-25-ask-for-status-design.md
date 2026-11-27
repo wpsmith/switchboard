@@ -55,6 +55,7 @@ The icon is the thread's speech bubble with the feed's "update" arrow inside it 
 |---|---|---|
 | Ready | none | "Ask `name` for status (⇧⌘U)" / "Types your status prompt into tmux pane `label`[, over SSH].[ It's busy, so it waits in Claude's queue.]" |
 | Asked, no reply yet | filled teal dot | "Asked `name` at 14:04 (1 min ago); no reply yet" / "[It's busy, so your message is still in Claude's queue. ]Click to see it, or ask anyway." |
+| Waiting to ask (held in auto-resend's queue) | filled teal dot | "Waiting to ask — Claude's input box isn't showing (resend N of M)" / "Click to see it. Ask anyway adds no second copy." |
 | Recent update | hollow teal ring, icon teal | "Showing the update from 14:02 (3 min ago)" / "Click to read it. Ask anyway from there." |
 | Unchanged | hollow teal ring, icon teal | "Showing the update from 13:54: nothing has changed since" / same line 2 |
 | Disabled | dimmed | "Can't ask `name` for status" / the reason (5.6) |
@@ -138,6 +139,7 @@ In the thread, a card pinned under the header (in the `.pins` slot); from the si
 - **Unchanged:** title "Nothing has changed", same chip. Why: "Showing the status from 13:54: `name` hasn't done anything since then (no new messages or tool calls)." More: "Read its transcript up to 14:05 · no new lines since 13:54 · idle the whole time."
 - Both: "You asked “…” at 13:52", the update's Markdown in full, then **Ask anyway** (primary), **Show in thread** (scrolls to the original; thread card only) and "Nothing was typed into tmux pane x."
 - **Pending:** title "Waiting for its reply", chip "Asked 14:04 · 1 min ago". Why: "Asked at 14:04, 1 minute ago; `name` hasn't replied yet." More: "[It's busy, so your message is still in Claude's queue. ]Ask anyway types a second copy." Then **Ask anyway** and **Show my question**.
+- **Waiting to ask** (the prompt is held in auto-resend's queue, so nothing was typed yet; it stays pending until the queue types it, gives up, or you cancel it): title "Waiting to ask for status" (dialog: "Waiting to ask `name` for status"), why "Waiting to ask — Claude's input box isn't showing (resend N of M)". No **Show my question**. Ask anyway adds no second copy. Its receipt is written when the queue types it.
 - × closes the pinned card. Asking (Ask anyway) removes it.
 
 ### 5.5 Where the icon goes
@@ -146,7 +148,7 @@ In the thread, a card pinned under the header (in the `.pins` slot); from the si
 - **Sidebar rows:** on hover or keyboard focus, the icon replaces the row's time at its right end, as a sibling laid over the row button inside the swipe wrapper (no nested buttons). Hidden while a row is slid open. While pending, the row shows a teal ask icon in place of its time (no hover needed); it goes when the reply arrives. Not on "Waiting on you" rows.
 - **Sidebar right-click:** a native `Menu.popup` (new IPC `showAgentMenu(id)`): Open, **Ask for status ⇧⌘U**, Show in terminal, Mute notifications ⇧⌘M, Remove from Switchboard ⌫. A disabled item carries its reason as `sublabel` (macOS 14.4+; `toolTip` before that); where clicking would show the previous update, the sublabel says "Shows the status from 13:54: nothing since" or "Shows the status from 14:02 (3 min old)"; while pending, "Asked 1 min ago; no reply yet. Shows that".
 - **Running now tile (Overview):** the icon at the end of each row. The tile becomes a `<div>` (it holds buttons) with a "Show all" filter button in its title; the foot has "Ask all running for status…".
-- **Home feed:** update cards and finished-turn cards get the icon. An update card shows its age ("14:02 · 3 min old"). When Ask for status would show that very card, the card says so ("Ask for status shows the status from 13:54: …") and the icon gives way to an **Ask anyway** text button. A pending agent gets an "Asked for status · waiting for the reply" row (dashed, teal) under Now until its reply arrives.
+- **Home feed:** update cards and finished-turn cards get the icon. An update card shows its age ("14:02 · 3 min old"). When Ask for status would show that very card, the card says so ("Ask for status shows the status from 13:54: …") and the icon gives way to an **Ask anyway** text button (tooltip: "… Ask anyway sends a new request."). Pending agents get a heading "Asked for status · N · waiting for the reply" and one row each (dashed, teal) under Now until the reply arrives; an hour or more old reads "Nh old".
 
 ### 5.6 When it can't ask (disabled)
 
