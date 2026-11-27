@@ -339,3 +339,34 @@ export function pendingRow(c: Extract<StatusChoice, { kind: 'pending' }>, busy: 
   const ago = m < 1 ? 'just now' : m < 60 ? Math.floor(m) + ' min ago' : Math.floor(m / 60) + 'h ' + Math.floor(m % 60) + 'm ago';
   return `Asked for status ${ago}${busy ? ". It's busy, so it's in Claude's queue." : '. Waiting for its reply.'}`;
 }
+
+// --- Ask all running (spec 5.7): the confirmation's notes and button, the skip reasons, the result dialog's words.
+
+/** The confirmation's button: asks ticked, updates shown for the rest. */
+export const allLabel = (n: number, m: number): string =>
+  n && m ? `Ask ${n}, show ${m}` : n ? `Ask ${n} agent${n === 1 ? '' : 's'}` : m ? `Show ${m} update${m === 1 ? '' : 's'}` : 'Done';
+
+/** A pending agent's note: asked and no reply yet, or its prompt still waiting to be typed. */
+export const allPendingLine = (c: Extract<StatusChoice, { kind: 'pending' }>): string =>
+  c.queued ? waitingToAsk(c.queued) : `asked at ${hhmm(c.askedAt)}, no reply yet`;
+
+/** A recent agent's note: "status from 14:02, 3 min old". */
+export const allRecentLine = (u: StatusUpdateRef, now: number): string => `status from ${hhmm(u.ts)}, ${oldShort((now - u.ts) / 60_000)}`;
+
+/** Why a running agent isn't asked at all, in this order; null when it can be. */
+export function skipWhy(s: Session, asks: Ask[]): string | null {
+  const open = asks.filter((a) => a.sessionId === s.id && a.state === 'open');
+  const menu = (a: Ask) => a.kind === 'permission' || a.kind === 'trust' || a.kind === 'question-prompt';
+  if (open.some((a) => !menu(a))) return 'Waiting on you: answer it instead';
+  if (s.target.kind === 'none') return 'Read-only: not in tmux or herdr';
+  if (open.some(menu)) return 'At a prompt';
+  return null;
+}
+
+/** An asked agent's row in the result. */
+export const allAskedLine = (s: Session): string => (s.status === 'busy' ? "Busy: it waits in Claude's queue" : `Typed into ${paneName(s)}`);
+
+export const allResultHead = (n: number): string => `Status from ${n} running agent${n === 1 ? '' : 's'}`;
+
+export const allResultLine = (asked: number, shown: number): string =>
+  `Asked ${asked}; their replies show in Home as they arrive.${shown ? ` Didn't ask ${shown} again, so nothing was typed into ${shown === 1 ? 'it' : 'them'}.` : ''}`;

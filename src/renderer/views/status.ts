@@ -2,15 +2,17 @@
 // thread's header or shown in a dialog elsewhere, the toast, and the one click handler the icon, ⇧⌘U and the palette
 // share (execute hands agent.askStatus's result to onAskStatusResult). The rule and every sentence: shared/status.ts.
 import type { Session } from '../../shared/types';
+import type { CommandResult } from '../../shared/commands';
 import {
-  ageChip, askedLine, askTip, blockedWhy, cantToast, cardTitle, moreLine, nothingTyped, queuedAsk, sentToast, statusChoice, whyLine,
-  type AskStatusResult, type StatusChoice
+  ageChip, allAskedLine, allLabel, allPendingLine, allRecentLine, allResultHead, allResultLine, askedLine, askTip, blockedWhy, cantToast, cardTitle,
+  hhmm, moreLine, nothingTyped, queuedAsk, sentToast, skipWhy, statusChoice, whyLine, type AskStatusResult, type StatusChoice
 } from '../../shared/status';
 import { esc } from '../format';
 import { renderMarkdown } from '../markdown';
 import { currentView, machineOf, navigate, refresh, snapshot } from '../router';
 import { execute } from '../commands';
 import { flashAt, flashQuestion } from './thread';
+import { busy } from '../home/cards';
 
 type Shown = Exclude<StatusChoice, { kind: 'ask' }>;
 
@@ -106,13 +108,17 @@ export function pinnedCard(s: Session): string {
   return reuseCard(s, c as Shown, false);
 }
 
-/** The one handler every icon uses: blocked, a toast; otherwise the command, whose result execute hands on. */
-export async function askStatus(id: string, fresh = false): Promise<void> {
+/**
+ * The one handler every icon uses: blocked, a toast; otherwise the command, whose result execute hands on.
+ * `quiet` (Ask all running): no toast, card or dialog; the caller gets the result and shows its own.
+ */
+export async function askStatus(id: string, fresh = false, quiet = false): Promise<CommandResult | void> {
   const s = sessionOf(id);
-  if (!s) return;
+  if (!s) return quiet ? { ok: false, error: `There's no agent ${id}.` } : undefined;
   const why = blockedWhy(s, machineOf(s), snapshot().asks);
-  if (why) return toast(cantToast(s.name, why));
+  if (why) return quiet ? { ok: false, error: why } : toast(cantToast(s.name, why));
   if (pin?.id === id) pin = null; // asking again: the card goes
+  if (quiet) return window.inbox.executeCommand('agent.askStatus', { id, fresh });
   await execute('agent.askStatus', { id, fresh });
 }
 
@@ -145,15 +151,21 @@ export function onAskStatusError(id: string, error: string): void {
 
 /** The card in a modal dialog, with Open thread (spec 5.4). showModal keeps focus inside; Esc closes it. */
 function openDialog(s: Session, c: Shown): void {
+  const label = c.kind !== 'pending' ? `Previous status update from ${s.name}` : c.queued ? `Waiting to ask ${s.name} for status` : `Status request to ${s.name}, waiting for a reply`;
+  showDialog(['aria-label', label], `<div class="dlgh"><b>${esc(s.name)}</b><span class="sp"></span><button type="button" class="x" data-ask-close aria-label="Close">×</button></div>${reuseCard(s, c, true)}`);
+}
+
+/** One of these dialogs at a time, modal: showModal keeps focus inside, Esc closes it, and closing removes it. */
+function showDialog([attr, value]: [string, string], html: string, cls = ''): HTMLDialogElement {
   document.querySelector<HTMLDialogElement>('dialog.stdlg')?.close();
   const d = document.createElement('dialog');
-  d.className = 'dlg stdlg';
-  const label = c.kind !== 'pending' ? `Previous status update from ${s.name}` : c.queued ? `Waiting to ask ${s.name} for status` : `Status request to ${s.name}, waiting for a reply`;
-  d.setAttribute('aria-label', label);
-  d.innerHTML = `<div class="dlgh"><b>${esc(s.name)}</b><span class="sp"></span><button type="button" class="x" data-ask-close aria-label="Close">×</button></div>${reuseCard(s, c, true)}`;
+  d.className = `dlg stdlg ${cls}`.trim();
+  d.setAttribute(attr, value);
+  d.innerHTML = html;
   d.addEventListener('close', () => d.remove());
   document.body.append(d);
   d.showModal();
+  return d;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -200,3 +212,102 @@ document.addEventListener('click', (e) => {
   }
   if (askQuestion) flashQuestion(askQuestion);
 });
+
+// --- Ask all running (spec 5.7): a confirmation over the running agents, then a dialog with what each one did.
+
+type Row = { s: Session; c: StatusChoice };
+type Done = { t: number; asked: Session[]; shown: Row[]; skipped: [Session, string][] };
+
+const actOf = (s: Session): string => s.activity?.text.split('\n')[0] ?? '';
+const dotRow = (s: Session, cls: string, inner: string): string => `<div class="row${cls}"><span class="dot busy"></span><b>${esc(s.name)}</b>${inner}</div>`;
+
+/** agents.askStatusAll: the running agents (busy, machine connected, not removed) by what Ask for status would do. */
+export function openAskAll(): void {
+  const asks = snapshot().asks, now = Date.now();
+  const skipped: [Session, string][] = [], yes: Row[] = [], soon: Row[] = [], reuse: Row[] = [];
+  for (const s of busy()) {
+    const why = skipWhy(s, asks);
+    if (why) skipped.push([s, why]);
+    else {
+      const c = choiceOf(s);
+      (c.kind === 'ask' ? yes : c.kind === 'pending' ? soon : reuse).push({ s, c });
+    }
+  }
+  const box = ({ s }: Row, note: string, checked: boolean): string =>
+    `<label class="row"><input type="checkbox" data-all="${esc(s.id)}" aria-label="${esc(note ? `${s.name}, ${note}` : s.name)}"${checked ? ' checked' : ''}><span class="dot busy"></span><b>${esc(s.name)}</b><span class="act">${esc(actOf(s))}</span>${note ? `<span class="why t">${esc(note)}</span>` : ''}</label>`;
+  const note = ({ c }: Row): string => (c.kind === 'pending' ? allPendingLine(c) : c.kind === 'ask' ? '' : allRecentLine(c.update, now));
+  const shownN = soon.length + reuse.length;
+  const d = showDialog(['aria-labelledby', 'askall-h'], `<h3 id="askall-h">Ask all running agents for status?</h3>
+    <p>Switchboard types your status prompt into each ticked agent. Busy agents read it when they finish their current step. Agents with an update under ${reuseMin()} minutes old show that update instead; agents still waiting for a reply aren't asked twice. Tick one to ask it anyway.</p>
+    <h5>Will be asked</h5><div class="list">${yes.map((r) => box(r, '', true)).join('') || '<div class="row skip">None</div>'}${soon.map((r) => box(r, note(r), false)).join('')}</div>
+    ${reuse.length ? `<h5>Will show their recent update</h5><div class="list">${reuse.map((r) => box(r, note(r), false)).join('')}</div>` : ''}
+    ${skipped.length ? `<h5>Skipped</h5><div class="list">${skipped.map(([s, why]) => dotRow(s, ' skip', `<span class="why">${esc(why)}</span>`)).join('')}</div>` : ''}
+    <div class="acts"><button type="button" class="chip" data-ask-close>Cancel</button><button type="button" class="chip pri" data-all-go>${allLabel(yes.length, shownN)}</button></div>`, 'askall');
+  const ticked = (): Set<string> => new Set([...d.querySelectorAll<HTMLInputElement>('input[data-all]:checked')].map((i) => i.dataset.all!));
+  d.addEventListener('change', () => {
+    const t = ticked();
+    d.querySelector('[data-all-go]')!.textContent = allLabel(t.size, [...soon, ...reuse].filter((r) => !t.has(r.s.id)).length);
+  });
+  d.addEventListener('click', async (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-all-go]');
+    if (!b || b.disabled) return;
+    const t = ticked();
+    if (!t.size && !shownN) return d.close(); // "Done": nothing to ask or show
+    b.disabled = true;
+    const res: Done = { t: Date.now(), asked: [], shown: [], skipped };
+    // One agent.askStatus each, in turn, so each thread gets its own receipt. Ticking a shown one asks it fresh.
+    for (const r of [...yes, ...soon, ...reuse]) {
+      if (t.has(r.s.id)) await askOne(res, r.s, r.c.kind !== 'ask');
+      else if (r.c.kind !== 'ask') res.shown.push(r);
+    }
+    showResult(res);
+  });
+}
+
+/** Asks one agent quietly and files it under asked, shown (the rule said so after all) or skipped (it failed). */
+async function askOne(res: Done, s: Session, fresh: boolean): Promise<void> {
+  const r = await askStatus(s.id, fresh, true);
+  const v = r?.ok ? (r.value as AskStatusResult) : undefined;
+  if (v?.asked) res.asked.push(s);
+  else if (v && 'shown' in v) res.shown.push({ s, c: choiceOf(s) });
+  else res.skipped.push([s, v && 'detail' in v ? v.detail : r && !r.ok ? r.error : `There's no agent ${s.id}.`]);
+}
+
+/** The result (spec 5.7): who was asked, who showed their update (Show it in place, or Ask anyway), who was skipped. */
+function showResult(res: Done): void {
+  const html = (): string => {
+    const now = Date.now(), n = res.asked.length + res.shown.length;
+    const shown = res.shown.map(({ s, c }, i) => {
+      const u = c.kind === 'recent' || c.kind === 'unchanged' ? c.update : null;
+      const show = u ? `<button type="button" class="lnk t" data-all-show aria-expanded="false" aria-controls="askres-u${i}">Show</button>` : '';
+      return `<div class="rrow">${dotRow(s, '', `<span class="act">${esc(whyLine(s.name, c, now))}</span>${show}<button type="button" class="chip" data-all-anyway="${esc(s.id)}">Ask anyway</button>`)}${
+        u ? `<div class="md rbody inset" id="askres-u${i}" hidden>${renderMarkdown(u.text)}</div>` : ''}</div>`;
+    });
+    return `<h3 id="askres-h">${esc(allResultHead(n))}</h3><p>${esc(allResultLine(res.asked.length, res.shown.length))}</p>
+      <h5>Asked at ${hhmm(res.t)}</h5><div class="list">${res.asked.map((s) => dotRow(s, '', `<span class="act">${esc(allAskedLine(s))}</span>`)).join('') || '<div class="row skip">None</div>'}</div>
+      ${shown.length ? `<h5>Not asked again</h5><div class="list">${shown.join('')}</div>` : ''}
+      ${res.skipped.length ? `<h5>Skipped</h5><div class="list">${res.skipped.map(([s, why]) => dotRow(s, ' skip', `<span class="why">${esc(why)}</span>`)).join('')}</div>` : ''}
+      <div class="acts"><button type="button" class="chip pri" data-ask-close>Done</button></div>`;
+  };
+  const d = showDialog(['aria-labelledby', 'askres-h'], html(), 'askall');
+  refresh(); // the icons show what was asked
+  d.addEventListener('click', async (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-all-show], [data-all-anyway]');
+    if (!b) return;
+    if (b.dataset.allShow !== undefined) {
+      const open = b.getAttribute('aria-expanded') !== 'true';
+      document.getElementById(b.getAttribute('aria-controls')!)!.hidden = !open;
+      b.setAttribute('aria-expanded', String(open));
+      b.textContent = open ? 'Hide' : 'Show';
+      return;
+    }
+    const at = res.shown.findIndex((r) => r.s.id === b.dataset.allAnyway);
+    if (at < 0 || b.disabled) return;
+    b.disabled = true;
+    const [r] = res.shown.splice(at, 1);
+    await askOne(res, r!.s, true);
+    d.innerHTML = html();
+    d.querySelector<HTMLElement>('[data-ask-close]')!.focus();
+    refresh();
+  });
+}

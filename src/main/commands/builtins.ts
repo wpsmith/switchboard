@@ -97,6 +97,9 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
     }
   });
 
+  // Spec 5.7: a broadcast, so it always confirms in the window first, and has no default key.
+  cmd({ id: 'agents.askStatusAll', title: 'Agents: Ask All Running for Status', category: 'Agents' });
+
   // --- Asks ---
   cmd({
     id: 'asks.listWaiting', title: 'Asks: List Waiting', category: 'Asks', cli: 'waiting',

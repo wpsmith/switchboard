@@ -14,7 +14,7 @@ import { openPalette } from './views/palette';
 import { openSearchView } from './search/view';
 import { openSearchOverlay } from './search/overlay';
 import { closeFind, findState, step } from './search/find';
-import { askStatus, onAskStatusError, onAskStatusResult } from './views/status';
+import { askStatus, onAskStatusError, onAskStatusResult, openAskAll } from './views/status';
 import type { AskStatusResult } from '../shared/status';
 
 /** The agent on screen, if any. */
@@ -101,6 +101,8 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
     case 'agent.askStatus': // the agent menu's (spec 5.5): the icon's handler, so the same toast, card or dialog
       if (agent) void askStatus(agent);
       return;
+    case 'agents.askStatusAll':
+      return openAskAll();
     case 'agent.remove': {
       // ⌫ passes confirm (spec 5.4: "with confirm"); the palette and the confirm itself remove at once.
       const s = args.confirm === true ? snapshot().sessions.find((x) => x.id === agent) : undefined;

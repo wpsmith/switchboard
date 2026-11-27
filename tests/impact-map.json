@@ -36,6 +36,7 @@
     },
     { "files": ["src/shared/status.ts", "src/renderer/views/status.ts", "src/renderer/views/sidebar.ts", "src/renderer/views/trash.ts", "src/renderer/commands.ts", "src/renderer/styles.css", "src/main/menu.ts"], "e2e": ["tests/e2e/ask-status-sidebar.spec.ts"] },
     { "files": ["src/shared/status.ts", "src/renderer/views/status.ts", "src/renderer/home/overview.ts", "src/renderer/home/cards.ts", "src/renderer/home/tip.ts", "src/renderer/commands.ts", "src/renderer/styles.css"], "e2e": ["tests/e2e/ask-status-home.spec.ts", "tests/e2e/home-overview.spec.ts", "tests/e2e/home-parity.spec.ts"] },
+    { "files": ["src/shared/status.ts", "src/renderer/views/status.ts", "src/renderer/home/cards.ts", "src/renderer/commands.ts", "src/renderer/styles.css", "src/main/commands/builtins.ts"], "e2e": ["tests/e2e/ask-status-all.spec.ts"] },
     {
       "files": ["src/renderer/home/**", "src/renderer/views/home.ts"],
       "e2e": ["tests/e2e/home-*.spec.ts"], "accept": ["tests/acceptance/home-feed.accept.spec.ts"]
