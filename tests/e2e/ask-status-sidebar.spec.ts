@@ -1,5 +1,5 @@
 // Ask for status from the sidebar: hover icon, pending state, right-click menu (ask-for-status spec 5.5; plan Task 5).
-// MOCK: FakeCore's showAgentMenu records the call but doesn't popup the menu (we test the template in menu.test.ts).
+// FakeCore's showAgentMenu records the call; Core builds and pops the menu (we test the template in menu.test.ts).
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -39,9 +39,12 @@ function fixture(): string {
   const statusFacts: Record<string, StatusFacts> = {
     'eval-runner-12': { pending: { ts: ago(1) }, since: 0 }
   };
+  const asks = [
+    { id: 'ask-1', sessionId: 'docs-91', machine: 'local' as const, kind: 'question-prompt' as const, itemId: 'item-1', question: 'Which project key?', context: '', options: ['CUT', 'PCD'], state: 'open' as const, since: ago(5) }
+  ];
   const settings = { ...DEFAULT_SETTINGS, hooksOffered: true } as Settings;
   const snap: Snapshot & { threads: typeof threads; now: number } = {
-    version: '0.0.0-test', machines, sessions, asks: [], todos: [], reviews: [], settings, classifierStatus: 'model', configProblems: [],
+    version: '0.0.0-test', machines, sessions, asks, todos: [], reviews: [], settings, classifierStatus: 'model', configProblems: [],
     statusFacts, threads, now: NOW
   } as Snapshot & { threads: typeof threads; now: number };
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-status-side-')), 'status.json');
@@ -83,6 +86,14 @@ test('focusing a row button shows the icon', async () => {
   await expect(rowIcon('docs-91')).toBeVisible();
 });
 
+test('tabbing to the icon keeps it visible and shows tooltip', async () => {
+  await rowButton('claymore-b8').focus();
+  await w.keyboard.press('Tab');
+  await expect(rowIcon('claymore-b8')).toBeFocused();
+  await expect(rowIcon('claymore-b8')).toBeVisible();
+  await expect(w.locator('.tipbox')).toBeVisible();
+});
+
 test('a pending agent shows the teal icon without hover', async () => {
   const mark = rowEnd('eval-runner-12').locator('.askedmark');
   await expect(mark).toBeVisible();
@@ -92,7 +103,7 @@ test('a pending agent shows the teal icon without hover', async () => {
 
 test('no ask icon on Waiting on you rows', async () => {
   // Waiting rows use a different structure (item.wt), not wrapped in .swipe
-  await expect(waitingRow('claymore-b8')).toHaveCount(0); // not waiting in this fixture
+  await expect(waitingRow('docs-91')).toBeVisible(); // has an open ask in fixture
   const noIconInWaiting = w.locator('.item.wt .aski');
   await expect(noIconInWaiting).toHaveCount(0);
 });
@@ -124,6 +135,18 @@ test('right-clicking a row calls showAgentMenu', async () => {
   await row('claymore-b8').click({ button: 'right' });
   const calls = await fakeCalls(w);
   const menu = calls.filter((c) => c.method === 'showAgentMenu');
-  expect(menu.length).toBeGreaterThanOrEqual(1);
+  expect(menu).toHaveLength(1);
   expect(menu[0]?.args).toEqual(['claymore-b8']);
+});
+
+test('row icon tooltip equals header icon tooltip for the same agent', async () => {
+  await w.locator('[data-go="claymore-b8"]').click(); // Open thread
+  const headerIcon = w.locator('.head .aski');
+  const headerTip = await headerIcon.getAttribute('aria-label');
+
+  await w.locator('.sidetog').click(); // Back to sidebar
+  await rowButton('claymore-b8').hover();
+  const rowTip = await rowIcon('claymore-b8').getAttribute('aria-label');
+
+  expect(rowTip).toBe(headerTip);
 });
