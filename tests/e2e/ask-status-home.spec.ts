@@ -209,3 +209,25 @@ test("asking from a card's icon adds its pending row", async () => {
   await expect.poll(askCalls).toEqual([{ method: 'askStatus', args: ['cutlass', { fresh: false }] }]);
   await expect(w.locator('.fr.pend', { hasText: 'cutlass' }).locator('.txt')).toHaveText('Asked for status just now. Waiting for its reply.');
 });
+
+test("a feed card's icon keeps focus and its tooltip across a redraw, though the tile shows the same agent", async () => {
+  await filterBtn().click(); // the Running filter: claymore-b8 is in the tile and in the feed
+  await expect(w.locator('.hpane button button')).toHaveCount(0);
+  const cardIcon = w.locator('.feed .fc.mini .aski[data-ask="claymore-b8"]');
+  await cardIcon.focus();
+  await expect(cardIcon).toBeFocused();
+  await patchSnapshot(f.app, { sessions: fx.sessions.map((s) => (s.id === 'claymore-b8' ? { ...s, activity: { text: 'Exporting audit_log', ts: NOW } } : s)) });
+  await expect(runTile().locator('.ls li', { hasText: 'Exporting audit_log' })).toHaveCount(1); // it redrew
+  await expect(cardIcon).toBeFocused();
+  const ids = await w.locator('.hpane [data-tipid]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.tipid));
+  expect(new Set(ids).size).toBe(ids.length); // every placement its own id
+});
+
+test("tooltips: the filter button's on keyboard focus, and Ask anyway's says why and what it does", async () => {
+  await w.locator('.tiles [data-tile="waiting"]').focus();
+  await w.keyboard.press('Tab');
+  await expect(filterBtn()).toBeFocused();
+  await expect(w.locator('.tipbox')).toHaveText('Show only Running now');
+  const anyway = card('Two of the five pages are written').getByRole('button', { name: 'Ask anyway' });
+  await expect(anyway).toHaveAttribute('data-tip', `Ask for status shows the status from ${hhmm(ago(3))}, which you got 3 minutes ago. Ask anyway sends a new request.`);
+});

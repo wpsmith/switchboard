@@ -51,11 +51,15 @@ export function pendingAsk(s: Session): Extract<StatusChoice, { kind: 'pending' 
   return c.kind === 'pending' ? c : null;
 }
 
-/** The Ask for status icon button (spec 5.1): a filled dot while asked, a ring when clicking shows the previous update. */
-export function askIcon(s: Session, where: 'head' | 'row' | 'mini'): string {
+/**
+ * The Ask for status icon button (spec 5.1): a filled dot while asked, a ring when clicking shows the previous update.
+ * `key` tells apart placements of one agent on the same pane (Home's tile and cards), so focus and the tooltip follow
+ * the right one across a redraw.
+ */
+export function askIcon(s: Session, where: 'head' | 'row' | 'mini', key = ''): string {
   const { why, kind: k, tip: [t1, t2] } = iconState(s);
   const st = k === 'pending' ? 'st-pending' : k === 'ask' ? '' : 'st-reuse';
-  return `<button type="button" class="aski at-${where} ${st}" data-ask="${esc(s.id)}"${why ? ' aria-disabled="true"' : ''} aria-label="${esc(`${t1}. ${t2}`)}" data-tip="${esc(t1)}" data-tip2="${esc(t2)}" data-tipid="ask-${where}-${esc(s.id)}">${ASKI(where === 'head' ? 16 : 14)}</button>`;
+  return `<button type="button" class="aski at-${where} ${st}" data-ask="${esc(s.id)}"${why ? ' aria-disabled="true"' : ''} aria-label="${esc(`${t1}. ${t2}`)}" data-tip="${esc(t1)}" data-tip2="${esc(t2)}" data-tipid="ask-${where}-${esc(s.id)}${key ? `-${esc(key)}` : ''}">${ASKI(where === 'head' ? 16 : 14)}</button>`;
 }
 
 /** A sidebar row's teal mark while pending, queued prompt included (spec 5.5), with the icon's tooltip; else ''. */

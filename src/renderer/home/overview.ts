@@ -45,7 +45,7 @@ function runningTile(): string {
   const b = busy(), more = b.length - 3, on = home.filter === 'running';
   const filter = `<button type="button" class="go fbtn${on ? ' on' : ''}" data-tile="running" aria-pressed="${on}" aria-label="Show all" data-tip="${on ? 'Show everything' : 'Show only Running now'}" data-tipid="go-running">${I.filter}</button>`;
   const row = (s: Session): string =>
-    `<li><span class="dot busy"></span><b>${esc(s.name)}</b><span class="t">${esc(s.activity ? line(s.activity.text) : '')}</span>${askIcon(s, 'mini')}</li>`;
+    `<li><span class="dot busy"></span><b>${esc(s.name)}</b><span class="t">${esc(s.activity ? line(s.activity.text) : '')}</span>${askIcon(s, 'mini', 'tile')}</li>`;
   return `<div class="tile run${on ? ' on' : ''}" role="group" aria-label="Running now">
     <span class="tl">Running now${filter}</span>
     ${big(String(b.length), `<small>agent${b.length === 1 ? '' : 's'} busy</small>`)}

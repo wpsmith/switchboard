@@ -50,10 +50,10 @@ export const btn = (h: string, label: string, data: Record<string, string | numb
   `<button type="button" class="${cls}" data-h="${h}"${Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')}${off ? ' disabled' : ''}>${label}</button>`;
 export const openBtn = (sessionId: string, label = 'Open thread'): string => btn('open', label, { sid: sessionId });
 export const sinceWord = (seenAt: number | undefined): string => (seenAt ? hhmm(seenAt) : 'yesterday');
-/** The Ask for status icon for a card's agent (ask-for-status spec 5.5), or '' when it's gone. */
-const askFor = (sessionId: string): string => {
+/** The Ask for status icon for a card's agent (ask-for-status spec 5.5), or '' when it's gone; `key`: the card's item. */
+const askFor = (sessionId: string, key: string): string => {
   const s = sessionOf(sessionId);
-  return s && !s.trashedAt ? askIcon(s, 'mini') : '';
+  return s && !s.trashedAt ? askIcon(s, 'mini', key) : '';
 };
 /** Before today: "yesterday 16:00", as the feed's other rows; today: the time and its age. */
 const updateTime = (ts: number): string =>
@@ -173,7 +173,7 @@ export { isLong };
 function turnCard(e: FeedEntry): string {
   const { item } = e, text = stripMarkdown(item.text).split('\n')[0]!.trim();
   return `<article class="fc mini">${who(item.sessionId, '', tm(item.ts))}
-    <div class="line">${I.done}<span class="lbl">Finished its turn${text ? ':' : ''}</span>${text ? `<span class="txt" title="${esc(text)}">${esc(text)}</span>` : '<span class="txt"></span>'}${openBtn(item.sessionId, 'Open')}${todoBtn(item.id)}${askFor(item.sessionId)}</div></article>`;
+    <div class="line">${I.done}<span class="lbl">Finished its turn${text ? ':' : ''}</span>${text ? `<span class="txt" title="${esc(text)}">${esc(text)}</span>` : '<span class="txt"></span>'}${openBtn(item.sessionId, 'Open')}${todoBtn(item.id)}${askFor(item.sessionId, item.id)}</div></article>`;
 }
 
 const HISTORY: Record<'handled' | 'terminal', string> = { handled: 'You marked handled', terminal: 'Answered in the terminal' };
@@ -191,7 +191,7 @@ export function rowHtml(r: FeedRow): string {
       // When Ask for status would show this very card, the card says so and Ask anyway takes the icon's place (spec 5.5).
       const s = sessionOf(item.sessionId), shows = s && !s.trashedAt ? showsUpdate(s, item.id) : null;
       const why = shows && s ? showsLine(s.name, shows, Date.now()) : '';
-      const ask = shows ? `<button type="button" class="chip" data-ask-anyway="${esc(item.sessionId)}" data-tip="${esc(`${why} ${ANYWAY_SENDS}`)}" data-tipid="anyway-${esc(item.id)}">${ASKI(13)}Ask anyway</button>` : askFor(item.sessionId);
+      const ask = shows ? `<button type="button" class="chip" data-ask-anyway="${esc(item.sessionId)}" data-tip="${esc(`${why} ${ANYWAY_SENDS}`)}" data-tipid="anyway-${esc(item.id)}">${ASKI(13)}Ask anyway</button>` : askFor(item.sessionId, item.id);
       return `<article class="fc t">${who(item.sessionId, '', updateTime(item.ts))}
         <div class="kind">${I.update}Update you asked for${r.isNew ? '<span class="tag new">New</span>' : ''}</div>
         ${asked ? `<div class="asked">You asked “${esc(stripMarkdown(asked.text))}” at ${hhmm(asked.ts)}</div>` : ''}
@@ -243,7 +243,7 @@ export function feedHtml(g: FeedGroups, only?: 'finished' | 'running' | 'machine
     const b = busy();
     return grp('Running now', b.length) + (b.length ? b.map((s) => {
       const act = s.activity ? stripMarkdown(s.activity.text).split('\n')[0]! : '';
-      return `<article class="fc mini">${who(s.id, s.machine, tm(s.activity?.ts ?? s.lastActivity))}<div class="line"><span class="dot busy"></span><span class="txt">${esc(act)}</span>${askIcon(s, 'mini')}${openBtn(s.id, 'Open')}</div></article>`;
+      return `<article class="fc mini">${who(s.id, s.machine, tm(s.activity?.ts ?? s.lastActivity))}<div class="line"><span class="dot busy"></span><span class="txt">${esc(act)}</span>${askIcon(s, 'mini', 'run')}${openBtn(s.id, 'Open')}</div></article>`;
     }).join('') : calm('Nothing is running.', ''));
   }
   if (only === 'machines') {
