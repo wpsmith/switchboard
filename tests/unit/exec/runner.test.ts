@@ -3,10 +3,11 @@
 // remote command), so no ssh runs. The LocalRunner tmuxPrefix test
 // puts a fake `tmux` (a temp script that prints its arguments) first on PATH. Everything else is real.
 import { describe, expect, test, vi } from 'vitest';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { LocalRunner } from '../../../src/main/exec/runner';
+import { endGroup, LocalRunner } from '../../../src/main/exec/runner';
 import { SshRunner, classifySshError, sshBaseArgs, defaultControlDir, ensureControlDir } from '../../../src/main/exec/ssh';
 import type { CommandRunner } from '../../../src/shared/types';
 
@@ -189,6 +190,21 @@ describe('LocalRunner', () => {
   });
 
   // Like an ssh ControlMaster client: its stdout fd is also held by a process outside its group.
+  // The 0.64.0 gate flake: a test's delayed SIGKILL reached the next test's sh, which macOS had given the reaped
+  // leader's pid, before it printed. Any other program's group could be hit the same way.
+  test("endGroup leaves a group alone once its leader is reaped and the id is another program's", async () => {
+    const other = spawn('sleep', ['30'], { detached: true, stdio: 'ignore' }); // leads its own group: pgid = its pid
+    try {
+      endGroup(other.pid!, () => true); // as if our leader with that pid had been reaped, and the pid given to `other`
+      await new Promise((r) => setTimeout(r, 2500)); // past the SIGKILL
+      expect(() => process.kill(other.pid!, 0), 'the other program still runs').not.toThrow();
+      endGroup(other.pid!, () => false); // its own leader, still running: ours to end
+      await gone(other.pid!);
+    } finally {
+      other.kill('SIGKILL');
+    }
+  });
+
   // stop() is what a run's timeout calls. It is called once the holder says its detached sleep is running: on a busy Mac
   // node can take longer than any short timeout just to start, and would be killed before the sleep existed.
   test('stops even when another process group still holds stdout', async () => {
@@ -229,9 +245,11 @@ describe('LocalRunner', () => {
   // stop() is what a run's timeout calls. No timer here: it's called once the sleep is running and sh has exited,
   // however long a busy Mac takes to get there.
   test('a timeout ends the whole group, even when the command itself has already exited', async () => {
-    let out = '';
+    let out = '', ended: unknown;
     const s = new LocalRunner().stream(['sh', '-c', 'sleep 30 & echo $! $$'], (c) => (out += c));
-    await vi.waitFor(() => expect(out).toMatch(/^\d+ \d+\n$/), { timeout: 30_000, interval: 50 });
+    void s.done.then((r) => (ended = r));
+    // If it never prints, `ended` says how the stream ended: killed (code 128) or never started (127).
+    await vi.waitFor(() => expect(out, `ended: ${JSON.stringify(ended)}`).toMatch(/^\d+ \d+\n$/), { timeout: 45_000, interval: 50 });
     const [sleep, sh] = out.trim().split(' ').map(Number) as [number, number];
     await gone(sh); // the command itself has exited; the sleep still holds its stdout
     s.stop();
