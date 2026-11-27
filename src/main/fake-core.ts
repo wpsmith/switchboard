@@ -206,7 +206,7 @@ export class FakeCore {
         this.patch({ statusFacts: { ...this.snap.statusFacts, [id]: { ...(f ?? { since: 0 }), pending: { ts: t } } } });
         return { asked: true, receipt, ...(opts.waitMs && { reply: null }) };
       },
-      showAgentMenu: async (id) => void this.calls.push({ method: 'showAgentMenu', args: [id] }),
+      showAgentMenu: async () => {}, // recorded, like every call; no native menu pops in a test
       launch: sent,
       relayNotes: sent,
       relaunchForReview: sent,

@@ -1253,11 +1253,12 @@ dialog.stdlg { width: 560px; }
 .arow .pv .txt { display: block; font-size: 12.5px; }
 .arow .pv .warn { font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
 .arow .pv .warn:empty { display: none; }
-/* Sidebar row ask icon (ask-for-status spec 5.5): appears on hover/focus, replaces time; always shown when pending. */
+/* Sidebar row ask icon (ask-for-status spec 5.5): on hover or focus (the icon's own, too) it takes the time's or the
+   pending mark's place, and a badge moves left of it; hidden while slid open. */
 .swipe .aski { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); visibility: hidden; z-index: 1; }
-.swipe:hover .aski, .swipe:has(.item:focus) .aski { visibility: visible; }
-.swipe:hover .end .when, .swipe:has(.item:focus) .end .when { opacity: 0; pointer-events: none; }
+.swipe:not(.open):is(:hover, :focus-within) .aski { visibility: visible; }
+.swipe:not(.open):is(:hover, :focus-within) .end :is(.when, .askedmark) { opacity: 0; pointer-events: none; }
+.swipe:not(.open):is(:hover, :focus-within) .end:not(:has(.when, .askedmark)) { padding-right: 24px; }
 .swipe.open .aski { display: none; }
 .askedmark { display: inline-flex; align-items: center; color: var(--teal); }
-.askedmark .aski { position: static; visibility: visible; transform: none; }
 /* end ask for status */

@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import type { BrowserWindow, Menu, MenuItemConstructorOptions } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
@@ -21,6 +22,7 @@ import type {
 } from '../shared/types';
 import { THREAD_PAGE, type CoreApi } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
+import { agentMenu } from './menu';
 import { argsOf, CommandRegistry } from './commands/registry';
 import { registerClaudeCommands } from './commands/claude';
 import { registerHomeCommands } from './commands/home';
@@ -115,6 +117,8 @@ export interface CoreDeps {
   cli?: { bundle: string | null; binDirs: string[]; shell: string };
   /** Whether iTerm or Ghostty is installed, for terminal.app auto; tests pass their own. */
   appInstalled?: (app: 'iterm' | 'ghostty') => boolean;
+  /** The agent menu's native side (ask-for-status spec 5.5): the window it pops in, and Menu.buildFromTemplate; left out, none pops. */
+  menu?: { window(): BrowserWindow | null; build(template: MenuItemConstructorOptions[]): Pick<Menu, 'popup'> };
 }
 
 /** What Core needs of the Updater (src/main/update/updater.ts). */
@@ -311,7 +315,7 @@ export class Core {
       },
       answerOption: (askId, i) => this.answerOption(askId, i),
       askStatus: (id, opts) => this.askStatus(id, opts ?? {}),
-      showAgentMenu: async () => { /* handled in ipc-handlers with window context */ },
+      showAgentMenu: async (id) => this.showAgentMenu(id),
       markHandled: async (id) => this.updateAsk(id, markHandled),
       reopen: async (id) => this.updateAsk(id, reopen),
       setMuted: async (id, muted) => {
@@ -1378,6 +1382,17 @@ export class Core {
     const receipt = receiptFor?.(r.receipt) ?? r.receipt;
     this.receipt(s, receipt, askId);
     return { ...r, receipt };
+  }
+
+  /** The agent menu at the cursor (ask-for-status spec 5.5), built from the Snapshot as it is now. */
+  private showAgentMenu(id: string): void {
+    const win = this.deps.menu?.window(), snap = this.snapshot(), s = snap.sessions.find((x) => x.id === id);
+    if (!win || !s) return;
+    const run = (command: string, args?: Record<string, unknown>) => void this.api.executeCommand(command, args ?? {});
+    const toWindow = (c: RunCommand) => this.emitter.emit('runCommand', c);
+    const m = snap.machines.find((x) => x.id === s.machine);
+    const template = agentMenu(s, m, snap.asks, snap.statusFacts[id], snap.resends, this.deps.now(), snap.settings.status.reuseWithinMin, run, toWindow);
+    this.deps.menu!.build(template).popup({ window: win });
   }
 
   /**

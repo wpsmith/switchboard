@@ -1,19 +1,20 @@
 // Ask for status from the sidebar: hover icon, pending state, right-click menu (ask-for-status spec 5.5; plan Task 5).
-// FakeCore's showAgentMenu records the call; Core builds and pops the menu (we test the template in menu.test.ts).
+// MOCK: FakeCore's showAgentMenu only records the call, so no native menu pops here; Core builds and pops it
+// (core.status.test.ts), and menu.test.ts checks the template.
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
-import { DEFAULT_STATUS_PROMPT, hhmm, type StatusFacts } from '../../src/shared/status';
-import type { Machine, Session, Settings, Snapshot, ThreadItem } from '../../src/shared/types';
+import { askTip, DEFAULT_STATUS_PROMPT, hhmm, type StatusFacts } from '../../src/shared/status';
+import type { Machine, Resend, Session, Settings, Snapshot, ThreadItem } from '../../src/shared/types';
 import { fakeCalls, launchFake, type FakeApp } from './app';
 
 const MIN = 60_000;
 const NOW = new Date(2026, 10, 25, 14, 5).getTime();
 const ago = (m: number) => NOW - m * MIN;
 
-function fixture(): string {
+function fixture(): Snapshot {
   const machines: Machine[] = [
     { id: 'local', label: 'This Mac', state: 'connected', since: ago(600), enabled: true }
   ];
@@ -25,7 +26,9 @@ function fixture(): string {
   const sessions: Session[] = [
     session('claymore-b8'),
     session('eval-runner-12', { status: 'busy' }),
-    session('docs-91')
+    session('docs-91'),
+    session('stretch-3f'),
+    session('cutlass', { seenAt: ago(60) }) // its agent line at ago(40) is unread
   ];
   const threads: Record<string, ThreadItem[]> = Object.fromEntries(sessions.map((s) => [s.id, []]));
   const item = (sid: string, kind: ThreadItem['kind'], ts: number, text: string, extra: Partial<ThreadItem> = {}): ThreadItem => {
@@ -40,23 +43,26 @@ function fixture(): string {
     'eval-runner-12': { pending: { ts: ago(1) }, since: 0 }
   };
   const asks = [
-    { id: 'ask-1', sessionId: 'docs-91', machine: 'local' as const, kind: 'question-prompt' as const, itemId: 'item-1', question: 'Which project key?', context: '', options: ['CUT', 'PCD'], state: 'open' as const, since: ago(5) }
+    { id: 'ask-1', sessionId: 'docs-91', machine: 'local' as const, kind: 'question-prompt' as const, itemId: 'item-1', question: 'Which branch?', context: '', options: ['main', 'next'], state: 'open' as const, since: ago(5) }
+  ];
+  const resends: Resend[] = [
+    { id: 'rs-1', sessionId: 'stretch-3f', text: DEFAULT_STATUS_PROMPT, tries: 0, of: 3, state: 'waiting', detail: "Claude's input box isn't showing", status: true }
   ];
   const settings = { ...DEFAULT_SETTINGS, hooksOffered: true } as Settings;
-  const snap: Snapshot & { threads: typeof threads; now: number } = {
+  return {
     version: '0.0.0-test', machines, sessions, asks, todos: [], reviews: [], settings, classifierStatus: 'model', configProblems: [],
-    statusFacts, threads, now: NOW
+    statusFacts, resends, threads, now: NOW
   } as Snapshot & { threads: typeof threads; now: number };
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-status-side-')), 'status.json');
-  fs.writeFileSync(file, JSON.stringify(snap));
-  return file;
 }
+const fx = fixture();
 
 let f: FakeApp;
 let w: Page;
 
 test.beforeEach(async () => {
-  f = await launchFake(fixture());
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-status-side-')), 'status.json');
+  fs.writeFileSync(file, JSON.stringify(fx));
+  f = await launchFake(file);
   w = f.window;
   await w.clock.install({ time: NOW });
   await w.reload();
@@ -70,7 +76,7 @@ const row = (id: string) => w.locator(`.swipe[data-swipe="${id}"]`);
 const rowButton = (id: string) => row(id).locator('button.item');
 const rowIcon = (id: string) => row(id).locator('.aski');
 const rowEnd = (id: string) => row(id).locator('.end');
-const waitingRow = (id: string) => w.locator(`.item.wt[data-id="${id}"]`);
+const waitingRow = (askId: string) => w.locator(`.side button.item[data-ask="${askId}"]`);
 
 test('hovering a row shows the ask icon in place of its time', async () => {
   await expect(rowEnd('claymore-b8').locator('.when')).toBeVisible();
@@ -98,14 +104,42 @@ test('a pending agent shows the teal icon without hover', async () => {
   const mark = rowEnd('eval-runner-12').locator('.askedmark');
   await expect(mark).toBeVisible();
   await expect(mark.locator('svg')).toHaveCount(1);
-  await expect(mark).toHaveAttribute('title', /Asked for status at.*waiting for the reply/);
+  // askTip's lines through the app tooltip, as the header icon shows them (spec 5.1); no native title
+  const s = fx.sessions.find((x) => x.id === 'eval-runner-12')!;
+  const [t1, t2] = askTip(s, fx.machines[0], fx.asks, fx.statusFacts['eval-runner-12'], NOW, 5);
+  await expect(mark).toHaveAttribute('data-tip', t1);
+  await expect(mark).toHaveAttribute('data-tip2', t2);
+  await expect(mark).not.toHaveAttribute('title', /./);
+});
+
+test('a status prompt queued in auto-resend shows the pending mark with its Waiting to ask tip', async () => {
+  const mark = rowEnd('stretch-3f').locator('.askedmark');
+  await expect(mark).toBeVisible();
+  await expect(rowEnd('stretch-3f').locator('.when')).toHaveCount(0);
+  await expect(mark).toHaveAttribute('data-tip', /^Waiting to ask .*\(resend 1 of 3\)$/);
+});
+
+test('the hover icon does not sit on an unread badge or the pending mark', async () => {
+  for (const id of ['cutlass', 'eval-runner-12']) {
+    await rowButton(id).hover();
+    await expect(rowIcon(id)).toBeVisible();
+    const icon = (await rowIcon(id).boundingBox())!;
+    const end = rowEnd(id).locator('.unread, .askedmark');
+    await expect(end).toHaveCount(1);
+    if (id === 'eval-runner-12') {
+      await expect(end).toHaveCSS('opacity', '0'); // the button takes its place
+      continue;
+    }
+    const badge = (await end.boundingBox())!;
+    expect(badge.x + badge.width).toBeLessThanOrEqual(icon.x);
+  }
 });
 
 test('no ask icon on Waiting on you rows', async () => {
-  // Waiting rows use a different structure (item.wt), not wrapped in .swipe
-  await expect(waitingRow('docs-91')).toBeVisible(); // has an open ask in fixture
-  const noIconInWaiting = w.locator('.item.wt .aski');
-  await expect(noIconInWaiting).toHaveCount(0);
+  await expect(waitingRow('ask-1')).toBeVisible(); // docs-91's open ask
+  await expect(waitingRow('ask-1').locator('xpath=following-sibling::*[1]')).not.toHaveClass(/aski/);
+  await expect(w.locator('.side .aski:not(.swipe .aski)')).toHaveCount(0); // every icon is a machine row's
+  await expect(rowIcon('docs-91')).toHaveCount(1); // its machine row still has one
 });
 
 test('the icon is hidden while a row is slid open', async () => {
@@ -139,14 +173,17 @@ test('right-clicking a row calls showAgentMenu', async () => {
   expect(menu[0]?.args).toEqual(['claymore-b8']);
 });
 
-test('row icon tooltip equals header icon tooltip for the same agent', async () => {
-  await w.locator('[data-go="claymore-b8"]').click(); // Open thread
-  const headerIcon = w.locator('.head .aski');
-  const headerTip = await headerIcon.getAttribute('aria-label');
+test("a row icon's tooltip is the header's for the same agent", async () => {
+  for (const id of ['claymore-b8', 'eval-runner-12']) {
+    await rowButton(id).click(); // opens its thread; the row stays in the sidebar
+    const head = w.locator('.main .head .aski');
+    await expect(head).toHaveAttribute('data-ask', id);
+    for (const a of ['data-tip', 'data-tip2', 'aria-label']) expect(await rowIcon(id).getAttribute(a)).toBe(await head.getAttribute(a));
+  }
+});
 
-  await w.locator('.sidetog').click(); // Back to sidebar
-  await rowButton('claymore-b8').hover();
-  const rowTip = await rowIcon('claymore-b8').getAttribute('aria-label');
-
-  expect(rowTip).toBe(headerTip);
+test("the menu's Ask for status, run in the window, asks through the icon's handler and shows its toast", async () => {
+  await f.app.evaluate(({ BrowserWindow }, c) => BrowserWindow.getAllWindows()[0]!.webContents.send('inbox:runCommand', c), { id: 'agent.askStatus', args: { id: 'claymore-b8' } });
+  await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'askStatus').map((c) => c.args)).toEqual([['claymore-b8', { fresh: false }]]);
+  await expect(w.locator('body > .toast')).toContainText('claymore-b8');
 });

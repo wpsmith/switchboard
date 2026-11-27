@@ -3,8 +3,9 @@
 // and the menu only answers a key the page didn't take, so one press opens Settings once.
 // The agent menu: right-click on a sidebar row (ask-for-status spec 5.5, Task 5).
 import type { MenuItemConstructorOptions } from 'electron';
-import type { Session, Machine, Ask } from '../shared/types';
-import type { StatusFacts, Queued } from '../shared/status';
+import type { Session, Machine, Ask, Resend } from '../shared/types';
+import type { RunCommand } from '../shared/commands';
+import type { StatusFacts } from '../shared/status';
 import { blockedWhy, menuSub, queuedAsk } from '../shared/status';
 
 export function appMenu(appName: string, run: (command: string) => void): MenuItemConstructorOptions[] {
@@ -34,35 +35,30 @@ export function appMenu(appName: string, run: (command: string) => void): MenuIt
 }
 
 /**
- * Agent context menu (ask-for-status spec 5.5): Open, Ask for status, Show in terminal, Mute, Remove.
- * Items run commands through the registry. sublabel (macOS 14.4+) or toolTip shows disabled reasons or reuse text.
+ * The agent menu (ask-for-status spec 5.5): Open, Ask for status, Show in terminal, Mute, Remove. Items run commands
+ * through the registry (`run`); Ask for status runs in the window (`toWindow`), so the icon's handler shows its card,
+ * dialog or toast. A disabled item's reason, or what clicking shows, is its sublabel (macOS 14.4+) and toolTip (before).
  */
 export function agentMenu(
   s: Session,
   m: Machine | undefined,
   asks: Ask[],
   facts: StatusFacts | undefined,
-  resends: { tries: number; of: number }[] | undefined,
+  resends: Resend[] | undefined,
   now: number,
   reuseWithinMin: number,
-  run: (command: string, args?: unknown) => void
+  run: (command: string, args?: Record<string, unknown>) => void,
+  toWindow: (c: RunCommand) => void
 ): MenuItemConstructorOptions[] {
-  const queued = queuedAsk(resends as any, s.id); // queuedAsk expects Resend[], we pass the shape menuSub needs
-  const why = blockedWhy(s, m, asks);
-  const sub = why || menuSub(s, m, asks, facts, now, reuseWithinMin, queued ? { tries: queued.tries, of: queued.of } : undefined);
+  const sub = menuSub(s, m, asks, facts, now, reuseWithinMin, queuedAsk(resends, s.id));
   const askItem: MenuItemConstructorOptions = {
     label: 'Ask for status',
     accelerator: 'Shift+Cmd+U',
     registerAccelerator: false,
-    enabled: !why,
-    click: () => run('agent.askStatus', { id: s.id })
+    enabled: !blockedWhy(s, m, asks),
+    click: () => toWindow({ id: 'agent.askStatus', args: { id: s.id } }),
+    ...(sub && { sublabel: sub, toolTip: sub })
   };
-  if (sub) {
-    // macOS 14.4+ uses sublabel; before that, toolTip
-    askItem.sublabel = sub;
-    askItem.toolTip = sub;
-  }
-
   const termEnabled = !!(s.target.kind !== 'none' && m?.state === 'connected');
   return [
     { label: 'Open', click: () => run('agent.open', { id: s.id }) },
@@ -70,6 +66,6 @@ export function agentMenu(
     { label: 'Show in terminal', enabled: termEnabled, click: () => run('agent.showInTerminal', { id: s.id }) },
     { type: 'separator' },
     { label: 'Mute notifications', accelerator: 'Shift+Cmd+M', registerAccelerator: false, click: () => run('agent.toggleMute', { id: s.id }) },
-    { label: 'Remove from Switchboard', accelerator: 'Backspace', registerAccelerator: false, click: () => run('agent.remove', { id: s.id }) }
+    { label: 'Remove from Switchboard', accelerator: 'Backspace', registerAccelerator: false, click: () => run('agent.remove', { id: s.id, confirm: true }) } // as ⌫
   ];
 }

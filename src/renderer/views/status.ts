@@ -30,14 +30,25 @@ const viewing = (id: string): boolean => {
   return v?.kind === 'session' && v.id === id && v.tab === 'thread';
 };
 
-/** The Ask for status icon button (spec 5.1): a filled dot while asked, a ring when clicking shows the previous update. */
-export function askIcon(s: Session, where: 'head' | 'row' | 'mini'): string {
+/** The icon's state and its tooltip's two lines (spec 5.1): one source for the icon and the sidebar's pending mark. */
+function iconState(s: Session): { why: string | null; kind: StatusChoice['kind']; tip: [string, string] } {
   const snap = snapshot(), m = machineOf(s);
   const why = blockedWhy(s, m, snap.asks);
-  const [t1, t2] = askTip(s, m, snap.asks, snap.statusFacts?.[s.id], Date.now(), reuseMin(), queuedOf(s));
-  const k = why ? 'ask' : choiceOf(s).kind;
+  const tip = askTip(s, m, snap.asks, snap.statusFacts?.[s.id], Date.now(), reuseMin(), queuedOf(s));
+  return { why, kind: why ? 'ask' : choiceOf(s).kind, tip };
+}
+
+/** The Ask for status icon button (spec 5.1): a filled dot while asked, a ring when clicking shows the previous update. */
+export function askIcon(s: Session, where: 'head' | 'row' | 'mini'): string {
+  const { why, kind: k, tip: [t1, t2] } = iconState(s);
   const st = k === 'pending' ? 'st-pending' : k === 'ask' ? '' : 'st-reuse';
   return `<button type="button" class="aski at-${where} ${st}" data-ask="${esc(s.id)}"${why ? ' aria-disabled="true"' : ''} aria-label="${esc(`${t1}. ${t2}`)}" data-tip="${esc(t1)}" data-tip2="${esc(t2)}" data-tipid="ask-${where}-${esc(s.id)}">${ASKI(where === 'head' ? 16 : 14)}</button>`;
+}
+
+/** A sidebar row's teal mark while pending, queued prompt included (spec 5.5), with the icon's tooltip; else ''. */
+export function askedMark(s: Session): string {
+  const { kind, tip: [t1, t2] } = iconState(s);
+  return kind === 'pending' ? `<span class="askedmark" data-tip="${esc(t1)}" data-tip2="${esc(t2)}" data-tipid="asked-${esc(s.id)}">${ASKI(13)}</span>` : '';
 }
 
 /** What's shown instead of asking (spec 5.4): the previous update in full, or the request still waiting. */
