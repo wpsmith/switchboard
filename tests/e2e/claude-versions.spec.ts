@@ -218,8 +218,7 @@ async function openLocal(w: Page): Promise<void> {
   expect(await run(w, 'claude.openSettingsFiles')).toEqual({ ok: true });
   await cs(w).locator(`.fbtn[data-path="${local('api-7a')}"]`).click();
   await expect(tpath(w)).toHaveAttribute('title', local('api-7a'));
-  await expect(lines(w)).toContainText('git status');
-  await w.waitForTimeout(1200); // the watcher's armed check has run
+  await expect(lines(w)).toContainText('git status'); // main polls the file too, so a change from now on is seen
 }
 const EXTERNAL = '{"permissions": {"allow": ["Bash(git status)", "Bash(git diff:*)"]}}\n';
 
