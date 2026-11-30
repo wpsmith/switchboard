@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.68.0] - 2026-11-30
+
+### Fixed
+
+- **hook:** The launch offer and Settings → Claude Code hook each redraw their own pane
+
 ## [0.67.0] - 2026-11-30
 
 Maintenance only: no changes to the app.
