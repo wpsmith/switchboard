@@ -323,15 +323,16 @@ test('Done, with nothing ticked and nothing to show, just closes', async () => {
   expect(await askCalls()).toEqual([]);
 });
 
-test('the confirmation names the reuse window only when it is on, with "minute" for 1', async () => {
-  const para = () => confirmDlg().locator('p').first();
-  await openAll();
-  await expect(para()).toContainText('Agents with an update under 5 minutes old show that update instead;');
-  await launch({ reuse: 1 });
-  await openAll();
-  await expect(para()).toContainText('Agents with an update under 1 minute old show that update instead;');
-  await launch({ reuse: 0 });
-  await openAll();
-  await expect(para()).not.toContainText('under');
-  await expect(para()).toContainText("Busy agents read it when they finish their current step. Agents still waiting for a reply aren't asked twice.");
-});
+for (const [reuse, text] of [
+  [5, 'Agents with an update under 5 minutes old show that update instead;'],
+  [1, 'Agents with an update under 1 minute old show that update instead;'],
+  [0, "Busy agents read it when they finish their current step. Agents still waiting for a reply aren't asked twice."]
+] as const) {
+  test(`the confirmation names the reuse window only when it is on, with "minute" for 1 (reuse ${reuse})`, async () => {
+    if (reuse !== 5) await launch({ reuse });
+    await openAll();
+    const para = confirmDlg().locator('p').first();
+    await expect(para).toContainText(text);
+    if (!reuse) await expect(para).not.toContainText('under');
+  });
+}
