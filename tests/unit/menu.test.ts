@@ -117,6 +117,13 @@ describe('agentMenu', () => {
     expect(run).toHaveBeenLastCalledWith('agent.remove', { id: 'test-agent', confirm: true });
   });
 
+  it('Mute notifications is a checkbox, ticked while the agent is muted', () => {
+    for (const muted of [false, true]) {
+      const mute = agentMenu(session({ muted }), machine, [], undefined, undefined, Date.now(), 5, vi.fn(), vi.fn())[4]!;
+      expect(mute).toMatchObject({ type: 'checkbox', checked: muted, label: 'Mute notifications' });
+    }
+  });
+
   it("Ask for status runs in the window, so the icon's handler shows its card, dialog or toast", () => {
     const run = vi.fn(), toWindow = vi.fn();
     const menu = agentMenu(session(), machine, [], undefined, undefined, Date.now(), 5, run, toWindow);

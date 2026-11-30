@@ -49,6 +49,7 @@ export function showsUpdate(s: Session, itemId: string): Extract<StatusChoice, {
 
 /** The session's status request still waiting for its reply (or its prompt queued to be typed), else null. */
 export function pendingAsk(s: Session): Extract<StatusChoice, { kind: 'pending' }> | null {
+  if (blockedWhy(s, machineOf(s), snapshot().asks)) return null; // as the icon and the sidebar mark show it: blocked
   const c = choiceOf(s);
   return c.kind === 'pending' ? c : null;
 }
@@ -236,10 +237,10 @@ export function openAskAll(): void {
   const box = ({ s }: Row, note: string, checked: boolean): string =>
     `<label class="row"><input type="checkbox" data-all="${esc(s.id)}" aria-label="${esc(note ? `${s.name}, ${note}` : s.name)}"${checked ? ' checked' : ''}><span class="dot busy"></span><b>${esc(s.name)}</b><span class="act">${esc(actOf(s))}</span>${note ? `<span class="why t">${esc(note)}</span>` : ''}</label>`;
   const note = ({ c }: Row): string => (c.kind === 'pending' ? allPendingLine(c) : c.kind === 'ask' ? '' : allRecentLine(c.update, now));
-  const shownN = soon.length + reuse.length;
+  const shownN = soon.length + reuse.length, within = reuseMin();
   const d = showDialog(['aria-labelledby', 'askall-h'], `<h3 id="askall-h">Ask all running agents for status?</h3>
-    <p>Switchboard types your status prompt into each ticked agent. Busy agents read it when they finish their current step. Agents with an update under ${reuseMin()} minutes old show that update instead; agents still waiting for a reply aren't asked twice. Tick one to ask it anyway.</p>
-    <h5>Will be asked</h5><div class="list">${yes.map((r) => box(r, '', true)).join('') || '<div class="row skip">None</div>'}${soon.map((r) => box(r, note(r), false)).join('')}</div>
+    <p>Switchboard types your status prompt into each ticked agent. Busy agents read it when they finish their current step. ${within ? `Agents with an update under ${within} minute${within === 1 ? '' : 's'} old show that update instead; agents` : 'Agents'} still waiting for a reply aren't asked twice. Tick one to ask it anyway.</p>
+    <h5>Will be asked</h5><div class="list">${yes.length + soon.length ? '' : '<div class="row skip">None</div>'}${yes.map((r) => box(r, '', true)).join('')}${soon.map((r) => box(r, note(r), false)).join('')}</div>
     ${reuse.length ? `<h5>Will show their recent update</h5><div class="list">${reuse.map((r) => box(r, note(r), false)).join('')}</div>` : ''}
     ${skipped.length ? `<h5>Skipped</h5><div class="list">${skipped.map(([s, why]) => dotRow(s, ' skip', `<span class="why">${esc(why)}</span>`)).join('')}</div>` : ''}
     <div class="acts"><button type="button" class="chip" data-all-cancel>Cancel</button><button type="button" class="chip pri" data-all-go>${allLabel(yes.length, shownN)}</button></div>`, 'askall');

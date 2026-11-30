@@ -15,7 +15,7 @@ import { openSearchView } from './search/view';
 import { openSearchOverlay } from './search/overlay';
 import { closeFind, findState, step } from './search/find';
 import { askStatus, onAskStatusError, onAskStatusResult, openAskAll } from './views/status';
-import type { AskStatusResult } from '../shared/status';
+import { agentsNamed, type AskStatusResult } from '../shared/status';
 
 /** The agent on screen, if any. */
 export function openAgent(): string | undefined {
@@ -57,19 +57,28 @@ const ON_AGENT = new Set(['agent.remove', 'agent.restore', 'agent.toggleMute', '
  * A failure is logged; callers that show it (quick answers, New session) read the result.
  */
 export async function execute(id: string, args: Record<string, unknown> = {}): Promise<CommandResult> {
-  const agent = openAgent();
-  const a = ON_AGENT.has(id) && args.id === undefined && agent ? { ...args, id: agent } : args;
+  const agent = openAgent(), named = id === 'agent.askStatus' ? str(args.agent) : undefined; // main reads `agent` first
+  const a = ON_AGENT.has(id) && args.id === undefined && !named && agent ? { ...args, id: agent } : args;
   const r = await window.inbox.executeCommand(id, a);
   if (!r.ok) console.error(`switchboard: ${id}: ${r.error}`);
   // The icon, ⇧⌘U and the palette all come here, so they show the same card, dialog or toast (spec 5.9).
-  if (id === 'agent.askStatus' && typeof a.id === 'string') {
-    if (r.ok) onAskStatusResult(a.id, r.value as AskStatusResult);
-    else onAskStatusError(a.id, r.error);
+  const to = named ? (askTarget(args) ?? named) : str(a.id);
+  if (id === 'agent.askStatus' && to) {
+    if (r.ok) onAskStatusResult(to, r.value as AskStatusResult);
+    else onAskStatusError(to, r.error);
   }
   return r;
 }
 
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
+
+/** agent.askStatus's agent as main finds it: `agent` (name, id or the start of a name), else `id`, else the open one. */
+function askTarget(args: Record<string, unknown>): string | undefined {
+  const q = str(args.agent);
+  if (!q) return str(args.id) ?? openAgent();
+  const hit = agentsNamed(snapshot().sessions, q);
+  return hit.length === 1 ? hit[0]!.id : undefined;
+}
 
 /** Moves to the open ask after (or before) the selected one, oldest first, and opens its agent. */
 function stepAsk(by: 1 | -1): void {
@@ -98,9 +107,12 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
     }
     case 'agent.newSession':
       return openNewSession(args);
-    case 'agent.askStatus': // the agent menu's (spec 5.5): the icon's handler, so the same toast, card or dialog
-      if (agent) void askStatus(agent);
+    case 'agent.askStatus': { // the agent menu's (spec 5.5): the icon's handler, so the same toast, card or dialog
+      const t = askTarget(args);
+      if (t) void askStatus(t);
+      else if (str(args.agent)) void execute(id, args); // none or several match: main says which, and execute shows it
       return;
+    }
     case 'agents.askStatusAll':
       return openAskAll();
     case 'agent.remove': {

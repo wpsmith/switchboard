@@ -5,6 +5,7 @@ import type { ArgSpec, RunCommand } from '../../shared/commands';
 import type { CoreApi } from '../../shared/ipc';
 import type { LaunchForm, SendResult, Session } from '../../shared/types';
 import { finalSlug } from '../exec/quote';
+import { agentsNamed } from '../../shared/status';
 import { TIMEOUT_MS, UsageError, type Command, type CommandRegistry } from './registry';
 
 export interface BuiltinDeps {
@@ -25,22 +26,21 @@ const sent = (r: SendResult): string => (r.ok ? r.receipt : fail(r.detail));
 const ID: ArgSpec = { name: 'id', type: 'string', description: 'The agent; the open one by default' };
 const WAIT_S = 300;
 const WAIT_MAX_S = 3600; // setTimeout fires at once past ~24 days, so a huge --timeout would end the wait at once
-/** agent.askStatus's --timeout, seconds as text, at most an hour; anything but a positive number is the default. */
-const waitMs = (a: Record<string, unknown>): number => {
+/**
+ * agent.askStatus's --timeout, seconds as text, at most an hour; anything but a positive number is the default.
+ * src/cli/reply-ms.ts has the same rule: importing it here would split it into a chunk the standalone CLI can't load,
+ * so reply-ms.test.ts checks the two agree.
+ */
+export const waitMs = (a: Record<string, unknown>): number => {
   const s = Number(a.timeout);
   return Math.min(Number.isFinite(s) && s > 0 ? s : WAIT_S, WAIT_MAX_S) * 1000;
 };
-/**
- * `switchboard status <agent>` (ask-for-status spec 5.9): the agent named exactly, then by id, then the one whose name
- * starts with it. Trashed agents don't count. None, or several: a usage error naming the candidates.
- */
+/** agentsNamed's one agent; none, or several: a usage error naming the candidates. */
 function agentNamed(sessions: Session[], q: string): string {
+  const hit = agentsNamed(sessions, q), names = (ss: Session[]) => ss.map((s) => s.name).sort().join(', ');
+  if (hit.length === 1) return hit[0]!.id;
+  if (hit.length > 1) throw new UsageError(`Several agents match ${q}: ${names(hit)}.`);
   const live = sessions.filter((s) => s.trashedAt == null);
-  const names = (ss: Session[]) => ss.map((s) => s.name).sort().join(', ');
-  for (const hit of [live.filter((s) => s.name === q), live.filter((s) => s.id === q), live.filter((s) => s.name.startsWith(q))]) {
-    if (hit.length === 1) return hit[0]!.id;
-    if (hit.length > 1) throw new UsageError(`Several agents match ${q}: ${names(hit)}.`);
-  }
   throw new UsageError(`There's no agent ${q}.${live.length ? ` Agents: ${names(live)}.` : ''}`);
 }
 const ASK: ArgSpec = { name: 'askId', type: 'string', required: true, description: 'The ask' };

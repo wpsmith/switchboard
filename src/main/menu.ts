@@ -65,7 +65,7 @@ export function agentMenu(
     askItem,
     { label: 'Show in terminal', enabled: termEnabled, click: () => run('agent.showInTerminal', { id: s.id }) },
     { type: 'separator' },
-    { label: 'Mute notifications', accelerator: 'Shift+Cmd+M', registerAccelerator: false, click: () => run('agent.toggleMute', { id: s.id }) },
+    { type: 'checkbox', checked: s.muted, label: 'Mute notifications', accelerator: 'Shift+Cmd+M', registerAccelerator: false, click: () => run('agent.toggleMute', { id: s.id }) },
     { label: 'Remove from Switchboard', accelerator: 'Backspace', registerAccelerator: false, click: () => run('agent.remove', { id: s.id, confirm: true }) } // as ⌫
   ];
 }

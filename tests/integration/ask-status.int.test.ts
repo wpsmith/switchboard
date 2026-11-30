@@ -36,6 +36,14 @@ async function until<T>(f: () => T | undefined | null | false | Promise<T | unde
   }
 }
 
+const reEscape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** For `ms`, checks `same` every 100 ms: a check that nothing happened needs a wait, but fails as soon as something does. */
+async function stays(same: () => void, ms = 1000): Promise<void> {
+  for (const t0 = Date.now(); Date.now() - t0 < ms; await new Promise((res) => setTimeout(res, 100))) same();
+  same();
+}
+
 function agentLine(id: string, cwd: string, text: string): string {
   return JSON.stringify({
     parentUuid: null, isSidechain: false, type: 'assistant', uuid: randomUUID(), timestamp: new Date().toISOString(),
@@ -114,9 +122,10 @@ describe('Ask for status into a local tmux pane', () => {
     const before = { log: log(), pane: pane() };
     const r = await core.api.askStatus(id);
     expect(r).toMatchObject({ asked: false, shown: 'recent', update: { text: expect.stringContaining('Docs build is green') } });
-    await new Promise((res) => setTimeout(res, 1000)); // anything typed would have reached the stub by now
-    expect(log()).toBe(before.log);
-    expect(pane()).toBe(before.pane);
+    await stays(() => { // anything typed would have reached the stub within a second
+      expect(log()).toBe(before.log);
+      expect(pane()).toBe(before.pane);
+    });
   });
 
   test('with reuse off and the agent idle since its update, it shows "unchanged" and types nothing', async () => {
@@ -125,9 +134,10 @@ describe('Ask for status into a local tmux pane', () => {
     const before = { log: log(), pane: pane() };
     const r = await core.api.askStatus(id);
     expect(r).toMatchObject({ asked: false, shown: 'unchanged', update: { text: expect.stringContaining('Docs build is green') } });
-    await new Promise((res) => setTimeout(res, 1000));
-    expect(log()).toBe(before.log);
-    expect(pane()).toBe(before.pane);
+    await stays(() => {
+      expect(log()).toBe(before.log);
+      expect(pane()).toBe(before.pane);
+    });
   });
 });
 
@@ -152,7 +162,7 @@ describe('Ask for status on a remote machine over ssh', () => {
   beforeAll(async () => {
     h = await startHarness();
     fs.mkdirSync(controlDir, { mode: 0o700 });
-    fs.writeFileSync(sshConfig, fs.readFileSync(h.configFile, 'utf8').replace(`Host ${h.host}\n`, `Host ${HOST}\n`));
+    fs.writeFileSync(sshConfig, fs.readFileSync(h.configFile, 'utf8').replace(new RegExp(`^Host ${reEscape(h.host)}$`, 'm'), `Host ${HOST}`));
     await h.exec(['sh', '-c', 'mkdir -p "$0/claude/projects" "$1" "$2" "$(dirname "$3")" && ln -sfn "$0/claude" /home/dev/.claude && : > "$3"', FAKE, CWD, STATE, transcript]);
     await h.exec(['tmux', 'new-session', '-d', '-s', NAME, '-x', '200', '-y', '50', '-c', CWD,
       '-e', `STUB_STATE=${STATE}`, '-e', `STUB_TRANSCRIPT=${transcript}`, 'claude', '--dangerously-skip-permissions']);

@@ -168,6 +168,15 @@ describe('registerBuiltins', () => {
     expect(await setup({}).run('agent.askStatus', { agent: 'x' })).toEqual({ ok: false, usage: true, error: "There's no agent x." });
   });
 
+  it('agent.askStatus: an ended session counts by exact name or id, not by prefix (spec 5.9)', async () => {
+    const sessions = [session('s3', '/c', { name: 'cutlass' }), session('s4', '/d', { name: 'cutlass-2', status: 'ended' })];
+    const { api, run } = setup({ sessions });
+    const asked = async (agent: string) => (await run('agent.askStatus', { agent }), api.askStatus.mock.lastCall?.[0]);
+    expect(await asked('cut')).toBe('s3');       // not "Several agents match": the ended cutlass-2 is left out
+    expect(await asked('cutlass-2')).toBe('s4'); // named exactly: Core says why it can't ask
+    expect(await asked('s4')).toBe('s4');
+  });
+
   it('agent.askStatus waits its own timeout plus 10 s with wait on, and the terminal needs cli.allowSend', async () => {
     vi.useFakeTimers();
     try {

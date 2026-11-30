@@ -505,7 +505,8 @@ describe('menuSub', () => {
     };
     const s = makeSession();
     const m = makeMachine();
-    expect(menuSub(s, m, [], facts, now, 5)).toBe('Asked 1 minute ago; no reply yet. Shows that');
+    expect(menuSub(s, m, [], facts, now, 5)).toBe('Asked 1 min ago; no reply yet. Shows that'); // spec 5.5's short form
+    expect(menuSub(s, m, [], { pending: { ts: now - 20_000 }, since: 0 }, now, 5)).toBe('Asked just now; no reply yet. Shows that');
   });
 
   test('recent returns sublabel', () => {
