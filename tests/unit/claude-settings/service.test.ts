@@ -195,6 +195,17 @@ test('a change the folder watcher never reports (made before it went live) still
   expect(events).toHaveLength(1);
 }, 15_000);
 
+test('a change after the armed check that the folder watcher never reports (it went live late, on a busy Mac) still emits once', async () => {
+  const realWatch = fs.watch;
+  vi.spyOn(fs, 'watch').mockImplementation(((dir: fs.PathLike) => realWatch(dir, () => {})) as typeof fs.watch);
+  await svc.api.openSettingsFile(paths.claudeSettings);
+  await sleep(1_500); // past the first check after arming
+  fs.writeFileSync(paths.claudeSettings, '{ "b": 1 }\n');
+  expect(await eventsAfter(5_000)).toEqual([{ kind: 'changed', path: paths.claudeSettings, hash: hashText('{ "b": 1 }\n') }]);
+  await sleep(1_500);
+  expect(events).toHaveLength(1);
+}, 15_000);
+
 test('a file the save created, with its .claude folder, is watched from then on', async () => {
   const local = path.join(project, '.claude/settings.local.json');
   await svc.api.openSettingsFile(local);

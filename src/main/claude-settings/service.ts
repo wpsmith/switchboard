@@ -20,9 +20,10 @@ import type { SchemaCache } from './schema-cache';
 import { backupsFolder, hashText, listBackups, readBackup, writeSettingsFile } from './write';
 
 const DEBOUNCE_MS = 200;
-/** fs.watch on a folder (FSEvents) goes live a moment after it returns, longer on a busy Mac; a change in that gap,
- * or between the open's read and the watch, is never reported. One check this long after arming catches it. */
-const ARMED_CHECK_MS = 1_000;
+/** fs.watch on a folder (FSEvents) goes live a moment after it returns, and seconds later on a busy Mac; a change in
+ * that gap, or between the open's read and the watch, is never reported. A check this often while the file is open
+ * catches it, however late the watcher goes live. ponytail: one small read a second; drop it if FSEvents can say it's live. */
+const POLL_MS = 1_000;
 const CLAUDE_SCHEMA = new Set<SettingsFileRef['kind']>(['managed', 'claude-user', 'claude-project', 'claude-local']);
 const OTHER_SCHEMA = { 'claude-desktop': 'desktop-config', 'project-mcp': 'project-mcp', 'desktop-mcp': 'desktop-mcp' } as const;
 /** Insights are for these only: never managed settings, Claude Desktop, an MCP file or Switchboard's own (spec 5.6). */
@@ -299,7 +300,7 @@ export class ClaudeSettingsService {
     let fw: fs.FSWatcher;
     try {
       fw = fs.watch(target.dir, (_event, name) => {
-        if (name !== target.name) return;
+        if (name && name !== target.name) return; // no name: Node couldn't tell which file, so look
         clearTimeout(timer);
         timer = setTimeout(check, DEBOUNCE_MS);
       });
@@ -309,9 +310,10 @@ export class ClaudeSettingsService {
     }
     fw.on('error', (e) => console.warn('claude-settings: watching', p, code(e)));
     w.armed = true;
-    timer = setTimeout(check, ARMED_CHECK_MS); // a watcher event before then replaces it with the debounced check
+    const poll = setInterval(check, POLL_MS);
     w.stop = () => {
       clearTimeout(timer);
+      clearInterval(poll);
       fw.close();
     };
   }
