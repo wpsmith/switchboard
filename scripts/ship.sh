@@ -477,14 +477,33 @@ toolset_hint() {
 # 5. Build the app, the DMG and the zip (electron-builder makes the app in dist/mac-arm64 on the way).
 if [ -n "${SWITCHBOARD_SIGN_IDENTITY:-}" ] && [ -n "${SWITCHBOARD_NOTARY_PROFILE:-}" ]; then
   # electron-builder signs with the identity (it wants the name without its prefix), then notarizes and staples.
-  package=(env APPLE_KEYCHAIN_PROFILE="$SWITCHBOARD_NOTARY_PROFILE" npx electron-builder --mac dmg zip --arm64
-    "-c.mac.identity=${SWITCHBOARD_SIGN_IDENTITY#Developer ID Application: }" -c.mac.notarize=true)
+  builder=(env APPLE_KEYCHAIN_PROFILE="$SWITCHBOARD_NOTARY_PROFILE" npx electron-builder)
+  flags=(--arm64 "-c.mac.identity=${SWITCHBOARD_SIGN_IDENTITY#Developer ID Application: }" -c.mac.notarize=true)
 else
-  package=(npx electron-builder --mac dmg zip --arm64 -c.mac.notarize=false)
+  builder=(npx electron-builder)
+  flags=(--arm64 -c.mac.notarize=false)
 fi
+package=("${builder[@]}" --mac dmg zip "${flags[@]}")
 if [ "$dry" = 0 ]; then
   buildlog=$(mktemp -t switchboard-build)
-  { npm run build && "${package[@]}"; } 2>&1 | tee "$buildlog" || {
+  ok=0
+  { npm run build && "${package[@]}"; } 2>&1 | tee "$buildlog" && ok=1
+  # Under load, hdiutil sometimes can't unmount the DMG's image as it finishes ("Resource busy": Spotlight or another
+  # process still has it). The app is built by then, so only the DMG (and the zip, if it isn't there) is made again,
+  # from that app, after detaching any image left mounted, up to twice.
+  for try in 1 2; do
+    { [ "$ok" = 0 ] && grep -q 'Resource busy' "$buildlog"; } || break
+    say "the DMG step failed (hdiutil: Resource busy); detaching any image left mounted and making the DMG again ($try of 2)"
+    for vol in "${SWITCHBOARD_VOLUMES:-/Volumes}"/Switchboard*; do
+      [ -d "$vol" ] || continue
+      hdiutil detach "$vol" >/dev/null 2>&1 || hdiutil detach -force "$vol" >/dev/null 2>&1 || echo "ship: warning: couldn't detach $vol" >&2
+    done
+    sleep "${SWITCHBOARD_DMG_RETRY_WAIT:-15}"
+    targets=(dmg)
+    [ -f "$zip" ] || targets=(dmg zip)
+    "${builder[@]}" --mac "${targets[@]}" "${flags[@]}" --prepackaged "$BUILT" 2>&1 | tee "$buildlog" && ok=1
+  done
+  [ "$ok" = 1 ] || {
     grep -q 'EBADF' "$buildlog" && toolset_hint
     die "the build failed$([ "$bump" = 1 ] && echo "; the version commit and its tag stay, so re-run with: npm run ship -- --no-bump")"
   }
