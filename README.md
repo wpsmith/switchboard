@@ -101,9 +101,24 @@ The heavy steps (integration, build, e2e, acceptance, a whole unit run) go throu
 the 2). Wrap any heavy command you run by hand the same way, `sh scripts/gate-lock.sh npm run test:e2e`. It is
 re-entrant: what it runs gets `SB_GATE_HELD=1`, and a nested call just runs its command, so
 `sh scripts/gate-lock.sh npm run test:impact` holds one slot for the whole run instead of a second one per step
-(two such runs used to deadlock). `SB_GATE_WAIT_MAX=<seconds>` gives up with exit 75 instead of waiting for good.
-Agents call `/tmp/sb-gate-lock.sh`, which should only hand over to the main checkout's copy:
-`exec sh <main checkout>/scripts/gate-lock.sh "$@"`.
+(two such runs used to deadlock). While every slot is busy it prints `gate-lock: all 2 slots busy …; waiting` once
+on stderr. `SB_GATE_WAIT_MAX=<seconds>` gives up with exit 75 instead of waiting for good.
+
+Merges into `main` go one at a time through the main lock, `scripts/main-lock.sh`:
+
+```sh
+sh scripts/main-lock.sh acquire <owner>   # waits (saying so once) until main is free; at once if <owner> holds it
+sh scripts/main-lock.sh status <owner>    # "free", or "held by <owner> since <epoch seconds>"
+sh scripts/main-lock.sh release <owner>   # only its owner can release it (exit 1 otherwise)
+```
+
+It is a folder, `/tmp/switchboard-main.lock`, with `owner` and `since` files in it; one older than 3 hours is taken
+over as stale. Both locks keep their state under `/tmp`, so a restart frees them.
+
+Agents should call both scripts from the main checkout directly: `sh <main checkout>/scripts/gate-lock.sh …` and
+`sh <main checkout>/scripts/main-lock.sh …`. The older names `/tmp/sb-gate-lock.sh` and `/tmp/sb-main-lock.sh` are
+optional shims: `/tmp` is wiped on restart, and if they are put back they should only hand over, as in
+`exec sh <main checkout>/scripts/main-lock.sh "$@"`.
 
 A failing integration, e2e or acceptance test gets one retry, because a busy Mac fails a few on load alone. Unit
 tests, the typecheck and the build get none. A pass on the retry counts as a pass, but the run ends with a

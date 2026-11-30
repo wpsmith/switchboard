@@ -186,6 +186,7 @@
     { "files": ["scripts/ship.sh"], "unit": ["tests/unit/ship.test.ts", "tests/unit/update/release.test.ts"] },
     { "files": ["scripts/test-impact.mjs", "scripts/flaky-reporter.mjs", "tests/impact-map.json"], "unit": ["tests/unit/test-impact.test.ts", "tests/unit/flaky-gate.test.ts"] },
     { "files": ["scripts/gate-lock.sh"], "unit": ["tests/unit/gate-lock.test.ts"] },
+    { "files": ["scripts/main-lock.sh"], "unit": ["tests/unit/main-lock.test.ts"] },
     { "files": ["tests/helpers/**", "tests/unit/**", "tests/integration/*.ts"], "_note": "test helpers: vitest related finds the tests that import them" },
     { "files": ["tests/fixtures/**"], "unit": "all", "_note": "unit tests read fixtures by name, so vitest related can't see them" },
     { "files": ["tests/fixtures/snapshot-core.json"], "int": ["tests/integration/cli.int.test.ts"], "e2e": "all" },
