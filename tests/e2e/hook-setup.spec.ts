@@ -1,4 +1,4 @@
-// Replacing notify.sh on first run (spec 6.9): the hook-setup view, its backup, and the way back to it.
+// Settings → Claude Code hook (spec 6.9): installing Switchboard as a Claude Code hook on first run, its backup, the way back to it, and the other notification hooks it offers to replace or remove.
 // MOCK: FakeCore stands in for the real Core (see ./app.ts); its hookPlan/hookApply are the real ones,
 // pointed by SWITCHBOARD_CLAUDE_SETTINGS at a temp copy of tests/fixtures/settings-hooks.json, so
 // The user's real ~/.claude/settings.json is never read or written.
@@ -44,32 +44,37 @@ test.afterEach(async () => {
 // The offer at launch is the main pane's, not the Settings modal's: the rest of the window stays usable.
 test('a launch that offers the hook leaves the app clickable', async () => {
   f = await launch();
-  await expect(f.window.locator('.main .hooks pre')).toContainText('notify.sh');
+  await expect(f.window.locator('.main .hooks pre').first()).toContainText('switchboard-hook');
+  await expect(f.window.locator('.main .head')).toContainText('Install Switchboard as a Claude Code hook');
   await expect(f.window.locator('dialog.smodal[open]')).toHaveCount(0);
   await openAgent(f.window, 'claymore-b8'); // a click in the sidebar goes through
   await expect(f.window.locator('.main .head .name')).toHaveText('claymore-b8');
   await f.window.locator('.bar .gear').click(); // an explicit open still uses the modal, with the hook screen in it
   await f.window.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Claude Code hook' }).click();
-  await expect(f.window.locator('dialog.smodal .hooks pre')).toContainText('notify.sh');
+  await expect(f.window.locator('dialog.smodal .hooks pre').first()).toContainText('switchboard-hook');
 });
 
-test('first run shows the planned change, and Replace notify.sh makes it with a backup', async () => {
+test('first run shows the planned change, and Install the hook makes it with a backup, leaving the other hooks', async () => {
   f = await launch();
-  await expect(setup(f).locator('pre')).toContainText('notify.sh');
-  await expect(setup(f)).toContainText(settings);
-  await setup(f).getByRole('button', { name: 'Replace notify.sh' }).click();
+  const install = setup(f).locator('div', { has: f.window.locator('h4', { hasText: "Switchboard's hook" }) }).first();
+  await expect(install.locator('pre')).toContainText('switchboard-hook');
+  await expect(install).toContainText(settings);
+  await expect(install).not.toContainText('notify.sh'); // the copy is generic now
+  await setup(f).getByRole('button', { name: 'Install the hook' }).click();
 
   // The backup goes to the data folder, 0600, never beside the file (spec 5.5).
-  await expect(setup(f).getByRole('status')).toContainText(path.join(f.dataDir, 'backups', 'claude-user'));
+  await expect(install.getByRole('status')).toContainText(path.join(f.dataDir, 'backups', 'claude-user'));
   const backups = backupsOf(f);
   expect(backups).toHaveLength(1);
   expect(fs.readFileSync(backups[0], 'utf8')).toBe(ORIGINAL);
   expect(fs.statSync(backups[0]).mode & 0o777).toBe(0o600);
-  await expect(setup(f).getByRole('status')).toContainText(backups[0]);
+  await expect(install.getByRole('status')).toContainText(backups[0]);
   expect(fs.readdirSync(dir)).toEqual(['settings.json']);
-  const after = fs.readFileSync(settings, 'utf8');
-  expect(after).not.toContain('notify.sh');
-  expect(JSON.parse(after).hooks.Stop[0].hooks[0].command).toMatch(/^ELECTRON_RUN_AS_NODE=1 ".+" ".+switchboard-hook\.js" stop$/);
+  const after = JSON.parse(fs.readFileSync(settings, 'utf8'));
+  expect(after.hooks.Stop.map((g: { hooks: { command: string }[] }) => g.hooks[0].command)).toEqual([
+    'bash "$HOME/.claude/hooks/notify.sh" stop', // a click away, below
+    expect.stringMatching(/^ELECTRON_RUN_AS_NODE=1 ".+" ".+switchboard-hook\.js" stop$/)
+  ]);
   await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ hooksOffered: true }] });
   await f.close();
 
@@ -81,9 +86,44 @@ test('first run shows the planned change, and Replace notify.sh makes it with a 
   expect(fs.readdirSync(dir)).toEqual(['settings.json']); // nothing written again
 });
 
+// Spec 6.9: other hooks that look like notification scripts are listed with what matched; each changes only on a
+// click, with a backup and a receipt.
+test('the other notification hooks: Replace with Switchboard, Remove and Keep, each with a backup and a receipt', async () => {
+  f = await launch();
+  const cards = setup(f).locator('.nhook');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.nth(0)).toContainText('Stop');
+  await expect(cards.nth(0)).toContainText('bash "$HOME/.claude/hooks/notify.sh" stop');
+  await expect(cards.nth(0)).toContainText('Matched: a notify script');
+  expect(fs.readFileSync(settings, 'utf8')).toBe(ORIGINAL); // listing changes nothing
+
+  await cards.nth(0).getByRole('button', { name: 'Replace with Switchboard' }).click();
+  await expect(setup(f).getByRole('status').filter({ hasText: "Replaced with Switchboard's hook" })).toContainText(path.join(f.dataDir, 'backups', 'claude-user'));
+  await expect(cards).toHaveCount(1);
+  let after = JSON.parse(fs.readFileSync(settings, 'utf8'));
+  expect(after.hooks.Stop).toHaveLength(1);
+  expect(after.hooks.Stop[0].hooks[0].command).toMatch(/switchboard-hook\.js" stop$/);
+
+  await cards.nth(0).getByRole('button', { name: 'Keep' }).click();
+  await expect(cards).toHaveCount(0);
+  await expect(setup(f)).toContainText('Nothing else to change.');
+  expect(JSON.stringify(JSON.parse(fs.readFileSync(settings, 'utf8')).hooks.Notification)).toContain('notify.sh'); // kept
+
+  await openSettings(f.window, 'Claude Code hook'); // a fresh look lists it again
+  const again = f.window.locator('dialog.smodal .nhook');
+  await expect(again).toHaveCount(1);
+  await again.getByRole('button', { name: 'Remove' }).click();
+  await expect(f.window.locator('dialog.smodal .hooks').getByRole('status').filter({ hasText: 'Removed the hook' })).toBeVisible();
+  await expect(f.window.locator('dialog.smodal .hooks')).toContainText('No other notification hooks in your Claude settings files.');
+  after = JSON.parse(fs.readFileSync(settings, 'utf8'));
+  expect(JSON.stringify(after)).not.toContain('notify.sh');
+  expect(after.hooks.SessionStart).toEqual(JSON.parse(ORIGINAL).hooks.SessionStart); // the rest untouched
+  expect(backupsOf(f)).toHaveLength(2);
+});
+
 test('Not now sets the flag, leaves settings.json alone, and Settings → Claude Code hook can reopen it', async () => {
   f = await launch();
-  await expect(setup(f).locator('pre')).toContainText('notify.sh');
+  await expect(setup(f).locator('pre').first()).toContainText('switchboard-hook');
   await setup(f).getByRole('button', { name: 'Not now' }).click();
 
   await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ hooksOffered: true }] });
@@ -92,7 +132,7 @@ test('Not now sets the flag, leaves settings.json alone, and Settings → Claude
   expect(fs.readdirSync(dir)).toEqual(['settings.json']);
 
   await openSettings(f.window, 'Claude Code hook');
-  await expect(f.window.locator('dialog.smodal .hooks pre')).toContainText('notify.sh');
+  await expect(f.window.locator('dialog.smodal .hooks pre').first()).toContainText('switchboard-hook');
   await setup(f).getByRole('button', { name: 'Not now' }).click(); // in the modal, Not now closes it
   await expect(f.window.locator('dialog.smodal[open]')).toHaveCount(0);
   // The hook lives on its own screen only: not on Notifications, not on Claude settings.
@@ -112,10 +152,10 @@ test('at any start, a Switchboard hook from an older app path is offered as an u
   } }, null, 2));
   fs.writeFileSync(fixture, fs.readFileSync(FIXTURE, 'utf8')); // hooksOffered is already set
   f = await launch();
-  await expect(setup(f).locator('pre')).toContainText('/Users/me/old/');
-  await expect(f.window.locator('.main .head .name')).toHaveText("Update Switchboard's hook"); // in the main pane, as at first run
+  await expect(setup(f).locator('pre').first()).toContainText('/Users/me/old/');
+  await expect(f.window.locator('.main .hooks')).toContainText('runs a copy of the app from another place'); // in the main pane, as at first run
   await setup(f).getByRole('button', { name: 'Update the hook' }).click();
-  await expect(setup(f).getByRole('status')).toContainText(path.join(f.dataDir, 'backups', 'claude-user'));
+  await expect(setup(f).getByRole('status').first()).toContainText(path.join(f.dataDir, 'backups', 'claude-user'));
   expect(backupsOf(f)).toHaveLength(1);
   const after = JSON.parse(fs.readFileSync(settings, 'utf8'));
   expect(after.hooks.Stop).toHaveLength(1);

@@ -201,22 +201,21 @@
     },
     "classifier.provider": {
       "type": "string",
-      "description": "Which model reads agent messages for questions: ollama, bedrock, gateway (OpenAI-compatible) or off.",
+      "description": "Which model reads agent messages for questions. Unset, the first available of ollama, gateway and bedrock, else off.",
       "enum": [
         "ollama",
-        "bedrock",
         "gateway",
+        "bedrock",
         "anthropic",
         "off"
       ],
       "markdownEnumDescriptions": [
         "A local model through Ollama (classifier.model).",
-        "Claude on Amazon Bedrock (classifier.region, classifier.profile or a saved key).",
         "An OpenAI-compatible server (classifier.baseUrl, classifier.gatewayModel).",
+        "Claude on Amazon Bedrock (classifier.region, classifier.profile or a saved key).",
         "The Anthropic API. Coming soon — rules only for now.",
         "No model: rules alone find questions."
-      ],
-      "default": "ollama"
+      ]
     },
     "classifier.region": {
       "type": "string",

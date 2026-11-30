@@ -25,14 +25,14 @@ describe('defaults', () => {
     expect(DEFAULT_SETTINGS.notify.reminderMax).toBe(3);
     expect(DEFAULT_SETTINGS.notify.quiet).toEqual({ on: false, from: '19:00', to: '08:00' });
     expect(DEFAULT_SETTINGS.retentionDays).toBe(365);
-    expect(DEFAULT_SETTINGS.classifier).toEqual({ provider: 'ollama' }); // spec 6.4.1: local, no model yet
+    expect(DEFAULT_SETTINGS.classifier).toEqual({}); // spec 6.4.1: no provider until one is picked; the first available is in force
     expect(DEFAULT_SETTINGS.launchAtLogin).toBe(true);
     // Every channel is inbox:<method>, but the search push, which the search spec names inbox:searchEvent (5.9).
     expect(Object.keys(CHANNELS).every(k => CHANNELS[k as keyof typeof CHANNELS] === (k === 'onSearchEvent' ? 'inbox:searchEvent' : `inbox:${k}`))).toBe(true);
   });
 
-  // Spec 6.4.1 (Task G1): new installs use the local model; an existing install keeps its provider through the move to settings.json.
-  test('a new install, with no settings yet, uses Ollama with no model; an existing one keeps its provider', () => {
+  // Spec 6.4.1: a new install names no provider (one is chosen by what's available); an existing install keeps its provider through the move to settings.json.
+  test('a new install, with no settings yet, names no provider; an existing one keeps its provider', () => {
     const dir = mkdtempSync(join(tmpdir(), 'switchboard-defaults-'));
     try {
       const store = (name: string): SettingsStore => {
@@ -42,7 +42,7 @@ describe('defaults', () => {
       };
       const fresh = store('new');
       movePreferences(new Repo(openDb(join(dir, 'new.db'))), fresh, join(dir, 'new-backup.json'));
-      expect(fresh.get().classifier).toEqual({ provider: 'ollama' });
+      expect(fresh.get().classifier).toEqual({});
 
       const db = openDb(join(dir, 'old.db'));
       // What an earlier version wrote: every write stores the whole merged settings, its default provider included.

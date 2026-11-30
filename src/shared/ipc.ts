@@ -15,7 +15,8 @@ import type {
   HfModel,
   FeedEntry,
   Keybinding,
-  SecretName
+  SecretName,
+  NotifyHook
 } from './types';
 import type { CommandInfo, CommandResult, RunCommand } from './commands';
 import type { BackupInfo, Insights, SettingsFileRef, WriteResult } from './claude-settings';
@@ -73,12 +74,16 @@ export interface InboxApi {
   /** The session whose thread is on screen, or null when none is or the window is hidden or unfocused (Ruling 26). */
   setViewing(sessionId: string | null): Promise<void>;
   /**
-   * What replacing notify.sh would change in Claude's settings.json (spec 6.9, Ruling 30). `update`: a
+   * What installing Switchboard's hook would change in Claude's settings.json (spec 6.9, Ruling 30). `update`: a
    * Switchboard hook is there but runs another command (the app moved), so the change repoints it.
    */
   hookPlan(): Promise<{ needed: boolean; update?: boolean; diff: string; settingsPath: string }>;
   /** Makes that change, after backing the file up. */
   hookApply(): Promise<{ backupPath: string }>;
+  /** Other hooks in Claude's settings files (user, projects' shared and local) that look like notification scripts. Reads only. */
+  hookScan(): Promise<NotifyHook[]>;
+  /** Removes one (`remove`), or swaps it for Switchboard's hook (`replace`); each file changed is backed up first. */
+  hookFix(id: string, action: 'replace' | 'remove'): Promise<{ receipts: { path: string; backupPath: string; what: string }[] }>;
   /** Checks GitHub for a newer release now (spec 6.12); problems land in Snapshot.updateProblem. */
   checkForUpdates(): Promise<void>;
   /** The update offer's choice: Restart now, Install when I quit, or Later. */
@@ -189,6 +194,8 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   setViewing: 'inbox:setViewing',
   hookPlan: 'inbox:hookPlan',
   hookApply: 'inbox:hookApply',
+  hookScan: 'inbox:hookScan',
+  hookFix: 'inbox:hookFix',
   checkForUpdates: 'inbox:checkForUpdates',
   installUpdate: 'inbox:installUpdate',
   checkModels: 'inbox:checkModels',

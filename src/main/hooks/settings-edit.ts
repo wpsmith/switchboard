@@ -96,18 +96,14 @@ function processHookEvent(
   let added = 0;
   let stale = 0;
   let have = false; // the one entry with `want` is in place
-  let swapGroup: HookCommand[] | null = null; // where notify.sh was, if other hooks are left there
   const resultGroups: HookGroup[] = [];
 
   for (const group of groups ?? []) {
     const before = group.hooks ?? [];
     const hooks: HookCommand[] = [];
-    let hadNotify = false;
+    // Other hooks stay, notification scripts included: Settings → Claude Code hook lists those, and a click changes them.
     for (const hook of before) {
-      if (typeof hook.command === 'string' && hook.command.includes('hooks/notify.sh')) {
-        removed++;
-        hadNotify = true;
-      } else if (!isOurs(hook, hookCmd)) {
+      if (!isOurs(hook, hookCmd)) {
         hooks.push(hook);
       } else if (have) {
         removed++; // a duplicate
@@ -126,14 +122,11 @@ function processHookEvent(
       }
     }
     if (hooks.length === 0 && before.length > 0) continue; // emptied: the group goes
-    if (hadNotify && !swapGroup) swapGroup = hooks;
     resultGroups.push({ ...group, hooks });
   }
 
   if (!have) {
-    const entry = { type: 'command', command: want, timeout: 5 };
-    if (swapGroup) swapGroup.push(entry);
-    else resultGroups.push({ hooks: [entry] });
+    resultGroups.push({ hooks: [{ type: 'command', command: want, timeout: 5 }] });
     added++;
   }
 
@@ -149,7 +142,7 @@ function generateDiff(before: string[], after: string[]): string {
     if (i < before.length && j < after.length && before[i] === after[j]) {
       i++;
       j++;
-    } else if (i < before.length && /notify\.sh|switchboard-hook/.test(before[i])) {
+    } else if (i < before.length && before[i].includes('switchboard-hook')) {
       lines.push(`- ${before[i]}`);
       i++;
     } else if (j < after.length && after[j].includes('switchboard-hook')) {

@@ -23,11 +23,9 @@ export const DEFAULT_SETTINGS: Settings = {
     soundsOn: true
   },
   retentionDays: 365,
-  // Spec 6.4.1: a new install (no settings yet) uses the local model, with none set up, so the setup card shows.
-  // An existing install keeps the provider its stored settings name.
-  classifier: {
-    provider: 'ollama'
-  },
+  // Spec 6.4.1: no provider by default. Until the user picks one it's chosen by what's available: Ollama, then an
+  // OpenAI-compatible gateway, then Bedrock, else off (asks/auto-provider.ts). Unset, any choice is written to the file.
+  classifier: {},
   claude: { insights: {} },
   hosts: {},
   launchAtLogin: true,

@@ -127,7 +127,7 @@ describe('the hook\'s tty', () => {
 describe('hookSetup', () => {
   const CMD = hookCommand('/App/Switchboard', '/App/out/hook/switchboard-hook.js');
 
-  it('plans the notify.sh swap, applies it with a backup of the original bytes, then needs nothing', async () => {
+  it('plans the install, applies it with a backup of the original bytes, then needs nothing', async () => {
     const file = path.join(tmp, 'settings.json');
     fs.writeFileSync(file, FIXTURE);
     const backups = path.join(tmp, 'data', 'backups');
@@ -136,7 +136,7 @@ describe('hookSetup', () => {
     const plan = await flow.hookPlan();
     expect(plan.needed).toBe(true);
     expect(plan.settingsPath).toBe(file);
-    expect(plan.diff).toContain('notify.sh');
+    expect(plan.diff).not.toContain('notify');
     expect(plan.diff).toContain('switchboard-hook');
     expect(fs.readFileSync(file, 'utf8')).toBe(FIXTURE); // planning never writes
 
@@ -147,10 +147,81 @@ describe('hookSetup', () => {
     expect(fs.readdirSync(tmp).filter((n) => n.includes('.switchboard-backup-'))).toEqual([]);
     expect(fs.readFileSync(file, 'utf8')).toBe(planHookEdit(FIXTURE, CMD).after);
     const after = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(after.hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: `${CMD} stop`, timeout: 5 }] }]);
-    expect(after.hooks.Notification).toEqual([{ hooks: [{ type: 'command', command: `${CMD} notification`, timeout: 5 }] }]);
+    const fixture = JSON.parse(FIXTURE);
+    expect(after.hooks.Stop).toEqual([...fixture.hooks.Stop, { hooks: [{ type: 'command', command: `${CMD} stop`, timeout: 5 }] }]); // the notify script stays: the scan offers it
+    expect(after.hooks.Notification).toEqual([...fixture.hooks.Notification, { hooks: [{ type: 'command', command: `${CMD} notification`, timeout: 5 }] }]);
 
     expect((await flow.hookPlan()).needed).toBe(false);
+  });
+
+  // Spec 6.9: the other notification hooks, in the user's file and the projects', each replaced or removed on a click,
+  // with a backup of every file changed. Temp files only: the user's real ~/.claude is never read.
+  describe('the other notification hooks', () => {
+    const at = () => new Date('2026-11-25T10:00:00.000Z');
+    function world() {
+      const dir = fs.mkdtempSync(path.join(tmp, 'scan-'));
+      const user = path.join(dir, 'settings.json'), local = path.join(dir, 'proj', '.claude', 'settings.local.json');
+      fs.mkdirSync(path.dirname(local), { recursive: true });
+      fs.writeFileSync(user, FIXTURE); // notify.sh on Stop and Notification
+      fs.writeFileSync(local, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'terminal-notifier -message done' }, { type: 'command', command: 'make lint' }] }] } }, null, 2));
+      const backups = path.join(dir, 'backups');
+      const files = async () => [
+        { path: user, file: '~/.claude/settings.json', kind: 'claude-user' as const },
+        { path: local, file: 'proj: .claude/settings.local.json', kind: 'claude-local' as const }
+      ];
+      return { user, local, backups, flow: hookSetup(user, CMD, backups, at, files) };
+    }
+
+    it('lists each, with the file, the event and what matched, and changes nothing', async () => {
+      const { user, local, flow } = world();
+      const found = await flow.hookScan();
+      expect(found.map((h) => [h.file, h.event, h.matched])).toEqual([
+        ['~/.claude/settings.json', 'Stop', 'a notify script'],
+        ['~/.claude/settings.json', 'Notification', 'a notify script'],
+        ['proj: .claude/settings.local.json', 'Stop', 'terminal-notifier']
+      ]);
+      expect(fs.readFileSync(user, 'utf8')).toBe(FIXTURE);
+      expect(JSON.parse(fs.readFileSync(local, 'utf8')).hooks.Stop[0].hooks).toHaveLength(2);
+    });
+
+    it('Remove takes out that one hook, with a backup and a receipt; the hooks beside it stay', async () => {
+      const { local, backups, flow } = world();
+      const before = fs.readFileSync(local, 'utf8');
+      const hook = (await flow.hookScan()).find((h) => h.path === local)!;
+      const { receipts } = await flow.hookFix(hook.id, 'remove');
+      expect(receipts).toHaveLength(1);
+      expect(receipts[0]).toMatchObject({ path: 'proj: .claude/settings.local.json', what: 'Removed the hook' });
+      expect(receipts[0]!.backupPath.startsWith(path.join(backups, 'claude-local') + path.sep)).toBe(true);
+      expect(fs.readFileSync(receipts[0]!.backupPath, 'utf8')).toBe(before);
+      expect(JSON.parse(fs.readFileSync(local, 'utf8')).hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: 'make lint' }] }]);
+      await expect(flow.hookFix(hook.id, 'remove')).rejects.toThrow(/changed/); // it's gone: the old id no longer matches
+    });
+
+    it("Replace in the user's file swaps it for Switchboard's hook in one write", async () => {
+      const { user, flow } = world();
+      const hook = (await flow.hookScan()).find((h) => h.path === user && h.event === 'Stop')!;
+      const { receipts } = await flow.hookFix(hook.id, 'replace');
+      expect(receipts.map((r) => r.what)).toEqual(["Replaced with Switchboard's hook"]);
+      const after = JSON.parse(fs.readFileSync(user, 'utf8'));
+      expect(after.hooks.Stop).toEqual([{ hooks: [{ type: 'command', command: `${CMD} stop`, timeout: 5 }] }]);
+      expect(after.hooks.Notification.flatMap((g: { hooks: { command: string }[] }) => g.hooks.map((x) => x.command))).toContain(`${CMD} notification`);
+    });
+
+    it("Replace in a project's file removes it there and installs Switchboard's hook in the user's file", async () => {
+      const { user, local, flow } = world();
+      const hook = (await flow.hookScan()).find((h) => h.path === local)!;
+      const { receipts } = await flow.hookFix(hook.id, 'replace');
+      expect(receipts.map((r) => [r.path, r.what])).toEqual([['proj: .claude/settings.local.json', 'Removed the hook'], [path.join(path.dirname(user), 'settings.json').replace(os.homedir(), '~'), "Added Switchboard's hook"]]);
+      expect((await flow.hookPlan()).needed).toBe(false);
+    });
+
+    it('refuses a file the scan does not read, and an action it does not know, writing nothing', async () => {
+      const { flow } = world();
+      const elsewhere = JSON.stringify(['/etc/hosts', 'Stop', 0, 0, 'x']);
+      await expect(flow.hookFix(elsewhere, 'remove')).rejects.toThrow(/isn't one of Claude's settings files/);
+      const hook = (await flow.hookScan())[0]!;
+      await expect(flow.hookFix(hook.id, 'delete' as never)).rejects.toThrow();
+    });
   });
 
   it('an entry from an older app path is offered as an update, and applying it points at this app', async () => {

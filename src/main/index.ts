@@ -6,7 +6,8 @@ import { PANEL_CHANNEL, PANEL_STATE_CHANNEL, REVIEW_CHANNELS, type CoreApi, type
 import type { CommandRunner, MachineId, Settings, Snapshot } from '../shared/types';
 import type { RunCommand } from '../shared/commands';
 import { appPaths } from './app-paths';
-import { createClassifier } from './asks/classifier';
+import { bedrockAuth, createClassifier } from './asks/classifier';
+import { pickProvider, withProvider, type AutoPick } from './asks/auto-provider';
 import { AskDetector } from './asks/detector';
 import { Core, type NotifyRequest } from './core';
 import { LocalRunner } from './exec/runner';
@@ -14,7 +15,8 @@ import { ensureControlDir, SshRunner } from './exec/ssh';
 import { installWakeHandler } from './machines/machine';
 import { parseSshConfig } from './machines/sshconfig';
 import { FakeCore, fakeFixture } from './fake-core';
-import { hookCommand, hookScript, hookSetup } from './hooks/install-flow';
+import { hookCommand, hookScript, hookSetup, type HookFile } from './hooks/install-flow';
+import { claudeCodeProvider } from './claude-settings/files';
 import { navigateTo, registerClaudeIpc, registerIpc, runInWindow, sendClaudeEvent } from './ipc-handlers';
 import { ClaudeSettingsService } from './claude-settings/service';
 import { SchemaCache } from './claude-settings/schema-cache';
@@ -49,7 +51,13 @@ const FIRST_CHECK_MS = 60_000; // spec 6.12
 const CHECK_EVERY_MS = 6 * 3_600_000;
 
 const paths = appPaths();
-const settingsHooks = hookSetup(paths.claudeSettings, hookCommand(process.execPath, hookScript(__dirname)), paths.backupsDir);
+// The files Settings → Claude Code hook scans for other notification hooks: the user's, and each known project's
+// shared and local settings that exist (the Claude settings list, read only: managed files are left out).
+const hookFiles = async (): Promise<HookFile[]> =>
+  (await claudeCodeProvider({ paths, sessions: async () => (await coreApi?.getSnapshot())?.sessions ?? [] }).list('local'))
+    .filter((r) => r.exists && !r.readOnly && (r.kind === 'claude-user' || r.kind === 'claude-project' || r.kind === 'claude-local'))
+    .map((r) => ({ path: r.path, kind: r.kind, file: r.project ? `${r.project.name}: ${r.path.slice(r.project.cwd.length + 1)}` : r.subtitle }));
+const settingsHooks = hookSetup(paths.claudeSettings, hookCommand(process.execPath, hookScript(__dirname)), paths.backupsDir, undefined, hookFiles);
 fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 }); // holds thread text and the hook socket
 // Electron's own files and the single-instance lock follow the data folder, so test runs stay apart.
 app.setPath('userData', paths.dataDir);
@@ -354,7 +362,13 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
   const stopWatching = settings.watch();
   // Test-only: SWITCHBOARD_CLASSIFIER=off keeps acceptance runs off the real model (Ruling 11).
   // The settings are read on each call, so a provider or model chosen in Settings → Model settings applies at once.
-  const cfg = (): Settings['classifier'] => (process.env.SWITCHBOARD_CLASSIFIER === 'off' ? { provider: 'off' } : settings.get().classifier);
+  // Without a provider in settings.json, the first available is in force (spec 6.4.1); Ollama's state comes from models.
+  const testOff = process.env.SWITCHBOARD_CLASSIFIER === 'off'; // acceptance runs: no model, and no probing this Mac's Ollama
+  const autoPick = (): AutoPick | undefined => {
+    const c = settings.get().classifier;
+    return c.provider || testOff ? undefined : pickProvider({ ollama: models.probed(), cfg: c, bedrock: bedrockAuth(c, secrets.list().bedrock) });
+  };
+  const cfg = (): Settings['classifier'] => (testOff ? { provider: 'off' } : withProvider(settings.get().classifier, autoPick()));
   // API keys (spec 6.4.1): safeStorage encrypts with a key the macOS Keychain holds.
   const secrets = new Secrets(join(paths.dataDir, 'secrets.json'), {
     available: () => safeStorage.isEncryptionAvailable(),
@@ -364,7 +378,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
   const classifier = createClassifier(cfg, { secrets });
   const local = new LocalRunner({ tmuxPrefix: paths.tmuxArgs });
   const runners = new Map<MachineId, CommandRunner>([['local', local]]);
-  const models = new LocalModels({ cfg, save: (model) => settings.update({ classifier: { model } }), run: (argv) => local.run(argv) });
+  const models: LocalModels = new LocalModels({ cfg, probeAlways: () => !testOff && !settings.get().classifier.provider, save: (model) => settings.update({ classifier: { model } }), run: (argv) => local.run(argv) });
   // Remote machines: the hosts in ~/.ssh/config, minus git hosts; Core connects the ones Settings leave on (spec 6.8).
   // ponytail: ~/.ssh/config is read once at start, so a host added to it shows up at the next launch.
   const sshText = fs.existsSync(paths.sshConfig) ? fs.readFileSync(paths.sshConfig, 'utf8') : '';
@@ -390,6 +404,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     detector: new AskDetector({ classify: classifier.classify, minModelChars: MIN_MODEL_CHARS, idGen: randomUUID }),
     classifier,
     secrets,
+    classifierAuto: autoPick,
     pollMs: POLL_MS,
     now: Date.now,
     projectsDir: paths.projectsDir,

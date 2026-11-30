@@ -11,6 +11,8 @@ const DOWNLOAD_URL = 'https://ollama.com/download';
 export interface LocalModelsDeps {
   /** The classifier settings in force. */
   cfg(): Settings['classifier'];
+  /** True while the provider is chosen automatically: Ollama is checked whatever is in force, as it would be picked first. */
+  probeAlways?: () => boolean;
   /** Makes `model` the classifier's model. */
   save(model: string): void;
   /** Runs a command on this Mac (`open`). */
@@ -33,9 +35,13 @@ export class LocalModels {
     this.listeners.push(cb);
   }
 
-  /** What Snapshot.modelSetup shows: only for the local provider, once checked. */
+  /**
+   * What Snapshot.modelSetup shows, once checked: for the local provider, and while the provider is chosen
+   * automatically and nothing is available (off), so a first launch still says to set up Ollama and add a model.
+   */
   view(): ModelSetup | undefined {
-    if (this.deps.cfg().provider !== 'ollama' || !this.setup) return undefined;
+    const p = this.deps.cfg().provider, nothingYet = p === 'off' && !!this.deps.probeAlways?.();
+    if ((p !== 'ollama' && !nothingYet) || !this.setup) return undefined;
     return this.pulling ? { ...this.setup, pull: this.pulling } : this.setup;
   }
 
@@ -44,9 +50,14 @@ export class LocalModels {
     return this.deps.cfg().provider === 'ollama' && this.setup?.state !== 'ready';
   }
 
+  /** What the last check found, whichever provider is in force; null before one ran (or while none was wanted). */
+  probed(): ModelSetup['state'] | null {
+    return this.setup?.state ?? null;
+  }
+
   async check(): Promise<void> {
     const cfg = this.deps.cfg();
-    const next = cfg.provider === 'ollama' ? await ollamaSetup(cfg.model, { baseUrl: this.deps.ollamaUrl, installed: this.deps.installed ?? (() => ollamaInstalled()) }) : undefined;
+    const next = cfg.provider === 'ollama' || this.deps.probeAlways?.() ? await ollamaSetup(cfg.model, { baseUrl: this.deps.ollamaUrl, installed: this.deps.installed ?? (() => ollamaInstalled()) }) : undefined;
     if (JSON.stringify(next) === JSON.stringify(this.setup)) return;
     this.setup = next;
     this.emit();

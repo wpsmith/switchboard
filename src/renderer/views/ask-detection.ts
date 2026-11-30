@@ -11,10 +11,11 @@ import { currentView, refresh, registerView, snapshot } from '../router';
 
 const CHECK_MS = 5_000;
 const STEP: Record<OllamaState, number> = { 'not-installed': 0, 'not-running': 1, 'no-model': 2, ready: 3 };
-const PROVIDERS: [Settings['classifier']['provider'], string, string][] = [
+/** In the order an automatic choice tries them (asks/auto-provider.ts). */
+const PROVIDERS: [NonNullable<Settings['classifier']['provider']>, string, string][] = [
   ['ollama', 'Local model (Ollama)', 'Runs on this Mac. Nothing leaves it.'],
-  ['bedrock', 'Amazon Bedrock', 'Claude Haiku, with a Bedrock API key or an AWS profile.'],
   ['gateway', 'OpenAI-compatible gateway', 'Any server with a /chat/completions endpoint, such as LiteLLM, vLLM or LM Studio.'],
+  ['bedrock', 'Amazon Bedrock', 'Claude Haiku, with a Bedrock API key or an AWS profile.'],
   ['off', 'Off', 'Rules only.']
 ];
 /** Listed so they can be seen, but not built yet: disabled, with no client behind them. 'anthropic' is the one a settings file may already name. */
@@ -163,7 +164,9 @@ registerView('asks', (root) => {
           : 'The model is answering.';
   let h = `<div class="provs"><label class="line">Model <select name="provider">${PROVIDERS.map(([v, l]) => opt(v, l)).join('')}<optgroup label="Coming soon">${SOON.map(([v, l]) =>
     opt(v, l, true)
-  ).join('')}</optgroup></select></label><span class="hint">${esc(about)}</span></div>
+  ).join('')}</optgroup></select></label><span class="hint">${esc(about)}</span>${
+    snap.classifierAuto ? `<span class="hint auto" role="status">Chosen automatically: ${esc(snap.classifierAuto)}. <button class="chip ghost" data-keep-provider="1">Keep this choice</button></span>` : ''
+  }</div>
     <div class="line${cfg.provider === 'anthropic' ? ' need' : ''}" role="status">${status}</div>
     <span class="hint">The text of agent messages goes to the model; your own messages and tool output never do.</span>`;
   if (cfg.provider === 'bedrock') h += bedrockPart(snap, cfg);
@@ -281,7 +284,8 @@ document.addEventListener('click', (e) => {
   const b = (e.target as Element).closest<HTMLElement>('.asks-ui [data-ollama], .asks-ui button');
   if (!b) return;
   const d = b.dataset;
-  if (d.keyReplace || d.keyCancel) {
+  if (d.keepProvider) save({ provider: snapshot().settings.classifier.provider }); // writes it, so it no longer follows what's installed
+  else if (d.keyReplace || d.keyCancel) {
     const name = (d.keyReplace ?? d.keyCancel) as SecretName;
     if (d.keyReplace) replacing.add(name);
     else replacing.delete(name);
