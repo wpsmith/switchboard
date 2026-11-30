@@ -14,6 +14,10 @@ import {
   hhmm,
   queuedAsk,
   cardTitle,
+  cardAge,
+  showsLine,
+  pendingRow,
+  pendingHeading,
   type StatusFacts,
   type StatusChoice,
 } from '../../../src/shared/status';
@@ -567,5 +571,30 @@ describe('a status prompt in the resend queue', () => {
     expect(whyLine('build-task', c, now)).toBe(WAITING);
     expect(moreLine('build-task', c, now, 5, true)).toBe("Asked at 14:04. It's typed when the input box is back; Ask anyway adds no second copy.");
     expect(menuSub(s, makeMachine(), [], facts, now, 5, q)).toBe(WAITING);
+  });
+});
+
+describe('Home (spec 5.5)', () => {
+  const t0 = new Date(2026, 10, 25, 14, 2).getTime(), min = 60_000;
+  const update = { itemId: 'u1', ts: t0, text: 'Done.' };
+  test('cardAge: minutes under an hour, then hours', () => {
+    expect(cardAge(t0, t0 + 30_000)).toBe('14:02 · just now');
+    expect(cardAge(t0, t0 + 3 * min)).toBe('14:02 · 3 min old');
+    expect(cardAge(t0, t0 + 59 * min)).toBe('14:02 · 59 min old');
+    expect(cardAge(t0, t0 + 125 * min)).toBe('14:02 · 2h old');
+  });
+  test('showsLine: the why line, said as what Ask for status shows', () => {
+    expect(showsLine('docs-91', { kind: 'recent', update, since: 0 }, t0 + 3 * min)).toBe('Ask for status shows the status from 14:02, which you got 3 minutes ago.');
+    expect(showsLine('docs-91', { kind: 'unchanged', update }, t0 + 30 * min))
+      .toBe("Ask for status shows the status from 14:02: docs-91 hasn't done anything since then (no new messages or tool calls).");
+  });
+  test('pendingRow: busy or idle, minutes then hours, and a queued prompt', () => {
+    expect(pendingRow({ kind: 'pending', askedAt: t0 }, false, t0 + 10_000)).toBe('Asked for status just now. Waiting for its reply.');
+    expect(pendingRow({ kind: 'pending', askedAt: t0 }, true, t0 + 4 * min)).toBe("Asked for status 4 min ago. It's busy, so it's in Claude's queue.");
+    expect(pendingRow({ kind: 'pending', askedAt: t0 }, false, t0 + 65 * min)).toBe('Asked for status 1h 5m ago. Waiting for its reply.');
+    expect(pendingRow({ kind: 'pending', askedAt: t0, queued: { tries: 1, of: 3 } }, true, t0)).toBe("Waiting to ask — Claude's input box isn't showing (resend 2 of 3)");
+  });
+  test('pendingHeading', () => {
+    expect(pendingHeading(2)).toBe('Asked for status · 2 · waiting for the reply');
   });
 });

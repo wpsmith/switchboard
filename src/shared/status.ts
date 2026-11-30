@@ -62,6 +62,9 @@ const oldShort = (m: number): string => {
   return Math.floor(m) + ' min old';
 };
 
+/** An ask that shows a menu in the pane (permission, trust, question prompt): free text is never typed into one. */
+export const menuAsk = (a: Ask): boolean => a.kind === 'permission' || a.kind === 'trust' || a.kind === 'question-prompt';
+
 export function blockedWhy(s: Session, m: Machine | undefined, asks: Ask[]): string | null {
   if (s.status === 'ended') {
     return 'The session has ended. Resume it to ask for status.';
@@ -84,7 +87,7 @@ export function blockedWhy(s: Session, m: Machine | undefined, asks: Ask[]): str
     return "It isn't in tmux or herdr, so Switchboard can read it but can't type into it.";
   }
 
-  const blockingAsk = asks.find(a => a.sessionId === s.id && a.state === 'open' && (a.kind === 'permission' || a.kind === 'trust' || a.kind === 'question-prompt'));
+  const blockingAsk = asks.find(a => a.sessionId === s.id && a.state === 'open' && menuAsk(a));
   if (blockingAsk) {
     const promptType = blockingAsk.kind === 'permission' ? 'permission' : blockingAsk.kind === 'trust' ? 'trust' : 'question';
     return `It's showing a ${promptType} prompt. Answer that first: free text is never typed into a menu.`;
@@ -313,3 +316,59 @@ export function promptWarn(v: string): string {
 
 /** Under status.reuseWithinMin: the unchanged rule has no setting (spec 5.8). */
 export const UNCHANGED_NOTE = "Not a setting: when Switchboard is certain the agent has done nothing since its last update, it always shows that update. It only does so when it's sure, so there's nothing to turn off. \"Ask anyway\" is always there.";
+
+// --- Home (spec 5.5): the update card's age, the line when Ask for status would show that card, the pending rows.
+
+/** An update card's time and age: "14:02 · 3 min old" (an hour or more: "14:02 · 2h old"). */
+export function cardAge(ts: number, now: number): string {
+  const m = (now - ts) / 60_000;
+  return `${hhmm(ts)} · ${m < 60 ? oldShort(m) : Math.floor(m / 60) + 'h old'}`;
+}
+
+/** On the update card Ask for status would show: "Ask for status shows the status from 13:54: …". */
+export const showsLine = (name: string, c: Extract<StatusChoice, { kind: 'recent' | 'unchanged' }>, now: number): string =>
+  whyLine(name, c, now).replace(/^Showing/, 'Ask for status shows');
+
+/** The tooltip's tail on that card's Ask anyway. */
+export const ANYWAY_SENDS = 'Ask anyway sends a new request.';
+
+/** The heading over Home's pending rows. */
+export const pendingHeading = (n: number): string => `Asked for status · ${n} · waiting for the reply`;
+
+/** A pending agent's row under Now: when it was asked and why no reply yet, or its prompt still waiting to be typed. */
+export function pendingRow(c: Extract<StatusChoice, { kind: 'pending' }>, busy: boolean, now: number): string {
+  if (c.queued) return waitingToAsk(c.queued);
+  const m = (now - c.askedAt) / 60_000;
+  const ago = m < 1 ? 'just now' : m < 60 ? Math.floor(m) + ' min ago' : Math.floor(m / 60) + 'h ' + Math.floor(m % 60) + 'm ago';
+  return `Asked for status ${ago}${busy ? ". It's busy, so it's in Claude's queue." : '. Waiting for its reply.'}`;
+}
+
+// --- Ask all running (spec 5.7): the confirmation's notes and button, the skip reasons, the result dialog's words.
+
+/** The confirmation's button: asks ticked, updates shown for the rest. */
+export const allLabel = (n: number, m: number): string =>
+  n && m ? `Ask ${n}, show ${m}` : n ? `Ask ${n} agent${n === 1 ? '' : 's'}` : m ? `Show ${m} update${m === 1 ? '' : 's'}` : 'Done';
+
+/** A pending agent's note: asked and no reply yet, or its prompt still waiting to be typed. */
+export const allPendingLine = (c: Extract<StatusChoice, { kind: 'pending' }>): string =>
+  c.queued ? waitingToAsk(c.queued) : `asked at ${hhmm(c.askedAt)}, no reply yet`;
+
+/** A recent agent's note: "status from 14:02, 3 min old". */
+export const allRecentLine = (u: StatusUpdateRef, now: number): string => `status from ${hhmm(u.ts)}, ${oldShort((now - u.ts) / 60_000)}`;
+
+/** Why a running agent isn't asked at all, in this order; null when it can be. */
+export function skipWhy(s: Session, asks: Ask[]): string | null {
+  const open = asks.filter((a) => a.sessionId === s.id && a.state === 'open');
+  if (open.some((a) => !menuAsk(a))) return 'Waiting on you: answer it instead';
+  if (s.target.kind === 'none') return 'Read-only: not in tmux or herdr';
+  if (open.some(menuAsk)) return 'At a prompt';
+  return null;
+}
+
+/** An asked agent's row in the result. */
+export const allAskedLine = (s: Session): string => (s.status === 'busy' ? "Busy: it waits in Claude's queue" : `Typed into ${paneName(s)}`);
+
+export const allResultHead = (n: number): string => `Status from ${n} running agent${n === 1 ? '' : 's'}`;
+
+export const allResultLine = (asked: number, shown: number): string =>
+  `Asked ${asked}; their replies show in Home as they arrive.${shown ? ` Didn't ask ${shown} again, so nothing was typed into ${shown === 1 ? 'it' : 'them'}.` : ''}`;

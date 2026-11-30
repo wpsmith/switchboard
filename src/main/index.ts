@@ -417,6 +417,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     hosts,
     connect,
     copy: (text) => clipboard.writeText(text),
+    menu: { window: () => mainWindow, build: (t) => Menu.buildFromTemplate(t) }, // the sidebar's right-click (ask-for-status 5.5)
     updates: updater ?? undefined,
     models,
     // Only a packaged app has a bundle; ensureCli also needs it under /Applications (spec 5.5).

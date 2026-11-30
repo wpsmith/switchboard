@@ -11,7 +11,7 @@ import { SEND_OFF } from '../../../src/main/commands/registry';
 const IDS = [
   'agent.newSession', 'agent.open', 'agent.remove', 'agent.restore', 'agent.undoRemove', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send', 'agent.askStatus',
   'asks.listWaiting', 'asks.answerOption', 'asks.markHandled', 'asks.reopen', 'asks.next', 'asks.previous',
-  'agents.openFolder',
+  'agents.openFolder', 'agents.askStatusAll',
   'app.focus', 'app.showCommands', 'app.quickOpen', 'app.checkForUpdates', 'app.installUpdate', 'app.toggleSounds',
   'settings.open', 'settings.openAll', 'settings.openModels', 'keybindings.open'
 ];

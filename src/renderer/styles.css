@@ -1253,7 +1253,61 @@ dialog.stdlg { width: 560px; }
 .arow .pv .txt { display: block; font-size: 12.5px; }
 .arow .pv .warn { font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
 .arow .pv .warn:empty { display: none; }
+/* Sidebar row ask icon (ask-for-status spec 5.5): on hover or focus (the icon's own, too) it takes the time's or the
+   pending mark's place, and a badge moves left of it; hidden while slid open. */
+.swipe .aski { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); visibility: hidden; z-index: 1; }
+.swipe:not(.open):is(:hover, :focus-within) .aski { visibility: visible; }
+.swipe:not(.open):is(:hover, :focus-within) .end :is(.when, .askedmark) { opacity: 0; pointer-events: none; }
+.swipe:not(.open):is(:hover, :focus-within) .end:not(:has(.when, .askedmark)) { padding-right: 24px; }
+.swipe.open .aski { display: none; }
+.askedmark { display: inline-flex; align-items: center; color: var(--teal); }
 /* end ask for status */
+/* Ask for status on Home (ask-for-status spec 5.5; plan Task 6): Running now is a div holding buttons, so only its
+   title's Show all button filters and the tile itself doesn't react; its rows end with the icon and its foot asks all.
+   Feed cards: the icon, Ask anyway with "Ask for status shows …", and the dashed teal pending rows under Now. */
+div.tile:not(.on):hover { border-color: var(--line); }
+.tile.on { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); background: var(--teal-soft); }
+.tile .tl button.go { font: inherit; border: 0; background: none; padding: 0; }
+div.tile .tl .fbtn:not(.on) { background: none; color: var(--ink-3); }
+div.tile .tl .fbtn:not(.on):is(:hover, :focus-visible) { background: var(--teal-soft); color: var(--teal); }
+div.tile .tl .fbtn:not(.on):active { background: var(--teal); color: var(--on-teal); }
+.tile.run .ls .t { flex: 1; }
+.tile .ls .aski { width: 22px; height: 20px; }
+.tiles .tile { height: 172px; } /* room for Running now's foot under its three rows */
+.tile .foot { margin-top: auto; display: flex; gap: 8px; align-items: center; min-width: 0; font-size: 11.5px; color: var(--ink-2); }
+.tile .foot .lnk { display: inline-flex; gap: 4px; align-items: center; min-width: 0; padding: 1px 4px; margin-left: -4px; font-size: 11.5px; }
+.tile .foot .lnk span { overflow: hidden; text-overflow: ellipsis; }
+.tile .foot .more { margin-left: auto; white-space: nowrap; flex: none; }
+.fc .acts .aski, .fc.mini .line .aski { width: 24px; height: 22px; }
+.fc .acts .chip svg { vertical-align: -2px; margin-right: 4px; }
+.rwhy.small { font-size: 12px; font-weight: 500; color: var(--teal); margin-top: 4px; }
+.fr.pend { border: 1px dashed var(--teal); background: var(--teal-soft); margin-bottom: 6px; }
+.fr.pend > svg { color: var(--teal); }
+/* end ask for status on Home */
+/* Ask all running (ask-for-status spec 5.7; plan Task 7): the confirmation's ticked, pending, recent and skipped rows,
+   and the result's asked, shown (Show in place, Ask anyway) and skipped rows. Ported from docs/designs/ask-for-status.html. */
+dialog.askall { max-height: 86vh; overflow-y: auto; }
+dialog.askall[open] { gap: 4px; }
+.askall h5 { margin: 8px 0 2px; font-size: 11.5px; color: var(--ink-3); }
+.askall .list { display: grid; gap: 2px; margin: 2px 0 4px; }
+.askall .list > * { min-width: 0; }
+.askall .row { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; }
+.askall label.row:hover { background: var(--tint-2); }
+.askall .row input { accent-color: var(--teal); margin: 0; flex: none; }
+.askall .row .act { color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.askall .rrow .row .act { white-space: normal; overflow: visible; }
+.askall .row .why { font-size: 12px; margin-left: auto; white-space: nowrap; }
+.askall .row .why.t { color: var(--teal); }
+.askall .row.skip { color: var(--ink-3); }
+.askall .row.skip b { font-weight: 600; color: var(--ink-2); }
+.askall .row .chip { flex: none; font-size: 12px; padding: 3px 10px; }
+.askall .lnk { flex: none; font: inherit; font-size: 12px; border: 0; background: none; padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
+.askall .lnk.t { color: var(--teal); }
+.askall .lnk:hover { background: var(--tint-2); }
+.askall .rbody.inset { margin: 2px 6px 6px 30px; border: 0; padding: 6px 10px; background: var(--bar-2); border-radius: 8px; font-size: 12.5px; }
+.askall .acts { justify-content: flex-end; margin-top: 10px; }
+.askall .chip[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+/* end ask all running */
 
 /* Settings → Claude Code hook: the other notification hooks, one card each. */
 .hooks .nhook { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; display: grid; gap: 6px; max-width: 760px; }

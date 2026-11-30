@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { Core } from '../../src/main/core';
+import type { MenuItemConstructorOptions } from 'electron';
+import { Core, type CoreDeps } from '../../src/main/core';
 import { Repo } from '../../src/main/store/repo';
 import { openDb } from '../../src/main/store/db';
 import { AskDetector } from '../../src/main/asks/detector';
@@ -64,7 +65,7 @@ afterEach(async () => {
 });
 
 /** One local agent, claymore-b8, busy in tmux pane %0; nothing is started until `start()`. */
-function local(o: { screenMs?: number } = {}) {
+function local(o: { screenMs?: number; menu?: CoreDeps['menu'] } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-status-'));
   const projectsDir = path.join(tmp, 'projects');
   const transcript = path.join(projectsDir, '-private-tmp-pa-fx', `${SID}.jsonl`);
@@ -113,6 +114,7 @@ function local(o: { screenMs?: number } = {}) {
     classifier: { status: () => 'rules-only' },
     pollMs: 25,
     ...(o.screenMs && { screenMs: o.screenMs }),
+    ...(o.menu && { menu: o.menu }),
     now: () => clock.t,
     projectsDir,
     pageTitle: async () => null
@@ -738,6 +740,28 @@ function remote() {
   };
   return w;
 }
+
+describe('Core: the agent menu (spec 5.5)', () => {
+  // MOCK: Electron's window and Menu.buildFromTemplate; the template is menu.ts's agentMenu, tested in menu.test.ts.
+  test('showAgentMenu builds the agent menu and pops it in the window; its Ask for status runs in the window', async () => {
+    const win = { id: 'the window' };
+    const popups: { template: MenuItemConstructorOptions[]; window: unknown }[] = [];
+    const w = local({ menu: { window: () => win as never, build: (template) => ({ popup: (o) => void popups.push({ template, window: o?.window }) }) } });
+    const run: unknown[] = [];
+    w.core.on('runCommand', (c) => run.push(c));
+    await w.start();
+    await w.core.api.showAgentMenu(SID);
+    expect(popups).toHaveLength(1);
+    expect(popups[0]!.window).toBe(win);
+    const labels = popups[0]!.template.map((i) => i.label);
+    expect(labels).toEqual(['Open', 'Ask for status', 'Show in terminal', undefined, 'Mute notifications', 'Remove from Switchboard']);
+    (popups[0]!.template[1]!.click as () => void)();
+    expect(run).toEqual([{ id: 'agent.askStatus', args: { id: SID } }]);
+
+    await w.core.api.showAgentMenu('no-such-agent');
+    expect(popups).toHaveLength(1);
+  });
+});
 
 describe('Core: ask for status on a remote machine', () => {
   test('the receipt names the herdr pane, over SSH; an idle agent has no queue sentence', async () => {

@@ -12,6 +12,7 @@ import { agentOrder, removed, swipeRow, trashRows, undoNote } from './trash';
 import { execute } from '../commands';
 import { cliNoteHtml } from './all-settings';
 import { sideResults } from '../search/sidebar-field';
+import { askedMark, askIcon } from './status';
 
 let cliDismissed: string | null = null; // the install note's text the user dismissed: hidden until a new note comes
 
@@ -217,10 +218,12 @@ export function renderSidebar(root: HTMLElement): void {
         const sel = v?.kind === 'session' && v.id === s.id;
         const oldest = asks.find((a) => a.sessionId === s.id);
         const n = unreadCount(s, sel && v.tab === 'thread');
-        const end = oldest ? askEnd(oldest) : n ? `<span class="unread">${n}</span>` : `<span class="when">${agoShort(minsSince(s.lastActivity))}</span>`;
-        return swipeRow(s, `<button class="item compact ${sel ? 'sel' : ''}" data-go="${esc(s.id)}">
+        // While pending, the teal mark takes the time's place; hovered or focused, the icon does (spec 5.5)
+        const end = oldest ? askEnd(oldest) : n ? `<span class="unread">${n}</span>` : askedMark(s) || `<span class="when">${agoShort(minsSince(s.lastActivity))}</span>`;
+        const rowBtn = `<button class="item compact ${sel ? 'sel' : ''}" data-go="${esc(s.id)}">
         <span class="top"><span class="dot ${dotClass(s)}"></span>${where(s, M.label)}<span class="name ${n || oldest ? '' : 'dim'}">${esc(s.name)}</span><span class="end">${end}</span></span>
-      </button>`);
+      </button>`;
+        return swipeRow(s, rowBtn + askIcon(s, 'row')); // a sibling laid over the button: no nested buttons
       })
       .join(''));
   }
@@ -275,4 +278,13 @@ document.addEventListener('click', (e) => {
     if (b.dataset.msg) flashAt({ sessionId: b.dataset.go, id: b.dataset.msg });
     navigate({ kind: 'session', id: b.dataset.go, tab: b.dataset.rv ?? 'thread' });
   }
+});
+
+document.addEventListener('contextmenu', (e) => {
+  // Right-click on a sidebar row: show the agent menu (ask-for-status spec 5.5)
+  const row = (e.target as Element).closest<HTMLElement>('.swipe[data-swipe]');
+  if (!row) return;
+  e.preventDefault();
+  const id = row.dataset.swipe;
+  if (id) void window.inbox.showAgentMenu(id);
 });
