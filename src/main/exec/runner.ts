@@ -48,6 +48,7 @@ export class LocalRunner implements CommandRunner {
     const child = spawn(cmd, args, { env: this.env ?? process.env, detached: true, stdio: 'pipe' });
     let stderr = '';
     let killed = false, closed = false;
+    const reaped = (): boolean => child.exitCode !== null || child.signalCode !== null;
     child.stdout.setEncoding('utf8').on('data', onData);
     child.stderr.setEncoding('utf8').on('data', (c: string) => (stderr += c));
     child.stdin.on('error', () => {}); // the child may exit before reading its input
@@ -56,13 +57,13 @@ export class LocalRunner implements CommandRunner {
       if (killed || closed) return; // ended, and its pipes with it: its group id may already be another's
       killed = true;
       // The whole group, even once the command itself has exited: what it started may still hold the pipes.
-      if (child.pid !== undefined) endGroup(child.pid);
+      if (child.pid !== undefined) endGroup(child.pid, reaped);
       // An ssh ControlMaster holds the client's stdio fds in another session, so the pipes may never
       // close by themselves; 'close' fires once the child exits and these are destroyed.
       child.stdout.destroy();
       child.stderr.destroy();
     };
-    if (this.reap) child.on('exit', () => child.pid !== undefined && endGroup(child.pid));
+    if (this.reap) child.on('exit', () => child.pid !== undefined && endGroup(child.pid, reaped));
     const done = new Promise<RunResult>((resolve) => {
       child.on('error', (e) => resolve({ code: 127, stdout: '', stderr: stderr + e.message }));
       child.on('close', (code) => {
@@ -76,14 +77,27 @@ export class LocalRunner implements CommandRunner {
 
 const GRACE_MS = 2000;
 
+/** Whether a process has this pid: one does while it runs, and until it's reaped. */
+function exists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM'; // another user's
+  }
+}
+
 /**
  * SIGTERM to the process group (spawn's `detached` made the command its leader), then SIGKILL to what's left after
- * GRACE_MS. A group with members keeps its id, so the SIGTERM reaches no other program's group.
+ * GRACE_MS, each only while the group is still ours. macOS hands a freed pid out again within seconds, so once the
+ * leader is reaped, a process with its pid is a newcomer, likely leading its own group under that id. No pid is given
+ * out while a group holds it, so while there's none, a group with that id is still ours (or empty).
  */
-// ponytail: a group that empties within GRACE_MS frees its id, and the SIGKILL would reach a new group given that id
-// in those 2 s. PIDs climb to 99999 before macOS reuses one, so that takes a 2 s burst of ~100k processes.
-export function endGroup(pgid: number): void {
+// ponytail: a pid given out between the check and the kill (microseconds) is still reached. A pidfd would close
+// that, but macOS has none.
+export function endGroup(pgid: number, leaderReaped: () => boolean): void {
   const kill = (sig: NodeJS.Signals): boolean => {
+    if (leaderReaped() && exists(pgid)) return false; // its id is another program's now
     try {
       process.kill(-pgid, sig);
       return true;
