@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { flakyReport, NEEDS_BUILD, ORDER, recordFullGate, steps } from '../../scripts/test-impact.mjs';
+import { flakyReport, NEEDS_BUILD, ORDER, recordFullGate, steps, teardownOnly } from '../../scripts/test-impact.mjs';
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -110,6 +110,71 @@ describe('step order', () => {
 
   test('every NEEDS_BUILD file exists', () => {
     for (const f of NEEDS_BUILD) expect(fs.existsSync(path.join(ROOT, f)), f).toBe(true);
+  });
+});
+
+describe('teardown-only errors (teardownOnly)', () => {
+  // The message Playwright gave in a real gate (0.65.0, load ~140), with the tests its worker ran last.
+  const REAL = fs.readFileSync(path.join(ROOT, 'tests/fixtures/playwright-teardown-error.txt'), 'utf8').trim();
+  const lines = (...e: object[]) => e.map((x) => JSON.stringify(x)).join('\n') + '\n';
+
+  test('every test passed and the only errors are teardown timeouts: passes, one FLAKY line per error, naming the last spec', () => {
+    const t = teardownOnly(lines({ error: REAL }, { error: 'Worker teardown timeout of 30000ms exceeded.' }, { end: true, failed: 0 }));
+    expect(t.ok).toBe(true);
+    expect(t.flaky).toEqual([
+      'tests/e2e/claude-versions.spec.ts: worker teardown timeout (Worker teardown timeout of 30000ms exceeded.)',
+      'unknown spec: worker teardown timeout (Worker teardown timeout of 30000ms exceeded.)',
+    ]);
+  });
+
+  test('the "while tearing down" form, a worker fixture\'s teardown timeout, and coloured text count too', () => {
+    for (const e of [
+      'Worker teardown timeout of 90000ms exceeded while tearing down "app".',
+      'Fixture "app" timeout of 90000ms exceeded during teardown.',
+      '\u001b[31mWorker teardown timeout of 30000ms exceeded.\u001b[39m',
+    ]) expect(teardownOnly(lines({ error: e }, { end: true, failed: 0 })).ok, e).toBe(true);
+  });
+
+  test('a test that failed for good fails the step, teardown errors or not', () => {
+    expect(teardownOnly(lines({ error: REAL }, { end: true, failed: 1 }))).toEqual({ ok: false, flaky: [] });
+  });
+
+  test('any other error outside a test fails the step', () => {
+    expect(teardownOnly(lines({ error: REAL }, { error: 'Error: Cannot find module x' }, { end: true, failed: 0 })).ok).toBe(false);
+  });
+
+  test('no errors at all, or no end record (a crash, or not Playwright), fails the step', () => {
+    expect(teardownOnly(lines({ end: true, failed: 0 })).ok).toBe(false);
+    expect(teardownOnly(lines({ error: REAL })).ok).toBe(false);
+    expect(teardownOnly('').ok).toBe(false);
+  });
+
+  test('a real Playwright run: a worker fixture that outlasts the timeout gives a teardown-only report', () => {
+    const dir = scratch();
+    fs.writeFileSync(path.join(dir, 'pw.config.mjs'), 'export default { testDir: ".", outputDir: "./out", timeout: 2000 };\n');
+    fs.writeFileSync(path.join(dir, 'a.spec.mjs'), [
+      "import { test as base } from '@playwright/test';",
+      'const test = base.extend({ slow: [async ({}, use) => { await use(1); await new Promise((r) => setTimeout(r, 6000)); }, { scope: "worker" }] });',
+      "test('passes', async ({ slow }) => {});",
+    ].join('\n'));
+    const report = path.join(dir, 'report');
+    const r = spawnSync('npx', ['playwright', 'test', '--config', path.join(dir, 'pw.config.mjs'), `--reporter=line,${REPORTER}`], { cwd: ROOT, env: { ...process.env, SB_GATE_REPORT_FILE: report }, encoding: 'utf8', timeout: 120_000 });
+    expect(r.status, r.stdout + r.stderr).not.toBe(0); // Playwright itself fails the run
+    const t = teardownOnly(fs.readFileSync(report, 'utf8'));
+    expect(t.ok, fs.readFileSync(report, 'utf8')).toBe(true);
+    expect(t.flaky).toHaveLength(1);
+    expect(t.flaky[0]).toMatch(/a\.spec\.mjs: worker teardown timeout \(Fixture "slow" timeout of 2000ms exceeded during teardown/);
+  });
+
+  test('a real Playwright run with a failing test reports it, so the step fails', () => {
+    const dir = scratch();
+    fs.writeFileSync(path.join(dir, 'pw.config.mjs'), 'export default { testDir: ".", outputDir: "./out" };\n');
+    fs.writeFileSync(path.join(dir, 'a.spec.mjs'), "import { test, expect } from '@playwright/test';\ntest('fails', () => { expect(1).toBe(2); });\ntest('passes', () => {});\n");
+    const report = path.join(dir, 'report');
+    const r = spawnSync('npx', ['playwright', 'test', '--config', path.join(dir, 'pw.config.mjs'), `--reporter=line,${REPORTER}`], { cwd: ROOT, env: { ...process.env, SB_GATE_REPORT_FILE: report }, encoding: 'utf8', timeout: 120_000 });
+    expect(r.status).not.toBe(0);
+    expect(fs.readFileSync(report, 'utf8')).toBe('{"end":true,"failed":1}\n');
+    expect(teardownOnly(fs.readFileSync(report, 'utf8')).ok).toBe(false);
   });
 });
 

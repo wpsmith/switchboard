@@ -126,6 +126,12 @@ tests, the typecheck and the build get none. A pass on the retry counts as a pas
 `.superpowers/last-full-gate-flaky`, beside the record (empty when nothing was flaky). A test that keeps showing
 up there is a real bug to fix, not noise.
 
+An e2e or acceptance step also passes when every test passed (or passed on its retry) and the only errors outside
+any test were teardown timeouts: Electron closing slowly on a loaded Mac after its tests were done ("Worker teardown
+timeout", or a worker fixture's "timeout … during teardown"). Each such error is listed under `FLAKY:` with the spec
+its worker ran last, so a real leak still shows. Any other error outside a test, or any failed test, fails the step.
+Playwright's teardown timeout is the project's test timeout, so the e2e project's is 90 s.
+
 The rule for merges to `main`: run `test:impact` for each merge, and a full run (`test:full`, or a
 `test:impact` that escalated) at least every 5th version and whenever `test:impact` escalates. A full run
 that passes is recorded in `.superpowers/last-full-gate` of the main checkout (git-ignored). `npm run ship`

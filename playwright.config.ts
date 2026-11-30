@@ -15,6 +15,9 @@ export default defineConfig({
       name: 'e2e',
       testMatch: /.*\.spec\.ts/,
       testIgnore: /.*\.accept\.spec\.ts/,
+      // Playwright uses the project timeout for a worker's teardown too, and closing Electron on a loaded Mac took
+      // over the 30 s default ("Worker teardown timeout"). There is no separate setting, so each test gets 90 s too.
+      timeout: 90_000,
       workers: 4,
     },
     {
