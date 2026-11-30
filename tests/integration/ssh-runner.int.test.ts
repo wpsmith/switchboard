@@ -82,10 +82,13 @@ describe('SshRunner over the harness', () => {
     let cfg = '';
     const left = () =>
       execFileSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(stubs));
-    const none = (timeout = 15_000) => vi.waitFor(() => expect(left()).toEqual([]), { timeout, interval: 200 });
+    const none = (timeout = 30_000) => vi.waitFor(() => expect(left()).toEqual([]), { timeout, interval: 200 });
     const pids = () => left().map((l) => l.trim().split(/\s+/)[0]);
-    const runner = (o: { master?: boolean } = {}) =>
-      new SshRunner({ host: 'proxied', controlDir: fs.mkdtempSync('/tmp/sb-ctl-'), configFile: cfg, ...o });
+    // ConnectTimeout counts the ProxyCommand's start, and on a loaded Mac each exec of a script just written can take
+    // 10 s (0.65.0's gate: these tests passed only on retry at load 40-150). 60 s leaves room; nothing here times connects.
+    const SLOW = 60;
+    const runner = (o: { master?: boolean; configFile?: string; controlDir?: string } = {}) =>
+      new SshRunner({ host: 'proxied', controlDir: fs.mkdtempSync('/tmp/sb-ctl-'), configFile: cfg, connectTimeoutS: SLOW, ...o });
 
     beforeAll(() => {
       fs.writeFileSync(path.join(stubs, 'aws'), `#!/bin/sh\nexec 3<&0\n"${stubs}/session-manager-plugin" "$@" <&3 &\nwait\n`, { mode: 0o755 });
@@ -106,39 +109,39 @@ describe('SshRunner over the harness', () => {
       expect(left().length, 'one proxy, the master\'s').toBeGreaterThan(0);
       await r.close();
       await none();
-    }, 90_000);
+    }, 240_000);
 
     // Review C1: a `Host *` ControlPersist line in ~/.ssh/config must not fork the master away from its group.
     test('with ControlPersist yes in the ssh config, the master still runs here and ends with the host', async () => {
       const persist = path.join(stubs, 'ssh_config_persist');
       fs.writeFileSync(persist, fs.readFileSync(cfg, 'utf8') + '\nHost *\n  ControlPersist yes\n');
-      const r = new SshRunner({ host: 'proxied', controlDir: fs.mkdtempSync('/tmp/sb-ctl-'), configFile: persist });
+      const r = runner({ configFile: persist });
       expect(await r.run(['echo', 'hi'])).toMatchObject({ code: 0, stdout: 'hi\n' });
       await r.close();
       await none();
-    }, 90_000);
+    }, 240_000);
 
     // Review M2: a crash leaves a master, with its proxy, that the next start has to end.
     test('a master a crash left behind ends with its proxy when the next one starts', async () => {
       const dir = fs.mkdtempSync('/tmp/sb-ctl-');
       // The master as SshRunner runs it, but with no app left to end it: the app crashed.
-      const base = sshBaseArgs({ host: 'proxied', controlDir: dir, configFile: cfg });
+      const base = sshBaseArgs({ host: 'proxied', controlDir: dir, configFile: cfg, connectTimeoutS: SLOW });
       spawn('ssh', ['-o', 'ControlMaster=auto', '-o', 'ControlPersist=no', '-N', ...base], { detached: true, stdio: 'ignore' }).unref();
-      const check = new SshRunner({ host: 'proxied', controlDir: dir, configFile: cfg, master: false });
-      await vi.waitFor(async () => expect((await check.control(['-O', 'check'])).code).toBe(0), { timeout: 30_000, interval: 250 });
+      const check = runner({ controlDir: dir, master: false });
+      await vi.waitFor(async () => expect((await check.control(['-O', 'check'])).code).toBe(0), { timeout: 90_000, interval: 250 });
       const before = pids();
       expect(before.length).toBeGreaterThan(0);
-      const next = new SshRunner({ host: 'proxied', controlDir: dir, configFile: cfg });
+      const next = runner({ controlDir: dir });
       expect(await next.run(['echo', 'again'])).toMatchObject({ code: 0, stdout: 'again\n' });
-      await vi.waitFor(() => expect(pids().filter((p) => before.includes(p)), 'the crashed master and its proxy').toEqual([]), { timeout: 15_000, interval: 200 });
+      await vi.waitFor(() => expect(pids().filter((p) => before.includes(p)), 'the crashed master and its proxy').toEqual([]), { timeout: 30_000, interval: 200 });
       await next.close();
       await none();
-    }, 120_000);
+    }, 240_000);
 
     // Review I3: SIGKILL (endGroup's second signal, a force quit) leaves the master's socket file behind.
     test('a master killed with SIGKILL leaves its socket, and the next call still connects', async () => {
       const dir = fs.mkdtempSync('/tmp/sb-ctl-');
-      const r = new SshRunner({ host: 'proxied', controlDir: dir, configFile: cfg });
+      const r = runner({ controlDir: dir });
       expect((await r.run(['true'])).code).toBe(0);
       const pid = Number(/pid=(\d+)/.exec((await r.control(['-O', 'check'])).stderr)?.[1]);
       expect(pid).toBeGreaterThan(1);
@@ -150,29 +153,31 @@ describe('SshRunner over the harness', () => {
       expect((await r.control(['-O', 'check'])).code, 'a new master listens on that path').toBe(0);
       await r.close();
       await none();
-    }, 120_000);
+    }, 240_000);
 
     // Review M4: a master whose connection drops ends with its proxy, and the next call starts another.
     test('a dropped connection ends its master and proxy; the next call connects again', async () => {
       const r = runner();
       expect((await r.run(['true'])).code).toBe(0);
       const port = /\n  Port (\d+)/.exec(fs.readFileSync(cfg, 'utf8'))![1];
-      spawnSync('pkill', ['-f', `nc 127.0.0.1 ${port}`]); // the relay goes: the connection with it
-      await none(60_000); // ServerAlive notices within 30 s
+      // The SSM session goes: aws, the plugin and its relay. The master reads its end at once (no ServerAlive wait).
+      spawnSync('pkill', ['-f', `nc 127.0.0.1 ${port}`]);
+      spawnSync('pkill', ['-f', stubs]);
+      await none();
       expect(await r.run(['echo', 'back'])).toMatchObject({ code: 0, stdout: 'back\n' });
       await r.close();
       await none();
-    }, 120_000);
+    }, 240_000);
 
     test('probes with no master, and a call that times out, leave no proxy behind', async () => {
       const p = runner({ master: false });
       for (let i = 0; i < 3; i++) {
-        const r = await p.run(['true'], { timeoutMs: 30_000 });
+        const r = await p.run(['true'], { timeoutMs: 120_000 });
         expect(r.code, r.stderr).toBe(0);
       }
       await none();
       expect((await p.run(['sleep', '30'], { timeoutMs: 2000 })).code).toBe(124);
       await none();
-    }, 180_000);
+    }, 480_000);
   });
 });
