@@ -3,9 +3,9 @@
 // The claude.* and settings/keybindings JSON commands are commands/claude.ts's; view.* and home.* are home.ts's.
 import type { ArgSpec, RunCommand } from '../../shared/commands';
 import type { CoreApi } from '../../shared/ipc';
-import type { LaunchForm, SendResult } from '../../shared/types';
+import type { LaunchForm, SendResult, Session } from '../../shared/types';
 import { finalSlug } from '../exec/quote';
-import { TIMEOUT_MS, type Command, type CommandRegistry } from './registry';
+import { TIMEOUT_MS, UsageError, type Command, type CommandRegistry } from './registry';
 
 export interface BuiltinDeps {
   /** Opens the main window if it's closed, and brings it forward. */
@@ -30,6 +30,19 @@ const waitMs = (a: Record<string, unknown>): number => {
   const s = Number(a.timeout);
   return Math.min(Number.isFinite(s) && s > 0 ? s : WAIT_S, WAIT_MAX_S) * 1000;
 };
+/**
+ * `switchboard status <agent>` (ask-for-status spec 5.9): the agent named exactly, then by id, then the one whose name
+ * starts with it. Trashed agents don't count. None, or several: a usage error naming the candidates.
+ */
+function agentNamed(sessions: Session[], q: string): string {
+  const live = sessions.filter((s) => s.trashedAt == null);
+  const names = (ss: Session[]) => ss.map((s) => s.name).sort().join(', ');
+  for (const hit of [live.filter((s) => s.name === q), live.filter((s) => s.id === q), live.filter((s) => s.name.startsWith(q))]) {
+    if (hit.length === 1) return hit[0]!.id;
+    if (hit.length > 1) throw new UsageError(`Several agents match ${q}: ${names(hit)}.`);
+  }
+  throw new UsageError(`There's no agent ${q}.${live.length ? ` Agents: ${names(live)}.` : ''}`);
+}
 const ASK: ArgSpec = { name: 'askId', type: 'string', required: true, description: 'The ask' };
 
 export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: BuiltinDeps): void {
@@ -83,8 +96,9 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
 
   // Ask for status (ask-for-status spec 5.2, 5.9): the result says whether it typed, or what it showed instead and why.
   cmd({
-    id: 'agent.askStatus', title: 'Agent: Ask for Status', category: 'Agent', when: 'agentOpen', capability: 'agents.send',
+    id: 'agent.askStatus', title: 'Agent: Ask for Status', category: 'Agent', when: 'agentOpen', capability: 'agents.send', cli: 'status',
     args: [
+      { name: 'agent', type: 'string', positional: true, description: 'The agent by name or id, or the start of its name' },
       ID,
       { name: 'fresh', type: 'boolean', description: 'Ask even when it would show the last update instead (Ask anyway)' },
       { name: 'wait', type: 'boolean', description: 'After asking, wait for the reply' },
@@ -92,7 +106,9 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
     ],
     timeoutMs: (a) => (a.wait === true ? waitMs(a) + 10_000 : TIMEOUT_MS),
     run: async (a) => {
-      const r = await api.askStatus(need(a.id, 'an agent with --id'), { fresh: a.fresh === true, ...(a.wait === true && { waitMs: waitMs(a) }) });
+      const q = str(a.agent), id = q ? agentNamed((await snap()).sessions, q) : str(a.id);
+      if (!id) throw new UsageError('Name an agent: switchboard status <agent>.');
+      const r = await api.askStatus(id, { fresh: a.fresh === true, ...(a.wait === true && { waitMs: waitMs(a) }) });
       return 'held' in r ? fail(r.detail) : r;
     }
   });

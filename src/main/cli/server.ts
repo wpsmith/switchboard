@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import { createServer, type Socket } from 'node:net';
 import { parseArgv } from '../../cli/argv';
-import { formatResult } from '../../cli/format';
+import { formatReply } from '../../cli/format';
 import type { CommandInfo } from '../../shared/commands';
 import type { Settings } from '../../shared/types';
 import type { CommandRegistry } from '../commands/registry';
@@ -78,7 +78,9 @@ export function cliHandler(reg: CommandRegistry, settings: () => Promise<Setting
     if (p.kind === 'usage') return { exit: 2, stdout: '', stderr: `${p.message}\n` };
     const warn = p.warning ? `${p.warning}\n` : '';
     const r = await reg.execute(p.id, p.args, { kind: 'cli' }, s);
-    return r.ok ? { exit: 0, stdout: formatResult(p.id, r.value, p.json), stderr: warn } : { exit: 1, stdout: '', stderr: `${warn}${r.error}\n` };
+    if (!r.ok) return { exit: r.usage ? 2 : 1, stdout: '', stderr: `${warn}${r.error}\n` };
+    const out = formatReply(p.id, r.value, p.json);
+    return { ...out, stderr: warn + out.stderr };
   };
 }
 
@@ -96,7 +98,8 @@ export function helpText(cmds: CommandInfo[], aliases: Record<string, string>): 
     '  switchboard <name> [args]   Run a short name\n',
     "  switchboard --command <id> [--arg value] [--json-args '<json>'] [--json]\n",
     '  switchboard --version\n',
-    'Add --json to print a result as JSON.\n\n',
+    'Add --json to print a result as JSON.\n',
+    'status --wait returns at once when it shows an update instead, as when its prompt is waiting to be typed ("Waiting to ask").\n\n',
     'Short names:\n',
     ...named,
     ...(mine.length ? ['\nYour aliases (cli.aliases):\n', ...mine] : [])
