@@ -92,7 +92,8 @@ monaco.languages.registerCompletionItemProvider('json', {
 /** An LSP diagnostic, as the JSON worker's doValidation returns it (severity 1 is an error). */
 interface Diagnostic { range: { start: { line: number; character: number } }; message: string; severity?: number }
 
-const CHECK_MS = 3000;
+/** A backstop only: a worker that died never answers either. A stopped one is seen at once (check). */
+const CHECK_MS = 30_000;
 
 const toMarker = (m: monaco.editor.IMarker): Marker => ({
   line: m.startLineNumber, column: m.startColumn, message: m.message,
@@ -173,16 +174,23 @@ export async function createJsonEditor(host: HTMLElement, o: { onSave(): void })
     async check() {
       if (!model) return [];
       const uri = model.uri;
+      // Monaco never answers a request whose worker was stopped, which any open() or options change does: give up
+      // then. A busy Mac's slow answer is waited for; a fixed few seconds said "didn't answer" to a worker still booting.
+      let t: ReturnType<typeof setTimeout> | undefined, sub: { dispose(): void } | undefined;
+      const stopped = new Promise<never>((_, no) => {
+        sub = jsonDefaults.onDidChange(() => no(new Error('The JSON worker was stopped')));
+        t = setTimeout(() => no(new Error('The JSON worker timed out')), CHECK_MS);
+      });
       const ask = (async () => {
         const worker = (await (await jsonWorker())(uri)) as unknown as { doValidation(uri: string): Promise<Diagnostic[]> };
         return (await worker.doValidation(uri.toString())).map((d): Marker => ({
           line: d.range.start.line + 1, column: d.range.start.character + 1, message: d.message, severity: d.severity === 1 ? 'error' : 'warning'
         }));
       })();
-      // Monaco never answers a request whose worker was stopped (any open() or options change stops it).
-      let t: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<never>((_, no) => (t = setTimeout(() => no(new Error('The JSON worker timed out')), CHECK_MS)));
-      return Promise.race([ask, late]).finally(() => clearTimeout(t));
+      return Promise.race([ask, stopped]).finally(() => {
+        clearTimeout(t);
+        sub?.dispose();
+      });
     },
     onChange: (cb) => void changes.push(cb),
     onMarkers(cb) {
