@@ -12,6 +12,8 @@ reviews open in a tab next to the session that made them.
 
 ## Installing
 
+New to this? [docs/INSTALL.md](docs/INSTALL.md) walks through it step by step, from download to uninstall.
+
 1. Download `Switchboard-<version>-arm64.dmg` from the latest release in this repo (Apple silicon Macs).
 2. Open the DMG and drag Switchboard onto the Applications link.
 
