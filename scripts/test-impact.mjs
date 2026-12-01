@@ -166,6 +166,19 @@ export function teardownOnly(report) {
   return { ok: true, flaky };
 }
 
+// Whether a full pass in the checkout at `cwd` may be recorded: only one of main's own history, a commit on main's
+// first-parent line (not a branch's, even one merged since), tested with no uncommitted changes outside docs/. The
+// record lands in the main checkout whichever worktree ran, so a branch's pass must not count as main's.
+export function recordable(cwd) {
+  const g = (...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+  const head = g('rev-parse', 'HEAD');
+  let line;
+  try { line = g('rev-list', '--first-parent', 'main').split('\n'); } catch { return { ok: false, why: 'there is no main branch' }; }
+  if (!line.includes(head)) return { ok: false, why: `HEAD ${head.slice(0, 7)} is not on main's own history (a branch's run counts only once it is main)` };
+  if (g('status', '--porcelain', '--untracked-files=no', '--', '.', ':(exclude)docs/')) return { ok: false, why: 'the tree has uncommitted changes, so the run tested something that is not a commit' };
+  return { ok: true, head };
+}
+
 // Writes the record ship.sh checks and, beside it, the flaky list of the same run (empty when none was).
 export function recordFullGate(dir, version, sha, flaky, now = new Date()) {
   fs.mkdirSync(dir, { recursive: true });
@@ -234,9 +247,14 @@ async function main(argv) {
   if (failed) { console.error(`test-impact: ${failed.name} failed`); return failed.code; }
   if (p.full) {
     const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-    const main = path.dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir')[0]);
-    const file = recordFullGate(path.join(main, '.superpowers'), version, git('rev-parse', '--short', 'HEAD')[0], flaky);
-    console.log(`test-impact: recorded a full pass at ${version} in ${file}${flaky.length ? ' (flaky list beside it)' : ''}`);
+    const r = recordable(ROOT);
+    if (r.ok) {
+      const main = path.dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir')[0]);
+      const file = recordFullGate(path.join(main, '.superpowers'), version, r.head, flaky);
+      console.log(`test-impact: recorded a full pass at ${version} (${r.head.slice(0, 7)}) in ${file}${flaky.length ? ' (flaky list beside it)' : ''}`);
+    } else {
+      console.log(`test-impact: a full pass, but not recorded for ship: ${r.why}`);
+    }
   }
   console.log(`test-impact: passed${flaky.length ? ', with flaky tests (above)' : ''}`);
   return 0;

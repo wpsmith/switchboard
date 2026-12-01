@@ -32,14 +32,14 @@ function repo(): string {
   fs.copyFileSync(path.join(path.dirname(SCRIPT), 'personal-names.mjs'), path.join(dir, 'scripts/personal-names.mjs'));
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'switchboard', repository: { url: 'https://github.com/someone/switchboard.git' }, version: '0.1.0' }));
   fs.writeFileSync(path.join(dir, '.gitignore'), 'dist/\n.superpowers/\n');
-  // ship.sh refuses without a recent full test run (tests/unit/ship.test.ts covers that).
-  fs.mkdirSync(path.join(dir, '.superpowers'));
-  fs.writeFileSync(path.join(dir, '.superpowers/last-full-gate'), '0.1.0 abc1234 2026-11-23T00:00:00Z\n');
   const git = (...a: string[]) => spawnSync('git', a, { cwd: dir, env: { ...process.env, ...GIT_ENV } });
   git('init', '-q', '-b', 'main');
   git('add', '.');
   git('commit', '-q', '-m', 'init');
   git('commit', '-q', '--allow-empty', '-m', 'feat(home): a Focus view');
+  // ship.sh refuses without a recent full test run on main's own line (tests/unit/ship.test.ts covers that).
+  fs.mkdirSync(path.join(dir, '.superpowers'));
+  fs.writeFileSync(path.join(dir, '.superpowers/last-full-gate'), `0.1.0 ${git('rev-parse', 'HEAD').stdout.toString().trim()} 2026-11-23T00:00:00Z\n`);
   return dir;
 }
 

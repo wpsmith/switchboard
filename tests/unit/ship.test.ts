@@ -41,11 +41,13 @@ function repo(branch = 'main'): string {
   return dir;
 }
 
-// test:impact records a passing full run here (the real checkout git-ignores .superpowers/); ship.sh refuses without one.
-function record(dir: string, version: string) {
-  fs.appendFileSync(path.join(dir, '.git/info/exclude'), '.superpowers/\n');
+// test:impact records a passing full run here (the real checkout git-ignores .superpowers/); ship.sh refuses without one,
+// and counts it only when its commit (HEAD unless given) is on main's own first-parent line.
+function record(dir: string, version: string, sha = git(dir, 'rev-parse', 'HEAD').stdout.trim()) {
+  const exclude = path.join(dir, '.git/info/exclude');
+  if (!fs.readFileSync(exclude, 'utf8').includes('.superpowers/')) fs.appendFileSync(exclude, '.superpowers/\n');
   fs.mkdirSync(path.join(dir, '.superpowers'), { recursive: true });
-  fs.writeFileSync(path.join(dir, '.superpowers/last-full-gate'), `${version} abc1234 2026-11-23T00:00:00Z\n`);
+  fs.writeFileSync(path.join(dir, '.superpowers/last-full-gate'), `${version} ${sha} 2026-11-23T00:00:00Z\n`);
 }
 
 function ship(dir: string, args: string[]) {
@@ -220,6 +222,39 @@ describe('ship.sh full test gate', () => {
     expect(strict.code).not.toBe(0);
     expect(strict.err).toMatch(/last full test run was at 0\.1\.0, more than 5 versions before 0\.7\.0/);
     expect(ship(dir, ['--dry-run', '--require-full-every', '6']).code).toBe(0);
+  });
+
+  test("a branch's full pass (its commit is not on main) refuses, even within N versions", () => {
+    const dir = repo();
+    git(dir, 'checkout', '-q', '-b', 'feature');
+    git(dir, 'commit', '-q', '--allow-empty', '-m', 'feature work');
+    const branchSha = git(dir, 'rev-parse', 'HEAD').stdout.trim();
+    git(dir, 'checkout', '-q', 'main');
+    record(dir, '0.1.0', branchSha);
+    const r = ship(dir, ['--dry-run']);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(new RegExp(`recorded full test run \\(0\\.1\\.0 at ${branchSha}\\) is not on main's own history`));
+    expect(r.out).not.toMatch(/npm version/);
+  });
+
+  test("a merged branch's pass still refuses: only main's first-parent line counts", () => {
+    const dir = repo();
+    git(dir, 'checkout', '-q', '-b', 'feature');
+    git(dir, 'commit', '-q', '--allow-empty', '-m', 'feature work');
+    const branchSha = git(dir, 'rev-parse', 'HEAD').stdout.trim();
+    git(dir, 'checkout', '-q', 'main');
+    git(dir, 'commit', '-q', '--allow-empty', '-m', 'main moves on');
+    git(dir, 'merge', '-q', '--no-ff', '--no-edit', 'feature');
+    record(dir, '0.1.0', branchSha);
+    expect(ship(dir, ['--dry-run']).err).toMatch(/is not on main's own history/);
+    record(dir, '0.1.0', git(dir, 'rev-parse', 'HEAD~1').stdout.trim()); // main's commit before the merge counts
+    expect(ship(dir, ['--dry-run']).code).toBe(0);
+  });
+
+  test('a record whose commit is unknown refuses', () => {
+    const dir = repo();
+    record(dir, '0.1.0', 'abc1234');
+    expect(ship(dir, ['--dry-run']).err).toMatch(/recorded full test run \(0\.1\.0 at \?\) is not on main's own history/);
   });
 
   test('--require-full-every needs a number', () => {

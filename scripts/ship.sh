@@ -277,11 +277,15 @@ fi
 # escalated test:impact) records "<version> <sha> <time>" in .superpowers/last-full-gate of the main checkout.
 # Refuses when $1 is more than $full_every minor versions past that record, or there is none.
 full_gate_check() {
-  local file last msg
+  local file last at msg
   file="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.superpowers/last-full-gate"
   last=$(cut -d' ' -f1 "$file" 2>/dev/null || true)
+  at=$(cut -d' ' -f2 "$file" 2>/dev/null || true)
   if [ -z "$last" ]; then
     msg="no full test run is recorded in $file"
+  elif ! at=$(git rev-parse -q --verify "${at:-none}^{commit}") || ! git rev-list --first-parent HEAD | grep -x "$at" >/dev/null; then
+    # The record lands in the main checkout whichever worktree ran; only a run on main's own line counts.
+    msg="the recorded full test run ($last at ${at:-?}) is not on main's own history"
   else
     local major minor lmajor lminor
     IFS=. read -r major minor _ <<<"$1"
