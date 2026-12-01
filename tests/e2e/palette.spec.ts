@@ -56,6 +56,7 @@ test('the palette lists only commands whose when holds, and Escape closes it, gi
   await f.window.locator('.side [data-saved], .side .grp').first().focus();
   const before = await f.window.evaluate(() => document.activeElement?.outerHTML);
   await f.window.keyboard.press('Meta+Shift+P');
+  await expect(field()).toBeFocused();
   await f.window.keyboard.type('undo remove');
   await expect(palette().locator('.none')).toHaveText('No matching commands'); // nothing to undo
   await f.window.keyboard.press('Escape');
@@ -80,6 +81,7 @@ test('⌘P lists agents; typing part of a name filters them, and Enter opens the
 
 test('quick open matches folders too, and > switches to commands', async () => {
   await f.window.keyboard.press('Meta+P');
+  await expect(field()).toBeFocused();
   await f.window.keyboard.type('security');
   await expect(rows()).toHaveCount(1);
   await expect(rows().first()).toContainText('claymore-b8');
@@ -88,6 +90,47 @@ test('quick open matches folders too, and > switches to commands', async () => {
   await expect(rows().filter({ hasText: 'App: Show All Commands' })).toHaveCount(1);
   await f.window.keyboard.type('keyboard');
   await expect(rows().first()).toContainText('Settings: Open Keyboard Shortcuts');
+});
+
+/**
+ * Holds main's answers to executeCommand and listCommands until the returned release(), as a busy Mac's main
+ * process does. executeCommand then does what the registry does with a renderer command: sends it back.
+ */
+async function holdMain(): Promise<() => Promise<void>> {
+  const cmds = await f.window.evaluate(() => (window as unknown as { inbox: { listCommands(): Promise<unknown[]> } }).inbox.listCommands());
+  await f.app.evaluate(({ ipcMain, BrowserWindow }, cmds) => {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    (globalThis as unknown as { __release(): void }).__release = open;
+    for (const ch of ['inbox:listCommands', 'inbox:executeCommand']) ipcMain.removeHandler(ch);
+    ipcMain.handle('inbox:listCommands', () => gate.then(() => cmds));
+    ipcMain.handle('inbox:executeCommand', (_e, id: string, args: unknown) => gate.then(() => {
+      BrowserWindow.getAllWindows()[0]!.webContents.send('inbox:runCommand', { id, args });
+      return { ok: true };
+    }));
+  }, cmds);
+  return () => f.app.evaluate(() => (globalThis as unknown as { __release(): void }).__release());
+}
+
+test('keys typed straight after ⌘P or ⌘⇧P land in the field while main is slow to answer', async () => {
+  let release = await holdMain();
+  await f.window.keyboard.press('Meta+P');
+  await f.window.keyboard.type('security');
+  await release();
+  await expect(field()).toHaveValue('security');
+  await expect(rows()).toHaveCount(1);
+  await expect(rows().first()).toContainText('claymore-b8');
+  await f.window.keyboard.press('Escape');
+
+  release = await holdMain();
+  await f.window.keyboard.press('Meta+Shift+P');
+  await f.window.keyboard.type('open keyboard shortcuts');
+  await expect(field()).toHaveValue('>open keyboard shortcuts');
+  await expect(rows()).toHaveCount(0); // no commands yet, and no "No matching commands" either
+  await expect(palette().locator('.none')).toHaveCount(0);
+  await f.window.keyboard.press('Enter'); // before they arrive: it runs the top row once they do
+  await release();
+  await expect(f.window.locator('dialog.smodal .head .name')).toHaveText('Keyboard Shortcuts');
 });
 
 test('agents.openFolder with several matches opens quick open on just those', async () => {
@@ -106,6 +149,7 @@ test('agents.openFolder with several matches opens quick open on just those', as
 test('the 5 most recently run commands come first, newest first', async () => {
   const run = async (q: string, title: string) => {
     await f.window.keyboard.press('Meta+Shift+P');
+    await expect(field()).toBeFocused();
     await f.window.keyboard.type(q);
     await expect(rows().first()).toContainText(title);
     await f.window.keyboard.press('Enter');
@@ -114,8 +158,7 @@ test('the 5 most recently run commands come first, newest first', async () => {
   const titles = ['Asks: Next Waiting', 'Asks: Previous Waiting', 'App: Toggle Sounds', 'App: Check for Updates', 'App: Show Switchboard', 'Settings: Open Keyboard Shortcuts'];
   for (const t of titles) await run(t.toLowerCase(), t);
   await f.window.keyboard.press('Meta+Shift+P');
-  const firstFive = await rows().locator('.ttl').evaluateAll((els) => els.slice(0, 5).map((e) => e.textContent));
-  expect(firstFive).toEqual(titles.slice(1).reverse());
+  await expect.poll(() => rows().locator('.ttl').evaluateAll((els) => els.slice(0, 5).map((e) => e.textContent))).toEqual(titles.slice(1).reverse());
   await expect(rows().nth(4).locator('.tag')).toHaveText('recently used');
   await expect(rows().nth(5).locator('.tag')).toHaveCount(0);
 });
@@ -202,6 +245,7 @@ test('the default keys run their commands: ⌘N, ⌘, and ⌘⇧M', async () => 
 
 test('Open Keyboard Shortcuts: click a row, press ⌘⇧L, and it is added to keybindings.json', async () => {
   await f.window.keyboard.press('Meta+Shift+P');
+  await expect(field()).toBeFocused();
   await f.window.keyboard.type('open keyboard shortcuts');
   await f.window.keyboard.press('Enter');
   await expect(f.window.locator('dialog.smodal .head .name')).toHaveText('Keyboard Shortcuts');
@@ -326,6 +370,7 @@ test('quick open placeholder mentions %', async () => {
 
 test('quick open no-match mentions %', async () => {
   await f.window.keyboard.press('Meta+P');
+  await expect(field()).toBeFocused();
   await f.window.keyboard.type('xyznonexistent');
   await expect(palette().locator('.none')).toHaveText('No matching agents. Type % to search messages, > for commands.');
 });

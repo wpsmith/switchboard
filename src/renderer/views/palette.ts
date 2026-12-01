@@ -6,7 +6,7 @@ import type { Keybinding, Snapshot } from '../../shared/types';
 import { evalWhen } from '../../shared/when';
 import { esc, hhmm } from '../format';
 import { refresh, snapshot } from '../router';
-import { context, execute } from '../commands';
+import { context, execute, runRendererCommand } from '../commands';
 import { fuzzyScore } from '../fuzzy';
 import { effective, formatKey, keyOf, resolveKey } from '../keys';
 import { agentOrder } from './trash';
@@ -63,7 +63,11 @@ document.addEventListener('keydown', (e) => {
   chord = [];
   if (!r && !inChord) return;
   e.preventDefault(); // a chord's second key never types
-  if (r) void execute(r.command, argsOf(r.args));
+  if (!r) return;
+  // ⌘P and ⌘⇧P open the field here, not through main (all main does with a ui caller's renderer command is send it
+  // back): keys typed straight after them land in it, where a busy main's round trip lost them.
+  if (r.command === 'app.quickOpen' || r.command === 'app.showCommands') runRendererCommand(r.command, argsOf(r.args));
+  else void execute(r.command, argsOf(r.args));
 });
 
 // --- the overlay ---
@@ -96,7 +100,8 @@ let pal: {
   list: HTMLElement;
   items: Item[];
   sel: number;
-  cmds: CommandInfo[];
+  cmds?: CommandInfo[]; // undefined until listCommands answers
+  enter?: boolean; // Enter pressed in ">" mode before they did: it runs the top row once they do
   ids?: string[];
   back: Element | null;
   searchUnsubscribe?: () => void;
@@ -117,7 +122,7 @@ function close(restore = true): void {
 function commandItems(q: string): Item[] {
   const rec = recent();
   const rank = (id: string) => (rec.includes(id) ? rec.indexOf(id) : RECENT_MAX);
-  return pal!.cmds
+  return (pal!.cmds ?? [])
     .map((c) => ({ c, label: labelOf(c), score: fuzzyScore(q, labelOf(c)) }))
     .filter((x) => x.score !== null)
     // Opened, the 5 most recent come first (spec 5.2); once typing, the best match does, recent ones breaking ties.
@@ -220,6 +225,7 @@ function paint(): void {
     ? !q ? `<div class="none">${TIPS.map(esc).join('<br>')}</div>`
       : st.results ? `<div class="none">${esc(`No matches for “${st.query}”`)}</div>`
       : '' // the first results are on their way
+    : commands && !pal.cmds ? '' // the commands are on their way
     : `<div class="none">${commands ? 'No matching commands'
       : pal.ids ? 'No matching agents in that folder'
       : 'No matching agents. Type % to search messages, &gt; for commands.'}</div>`;
@@ -257,8 +263,7 @@ export async function openPalette(text: string, ids?: string[]): Promise<void> {
   const back = pal?.back ?? document.activeElement;
   close(false);
   const ctx = context(); // before the overlay's field takes focus
-  const cmds = (await window.inbox.listCommands()).filter((c) => !c.args?.some((a) => a.required) && evalWhen(c.when, ctx));
-  close(false); // a second open while this one waited
+  const fetched = window.inbox.listCommands();
 
   const wrap = document.createElement('div');
   wrap.className = 'pal-wrap';
@@ -275,7 +280,7 @@ export async function openPalette(text: string, ids?: string[]): Promise<void> {
     select(Math.min(sel, Math.max(pal.items.length - 1, 0)));
   });
 
-  pal = { wrap, input, list, items: [], sel: 0, cmds, ids, back, searchUnsubscribe };
+  pal = { wrap, input, list, items: [], sel: 0, ids, back, searchUnsubscribe };
   input.value = text;
   input.addEventListener('input', () => {
     typeSearch();
@@ -293,7 +298,10 @@ export async function openPalette(text: string, ids?: string[]): Promise<void> {
       close();
       void execute('search.openView', { query: getState().query });
     }
-    else if (k === 'enter') runSelected();
+    else if (k === 'enter') {
+      if (pal && !pal.cmds && pal.input.value.startsWith('>')) pal.enter = true;
+      else runSelected();
+    }
     else if (k === 'tab' || k === 'shift+tab') {} // focus stays in the field
     else return;
     e.preventDefault();
@@ -311,4 +319,12 @@ export async function openPalette(text: string, ids?: string[]): Promise<void> {
   paint();
   input.focus();
   input.setSelectionRange(input.value.length, input.value.length);
+
+  // The commands come after the field is up: keys typed meanwhile land in it, and what it holds then draws the list.
+  const mine = pal, cmds = (await fetched).filter((c) => !c.args?.some((a) => a.required) && evalWhen(c.when, ctx));
+  if (pal !== mine) return; // closed, or a second open replaced it
+  mine.cmds = cmds;
+  if (!mine.input.value.startsWith('>')) return;
+  paint();
+  if (mine.enter) runSelected();
 }
