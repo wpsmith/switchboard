@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.79.0] - 2026-12-01
+
+### Changed
+
+- A step-by-step install guide for Mac users, linked from the README
+
 ## [0.78.0] - 2026-12-01
 
 Maintenance only: no changes to the app.
