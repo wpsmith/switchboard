@@ -317,6 +317,7 @@ export async function launchAccept(opts: { remote?: boolean; seedProjects?: Seed
     app = await electron.launch({ args: ['-r', trayHook, path.join(REPO, 'out/main/index.js')], cwd: REPO, env });
     acc.window = await app.firstWindow();
     await acc.window.waitForLoadState('domcontentloaded');
+    await acc.window.locator('html[data-keys-ready]').waitFor({ state: 'attached' }); // the first shortcut mustn't race the bindings
   };
 
   const acc: Accept = {

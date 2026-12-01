@@ -36,8 +36,9 @@ test('the header icon asks, the reply is marked', async () => {
   await expect(row).toBeVisible({ timeout: 10_000 });
   await row.click();
 
-  // Click the ask icon
+  // Wait for thread to open, then click the ask icon
   const askIcon = acc.window.locator('.head .aski');
+  await askIcon.waitFor({ state: 'visible', timeout: 5000 });
   await askIcon.click();
 
   // Check for receipt
@@ -78,8 +79,9 @@ test('asking again within 5 minutes shows the update', async () => {
   await expect(row).toBeVisible({ timeout: 10_000 });
   await row.click();
 
-  // First ask
+  // Wait for thread to open, then first ask
   const askIcon = acc.window.locator('.head .aski');
+  await askIcon.waitFor({ state: 'visible', timeout: 5000 });
   await askIcon.click();
 
   await expect(acc.window.locator('.receipt', { hasText: 'Asked for status at' })).toBeVisible({ timeout: RECEIPT_MS });
@@ -121,6 +123,10 @@ test('⇧⌘U does the same as the icon', async () => {
   const row = acc.window.locator('.side').getByText('claymore-b8', { exact: true }).first();
   await expect(row).toBeVisible({ timeout: 10_000 });
   await row.click();
+
+  // Wait for thread to open (agentOpen context must be true for the binding)
+  const askIcon = acc.window.locator('.head .aski');
+  await askIcon.waitFor({ state: 'visible', timeout: 5000 });
 
   // Press ⇧⌘U
   await acc.window.keyboard.press('Meta+Shift+U');
