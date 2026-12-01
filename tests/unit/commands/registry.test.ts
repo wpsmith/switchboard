@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CommandRegistry } from '../../../src/main/commands/registry';
+import { CommandRegistry, UsageError } from '../../../src/main/commands/registry';
 import { DEFAULT_SETTINGS } from '../../../src/shared/defaults';
 
 const SEND_ON = { ...DEFAULT_SETTINGS, cli: { ...DEFAULT_SETTINGS.cli, allowSend: true } };
@@ -21,6 +21,14 @@ describe('CommandRegistry', () => {
     expect(run).not.toHaveBeenCalled();
     expect(await reg.execute('agent.send', { text: 'hi' }, { kind: 'cli' }, SEND_ON)).toEqual({ ok: true, value: 'typed' });
     expect(run).toHaveBeenCalledWith({ text: 'hi' });
+  });
+
+  it('marks a UsageError thrown by a handler as usage, so the terminal exits 2', async () => {
+    const reg = new CommandRegistry(() => {});
+    reg.register({ id: 'x.usage', title: 'X: Usage', category: 'X', runsIn: 'main', run: async () => { throw new UsageError('Name one.'); } });
+    reg.register({ id: 'x.fail', title: 'X: Fail', category: 'X', runsIn: 'main', run: async () => { throw new Error('Broke.'); } });
+    expect(await reg.execute('x.usage', {}, { kind: 'cli' }, DEFAULT_SETTINGS)).toEqual({ ok: false, usage: true, error: 'Name one.' });
+    expect(await reg.execute('x.fail', {}, { kind: 'cli' }, DEFAULT_SETTINGS)).toEqual({ ok: false, error: 'Broke.' });
   });
 
   it('lets the CLI run asks.answer commands', async () => {

@@ -16,8 +16,8 @@ const ago = (m: number) => NOW - m * MIN;
 const DOCS_UPDATE = 'Two of the five pages are **written**; the API page is next.';
 
 /** `askHeld`: FakeCore holds those agents' sends; `askDelayMs`: each ask takes that long; `queued`: claymore-b8's status
- * prompt waits in auto-resend; `noFacts`: no agent has a status update or a pending ask. */
-type Opts = { askHeld?: Record<string, SendResult>; askDelayMs?: number; queued?: boolean; noFacts?: boolean };
+ * prompt waits in auto-resend; `noFacts`: no agent has a status update or a pending ask; `reuse`: status.reuseWithinMin. */
+type Opts = { askHeld?: Record<string, SendResult>; askDelayMs?: number; queued?: boolean; noFacts?: boolean; reuse?: number };
 
 function fixture(o: Opts = {}) {
   const machines: Machine[] = [
@@ -61,7 +61,9 @@ function fixture(o: Opts = {}) {
   const resends: Resend[] = o.queued
     ? [{ id: 'rs-1', sessionId: 'claymore-b8', text: DEFAULT_STATUS_PROMPT, tries: 0, of: 3, state: 'waiting', detail: "Claude's input box isn't showing", status: true }]
     : [];
-  const settings = { ...DEFAULT_SETTINGS, hooksOffered: true, homeSeenAt: ago(60) } as Settings;
+  const settings = {
+    ...DEFAULT_SETTINGS, hooksOffered: true, homeSeenAt: ago(60), ...(o.reuse !== undefined && { status: { ...DEFAULT_SETTINGS.status, reuseWithinMin: o.reuse } })
+  } as Settings;
   const snap = {
     version: '0.0.0-test', machines, sessions, asks: [ask('a-text', 'legacy-81', 'text'), ask('a-perm', 'ingest-4c', 'permission')],
     todos: [], reviews: [], settings, classifierStatus: 'model', configProblems: [], statusFacts, resends, threads, feed, now: NOW,
@@ -301,6 +303,7 @@ test('an agent whose prompt waits in auto-resend is listed unticked, and not ask
   const waiting = waitingToAsk({ tries: 0, of: 3 });
   await expect(box('claymore-b8')).not.toBeChecked();
   await expect(group(confirmDlg(), 'Will be asked').locator('.row', { hasText: 'claymore-b8' })).toContainText(waiting);
+  await expect(group(confirmDlg(), 'Will be asked').getByText('None')).toHaveCount(0); // its unticked rows are listed there
   await expect(go()).toHaveText('Show 3 updates');
   await go().click();
   const shown = group(resultDlg(), 'Not asked again');
@@ -319,3 +322,17 @@ test('Done, with nothing ticked and nothing to show, just closes', async () => {
   await expect(resultDlg()).toHaveCount(0);
   expect(await askCalls()).toEqual([]);
 });
+
+for (const [reuse, text] of [
+  [5, 'Agents with an update under 5 minutes old show that update instead;'],
+  [1, 'Agents with an update under 1 minute old show that update instead;'],
+  [0, "Busy agents read it when they finish their current step. Agents still waiting for a reply aren't asked twice."]
+] as const) {
+  test(`the confirmation names the reuse window only when it is on, with "minute" for 1 (reuse ${reuse})`, async () => {
+    if (reuse !== 5) await launch({ reuse });
+    await openAll();
+    const para = confirmDlg().locator('p').first();
+    await expect(para).toContainText(text);
+    if (!reuse) await expect(para).not.toContainText('under');
+  });
+}

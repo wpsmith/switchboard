@@ -87,6 +87,22 @@ describe('the switchboard command against a running app', () => {
     expect((await cli(['--command', 'agent.send', '--id', 'x', 'hello'], data)).stderr.trim()).toBe(SEND_OFF);
   });
 
+  // Ask-for-status spec 5.9; FakeCore answers --wait at once with no reply, so it's exit 3 without a real wait.
+  test('status finds the agent by name, needs cli.allowSend, and exits 0, 2 or 3', async () => {
+    expect(await cli(['status', 'clay'], data)).toMatchObject({ code: 1, stderr: `${SEND_OFF}\n` });
+    await f.api.updateSettings({ cli: { allowSend: true } });
+    try {
+      const sent = await cli(['status', 'clay'], data);
+      expect(sent.code, sent.stderr).toBe(0);
+      expect(sent.stdout).toMatch(/^Asked for status at \d\d:\d\d\. Typed into tmux pane /);
+      expect(await cli(['status', 'stretch'], data)).toMatchObject({ code: 2, stdout: '', stderr: 'Several agents match stretch: stretch-3f, stretch-81.\n' });
+      const waited = await cli(['status', 'cutlass', '--wait', '--timeout', '1'], data);
+      expect(waited).toMatchObject({ code: 3, stdout: '', stderr: expect.stringContaining('No reply came in time (it was still asked).') });
+    } finally {
+      await f.api.updateSettings({ cli: { allowSend: false } });
+    }
+  });
+
   test('bad usage exits 2, and --version prints the app version', async () => {
     expect((await cli(['nosuch'], data)).code).toBe(2);
     expect(await cli(['--version'], data)).toMatchObject({ code: 0, stdout: '9.9.9\n' });

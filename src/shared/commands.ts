@@ -25,7 +25,8 @@ export interface CommandInfo {
   runsIn: 'main' | 'renderer';
 }
 
-export type CommandResult = { ok: true; value?: unknown } | { ok: false; error: string };
+/** `usage`: the args were wrong (no or several matching agents), so the terminal exits 2. */
+export type CommandResult = { ok: true; value?: unknown } | { ok: false; error: string; usage?: true };
 
 /** main -> renderer: a `runsIn: 'renderer'` command to run. */
 export interface RunCommand {

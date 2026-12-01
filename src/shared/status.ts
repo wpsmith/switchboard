@@ -242,7 +242,7 @@ export function menuSub(s: Session, m: Machine | undefined, asks: Ask[], f: Stat
 
   if (c.kind === 'pending') {
     const ageMin = (now - c.askedAt) / 60_000;
-    return `Asked ${mins(ageMin)} ago; no reply yet. Shows that`;
+    return `Asked ${agoShort(ageMin)}; no reply yet. Shows that`;
   }
 
   if (c.kind === 'recent') {
@@ -259,6 +259,16 @@ export function menuSub(s: Session, m: Machine | undefined, asks: Ask[], f: Stat
   }
 
   return '';
+}
+
+/**
+ * `switchboard status <agent>` (spec 5.9): the agents named exactly, else by id, else whose name starts with it. Trashed
+ * agents never count, ended ones not by prefix. One hit is the agent; main and the window both read it from here.
+ */
+export function agentsNamed(sessions: Session[], q: string): Session[] {
+  const live = sessions.filter((s) => s.trashedAt == null);
+  const tiers = [live.filter((s) => s.name === q), live.filter((s) => s.id === q), live.filter((s) => s.status !== 'ended' && s.name.startsWith(q))];
+  return tiers.find((hit) => hit.length) ?? [];
 }
 
 /** "tmux pane x" or "herdr pane x", as receipts and tooltips name the pane ('' when it's in neither). */

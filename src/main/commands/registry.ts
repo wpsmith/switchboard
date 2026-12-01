@@ -13,6 +13,9 @@ export function argsOf(x: unknown): Record<string, unknown> {
 }
 
 export const TIMEOUT_MS = 30_000;
+/** A handler's error about its args, not a failure: the terminal exits 2 (usage) for it rather than 1. */
+export class UsageError extends Error {}
+
 export const SEND_OFF = 'Sending text from the terminal is off. Set cli.allowSend to true to allow it.';
 
 /**
@@ -60,7 +63,7 @@ export class CommandRegistry {
     try {
       return { ok: true, value: await Promise.race([c.run(args), timeout]) };
     } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      return { ok: false, error: e instanceof Error ? e.message : String(e), ...(e instanceof UsageError && { usage: true as const }) };
     } finally {
       clearTimeout(timer);
     }

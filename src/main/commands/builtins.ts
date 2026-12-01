@@ -3,9 +3,10 @@
 // The claude.* and settings/keybindings JSON commands are commands/claude.ts's; view.* and home.* are home.ts's.
 import type { ArgSpec, RunCommand } from '../../shared/commands';
 import type { CoreApi } from '../../shared/ipc';
-import type { LaunchForm, SendResult } from '../../shared/types';
+import type { LaunchForm, SendResult, Session } from '../../shared/types';
 import { finalSlug } from '../exec/quote';
-import { TIMEOUT_MS, type Command, type CommandRegistry } from './registry';
+import { agentsNamed } from '../../shared/status';
+import { TIMEOUT_MS, UsageError, type Command, type CommandRegistry } from './registry';
 
 export interface BuiltinDeps {
   /** Opens the main window if it's closed, and brings it forward. */
@@ -25,11 +26,23 @@ const sent = (r: SendResult): string => (r.ok ? r.receipt : fail(r.detail));
 const ID: ArgSpec = { name: 'id', type: 'string', description: 'The agent; the open one by default' };
 const WAIT_S = 300;
 const WAIT_MAX_S = 3600; // setTimeout fires at once past ~24 days, so a huge --timeout would end the wait at once
-/** agent.askStatus's --timeout, seconds as text, at most an hour; anything but a positive number is the default. */
-const waitMs = (a: Record<string, unknown>): number => {
+/**
+ * agent.askStatus's --timeout, seconds as text, at most an hour; anything but a positive number is the default.
+ * src/cli/reply-ms.ts has the same rule: importing it here would split it into a chunk the standalone CLI can't load,
+ * so reply-ms.test.ts checks the two agree.
+ */
+export const waitMs = (a: Record<string, unknown>): number => {
   const s = Number(a.timeout);
   return Math.min(Number.isFinite(s) && s > 0 ? s : WAIT_S, WAIT_MAX_S) * 1000;
 };
+/** agentsNamed's one agent; none, or several: a usage error naming the candidates. */
+function agentNamed(sessions: Session[], q: string): string {
+  const hit = agentsNamed(sessions, q), names = (ss: Session[]) => ss.map((s) => s.name).sort().join(', ');
+  if (hit.length === 1) return hit[0]!.id;
+  if (hit.length > 1) throw new UsageError(`Several agents match ${q}: ${names(hit)}.`);
+  const live = sessions.filter((s) => s.trashedAt == null);
+  throw new UsageError(`There's no agent ${q}.${live.length ? ` Agents: ${names(live)}.` : ''}`);
+}
 const ASK: ArgSpec = { name: 'askId', type: 'string', required: true, description: 'The ask' };
 
 export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: BuiltinDeps): void {
@@ -83,8 +96,9 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
 
   // Ask for status (ask-for-status spec 5.2, 5.9): the result says whether it typed, or what it showed instead and why.
   cmd({
-    id: 'agent.askStatus', title: 'Agent: Ask for Status', category: 'Agent', when: 'agentOpen', capability: 'agents.send',
+    id: 'agent.askStatus', title: 'Agent: Ask for Status', category: 'Agent', when: 'agentOpen', capability: 'agents.send', cli: 'status',
     args: [
+      { name: 'agent', type: 'string', positional: true, description: 'The agent by name or id, or the start of its name' },
       ID,
       { name: 'fresh', type: 'boolean', description: 'Ask even when it would show the last update instead (Ask anyway)' },
       { name: 'wait', type: 'boolean', description: 'After asking, wait for the reply' },
@@ -92,7 +106,9 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
     ],
     timeoutMs: (a) => (a.wait === true ? waitMs(a) + 10_000 : TIMEOUT_MS),
     run: async (a) => {
-      const r = await api.askStatus(need(a.id, 'an agent with --id'), { fresh: a.fresh === true, ...(a.wait === true && { waitMs: waitMs(a) }) });
+      const q = str(a.agent), id = q ? agentNamed((await snap()).sessions, q) : str(a.id);
+      if (!id) throw new UsageError('Name an agent: switchboard status <agent>.');
+      const r = await api.askStatus(id, { fresh: a.fresh === true, ...(a.wait === true && { waitMs: waitMs(a) }) });
       return 'held' in r ? fail(r.detail) : r;
     }
   });

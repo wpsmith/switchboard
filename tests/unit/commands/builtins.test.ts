@@ -47,7 +47,7 @@ describe('registerBuiltins', () => {
     expect(list.map((c) => c.id).sort()).toEqual([...IDS].sort());
     const cli = list.flatMap((c) => (c.cli ? [c.cli] : []));
     expect(new Set(cli).size).toBe(cli.length);
-    expect(cli.sort()).toEqual(['new', 'waiting']);
+    expect(cli.sort()).toEqual(['new', 'status', 'waiting']);
     for (const c of list) expect(c.title.startsWith(`${c.category}: `), c.id).toBe(true);
     expect(list.find((c) => c.id === 'agent.send')?.capability).toBe('agents.send');
     expect(list.find((c) => c.id === 'asks.answerOption')?.capability).toBe('asks.answer');
@@ -121,8 +121,10 @@ describe('registerBuiltins', () => {
     const { reg, api, run } = setup({});
     const c = reg.list().find((x) => x.id === 'agent.askStatus');
     expect(c).toMatchObject({ title: 'Agent: Ask for Status', category: 'Agent', when: 'agentOpen', capability: 'agents.send', runsIn: 'main' });
-    expect(c?.cli).toBeUndefined(); // the terminal's `status` is Task 8
-    expect(c?.args?.map((a) => [a.name, a.type])).toEqual([['id', 'string'], ['fresh', 'boolean'], ['wait', 'boolean'], ['timeout', 'string']]);
+    expect(c?.cli).toBe('status');
+    expect(c?.args?.map((a) => [a.name, a.type, a.positional === true])).toEqual([
+      ['agent', 'string', true], ['id', 'string', false], ['fresh', 'boolean', false], ['wait', 'boolean', false], ['timeout', 'string', false]
+    ]);
 
     expect(await run('agent.askStatus', { id: 's1' })).toEqual({ ok: true, value: { asked: true, receipt: 'Asked for status at 14:05. Typed into tmux pane %1.' } });
     expect(api.askStatus).toHaveBeenLastCalledWith('s1', { fresh: false });
@@ -141,6 +143,38 @@ describe('registerBuiltins', () => {
     api.askStatus.mockResolvedValueOnce({ asked: false, held: 'blocked', detail: 'The session has ended. Resume it to ask for status.' });
     expect(await run('agent.askStatus', { id: 's1' })).toEqual({ ok: false, error: 'The session has ended. Resume it to ask for status.' });
     expect((await run('agent.askStatus', {})).ok).toBe(false);
+  });
+
+  it('agent.askStatus finds `agent` by exact name, then id, then a unique name prefix; none or several is a usage error (spec 5.9)', async () => {
+    const sessions = [
+      session('s1', '/a', { name: 'stretch-3f' }), session('s2', '/b', { name: 'stretch-81' }), session('s3', '/c', { name: 'cutlass' }),
+      session('s4', '/d', { name: 'cutlass-2' }), session('docs-91', '/e', { name: 'claymore-b8' }), session('s6', '/f', { name: 'docs-91' }),
+      session('s7', '/g', { name: 'eval-runner-12', trashedAt: 1 })
+    ];
+    const { api, run } = setup({ sessions });
+    const asked = async (agent: string) => (await run('agent.askStatus', { agent }), api.askStatus.mock.lastCall?.[0]);
+    expect(await asked('cutlass')).toBe('s3');         // exact name, though cutlass-2 starts with it too
+    expect(await asked('docs-91')).toBe('s6');         // a name beats an id
+    expect(await asked('s1')).toBe('s1');              // an id
+    expect(await asked('clay')).toBe('docs-91');       // a unique prefix
+    expect(await asked('stretch-8')).toBe('s2');
+    api.askStatus.mockClear();
+    expect(await run('agent.askStatus', { agent: 'stretch' })).toEqual({ ok: false, usage: true, error: 'Several agents match stretch: stretch-3f, stretch-81.' });
+    expect(await run('agent.askStatus', { agent: 'eval' })).toEqual({
+      ok: false, usage: true, error: "There's no agent eval. Agents: claymore-b8, cutlass, cutlass-2, docs-91, stretch-3f, stretch-81."
+    });                                                // trashed agents aren't asked
+    expect(await run('agent.askStatus', {})).toEqual({ ok: false, usage: true, error: 'Name an agent: switchboard status <agent>.' });
+    expect(api.askStatus).not.toHaveBeenCalled();
+    expect(await setup({}).run('agent.askStatus', { agent: 'x' })).toEqual({ ok: false, usage: true, error: "There's no agent x." });
+  });
+
+  it('agent.askStatus: an ended session counts by exact name or id, not by prefix (spec 5.9)', async () => {
+    const sessions = [session('s3', '/c', { name: 'cutlass' }), session('s4', '/d', { name: 'cutlass-2', status: 'ended' })];
+    const { api, run } = setup({ sessions });
+    const asked = async (agent: string) => (await run('agent.askStatus', { agent }), api.askStatus.mock.lastCall?.[0]);
+    expect(await asked('cut')).toBe('s3');       // not "Several agents match": the ended cutlass-2 is left out
+    expect(await asked('cutlass-2')).toBe('s4'); // named exactly: Core says why it can't ask
+    expect(await asked('s4')).toBe('s4');
   });
 
   it('agent.askStatus waits its own timeout plus 10 s with wait on, and the terminal needs cli.allowSend', async () => {
