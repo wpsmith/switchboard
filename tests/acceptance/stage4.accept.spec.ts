@@ -13,15 +13,18 @@ test.afterEach(async () => { await acc?.close(); });
 const group = (machine: string) => acc.window.locator('.side .grp', { hasText: machine });
 
 // Click the session's own row in its machine group, after asserting it's listed there.
+// The sidebar redraws with each Snapshot, so the row is found and its group read in one go in the page, until it
+// holds: a row Playwright found a moment before may have been replaced since (0.68.0 and 0.74.0 gates: heading null).
 async function openSession(name: string, machine = 'testbox') {
   const row = acc.window.locator('.side .item.compact', { hasText: name }).first();
   await expect(row, `session ${name} is listed`).toBeVisible({ timeout: 15_000 });
-  const heading = await row.evaluate((el) => {
-    let p = (el.closest('.swipe') ?? el).previousElementSibling; // a machine-group row sits in its swipe wrapper (Task G5)
+  const heading = () => acc.window.evaluate((name) => {
+    const el = [...document.querySelectorAll('.side .item.compact')].find((b) => b.textContent?.includes(name));
+    let p = el && (el.closest('.swipe') ?? el).previousElementSibling; // a machine-group row sits in its swipe wrapper (Task G5)
     while (p && !p.classList.contains('grp')) p = p.previousElementSibling;
     return p?.querySelector('span')?.textContent ?? null;
-  });
-  expect(heading, `session ${name} is under machine ${machine}`).toBe(machine);
+  }, name);
+  await expect.poll(heading, { message: `session ${name} is under machine ${machine}`, timeout: 15_000 }).toBe(machine);
   await row.click();
 }
 
