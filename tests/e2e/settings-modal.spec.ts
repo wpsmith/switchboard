@@ -110,6 +110,7 @@ test('the sidebar has no settings links; the palette opens over the modal, and o
   await expect(title(w)).toHaveText('Model settings');
   // Going to an agent (quick open, here) closes the modal and shows it in the main pane.
   await w.keyboard.press('Meta+P');
+  await expect(modal(w).getByRole('dialog', { name: 'Command palette' }).getByRole('combobox')).toBeFocused();
   await w.keyboard.type('claymore-b8');
   await w.keyboard.press('Enter');
   await expect(modal(w)).toBeHidden();
