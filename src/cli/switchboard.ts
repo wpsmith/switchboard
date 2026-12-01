@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { replyMs } from './reply-ms';
 
 interface Reply {
   exit: number;
@@ -15,7 +16,6 @@ interface Reply {
 const BUNDLE_ID = 'com.switchboard.app';
 const WAIT_MS = 15_000;   // plan, Global Constraints; counted from this process's start, so the whole run stays near 15 s
 const POLL_MS = 250;
-const REPLY_MS = 40_000;  // past the registry's 30 s command timeout: a wedged app still gets an answer, never a hang
 // SWITCHBOARD_DATA_DIR is the test-only override app-paths.ts reads too.
 const dataDir = process.env.SWITCHBOARD_DATA_DIR || path.join(os.homedir(), 'Library/Application Support/Switchboard');
 const SOCK = path.join(dataDir, 'cli.sock');
@@ -31,7 +31,7 @@ function request(argv: string[]): Promise<Reply> {
       c.write(`${JSON.stringify({ argv, cwd: process.cwd() })}\n`);
     });
     c.setEncoding('utf8');
-    c.setTimeout(REPLY_MS, () => c.destroy(new Error("Switchboard didn't answer.")));
+    c.setTimeout(replyMs(argv), () => c.destroy(new Error("Switchboard didn't answer.")));
     c.on('data', (d: string) => (buf += d));
     c.on('error', (e: NodeJS.ErrnoException) => {
       reject(!connected && (e.code === 'ENOENT' || e.code === 'ECONNREFUSED') ? new NotUp() : e);

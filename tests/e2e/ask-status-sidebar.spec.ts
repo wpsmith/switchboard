@@ -8,7 +8,7 @@ import path from 'node:path';
 import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
 import { askTip, DEFAULT_STATUS_PROMPT, hhmm, type StatusFacts } from '../../src/shared/status';
 import type { Machine, Resend, Session, Settings, Snapshot, ThreadItem } from '../../src/shared/types';
-import { fakeCalls, launchFake, type FakeApp } from './app';
+import { fakeCalls, launchFake, patchSnapshot, type FakeApp } from './app';
 
 const MIN = 60_000;
 const NOW = new Date(2026, 10, 25, 14, 5).getTime();
@@ -186,4 +186,38 @@ test("the menu's Ask for status, run in the window, asks through the icon's hand
   await f.app.evaluate(({ BrowserWindow }, c) => BrowserWindow.getAllWindows()[0]!.webContents.send('inbox:runCommand', c), { id: 'agent.askStatus', args: { id: 'claymore-b8' } });
   await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'askStatus').map((c) => c.args)).toEqual([['claymore-b8', { fresh: false }]]);
   await expect(w.locator('body > .toast')).toContainText('claymore-b8');
+});
+
+test('a Snapshot redraw keeps keyboard focus and the tooltip on the row icon', async () => {
+  await rowButton('claymore-b8').focus();
+  await w.keyboard.press('Tab');
+  await expect(rowIcon('claymore-b8')).toBeFocused();
+  await rowIcon('claymore-b8').evaluate((el) => el.setAttribute('data-before', '1')); // gone once the sidebar redraws
+  await patchSnapshot(f.app, { sessions: fx.sessions.map((s) => (s.id === 'docs-91' ? { ...s, lastActivity: NOW } : s)) });
+  await expect(rowIcon('claymore-b8')).not.toHaveAttribute('data-before', '1');
+  await expect(rowIcon('claymore-b8')).toBeFocused();
+  await expect(w.locator('.tipbox')).toBeVisible();
+  await expect(w.locator('.tipbox .t1')).toHaveText((await rowIcon('claymore-b8').getAttribute('data-tip'))!);
+});
+
+test('agent.askStatus with an agent arg reports against that agent, not the open one', async () => {
+  await rowButton('claymore-b8').click(); // claymore-b8's thread is open
+  await expect(w.locator('.main .head .aski')).toHaveAttribute('data-ask', 'claymore-b8');
+  await f.app.evaluate(({ BrowserWindow }, c) => BrowserWindow.getAllWindows()[0]!.webContents.send('inbox:runCommand', c), { id: 'agent.askStatus', args: { agent: 'cutlass' } });
+  await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'askStatus').map((c) => c.args)).toEqual([['cutlass', { fresh: false }]]);
+  await expect(w.locator('body > .toast')).toContainText('cutlass');
+  await expect(w.locator('body > .toast')).not.toContainText('claymore-b8');
+});
+
+test('a keybinding naming an agent asks that agent and reports against it, not the open one', async () => {
+  await w.evaluate(() => (window as unknown as { inbox: { addKeybinding(b: unknown): Promise<void> } }).inbox.addKeybinding({ key: 'cmd+shift+y', command: 'agent.askStatus', args: { agent: 'cutlass' } }));
+  await w.reload();
+  await w.locator('html[data-keys-ready]').waitFor({ state: 'attached' });
+  await rowButton('claymore-b8').click();
+  await expect(w.locator('.main .head .aski')).toHaveAttribute('data-ask', 'claymore-b8');
+  await w.locator('.main').click({ position: { x: 5, y: 5 } }); // focus out of the reply box
+  await w.keyboard.press('Meta+Shift+y');
+  await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'askStatus').map((c) => c.args)).toEqual([['cutlass', { fresh: false }]]);
+  await expect(w.locator('body > .toast')).toContainText('cutlass');
+  await expect(w.locator('body > .toast')).not.toContainText('claymore-b8');
 });

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { flakyReport, NEEDS_BUILD, ORDER, recordFullGate, steps, teardownOnly } from '../../scripts/test-impact.mjs';
+import { flakyReport, NEEDS_BUILD, ORDER, recordable, recordFullGate, steps, teardownOnly } from '../../scripts/test-impact.mjs';
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -206,6 +206,69 @@ describe('the flaky reporter', () => {
     const r = spawnSync('npx', ['vitest', 'run', '--root', dir, '--retry=1', `--reporter=${REPORTER}`], { cwd: ROOT, env, encoding: 'utf8' });
     expect(r.status).toBe(0);
     expect(fs.existsSync(path.join(dir, 'flaky'))).toBe(false);
+  });
+});
+
+describe("a full pass is recorded only for main's own history (recordable)", () => {
+  // A throwaway repo with real git; nothing reads the user's git config.
+  const GIT_ENV = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  const repo = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-recordable-'));
+    dirs.push(dir);
+    const git = (...a: string[]) => {
+      const r = spawnSync('git', a, { cwd: dir, env: { ...process.env, ...GIT_ENV }, encoding: 'utf8', timeout: 60_000 });
+      expect(r.status, `git ${a.join(' ')}: ${r.stderr}`).toBe(0);
+      return r.stdout.trim();
+    };
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'a');
+    git('init', '-q', '-b', 'main');
+    git('add', '.');
+    git('commit', '-q', '-m', 'init');
+    return { dir, git };
+  };
+  const withEnv = <T>(f: () => T): T => {
+    const saved = { ...process.env };
+    Object.assign(process.env, GIT_ENV);
+    try { return f(); } finally { for (const k of Object.keys(GIT_ENV)) if (!(k in saved)) delete process.env[k]; }
+  };
+
+  test('a clean main checkout: recordable, at its HEAD', () => {
+    const { dir, git } = repo();
+    expect(withEnv(() => recordable(dir))).toEqual({ ok: true, head: git('rev-parse', 'HEAD') });
+  });
+
+  test("a branch's run (a worktree on a branch from an older main) is not", () => {
+    const { dir, git } = repo();
+    git('checkout', '-q', '-b', 'feature');
+    git('commit', '-q', '--allow-empty', '-m', 'work');
+    const r = withEnv(() => recordable(dir));
+    expect(r.ok).toBe(false);
+    expect(r.why).toMatch(/is not on main's own history/);
+  });
+
+  test("a branch commit merged into main since is still not: only main's first-parent line counts", () => {
+    const { dir, git } = repo();
+    git('checkout', '-q', '-b', 'feature');
+    git('commit', '-q', '--allow-empty', '-m', 'work');
+    git('checkout', '-q', 'main');
+    git('commit', '-q', '--allow-empty', '-m', 'main moves on');
+    git('merge', '-q', '--no-ff', '--no-edit', 'feature');
+    git('checkout', '-q', 'feature');
+    expect(withEnv(() => recordable(dir)).ok).toBe(false);
+    git('checkout', '-q', 'main');
+    expect(withEnv(() => recordable(dir)).ok).toBe(true);
+  });
+
+  test('main with an uncommitted change is not; a change under docs/ is fine', () => {
+    const { dir, git } = repo();
+    fs.mkdirSync(path.join(dir, 'docs'));
+    fs.writeFileSync(path.join(dir, 'docs/d.md'), 'd');
+    git('add', '.');
+    git('commit', '-q', '-m', 'docs');
+    fs.writeFileSync(path.join(dir, 'docs/d.md'), 'changed');
+    expect(withEnv(() => recordable(dir)).ok).toBe(true);
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'changed');
+    expect(withEnv(() => recordable(dir))).toMatchObject({ ok: false, why: expect.stringMatching(/uncommitted changes/) });
   });
 });
 

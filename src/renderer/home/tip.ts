@@ -53,6 +53,26 @@ export function syncTip(root: ParentNode, id: string | null): void {
   else hide();
 }
 
+/**
+ * Writes `html` into `root`. Focus on a button with a tooltip id (or inside an element with one) comes back on its
+ * replacement, and the shown tooltip follows its element (Home's paint and the sidebar, which redraw on every Snapshot).
+ */
+export function redraw(root: HTMLElement, html: string): void {
+  const ae = document.activeElement as HTMLElement | null, inside = !!ae && ae !== root && root.contains(ae);
+  const focusId = inside ? (ae.closest<HTMLElement>('[data-tipid]') ?? ae.querySelector<HTMLElement>('[data-tipid]'))?.dataset.tipid : undefined;
+  const tip = tipId();
+  root.innerHTML = html;
+  const t = focusId ? root.querySelector(`[data-tipid="${CSS.escape(focusId)}"]`)?.closest<HTMLElement>('button, [tabindex]') : null;
+  if (t) {
+    // A sidebar row's icon is hidden until its row has focus within, and a hidden element can't take focus: shown
+    // just for the call, after which :focus-within keeps it shown.
+    t.style.visibility = 'visible';
+    t.focus();
+    t.style.visibility = '';
+  }
+  syncTip(root, tip);
+}
+
 const target = (e: Event): HTMLElement | null => {
   const t = e.target as Element;
   if (!t.closest) return null;

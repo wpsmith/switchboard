@@ -204,6 +204,14 @@ test('pending agents get a dashed row under Now until the reply', async () => {
   await expect(now.locator('.fsub', { hasText: 'Asked for status' })).toHaveCount(0);
 });
 
+test('a pending agent that can no longer be asked loses its row, as its icon and sidebar mark drop to the blocked look', async () => {
+  const rows = w.locator('section[aria-label="Now"] .fr.pend');
+  await expect(rows).toHaveCount(2);
+  await patchSnapshot(f.app, { sessions: fx.sessions.map((s) => (s.id === 'eval-runner-12' ? { ...s, target: { kind: 'none' } } : s)) });
+  await expect(rows.filter({ hasText: 'eval-runner-12' })).toHaveCount(0);
+  await expect(rows).toHaveCount(1); // stretch-3f's queued prompt still waits
+});
+
 test("asking from a card's icon adds its pending row", async () => {
   await card('The migration is half done.').locator('.aski').click();
   await expect.poll(askCalls).toEqual([{ method: 'askStatus', args: ['cutlass', { fresh: false }] }]);
