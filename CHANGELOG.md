@@ -2,6 +2,13 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.74.0] - 2026-12-01
+
+### Fixed
+
+- **claude-settings:** Poll the open file, so a change the folder watcher never reports still shows
+- **claude-settings:** Save waits for a slow JSON worker, and a check answering under Save changes? saves nothing
+
 ## [0.73.0] - 2026-12-01
 
 ### Added
