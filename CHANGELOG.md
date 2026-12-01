@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.76.0] - 2026-12-01
+
+### Fixed
+
+- **palette:** Keys typed right after opening the palette land in its field
+
 ## [0.75.0] - 2026-12-01
 
 Maintenance only: no changes to the app.
