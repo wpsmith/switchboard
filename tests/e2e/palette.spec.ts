@@ -133,6 +133,33 @@ test('keys typed straight after ⌘P or ⌘⇧P land in the field while main is 
   await expect(f.window.locator('dialog.smodal .head .name')).toHaveText('Keyboard Shortcuts');
 });
 
+test('when main fails to list the commands, > says so, Enter runs nothing, and nothing is left unhandled', async () => {
+  const errors: string[] = [];
+  f.window.on('pageerror', (e) => errors.push(e.message));
+  await f.app.evaluate(({ ipcMain }) => {
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    (globalThis as unknown as { __release(): void }).__release = open;
+    ipcMain.removeHandler('inbox:listCommands');
+    ipcMain.handle('inbox:listCommands', () => gate.then(() => Promise.reject(new Error('listCommands failed'))));
+  });
+  const release = () => f.app.evaluate(() => (globalThis as unknown as { __release(): void }).__release());
+  await f.window.keyboard.press('Meta+P');
+  await f.window.keyboard.type('>');
+  await f.window.keyboard.press('Enter'); // before the answer: it stays pending, then is dropped
+  await release();
+  await expect(palette().locator('.none')).toHaveText('Couldn’t load the commands.');
+  await expect(rows()).toHaveCount(0);
+  await field().fill('security'); // agent mode never needed the commands
+  await expect(rows()).toHaveCount(1);
+  await field().fill('>');
+  await expect(palette().locator('.none')).toHaveText('Couldn’t load the commands.');
+  await f.window.keyboard.press('Enter');
+  await f.window.waitForTimeout(300);
+  await expect(palette()).toBeVisible(); // nothing ran: a command would have closed it
+  expect(errors).toEqual([]);
+});
+
 test('agents.openFolder with several matches opens quick open on just those', async () => {
   await fromCli('--command', 'agents.openFolder', '--folder', '/Users/me/Projects/work');
   await expect(palette()).toBeVisible();

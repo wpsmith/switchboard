@@ -102,6 +102,7 @@ let pal: {
   sel: number;
   cmds?: CommandInfo[]; // undefined until listCommands answers
   enter?: boolean; // Enter pressed in ">" mode before they did: it runs the top row once they do
+  failed?: boolean; // listCommands rejected: ">" mode says so
   ids?: string[];
   back: Element | null;
   searchUnsubscribe?: () => void;
@@ -225,6 +226,7 @@ function paint(): void {
     ? !q ? `<div class="none">${TIPS.map(esc).join('<br>')}</div>`
       : st.results ? `<div class="none">${esc(`No matches for “${st.query}”`)}</div>`
       : '' // the first results are on their way
+    : commands && pal.failed ? `<div class="none">Couldn’t load the commands.</div>`
     : commands && !pal.cmds ? '' // the commands are on their way
     : `<div class="none">${commands ? 'No matching commands'
       : pal.ids ? 'No matching agents in that folder'
@@ -321,10 +323,17 @@ export async function openPalette(text: string, ids?: string[]): Promise<void> {
   input.setSelectionRange(input.value.length, input.value.length);
 
   // The commands come after the field is up: keys typed meanwhile land in it, and what it holds then draws the list.
-  const mine = pal, cmds = (await fetched).filter((c) => !c.args?.some((a) => a.required) && evalWhen(c.when, ctx));
+  const mine = pal;
+  let cmds: CommandInfo[] | undefined;
+  try {
+    cmds = (await fetched).filter((c) => !c.args?.some((a) => a.required) && evalWhen(c.when, ctx));
+  } catch (e) {
+    console.error(e); // agent mode never needed them; ">" mode says they didn't load
+  }
   if (pal !== mine) return; // closed, or a second open replaced it
-  mine.cmds = cmds;
+  const enter = mine.enter;
+  Object.assign(mine, { cmds: cmds ?? [], failed: !cmds, enter: false });
   if (!mine.input.value.startsWith('>')) return;
   paint();
-  if (mine.enter) runSelected();
+  if (enter && cmds) runSelected();
 }
