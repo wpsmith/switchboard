@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.72.0] - 2026-12-01
+
+### Fixed
+
+- **ship:** When the DMG step fails on hdiutil "Resource busy", detach the leftover image and make the DMG again
+
 ## [0.71.0] - 2026-12-01
 
 ### Fixed
