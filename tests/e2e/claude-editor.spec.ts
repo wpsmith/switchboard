@@ -51,6 +51,27 @@ async function setText(w: Page, text: string): Promise<void> {
   await w.keyboard.press('Backspace');
 }
 
+/**
+ * Holds the JSON worker's requests, as a busy Mac's slow worker does: for `ms`, then answers them all, or (no `ms`)
+ * until release(). Monaco's own messages to it queue up; nothing is lost.
+ */
+async function holdJson(w: Page, ms?: number): Promise<{ release(): Promise<void> }> {
+  const isJson = (x: { url(): string }) => /json\.worker/.test(x.url());
+  await expect.poll(() => w.workers().filter(isJson).length).toBe(1); // the open's worker; the one it stopped is gone
+  const wk = w.workers().find(isJson)!;
+  await wk.evaluate((ms) => {
+    const g = self as unknown as { onmessage: (e: MessageEvent) => void; __release(): void };
+    const real = g.onmessage, held: MessageEvent[] = [];
+    g.onmessage = (e) => void held.push(e);
+    g.__release = () => {
+      g.onmessage = real;
+      for (const e of held) real.call(self, e);
+    };
+    if (ms !== undefined) setTimeout(g.__release, ms);
+  }, ms);
+  return { release: () => wk.evaluate(() => (self as unknown as { __release(): void }).__release()) };
+}
+
 /** Opens the user's settings.json from the palette's command, with Monaco ready. */
 async function openUser(w: Page): Promise<void> {
   expect(await run(w, 'claude.editUserSettings')).toEqual({ ok: true });
@@ -258,19 +279,48 @@ test('a check the JSON worker never answers (it was stopped mid-save) gives up, 
   const w = await launch();
   await openUser(w);
   await setText(w, '{"permissions": {"allow": ["Bash(ls)"]}}');
-  // Keep the JSON worker busy, so Save's check is still waiting when opening another file stops the worker.
-  const json = w.workers().find((x) => /json\.worker/.test(x.url()))!;
-  void json.evaluate(() => { for (const end = Date.now() + 2000; Date.now() < end; ); }).catch(() => {});
+  // The worker never answers Save's check: opening another file stops it with the check still waiting.
+  await holdJson(w);
   await w.keyboard.press('Meta+S');
+  await expect(saveBtn(w)).toBeDisabled(); // the check is waiting
   await fileBtn(w, local('api-7a')).click();
   await w.getByRole('dialog', { name: 'Save changes to settings.json?' }).getByRole('button', { name: "Don't save" }).click();
   await expect(tpath(w)).toHaveAttribute('title', local('api-7a'));
   await setText(w, '{"permissions": {"allow": ["Bash(git log)"]}}');
-  await expect(saveBtn(w)).toBeEnabled({ timeout: 4500 });
+  await expect(saveBtn(w)).toBeEnabled();
   await saveBtn(w).click();
-  await expect(cs(w).locator('.bnr.ok b')).toHaveText(/^Saved settings\.local\.json at /, { timeout: 4500 });
+  await expect(cs(w).locator('.bnr.ok b')).toHaveText(/^Saved settings\.local\.json at /);
   expect(fs.readFileSync(local('api-7a'), 'utf8')).toBe('{"permissions": {"allow": ["Bash(git log)"]}}');
   expect(fs.readFileSync(fx.paths.user, 'utf8')).toContain('npm test'); // Don't save: untouched
+});
+
+test("Save's check answering while Save changes? asks: the question decides, and Don't save writes nothing", async () => {
+  const w = await launch();
+  await openUser(w);
+  await setText(w, '{"permissions": {"allow": ["Bash(ls)"]}}');
+  const json = await holdJson(w);
+  await w.keyboard.press('Meta+S');
+  await expect(saveBtn(w)).toBeDisabled(); // the check is waiting
+  await fileBtn(w, local('api-7a')).click();
+  const q = w.getByRole('dialog', { name: 'Save changes to settings.json?' });
+  await expect(q).toBeVisible();
+  await json.release();
+  await expect(saveBtn(w)).toBeEnabled(); // the check came back and saved nothing: still unsaved
+  await q.getByRole('button', { name: "Don't save" }).click();
+  await expect(tpath(w)).toHaveAttribute('title', local('api-7a'));
+  expect(fs.readFileSync(fx.paths.user, 'utf8')).toContain('npm test');
+});
+
+test("a JSON worker slower than a few seconds (a busy Mac) still saves: Save waits for its check", async () => {
+  const w = await launch();
+  await openUser(w);
+  await setText(w, '{"permissions": {"allow": ["Bash(ls)"]}}');
+  await holdJson(w, 4000);
+  await w.keyboard.press('Meta+S');
+  // The 4 s hold is the point: no step waits on time, but the receipt can only come after it.
+  await expect(cs(w).locator('.bnr.ok b')).toHaveText(/^Saved settings\.json at /, { timeout: 15_000 });
+  await expect(cs(w).locator('.pmsg')).toHaveCount(0);
+  expect(fs.readFileSync(fx.paths.user, 'utf8')).toBe('{"permissions": {"allow": ["Bash(ls)"]}}');
 });
 
 test('Create: settings.local.json for a project with none, with mode 0600 and its .claude folder', async () => {

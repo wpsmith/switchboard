@@ -288,7 +288,8 @@ async function save(): Promise<boolean> {
   // The shown markers can be the last edit's predecessor's, and are empty just after an open or a schema change.
   const markers = await ed.check().catch(() => null);
   if (saveSeq === mine) saving = false;
-  if (current !== f || editor !== ed) return draw(), false;
+  // "Save changes?" came up while the worker checked (another file, Esc, ⌘1): its answer decides, not this save.
+  if (current !== f || editor !== ed || root?.querySelector('dialog.dlg[open]')) return draw(), false;
   if (!markers) {
     message = "The JSON check didn't answer, so nothing was saved. Try again.";
     return draw(), false;

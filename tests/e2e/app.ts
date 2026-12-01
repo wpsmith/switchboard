@@ -24,6 +24,8 @@ export function menuHookFile(): string {
   return file;
 }
 
+const CLOSE_MS = 30_000;
+
 export interface FakeApp {
   app: ElectronApplication;
   window: Page;
@@ -46,7 +48,17 @@ export async function launchFake(fixture = FIXTURE, extraArgs: string[] = [], ex
     window,
     dataDir,
     async close() {
-      await app.close().catch(() => {});
+      // On a loaded Mac, Electron can stop dead in its native shutdown after the windows and helpers are gone (seen
+      // idle at 0% CPU for minutes, with the app's own stop() long done): app.close() then never returns, and the test
+      // and its worker's teardown time out. A quit takes seconds (stop() is capped at 3 s), so past CLOSE_MS it's
+      // stuck: kill it, and say so, so a real leak still shows. ponytail: a cap, not a cause; upgrade if Electron fixes it.
+      const exited = app.close().catch(() => {});
+      const t = setTimeout(() => {
+        console.warn(`e2e: Electron (pid ${app.process().pid}) did not exit ${CLOSE_MS / 1000} s after quitting; killed it`);
+        app.process().kill('SIGKILL');
+      }, CLOSE_MS);
+      await exited;
+      clearTimeout(t);
       fs.rmSync(dataDir, { recursive: true, force: true });
     }
   };
