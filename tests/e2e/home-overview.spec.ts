@@ -9,6 +9,8 @@ test.afterEach(async () => f?.close());
 
 const hm = (w: Page, ts: number) => w.evaluate((t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), ts);
 const tile = (w: Page, k: string) => w.locator(`.tiles [data-tile="${k}"]`);
+/** The Running now tile is a div (it holds the row icons); its filter is the title's Show all button (ask-for-status spec 5.5). */
+const runTile = (w: Page) => w.locator('.tiles .tile:has([data-tile="running"])');
 
 async function openOverview(o: Parameters<typeof homeFixture>[0] = {}): Promise<Page> {
   f = await launchHome(o);
@@ -33,11 +35,11 @@ test('the tile counts', async () => {
   await expect(wait).toHaveAttribute('title', 'Answer them one by one in Focus (⌘3)');
 
   // Review Focus 5: 4 busy, 3 shown, then "+1 more".
-  const run = tile(w, 'running');
+  const run = runTile(w);
   await expect(run.locator('.big > span').first()).toHaveText('4');
   await expect(run.locator('.big small')).toHaveText('agents busy');
-  await expect(run.locator('.ls li')).toHaveCount(4);
-  await expect(run.locator('.ls li').last()).toHaveText('+1 more');
+  await expect(run.locator('.ls li')).toHaveCount(3);
+  await expect(run.locator('.foot .more')).toHaveText('+1 more'); // in the foot, beside Ask all running
 
   const fin = tile(w, 'finished');
   await expect(fin.locator('.big > span').first()).toHaveText('2'); // the muted old-3d turn isn't counted
@@ -60,7 +62,8 @@ test('the Running filter, then clearing it two ways', async () => {
   const all = await w.locator('.feed').innerHTML();
   await tile(w, 'running').click();
   await expect(tile(w, 'running')).toHaveAttribute('aria-pressed', 'true');
-  await expect(tile(w, 'running').locator('.go.fbtn.on')).toHaveAttribute('data-tip', 'Show everything');
+  await expect(tile(w, 'running')).toHaveClass(/\bon\b/);
+  await expect(tile(w, 'running')).toHaveAttribute('data-tip', 'Show everything');
   await expect(w.locator('.filt')).toHaveText(/Showing Running now/);
   await expect(w.locator('.feed .fc.mini')).toHaveCount(4);
   await expect(w.locator('.feed .fc.mini').first().getByRole('button', { name: 'Open' })).toBeVisible();
@@ -138,7 +141,7 @@ test('light and dark: a pressed tile is teal', async () => {
     document.body.append(i);
     const teal = getComputedStyle(i).color;
     i.remove();
-    return { border: getComputedStyle(document.querySelector('.tile[aria-pressed="true"]')!).borderTopColor, teal };
+    return { border: getComputedStyle(document.querySelector('.tile:has([data-tile="running"])')!).borderTopColor, teal };
   });
   for (const colorScheme of ['light', 'dark'] as const) {
     await w.emulateMedia({ colorScheme });

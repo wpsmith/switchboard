@@ -8,6 +8,8 @@ import { renderInline, renderMarkdown, stripMarkdown } from '../markdown';
 import { cantReply, machineOf, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
 import { dotClass, GLOBE, LAPTOP, where } from '../views/sidebar';
 import { todoBtn } from '../views/pins';
+import { ASKI, askIcon, pendingAsk, showsUpdate } from '../views/status';
+import { ANYWAY_SENDS, cardAge, pendingHeading, pendingRow, showsLine } from '../../shared/status';
 import { askText, isLong } from './body';
 import { groupFeed, openNeeds, type FeedGroups, type FeedRow } from './order';
 import { answer, handle, home, homePrefs, pending } from './state';
@@ -48,6 +50,14 @@ export const btn = (h: string, label: string, data: Record<string, string | numb
   `<button type="button" class="${cls}" data-h="${h}"${Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')}${off ? ' disabled' : ''}>${label}</button>`;
 export const openBtn = (sessionId: string, label = 'Open thread'): string => btn('open', label, { sid: sessionId });
 export const sinceWord = (seenAt: number | undefined): string => (seenAt ? hhmm(seenAt) : 'yesterday');
+/** The Ask for status icon for a card's agent (ask-for-status spec 5.5), or '' when it's gone; `key`: the card's item. */
+const askFor = (sessionId: string, key: string): string => {
+  const s = sessionOf(sessionId);
+  return s && !s.trashedAt ? askIcon(s, 'mini', key) : '';
+};
+/** Before today: "yesterday 16:00", as the feed's other rows; today: the time and its age. */
+const updateTime = (ts: number): string =>
+  `<span class="tm" title="${hhmm(ts)}">${ts < new Date().setHours(0, 0, 0, 0) ? when(ts) : esc(cardAge(ts, Date.now()))}</span>`;
 
 /** The card's first line: dot, local or remote, name, machine tag, folder, then `end`. A machine ask's is the machine. */
 function who(sessionId: string | null, machineId: string, end: string): string {
@@ -163,7 +173,7 @@ export { isLong };
 function turnCard(e: FeedEntry): string {
   const { item } = e, text = stripMarkdown(item.text).split('\n')[0]!.trim();
   return `<article class="fc mini">${who(item.sessionId, '', tm(item.ts))}
-    <div class="line">${I.done}<span class="lbl">Finished its turn${text ? ':' : ''}</span>${text ? `<span class="txt" title="${esc(text)}">${esc(text)}</span>` : '<span class="txt"></span>'}${openBtn(item.sessionId, 'Open')}${todoBtn(item.id)}</div></article>`;
+    <div class="line">${I.done}<span class="lbl">Finished its turn${text ? ':' : ''}</span>${text ? `<span class="txt" title="${esc(text)}">${esc(text)}</span>` : '<span class="txt"></span>'}${openBtn(item.sessionId, 'Open')}${todoBtn(item.id)}${askFor(item.sessionId, item.id)}</div></article>`;
 }
 
 const HISTORY: Record<'handled' | 'terminal', string> = { handled: 'You marked handled', terminal: 'Answered in the terminal' };
@@ -178,11 +188,16 @@ export function rowHtml(r: FeedRow): string {
     }
     case 'update': {
       const { item, asked } = r.entry, long = isLong(item.text), open = home.openLong.has(item.id);
-      return `<article class="fc t">${who(item.sessionId, '', tm(item.ts))}
+      // When Ask for status would show this very card, the card says so and Ask anyway takes the icon's place (spec 5.5).
+      const s = sessionOf(item.sessionId), shows = s && !s.trashedAt ? showsUpdate(s, item.id) : null;
+      const why = shows && s ? showsLine(s.name, shows, Date.now()) : '';
+      const ask = shows ? `<button type="button" class="chip" data-ask-anyway="${esc(item.sessionId)}" data-tip="${esc(`${why} ${ANYWAY_SENDS}`)}" data-tipid="anyway-${esc(item.id)}">${ASKI(13)}Ask anyway</button>` : askFor(item.sessionId, item.id);
+      return `<article class="fc t">${who(item.sessionId, '', updateTime(item.ts))}
         <div class="kind">${I.update}Update you asked for${r.isNew ? '<span class="tag new">New</span>' : ''}</div>
         ${asked ? `<div class="asked">You asked “${esc(stripMarkdown(asked.text))}” at ${hhmm(asked.ts)}</div>` : ''}
         <div class="md ${long && !open ? 'long' : ''}">${renderMarkdown(item.text)}</div>
-        <div class="acts">${long ? btn('long', open ? 'Show less' : 'Show all', { id: item.id }, 'chip ghost') : ''}<span class="sp"></span>${openBtn(item.sessionId)}${r.isNew ? btn('seen', 'Mark read', { sid: item.sessionId, ts: item.ts }) : ''}${todoBtn(item.id)}</div></article>`;
+        ${why ? `<div class="rwhy small">${esc(why)}</div>` : ''}
+        <div class="acts">${long ? btn('long', open ? 'Show less' : 'Show all', { id: item.id }, 'chip ghost') : ''}<span class="sp"></span>${openBtn(item.sessionId)}${r.isNew ? btn('seen', 'Mark read', { sid: item.sessionId, ts: item.ts }) : ''}${todoBtn(item.id)}${ask}</div></article>`;
     }
     case 'turn': return turnCard(r.entry);
     case 'turns': {
@@ -208,6 +223,16 @@ const section = (label: string, body: string): string => `<section aria-label="$
 const calm = (b: string, s: string): string => `<div class="calm"><span class="okbadge">${I.bigcheck}</span><div><b>${b}</b>${s}</div></div>`;
 const running = (n: number): string => `${n} agent${n === 1 ? ' is' : 's are'} running.`;
 
+/** Under Now, one dashed row per agent asked for status and not replied yet, queued prompts too (ask-for-status spec 5.5). */
+function pendingRows(): string {
+  const now = Date.now();
+  const rows = snapshot().sessions.flatMap((s) => {
+    const c = s.trashedAt ? null : pendingAsk(s);
+    return c ? [`<div class="fr pend">${ASKI(14)}<b>${esc(s.name)}</b><span class="txt">${esc(pendingRow(c, s.status === 'busy', now))}</span>${openBtn(s.id, 'Open')}</div>`] : [];
+  });
+  return rows.length ? `<div class="fsub">${pendingHeading(rows.length)}</div>${rows.join('')}` : '';
+}
+
 /** The groups (spec 5.3), or one of Overview's filters (`only`, plan Task 7). */
 export function feedHtml(g: FeedGroups, only?: 'finished' | 'running' | 'machines'): string {
   const snap = snapshot(), seenAt = snap.settings.homeSeenAt, since = sinceWord(seenAt);
@@ -218,7 +243,7 @@ export function feedHtml(g: FeedGroups, only?: 'finished' | 'running' | 'machine
     const b = busy();
     return grp('Running now', b.length) + (b.length ? b.map((s) => {
       const act = s.activity ? stripMarkdown(s.activity.text).split('\n')[0]! : '';
-      return `<article class="fc mini">${who(s.id, s.machine, tm(s.activity?.ts ?? s.lastActivity))}<div class="line"><span class="dot busy"></span><span class="txt">${esc(act)}</span>${openBtn(s.id, 'Open')}</div></article>`;
+      return `<article class="fc mini">${who(s.id, s.machine, tm(s.activity?.ts ?? s.lastActivity))}<div class="line"><span class="dot busy"></span><span class="txt">${esc(act)}</span>${askIcon(s, 'mini', 'run')}${openBtn(s.id, 'Open')}</div></article>`;
     }).join('') : calm('Nothing is running.', ''));
   }
   if (only === 'machines') {
@@ -233,6 +258,7 @@ export function feedHtml(g: FeedGroups, only?: 'finished' | 'running' | 'machine
   const open = g.needs.filter((r) => r.kind === 'need').length, order = homePrefs(snap.settings).sortOrder;
   let now = '';
   if (g.needs.length) now += `<div class="fsub">Needs you · ${open} · blocked first, then the ones that went ahead; ${order} first in each</div>` + g.needs.map(rowHtml).join('');
+  now += pendingRows();
   if (g.fresh.length) now += `<div class="fsub">New since you last looked${seenAt ? ` at ${since}` : ''} · ${count(g.fresh)}</div>` + g.fresh.map(rowHtml).join('');
   if (!g.needs.length && !g.fresh.length) now += calm('Nothing needs you.', `Nothing new since ${since}. ${running(busy().length)}`);
   else if (!open) now += `<div class="fsub">${I.check} Nothing else is waiting on you.</div>`;

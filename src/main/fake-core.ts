@@ -96,7 +96,8 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * Ask for status: the fixture's optional `statusFacts` are the Snapshot's; askStatus applies Core's rule (blockedWhy,
  * statusChoice) to them, and a send (`sendResult` ok) adds a `status` user item and the receipt to the thread and sets
  * pending; a status prompt in Snapshot.resends (`status`) shows pending, even to Ask anyway. With `waitMs` it returns at
- * once with no reply (reply: null): no agent answers here.
+ * once with no reply (reply: null): no agent answers here. The fixture's optional `askHeld` (session id -> SendResult)
+ * holds those sessions' asks instead of `sendResult`, and `askDelayMs` makes each ask take that long.
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -119,7 +120,7 @@ export class FakeCore {
     checks: Record<MachineId, MachineState> = {},
     models: { setups?: ModelSetup[]; hfModels?: HfModel[]; quants?: Record<string, string[]> } = {},
     claudeFiles: string[] = [],
-    home: { feed?: FeedEntry[]; closeOnAnswer?: boolean; now?: number } = {},
+    home: { feed?: FeedEntry[]; closeOnAnswer?: boolean; now?: number; askHeld?: Record<string, SendResult>; askDelayMs?: number } = {},
     cliConflicts: Record<string, string> = {},
     transcripts?: Record<MachineId, TranscriptLines>
   ) {
@@ -191,13 +192,15 @@ export class FakeCore {
         const why = blockedWhy(s, m, this.snap.asks);
         if (why) return { asked: false, held: 'blocked', detail: why };
         const { prompt, reuseWithinMin } = this.snap.settings.status ?? DEFAULT_SETTINGS.status; // older fixtures have none
+        if (home.askDelayMs) await new Promise((r) => setTimeout(r, home.askDelayMs));
         const t = now(), f = this.snap.statusFacts[id], fresh = opts.fresh === true, busy = s.status === 'busy';
         const queued = queuedAsk(this.snap.resends, id);
         if (!fresh || queued) {
           const c = statusChoice(f, s, m, t, reuseWithinMin, queued);
           if (c.kind !== 'ask') return shownResult(s.name, c, t, reuseWithinMin, busy);
         }
-        if (!sendResult.ok) return { asked: false, held: sendResult.held, detail: sendResult.detail };
+        const sr = home.askHeld?.[id] ?? sendResult;
+        if (!sr.ok) return { asked: false, held: sr.held, detail: sr.detail };
         const receipt = statusReceipt({ at: t, target: paneName(s), remote: s.machine !== 'local', busy, fresh, note: freshNoteFor(s.name, f, s, m, fresh) });
         (threads[id] ??= []).push(
           { id: `status-${t}`, sessionId: id, kind: 'user', ts: t, text: promptToSend(prompt), source: 'app', mark: 'status' },
@@ -206,6 +209,7 @@ export class FakeCore {
         this.patch({ statusFacts: { ...this.snap.statusFacts, [id]: { ...(f ?? { since: 0 }), pending: { ts: t } } } });
         return { asked: true, receipt, ...(opts.waitMs && { reply: null }) };
       },
+      showAgentMenu: async () => {}, // recorded, like every call; no native menu pops in a test
       launch: sent,
       relayNotes: sent,
       relaunchForReview: sent,
@@ -380,10 +384,12 @@ export class FakeCore {
       feed?: FeedEntry[];
       closeOnAnswer?: boolean;
       now?: number;
+      askHeld?: Record<string, SendResult>;
+      askDelayMs?: number;
       cliConflicts?: Record<string, string>;
       search?: { transcripts?: Record<MachineId, TranscriptLines> };
     };
-    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, now, cliConflicts, search, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now }, cliConflicts, search?.transcripts);
+    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, now, askHeld, askDelayMs, cliConflicts, search, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now, askHeld, askDelayMs }, cliConflicts, search?.transcripts);
   }
 }
