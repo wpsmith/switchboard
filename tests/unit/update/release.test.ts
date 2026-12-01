@@ -341,6 +341,61 @@ describe('ship.sh --upload', () => {
   });
 });
 
+describe('ship.sh DMG step failing on "Resource busy"', () => {
+  // Not a dry run: npm, npx and hdiutil are stubs on PATH. npx logs its arguments and fails the way dmgbuild does when
+  // hdiutil can't unmount its image, BUSY times; the build then stops at the check of the app (none is built).
+  function busy(times: number) {
+    const dir = repo();
+    const bin = path.join(dir, '.bin');
+    const log = path.join(dir, 'builder.log');
+    const count = path.join(dir, 'builder.count');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'npm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const npx = [
+      '#!/bin/sh',
+      `echo "$*" >> "${log}"`,
+      'mkdir -p dist && : > dist/Switchboard-0.1.0-arm64.zip',
+      `n=$(cat "${count}" 2>/dev/null || echo 0); echo $((n + 1)) > "${count}"`,
+      `[ "$n" -lt ${times} ] && { echo "hdiutil: couldn't unmount disk6 - Resource busy" >&2; exit 1; }`,
+      'exit 0',
+      ''
+    ];
+    fs.writeFileSync(path.join(bin, 'npx'), npx.join('\n'), { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'hdiutil'), `#!/bin/sh\necho "hdiutil $*" >> "${log}"\n`, { mode: 0o755 });
+    fs.appendFileSync(path.join(dir, '.git/info/exclude'), '.bin/\nbuilder.*\ndist/\n');
+    const volumes = tmp();
+    fs.mkdirSync(path.join(volumes, 'Switchboard 0.1.0-arm64'));
+    const r = ship(dir, ['--no-bump'], {
+      PATH: `${bin}:${process.env.PATH}`,
+      SWITCHBOARD_SHIP_LOCK: path.join(tmp(), 'ship.lock'),
+      SWITCHBOARD_VOLUMES: volumes,
+      SWITCHBOARD_DMG_RETRY_WAIT: '0'
+    });
+    return { r, calls: fs.readFileSync(log, 'utf8').trim().split('\n'), volumes };
+  }
+
+  test('detaches the leftover image and makes only the DMG again, from the built app', () => {
+    const { r, calls, volumes } = busy(1);
+    expect(r.out).toMatch(/hdiutil: Resource busy\); detaching any image left mounted and making the DMG again \(1 of 2\)/);
+    expect(calls).toEqual([
+      'electron-builder --mac dmg zip --arm64 -c.mac.notarize=false',
+      `hdiutil detach ${volumes}/Switchboard 0.1.0-arm64`,
+      'electron-builder --mac dmg --arm64 -c.mac.notarize=false --prepackaged dist/mac-arm64/Switchboard.app'
+    ]);
+    // The build went through; it stops at the app check only because the stub built no app.
+    expect(r.err).not.toMatch(/the build failed/);
+    expect(r.err).toMatch(/dist\/mac-arm64\/Switchboard\.app is version/);
+  });
+
+  test('gives up after two more tries, as a failed build', () => {
+    const { r, calls } = busy(99);
+    expect(calls.filter((c) => c.startsWith('electron-builder'))).toHaveLength(3);
+    expect(r.out).toMatch(/\(2 of 2\)/);
+    expect(r.err).toMatch(/the build failed/);
+    expect(r.code).not.toBe(0);
+  });
+});
+
 describe('ship.sh build failing on EBADF', () => {
   // Not a dry run: npm and npx are stubs on PATH, npx failing the way electron-builder does when Node can't connect.
   test("prints the curl commands that put the missing build tools in electron-builder's cache", () => {
