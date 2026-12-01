@@ -2,6 +2,16 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.73.0] - 2026-12-01
+
+### Added
+
+- **status:** Switchboard status in the terminal
+
+### Fixed
+
+- **status:** Final review fixes: sidebar focus, mute checkbox, agent arg, wording
+
 ## [0.72.0] - 2026-12-01
 
 ### Fixed
