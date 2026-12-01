@@ -81,12 +81,12 @@ the menu bar icon: **Check for updates**.
 3. Drag **Switchboard** from Applications to the Trash.
 4. In Finder, choose **Go** > **Go to Folder**, enter `~/Library/Application Support/Switchboard`, and move that
    folder to the Trash. It holds Switchboard's settings, history, and backups.
-5. Remove the hook. Switchboard has no button for this, so edit `~/.claude/settings.json` in a text editor. Under
+5. Remove the hook. The **Claude Code hook** screen can install Switchboard's hook but not remove it, so edit `~/.claude/settings.json` in a text editor. Under
    `"hooks"`, in `"Stop"` and in `"Notification"`, delete each entry whose `"command"` contains
    `switchboard-hook.js`. Leave your other hooks as they are.
 
-If you skipped step 1, the command is a link named `switchboard` in the first of `/opt/homebrew/bin`,
-`~/.local/bin` or `~/bin` that existed. You can delete that link. If you gave it a short name, delete that link too.
+If you skipped step 1, the command is a link named `switchboard` in one of `/opt/homebrew/bin`, `~/.local/bin`
+or `~/bin`: the first one that's on your PATH and that you can write to. You can delete that link. If you gave it a short name, delete that link too.
 
 ## Troubleshooting
 
@@ -97,5 +97,5 @@ If you skipped step 1, the command is a link named `switchboard` in the first of
   **Claude Code hook** and click **Install the hook**, then start a new Claude Code session.
 - **I can read a session but can't reply.** That session isn't running in tmux or herdr. Start Claude Code inside
   one of them.
-- **Updates fail.** Check that `gh` is installed and signed in: run `gh auth status` in Terminal. The sidebar's
-  Settings section says why the last check failed.
+- **Updates fail.** Check that `gh` is installed and signed in: run `gh auth status` in Terminal. The sidebar
+  shows a line that says why the last check failed.
