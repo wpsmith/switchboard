@@ -2,6 +2,20 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.70.0] - 2026-12-01
+
+### Added
+
+- **status:** Ask for status from the sidebar
+- **status:** Ask for status from Running now and the feed
+- **status:** Ask all running agents for status
+
+### Fixed
+
+- **status:** Sidebar menu pops from Core, asks in the window, confirms Remove; row icon on focus, queued pending mark with the icon's tip
+- **status:** Each home placement of the ask icon has its own tooltip id; tests for the home sentences
+- **status:** Ask all reads each agent again at send, focuses Done, holds Cancel and Esc while sending; held and queued tests
+
 ## [0.69.0] - 2026-11-30
 
 ### Fixed
