@@ -6,6 +6,7 @@
     { "files": ["src/shared/ipc.ts"], "why": "the IPC contract between main, preload and renderer" },
     { "files": ["src/preload/**"], "why": "the preload bridge every window goes through" },
     { "files": ["src/main/index.ts"], "why": "the main entry point wires every module" },
+    { "files": ["src/main/background.ts"], "why": "whether test-run windows open hidden, which every e2e and acceptance spec runs under" },
     { "files": ["src/main/core.ts"], "why": "the real Core" },
     { "files": ["src/main/fake-core.ts"], "why": "FakeCore, which every e2e spec runs on" },
     { "files": ["src/main/store/db.ts"], "why": "database migrations" },
