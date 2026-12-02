@@ -99,13 +99,15 @@ first time for a setup, it calls `onSignInNeeded(profile)`. `auth()` adds `expir
 client, `failedFor`, and `expired`. A call that succeeds clears `expired` too.
 
 Core's `bedrockSignInNeeded(profile)` sends one notification per outage ("Ask detection", "AWS sign-in for
-profile X expired. Asks are found by rules only until you sign in.", `event: 'machine'`, no session) and emits a
+profile X expired. Asks are found by rules only until you sign in.", `event: 'machine'`, no session; its Open
+navigates to Model settings with `NavigateTo.view: 'asks'`) and emits a
 Snapshot. The outage ends when a sign-in succeeds or `expired` is gone.
 
 ## 4. Setup rows (`src/main/setup/`)
 
-`SetupId` gains `'aws' | 'awsAuth'`. `SetupDeps.awsProfiles?(): string[]` returns the profiles in use: the
-`awsProfile` of every enabled machine, plus Bedrock's profile when Bedrock is the provider. In index.ts that's
+`SetupId` gains `'aws' | 'awsAuth'`. `SetupDeps.awsProfiles?(): { profile, who }[]` returns the profiles in use and who uses
+each: the `awsProfile` of every enabled machine (its label), plus Bedrock's profile (`Bedrock`) when Bedrock signs in
+with one. In index.ts that's
 Core's snapshot.
 
 ### 4.1 `aws`: the AWS CLI
@@ -115,12 +117,13 @@ Core's snapshot.
   match.
 - Rows: not found → missing (install), or blocked by the command folder. Found and newer → update with action
   `update` when managed, else the how-to note: under `/opt/homebrew/` "Run `brew upgrade awscli`.", otherwise
-  "Run `aws update`.". Else done.
+  the generic "Update it the way you installed it." (the AWS CLI v2 has no self-update command). Else done.
 - Source, `awsSource()`. GET `https://raw.githubusercontent.com/aws/aws-cli/v2/CHANGELOG.rst` with
   `Range: bytes=0-2047`, and the first line matching `^\d+\.\d+\.\d+$` is the version. The URL is
   `https://awscli.amazonaws.com/AWSCLIV2-<v>.pkg`, and its size comes from a `Range: bytes=0-0` GET's
   `Content-Range` total. The result is `{ version, url, size, sha256: '', verify: { pkgTeamId: '94KV3E626L' } }`.
-  `ALLOW` gains `https://awscli.amazonaws.com` and `https://raw.githubusercontent.com`.
+  `ALLOW` (downloads) gains only `https://awscli.amazonaws.com`; the CHANGELOG comes through `BASE`, so
+  raw.githubusercontent.com isn't a download origin.
 - `download`: an empty `sha256` skips the hash comparison. Only `awsSource` makes one, as the pkg's signature is
   its check.
 - `installAws(ctx, source, signal, onProgress)`, in a scratch folder:
@@ -146,7 +149,7 @@ Core's snapshot.
 
 - Shown only when `awsProfiles()` isn't empty.
 - No AWS CLI → blocked "Needs the AWS CLI first".
-- `profiles()` fails → failed with "Couldn't list the AWS profiles: …".
+- `profiles()` fails → failed with "Couldn't list the AWS profiles: `aws configure list-profiles` failed.".
 - Some profiles missing → missing, action `terminal`, note "<who> uses the profile `<p>`, which doesn't exist yet.
   Set up opens Terminal running `aws configure sso --profile <p>`." (the first missing one). Label: **Set up**.
 - Otherwise done, with `version` = the profiles, comma-separated.

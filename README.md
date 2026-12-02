@@ -46,6 +46,8 @@ closes it; it stops opening by itself once Claude Code and the hook are both rea
 | GitHub sign-in | `gh auth login --web`; the one-time code shows in the row, with Copy code and Open GitHub | gh | gh's keychain entry |
 | Ollama | its GitHub release (`ollama/ollama`) | `sha256sum.txt`, Ollama's code signature and Apple's notarization | `/Applications` (or `~/Applications`) |
 | Ollama model | Ollama's own download | Ollama | Ollama |
+| AWS CLI | AWS's pkg, `awscli.amazonaws.com/AWSCLIV2-<version>.pkg`, the version `CHANGELOG.rst` names | `pkgutil --check-signature` (Developer ID Installer, Team ID 94KV3E626L, notarized) and `spctl -t install`; AWS publishes no checksum | `~/.local/share/aws-cli`, for you only (`installer -target CurrentUserHomeDirectory`), with `aws` and `aws_completer` linked into `~/.local/bin` |
+| AWS sign-in | `aws configure sso --profile <name>` in a Terminal window, for a profile a machine or Bedrock uses that doesn't exist yet | the AWS CLI | the AWS CLI's own files |
 | `switchboard` command | inside the app | | a link on your PATH (see Terminal command) |
 
 `~/.local/bin` stands for the first folder on your PATH that can take new commands. When there's none, a Command
@@ -67,6 +69,20 @@ background (once a version, never while one is already running, backing off afte
 the row and in a note in the sidebar. Turn that off with `setup.autoUpdateClaude`; then the row's Update runs it in a
 Terminal window. Turn the lookups off with `setup.checkUpdates`. Everything else updates only when you click.
 Remote machines aren't checked: install Claude Code and tmux or herdr on each one yourself.
+
+### AWS
+
+Remote machines reached through AWS SSM, and Bedrock with an AWS profile, stop when the AWS SSO sign-in runs out.
+The AWS sign-in item shows only when a machine's ProxyCommand or Bedrock names a profile; the profiles come from
+`aws configure list-profiles`. When a sign-in runs out, the machine's ask, its sidebar notice, the menu bar and the
+notification open **Sign in to AWS**. It says which profile and SSO session it uses and which other signed-out
+machines (and ask detection) the same sign-in covers, then runs `aws sso login --profile <name>` on this Mac. Your
+browser opens; the one-time code shows in the dialog with Copy code, Open the page again and Cancel. Afterwards every
+signed-out machine is checked again, and ask detection starts afresh. When Bedrock's sign-in runs out, ask detection
+is rules only until you sign in: Model settings says so, with its own **Sign in to AWS**, and a notification says it
+once. A profile that doesn't exist yet gets **Set up AWS sign-in**, which opens `aws configure sso` in Terminal.
+Switchboard never reads `~/.aws` and never logs or keeps a token: only profile and SSO session names, and the one-time
+code while it shows.
 
 ## Updates
 

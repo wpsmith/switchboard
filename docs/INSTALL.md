@@ -59,6 +59,9 @@ Switchboard lives in the menu bar and in its own window. On the first run:
   3. **tmux** or **herdr**: one is enough. Click **Install**.
   4. **GitHub CLI (gh)** and **GitHub sign-in**: these are for updates (see Updates below).
   5. **Ollama** and **Ollama model** (optional): see Asking questions below.
+  6. **AWS CLI** and **AWS sign-in** (optional): for remote machines reached through AWS SSM, and Bedrock. The AWS
+     CLI installs for you only, in `~/.local/share/aws-cli`. The sign-in item shows when a machine or Bedrock uses
+     an AWS profile; **Set up** opens Terminal to create a profile that doesn't exist yet.
 
   If no folder on your PATH can take new commands, a **Command folder** item comes first. Click
   **Add ~/.local/bin**: it adds one line to your shell's startup file (`~/.zshrc` for zsh, `~/.bash_profile` or the
@@ -129,5 +132,8 @@ or `~/bin`: the first one that's on your PATH and that you can write to. You can
   one of them.
 - **Updates fail.** Open **Settings** > **Setup**: the **GitHub CLI (gh)** and **GitHub sign-in** items say what's
   missing. The sidebar also shows a line that says why the last check failed.
+- **A remote machine or ask detection says the AWS sign-in expired.** Click **Sign in to AWS** on the machine's
+  ask, or in **Settings** > **Model settings** for Bedrock. Your browser opens; finish signing in there. One sign-in
+  reconnects every machine on the same SSO session.
 - **A Setup item shows an error.** It says what went wrong, and nothing was installed. Click **Try again**. If it
   says a file is in the way, Setup didn't put that file there and won't replace it.
