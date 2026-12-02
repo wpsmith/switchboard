@@ -118,7 +118,15 @@ fails.
   the first time without Open Anyway. The ship script already supports it; it needs the certificate.
 - **Public releases.** Today the repository and its releases are private, and updates use your GitHub CLI login.
   Planned: releases anyone can download, and updates that don't need gh.
-- **Intel and universal builds.** Today there's only an Apple silicon build.
+- **Intel and universal builds.** Being built. Today there's only an Apple silicon build.
+
+### Linux, then Windows
+
+- Electron already runs on all three, and most of Switchboard isn't tied to the Mac.
+- **Linux** comes first. It needs Show in terminal for Linux terminals, Linux paths and downloads for the Setup
+  checklist, and AppImage and .deb releases. tmux already works there.
+- **Windows** comes after that. Replying into a session needs tmux, so on Windows that works for agents running inside
+  WSL. It also needs Windows Terminal support, an .exe installer and a Windows code-signing certificate.
 
 ## How to suggest something
 
