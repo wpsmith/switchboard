@@ -225,7 +225,8 @@ describe('movePreferences', () => {
         reminderEveryMin: 15,
         reminderMax: 5,
         quiet: { on: true, from: '22:00', to: '07:30' },
-        soundsOn: false
+        soundsOn: false,
+        stackAfterSec: 0
       },
       retentionDays: 30,
       classifier: { provider: 'bedrock', region: 'eu-west-1', profile: 'work', baseUrl: 'http://localhost:9999', gatewayModel: 'gw-model', model: 'qwen3:8b', setupDismissed: true },

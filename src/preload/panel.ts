@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
-import type { PanelAction, PanelApi } from '../shared/ipc';
+import type { PanelAction, PanelApi, PanelState } from '../shared/ipc';
 
 // The palette (colour palettes spec 5.4): inserted before the page parses, so it never paints in the wrong one.
 // 'appearance:css' is APPEARANCE_CHANNEL, spelled out: a preload can't share a chunk.
@@ -17,6 +17,6 @@ const STATE = 'panel:state'; // PANEL_STATE_CHANNEL
 // A floating panel sees only its own actions, not the whole InboxApi.
 const api: PanelApi = {
   act: (a: PanelAction) => ipcRenderer.invoke(CHANNEL, a),
-  onState: (cb) => void ipcRenderer.on(STATE, (_e, s: 'paused' | 'resumed') => cb(s))
+  onState: (cb) => void ipcRenderer.on(STATE, (_e, s: PanelState) => cb(s))
 };
 contextBridge.exposeInMainWorld('panel', api);

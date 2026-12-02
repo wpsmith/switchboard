@@ -59,6 +59,10 @@ describe('settings schema', () => {
     }
   });
 
+  test('notify.stackAfterSec: a number of seconds from 0 to 3600, default 60 (spec 6.9, the stack)', () => {
+    expect(BUILTIN_SETTINGS.find((s) => s.id === 'notify.stackAfterSec')).toMatchObject({ type: 'number', default: 60, category: 'Notifications', min: 0, max: 3600 });
+  });
+
   test('the Status settings: the prompt, and reuseWithinMin from 0 to 120 (ask-for-status spec 5.8)', () => {
     const of = (id: string) => BUILTIN_SETTINGS.find((s) => s.id === id);
     expect(of('status.prompt')).toMatchObject({ type: 'string', default: DEFAULT_STATUS_PROMPT, category: 'Status' });

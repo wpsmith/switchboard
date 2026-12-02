@@ -327,10 +327,15 @@ export type PanelAction =
   | { kind: 'height'; px: number };
 
 export const PANEL_CHANNEL = 'panel:act';
+/**
+ * main -> panel, on PANEL_STATE_CHANNEL: its countdown bar stops or restarts; it shrinks to its one-line row in the
+ * stack or comes back out (spec 6.9); the "+N more" row's count.
+ */
+export type PanelState = 'paused' | 'resumed' | 'stacked' | 'unstacked' | { more: number };
 /** main -> panel: the pointer is over the panel ('paused') or has left it ('resumed'). */
 export const PANEL_STATE_CHANNEL = 'panel:state';
 
 export interface PanelApi {
   act(a: PanelAction): Promise<SendResult | void>;
-  onState(cb: (s: 'paused' | 'resumed') => void): void;
+  onState(cb: (s: PanelState) => void): void;
 }

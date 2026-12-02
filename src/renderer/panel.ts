@@ -28,7 +28,10 @@ const WHAT: Record<NotifyEvent, (t: string) => string> = {
   'not-sent': (t) => `A message to ${t} wasn't sent`
 };
 
-const v = JSON.parse(new URLSearchParams(location.search).get('n') ?? '{}') as PanelView;
+const q = new URLSearchParams(location.search);
+const v = JSON.parse(q.get('n') ?? '{}') as PanelView;
+// The stack's "+N more" row (spec 6.9) instead of a notification: the oldest rows folded away, Open shows the app.
+let more = q.has('more') ? Number(q.get('more')) : null;
 let mode: 'acts' | 'replying' | 'sent' = 'acts';
 let held: string | null = null;
 let sent = '';
@@ -54,6 +57,11 @@ function acts(): string {
 }
 
 function render(): void {
+  if (more !== null) {
+    document.body.innerHTML = `<div class="ntf min" role="status"><span class="tt">+${more} more</span>
+      <button type="button" class="chip ghost" data-act="open">Open Switchboard</button></div>`;
+    return;
+  }
   const what = esc(WHAT[v.event]?.(v.title) ?? v.title);
   const x = `<button type="button" class="icon-x x" data-act="dismiss" aria-label="Dismiss notification">×</button>`;
   if (minimized) {
@@ -145,6 +153,25 @@ function expand(): void {
 }
 
 window.panel.onState((s) => {
+  if (typeof s === 'object') {
+    if (s.more !== more) {
+      more = s.more;
+      render();
+    }
+    return;
+  }
+  // Into the stack as its one-line row; not while an answer or a reply is under way (main holds those anyway).
+  if (s === 'stacked') {
+    if (mode === 'acts' && !minimized) {
+      minimized = true;
+      render();
+    }
+    return;
+  }
+  if (s === 'unstacked') {
+    if (minimized) expand();
+    return;
+  }
   paused = s === 'paused';
   document.querySelector<HTMLElement>('.countdown')?.style.setProperty('animation-play-state', paused ? 'paused' : 'running');
 });

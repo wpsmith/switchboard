@@ -209,6 +209,42 @@ test('a blocked panel minimizes to one line and stays up; the line and Expand re
   expect(await calls()).not.toContainEqual(expect.objectContaining({ method: 'markHandled' }));
 });
 
+// notify.stackAfterSec (spec 6.9, 2026-12-02): set to 1 s here, so the test needn't wait a minute.
+test('after notify.stackAfterSec, panels that stay move into the stack as rows; past four, the oldest fold into +N more', async () => {
+  const settings = (p: object) => f.window.evaluate((p) => (window as unknown as { inbox: { updateSettings(p: object): Promise<void> } }).inbox.updateSettings(p), p);
+  const bounds = (key: string) =>
+    f.app.evaluate(({ BrowserWindow, screen }, key) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('panel.html') && x.webContents.getURL().includes(key));
+      return w && { ...w.getBounds(), bottom: screen.getPrimaryDisplay().workArea.y + screen.getPrimaryDisplay().workArea.height - 16 };
+    }, key);
+  const title = (i: number) => encodeURIComponent(`agent-${i}`);
+  await settings({ notify: { stackAfterSec: 1 } });
+  for (let i = 0; i < 5; i++) {
+    await notify({ ...BLOCKED, askId: `s${i}`, title: `agent-${i}` });
+    await panelWith(`agent-${i}`);
+  }
+  await expect.poll(async () => (await bounds(title(4)))?.height, { timeout: 10_000 }).toBe(52);
+  const more = await panelWith('+2 more');
+  await expect(more.getByRole('button', { name: 'Open Switchboard' })).toBeVisible();
+  // From the bottom: "+2 more", then agent-2, agent-3 and agent-4, the cards 8 px apart (the windows overlap by their insets).
+  await expect.poll(async () => (await bounds('more='))?.height).toBe(52);
+  const m = (await bounds('more='))!;
+  expect(m.y + m.height).toBe(m.bottom);
+  let below = m;
+  for (const i of [2, 3, 4]) {
+    const b = (await bounds(title(i)))!;
+    expect(b.y + b.height).toBe(below.y + 8);
+    expect(b.x).toBe(m.x);
+    below = b;
+  }
+  // Closing a row: four rows fit, so "+N more" goes and agent-0 and agent-1 come back, oldest at the bottom.
+  await (await panelWith('agent-4')).getByRole('button', { name: 'Dismiss notification' }).click();
+  await expect.poll(() => more.isClosed()).toBe(true);
+  await expect.poll(async () => { const b = await bounds(title(0)); return b && b.y + b.height === b.bottom; }).toBe(true);
+  const top = (await bounds(title(3)))!;
+  expect(top.y).toBe(top.bottom - 4 * 52 + 3 * 8);
+});
+
 test('an auto-closing panel has no minimize button', async () => {
   await notify(WENT_AHEAD);
   const p = await panelWith('stretch-3f');

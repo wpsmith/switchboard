@@ -83,7 +83,7 @@ describe('PanelManager hover and minimize', () => {
   test('a panel that stays is never polled', () => {
     pm.show(req({ event: 'blocked' }), 'panel');
     pointer = INSIDE;
-    vi.advanceTimersByTime(60_000);
+    vi.advanceTimersByTime(59_000); // before it is due to stack, when the pointer is checked once (panels-stack.test.ts)
     expect(polls).toBe(0);
     expect(wins[0].sent).toEqual([]);
   });

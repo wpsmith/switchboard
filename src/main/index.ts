@@ -26,7 +26,7 @@ import { ollamaSetup } from './models/ollama';
 import { registerBuiltins } from './commands/builtins';
 import { cliHandler, startCliServer } from './cli/server';
 import { startHookServer, type HookServer } from './notify/hook-server';
-import { deliveryFor, PANEL_WIDTH, PanelManager, type PanelWindow } from './notify/panels';
+import { deliveryFor, MORE_ID, PANEL_WIDTH, PanelManager, type PanelWindow } from './notify/panels';
 import { playSound } from './notify/sounds';
 import { Sender } from './send/sender';
 import { openDb } from './store/db';
@@ -225,12 +225,19 @@ function registerReviewIpc(api: CoreApi): void {
 const panelIds = new Map<number, string>(); // panel webContents id -> PanelManager id
 const panels = new PanelManager({
   open: openPanel,
+  openMore: (count) => panelWindow(MORE_ID, { more: String(count) }),
   workArea: () => screen.getPrimaryDisplay().workArea,
   play: (name) => playSound(name),
   cursor: () => screen.getCursorScreenPoint()
 });
 
 function openPanel(id: string, n: NotifyRequest, closeMs: number | null): PanelWindow {
+  const view: PanelView = { event: n.event, sessionId: n.sessionId, askId: n.askId, title: n.title, body: n.body, options: n.options, closeMs };
+  return panelWindow(id, { n: JSON.stringify(view) });
+}
+
+/** A panel's window: a notification (query n) or the stack's "+N more" row (query more). */
+function panelWindow(id: string, query: Record<string, string>): PanelWindow {
   const win = new BrowserWindow({
     width: PANEL_WIDTH,
     height: 140,
@@ -257,15 +264,15 @@ function openPanel(id: string, n: NotifyRequest, closeMs: number | null): PanelW
     panelIds.delete(wcId);
     panels.dismiss(id);
   });
-  const view: PanelView = { event: n.event, sessionId: n.sessionId, askId: n.askId, title: n.title, body: n.body, options: n.options, closeMs };
-  const query = { n: JSON.stringify(view) };
   if (process.env.VITE_DEV_SERVER_URL) void win.loadURL(`${process.env.VITE_DEV_SERVER_URL}/panel.html?${new URLSearchParams(query)}`);
   else void win.loadFile(join(__dirname, '../renderer/panel.html'), { query });
   if (!BACKGROUND) win.showInactive();
   return {
     setBounds: (b) => win.isDestroyed() || win.setBounds(b),
     close: () => win.isDestroyed() || win.close(),
-    send: (msg) => win.isDestroyed() || win.webContents.send(PANEL_STATE_CHANNEL, msg)
+    send: (msg) => win.isDestroyed() || win.webContents.send(PANEL_STATE_CHANNEL, msg),
+    // Folded into "+N more", or back; showInactive, as when it opened, so it never takes focus.
+    setVisible: (on) => win.isDestroyed() || (on ? BACKGROUND || win.showInactive() : win.hide()) // test runs put none on screen
   };
 }
 
@@ -279,7 +286,7 @@ function onNotify(api: CoreApi, n: NotifyRequest): void {
     .then((s) => {
       const d = deliveryFor(n, s, new Date());
       if (d === 'badge' && !mainWindow?.isFocused()) setBadge(badged + 1);
-      panels.show(n, d);
+      panels.show(n, d, s.settings.notify.stackAfterSec);
     })
     .catch(report);
 }
@@ -288,6 +295,15 @@ function onNotify(api: CoreApi, n: NotifyRequest): void {
 function registerPanelIpc(api: CoreApi): void {
   ipcMain.handle(PANEL_CHANNEL, async (e, a: PanelAction) => {
     const id = panelIds.get(e.sender.id), n = id ? panels.get(id) : undefined;
+    if (id === MORE_ID) {
+      // The stack's "+N more" row: Open shows the app, where every open ask is.
+      if (a?.kind === 'height' && Number.isFinite(a.px) && a.px > 0) panels.resize(id, Math.ceil(a.px));
+      if (a?.kind === 'open') {
+        showWindow();
+        if (!BACKGROUND) app.focus({ steal: true });
+      }
+      return;
+    }
     if (!id || !n) return;
     const win = BrowserWindow.fromWebContents(e.sender);
     switch (a?.kind) {
@@ -574,6 +590,9 @@ if (!app.requestSingleInstanceLock()) {
       registerReviewIpc(api);
       await startAppearance(api, () => mainWindow); // before the window, so it opens in the palette (spec 5.4)
       api.onSnapshot((s) => panels.sync(new Set(s.asks.filter((a) => a.state === 'open').map((a) => a.id))));
+      // The stack keeps to the primary display's work area: a display removed or added, or the Dock moved.
+      const relayout = () => panels.layout();
+      screen.on('display-added', relayout).on('display-removed', relayout).on('display-metrics-changed', relayout);
       startTray(api);
       // A test run's real Core has no Setup (acceptance): no screen of empty rows to open on.
       showWindow(setup && (await offerSetup(api)) ? 'setup' : undefined);
