@@ -154,6 +154,26 @@ describe('hookSetup', () => {
     expect((await flow.hookPlan()).needed).toBe(false);
   });
 
+  it('removes the installed hook with a backup of the installed bytes, then plans the install again', async () => {
+    const file = path.join(tmp, 'remove-settings.json');
+    const original = JSON.stringify(JSON.parse(FIXTURE), null, 2) + '\n';
+    const installed = planHookEdit(original, CMD).after;
+    fs.writeFileSync(file, installed);
+    const backups = path.join(tmp, 'remove-data', 'backups');
+    const flow = hookSetup(file, CMD, backups, () => new Date('2026-12-01T09:00:00.000Z'));
+    expect(await flow.hookPlan()).toMatchObject({ needed: false, installed: true });
+
+    const { backupPath } = await flow.hookRemove();
+    expect(backupPath.startsWith(path.join(backups, 'claude-user') + path.sep)).toBe(true);
+    expect(fs.statSync(backupPath).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(backupPath, 'utf8')).toBe(installed);
+    expect(fs.readFileSync(file, 'utf8')).toBe(original);
+    expect(await flow.hookPlan()).toMatchObject({ needed: true, installed: false, update: false });
+
+    await expect(flow.hookRemove()).rejects.toThrow("Switchboard's hook isn't in");
+    expect(fs.readFileSync(file, 'utf8')).toBe(original); // nothing to take out: no write
+  });
+
   // Spec 6.9: the other notification hooks, in the user's file and the projects', each replaced or removed on a click,
   // with a backup of every file changed. Temp files only: the user's real ~/.claude is never read.
   describe('the other notification hooks', () => {

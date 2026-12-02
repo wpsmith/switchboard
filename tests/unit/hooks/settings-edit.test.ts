@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, realpathSync, chmodSync, statSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
-import { planHookEdit, applyHookEdit } from '../../../src/main/hooks/settings-edit.js';
+import { planHookEdit, planHookRemove, applyHookEdit } from '../../../src/main/hooks/settings-edit.js';
 import { stableId } from '../../../src/main/claude-settings/write.js';
 
 describe('planHookEdit with real nested shape', () => {
@@ -281,5 +281,56 @@ describe('planHookEdit recognises any Switchboard entry by switchboard-hook.js (
     expect(parsed.hooks.SessionStart).toEqual([
       { hooks: [{ type: 'command', command: 'some-hook', timeout: 5 }] }
     ]);
+  });
+});
+
+// Settings → Claude Code hook → Remove the hook: only the entries that run switchboard-hook.js go, in any event.
+describe('planHookRemove', () => {
+  const FIXTURE = readFileSync(new URL('../../fixtures/settings-hooks.json', import.meta.url), 'utf-8');
+  const CMD = 'ELECTRON_RUN_AS_NODE=1 "/App/Switchboard" "/App/out/hook/switchboard-hook.js"';
+  const pretty = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
+
+  it('undoes an install byte for byte: every other hook, and the rest of the file, stay as they were', () => {
+    const before = pretty(JSON.parse(FIXTURE)); // the installer writes 2-space JSON
+    const installed = planHookEdit(before, CMD).after;
+    const r = planHookRemove(installed);
+    expect(r.removed).toBe(2);
+    expect(r.after).toBe(before);
+    expect(r.diff).toContain('- ');
+    expect(r.diff).toContain('switchboard-hook');
+  });
+
+  it('takes the hooks key out again when the install made it', () => {
+    const r = planHookRemove(planHookEdit('{\n  "model": "opus"\n}\n', CMD).after);
+    expect(r.after).toBe('{\n  "model": "opus"\n}\n');
+  });
+
+  it('keeps another hook that shares a group with it, matcher and all', () => {
+    const text = pretty({ hooks: { Stop: [{ matcher: 'x', hooks: [{ type: 'command', command: 'mine' }, { type: 'command', command: `${CMD} stop` }] }] } });
+    expect(JSON.parse(planHookRemove(text).after)).toEqual({ hooks: { Stop: [{ matcher: 'x', hooks: [{ type: 'command', command: 'mine' }] }] } });
+  });
+
+  it('takes every copy, from any event and any app path, and leaves events it took nothing from', () => {
+    const text = pretty({
+      hooks: {
+        Stop: [{ hooks: [{ type: 'command', command: `${CMD} stop` }] }, { hooks: [{ type: 'command', command: '"/old/out/hook/switchboard-hook.js" stop' }] }],
+        SessionStart: [{ hooks: [{ type: 'command', command: '/old/switchboard-hook.js session' }] }],
+        PreToolUse: [],
+        Notification: [{ hooks: [{ type: 'prompt', prompt: 'no command' }] }]
+      }
+    });
+    const r = planHookRemove(text);
+    expect(r.removed).toBe(3);
+    expect(JSON.parse(r.after)).toEqual({ hooks: { PreToolUse: [], Notification: [{ hooks: [{ type: 'prompt', prompt: 'no command' }] }] } });
+  });
+
+  it('with no hooks key, empty hooks, or none of its own, changes nothing', () => {
+    for (const text of ['{"model":"opus"}', '{\n  "hooks": {}\n}\n', '{"hooks":{"Stop":[]}}', FIXTURE]) {
+      expect(planHookRemove(text)).toEqual({ after: text, removed: 0, diff: '' });
+    }
+  });
+
+  it('throws on a file that is not JSON (comments), as the install does', () => {
+    expect(() => planHookRemove('{\n  // mine\n  "hooks": {}\n}')).toThrow();
   });
 });

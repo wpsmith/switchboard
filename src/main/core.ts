@@ -431,7 +431,7 @@ export class Core {
         }
         return r.hash;
       },
-      ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply'), hookScan: async () => [], hookFix: notYet('hookFix') })
+      ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply'), hookRemove: notYet('hookRemove'), hookScan: async () => [], hookFix: notYet('hookFix') })
     };
     deps.updates?.onChange(() => this.changed());
     deps.models?.onChange(() => this.changed());

@@ -71,7 +71,7 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * Snapshot.resends, as Core does. cancelResend takes it off (with its text), and sendAgain takes it off as sent. Optional
  * `folders` (folder path -> subfolder names) is what listFolders serves.
  * Tests push notify requests in with `emitNotify`, the way Core emits them.
- * `hooks` serves hookPlan/hookApply; by default nothing needs replacing.
+ * `hooks` serves hookPlan/hookApply/hookRemove; by default nothing needs replacing.
  * To-dos and saved answers are kept in memory, so the to-do icon, the sidebar list and the Saved answers view work.
  * Optional `checks` (machine -> state) is what checkMachine finds; connected closes the machine's ask, as Core does.
  * A `hosts` settings change turns machines on or off, as Core does.
@@ -116,7 +116,7 @@ export class FakeCore {
     threads: Record<string, ThreadItem[]> = {},
     sendResult: SendResult = { ok: true, receipt: 'Typed by FakeCore' },
     folders: Record<string, string[]> = {},
-    hooks: HookSetup = { hookPlan: async () => ({ needed: false, diff: '', settingsPath: '' }), hookApply: async () => ({ backupPath: '' }), hookScan: async () => [], hookFix: async () => ({ receipts: [] }) },
+    hooks: HookSetup = { hookPlan: async () => ({ needed: false, diff: '', settingsPath: '' }), hookApply: async () => ({ backupPath: '' }), hookRemove: async () => ({ backupPath: '' }), hookScan: async () => [], hookFix: async () => ({ receipts: [] }) },
     checks: Record<MachineId, MachineState> = {},
     models: { setups?: ModelSetup[]; hfModels?: HfModel[]; quants?: Record<string, string[]> } = {},
     claudeFiles: string[] = [],

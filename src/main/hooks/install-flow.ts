@@ -7,7 +7,7 @@ import type { SettingsKind } from '../../shared/claude-settings';
 import { hashText, writeSettingsFile } from '../claude-settings/write';
 import type { NotifyHook } from '../../shared/types';
 import { findNotifyHooks, pathOfId, withoutHook } from './notify-hooks';
-import { applyHookEdit, planHookEdit } from './settings-edit';
+import { applyHookEdit, planHookEdit, planHookRemove } from './settings-edit';
 
 /** The built hook beside `mainDir` (out/main); packaged, the copy unpacked from the asar, since Claude Code's Node can't read inside it. */
 export function hookScript(mainDir: string): string {
@@ -21,7 +21,7 @@ export function hookCommand(appExe: string, hookJs: string): string {
   return `ELECTRON_RUN_AS_NODE=1 ${q(appExe)} ${q(hookJs)}`;
 }
 
-export type HookSetup = Pick<CoreApi, 'hookPlan' | 'hookApply' | 'hookScan' | 'hookFix'>;
+export type HookSetup = Pick<CoreApi, 'hookPlan' | 'hookApply' | 'hookRemove' | 'hookScan' | 'hookFix'>;
 
 /** A Claude settings file the scan reads: the user's, and each project's shared and local ones that exist. */
 export interface HookFile {
@@ -57,10 +57,15 @@ export function hookSetup(
   };
   return {
     hookPlan: async () => {
-      const p = planHookEdit(readFileSync(settingsPath, 'utf8'), hookCmd);
-      return { needed: p.removed + p.added > 0, update: p.update, diff: p.diff, settingsPath };
+      const text = readFileSync(settingsPath, 'utf8'), p = planHookEdit(text, hookCmd), r = planHookRemove(text);
+      return { needed: p.removed + p.added > 0, update: p.update, diff: p.diff, settingsPath, installed: r.removed > 0, removeDiff: r.diff };
     },
     hookApply: () => applyHookEdit(settingsPath, hookCmd, { backupsDir, now: now() }),
+    hookRemove: async () => {
+      const before = await readFile(settingsPath, 'utf8'), r = planHookRemove(before);
+      if (r.removed === 0) throw new Error(`Switchboard's hook isn't in ${tilde(settingsPath)}.`);
+      return { backupPath: await write({ path: settingsPath, kind: 'claude-user' }, before, r.after) };
+    },
     hookScan: async () => {
       const found: NotifyHook[] = [];
       for (const f of await files()) {

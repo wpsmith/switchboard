@@ -82,9 +82,11 @@ export interface InboxApi {
    * What installing Switchboard's hook would change in Claude's settings.json (spec 6.9, Ruling 30). `update`: a
    * Switchboard hook is there but runs another command (the app moved), so the change repoints it.
    */
-  hookPlan(): Promise<{ needed: boolean; update?: boolean; diff: string; settingsPath: string }>;
+  hookPlan(): Promise<{ needed: boolean; update?: boolean; diff: string; settingsPath: string; installed?: boolean; removeDiff?: string }>;
   /** Makes that change, after backing the file up. */
   hookApply(): Promise<{ backupPath: string }>;
+  /** Takes every Switchboard hook entry (`installed`, `removeDiff`) out of that file, after backing it up; other hooks stay. */
+  hookRemove(): Promise<{ backupPath: string }>;
   /** Other hooks in Claude's settings files (user, projects' shared and local) that look like notification scripts. Reads only. */
   hookScan(): Promise<NotifyHook[]>;
   /** Removes one (`remove`), or swaps it for Switchboard's hook (`replace`); each file changed is backed up first. */
@@ -200,6 +202,7 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   setViewing: 'inbox:setViewing',
   hookPlan: 'inbox:hookPlan',
   hookApply: 'inbox:hookApply',
+  hookRemove: 'inbox:hookRemove',
   hookScan: 'inbox:hookScan',
   hookFix: 'inbox:hookFix',
   checkForUpdates: 'inbox:checkForUpdates',
