@@ -131,7 +131,8 @@ export function createClassifier(
   let warmed: { key: string; done: boolean } | null = null;
   const warming = (key: string) => warmed?.key === key && !warmed.done;
   const warmUp = (c: Settings['classifier'], key: string): void => {
-    const w = (warmed = { key, done: false });
+    const w: { key: string; done: boolean } = { key, done: false };
+    warmed = w;
     // No prompt: Ollama only loads the model, and keeps it for keep_alive.
     void fetch(`${deps?.ollamaUrl ?? OLLAMA_URL}/api/generate`, {
       method: 'POST',
