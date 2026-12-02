@@ -137,7 +137,7 @@ function linkTo(p: string): string | null {
   }
 }
 
-function writable(d: string): boolean {
+export function writable(d: string): boolean {
   try {
     fs.accessSync(d, fs.constants.W_OK);
     return fs.statSync(d).isDirectory();
