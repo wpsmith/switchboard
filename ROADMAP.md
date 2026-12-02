@@ -94,8 +94,8 @@ fails.
 - OpenAI, Google Gemini and xAI Grok: listed, not built.
 - Mistral, Groq and OpenRouter: planned.
 - Azure OpenAI and Google Vertex AI: planned.
-- Amazon Bedrock: works today. Planned: signing in to AWS from Model settings when the profile has expired, the
-  way Switchboard already offers `aws sso login` for a signed-out remote machine.
+- Amazon Bedrock: works today. Being built: a Sign in to AWS button in Model settings when the profile has expired
+  (see AWS sign-in below).
 
 **Gateways**
 
@@ -106,6 +106,9 @@ fails.
 - **Setup.** A Setup screen that checks and installs what Switchboard needs on this Mac (gh, tmux or herdr, the hook,
   Ollama and a model) is being built. Later: the same checklist for remote machines, which today you set up
   yourself.
+- **AWS sign-in.** Being built. The AWS CLI as a Setup item, a Set up AWS sign-in action, and a Sign in to AWS
+  button for a signed-out machine and for an expired Bedrock profile in Model settings. After signing in,
+  Switchboard reconnects and tries again.
 - **Remote settings files.** The settings editor and its insights for remote machines, over the SSH connection
   Switchboard already has, with backups kept on the remote.
 - **Plugins.** Packages that add commands, settings, keybindings and listeners for asks and agents, run in one
