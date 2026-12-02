@@ -10,7 +10,7 @@ import { dotClass, GLOBE, LAPTOP, where } from '../views/sidebar';
 import { todoBtn } from '../views/pins';
 import { ASKI, askIcon, pendingAsk, showsUpdate } from '../views/status';
 import { ANYWAY_SENDS, cardAge, pendingHeading, pendingRow, showsLine } from '../../shared/status';
-import { askText, isLong } from './body';
+import { askMessage, askText, isLong } from './body';
 import { groupFeed, openNeeds, type FeedGroups, type FeedRow } from './order';
 import { answer, handle, home, homePrefs, pending } from './state';
 
@@ -147,7 +147,7 @@ export function needCard(a: Ask, big = false): string {
   const [icon, words, why] = kindOf(a);
   const tone = a.kind === 'failure' || clockStyle(minsSince(a.since)).tone === 'red' ? 'l' : 'w';
   const end = a.kind === 'failure' ? `<span class="tm">${agoShort(minsSince(a.since))} ago</span>` : clock(a.since);
-  let body = a.kind === 'text' && a.question.includes('\n') ? folded(a, a.question) : `<div class="q">${renderInline(a.question)}</div>`;
+  let body = a.kind === 'failure' || a.kind === 'review' ? `<div class="q">${renderInline(a.question)}</div>` : askMessage(a, (t) => folded(a, t));
   if (a.kind === 'failure') {
     const [err, step] = failParts(a.context);
     body += (err ? `<div class="err">${esc(err)}</div>` : '') + (step ? `<div class="ctx">${esc(step)}</div>` : '');
@@ -155,7 +155,7 @@ export function needCard(a: Ask, big = false): string {
   else if (a.kind === 'review') {
     const r = snapshot().reviews.find((x) => x.sessionId === a.sessionId && x.listening);
     if (r || a.context) body += `<div class="ctx">${a.context ? `${renderInline(a.context)} ` : ''}${r ? `<span class="mono">${esc(homePath(r.file))}</span>` : ''}</div>`;
-  } else if (a.context && a.context !== a.question) body += folded(a, a.context);
+  }
   const agent = a.kind === 'failure' || a.kind === 'review' ? null : backgroundAgent(a.context);
   if (agent) body += `<div class="ctx">Asked by the ${esc(agent)} agent, a background agent of this session</div>`;
   const held = home.held.get(a.id), wait = home.waiting.get(a.id);
