@@ -55,6 +55,21 @@ function withoutCode(text: string): string {
     .replace(/^\s*>.*$/gm, blank);
 }
 
+/** The sentence that asks: the question, else the first sentence with a request cue ("Let me know which key: CUT or PCD."). */
+function askingSentence(text: string, code: string, question: string): string {
+  if (question) return question;
+  for (const m of code.matchAll(/[^.!?\n]+[.!?]?/g)) {
+    if (ASK_PATTERNS.some((re) => re.test(m[0])) || /^[\W\d]*which\b/i.test(m[0])) return text.slice(m.index, m.index + m[0].length).trim();
+  }
+  return '';
+}
+
+/** The options (a model's) that the sentence asking names; one taken from elsewhere in the message is dropped. */
+export function keepAsked(options: string[], text: string): string[] {
+  const asking = askingSentence(text, withoutCode(text), detectByRules(text).question).toLowerCase();
+  return options.filter((o) => o.trim() && asking.includes(o.trim().toLowerCase()));
+}
+
 export function detectByRules(text: string): DetectResult {
   const result: DetectResult = {
     isAsk: false,
@@ -93,9 +108,10 @@ export function detectByRules(text: string): DetectResult {
     }
   }
 
-  // Extract options from question or text after colon
-  const colonMatch = text.match(/:\s*([^.!?]+)/);
-  const searchText = colonMatch ? colonMatch[1] : result.question || text;
+  // Options only from the sentence that asks, after a colon in it ("Which key: CUT or PCD?"): an "X, Y or Z" elsewhere
+  // in the message is part of what it says, not a choice
+  const asking = askingSentence(text, code, result.question);
+  const searchText = asking.slice(asking.indexOf(':') + 1);
 
   // Helper to clean option by removing common verb/word prefixes
   const cleanOption = (opt: string): string => {

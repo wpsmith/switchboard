@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectByRules, isStatusRequest } from '../../../src/main/asks/rules';
+import { detectByRules, isStatusRequest, keepAsked } from '../../../src/main/asks/rules';
 
 describe('detectByRules', () => {
   it('detects ask with went-ahead cue and options', () => {
@@ -120,5 +120,47 @@ describe('detectByRules: the question keeps its inline code', () => {
 
   it('still ignores a "?" inside code', () => {
     expect(detectByRules('I ran `ls *.ts?` and it found two. Should I delete them?').question).toBe('Should I delete them?');
+  });
+});
+
+describe('detectByRules: options come from the question, not the body', () => {
+  // Invented words, the shape of a long message whose card offered "sprockets", "the top shelf" and "side drawer"
+  const LONG = [
+    'The gizmo builds on both other platforms with no code changes.',
+    '',
+    '| Part | Plinth | Wobble |',
+    '| --- | --- | --- |',
+    '| **Open the lid** | works | `lid --open` |',
+    '| Tray badge | works | needs a shim |',
+    '',
+    '**What differs:** sprockets, the top shelf or side drawer, start at boot.',
+    '',
+    '**What it costs:** one more build step per release.',
+    '',
+    'Should I wire that up, and also start the striped widget build now?'
+  ].join('\n');
+
+  it('a yes/no question after an "X, Y or Z" in the body has no options', () => {
+    expect(detectByRules(LONG)).toMatchObject({ isAsk: true, question: 'Should I wire that up, and also start the striped widget build now?', options: [] });
+  });
+
+  it('a colon in the body is not the question', () => {
+    expect(detectByRules('The plan: red or blue paint. Should I start?').options).toEqual([]);
+  });
+
+  it('the question still gives its own options, after a colon in it too', () => {
+    expect(detectByRules(`${LONG.replace(/Should I.*$/, '')}Which build first: plinth or wobble?`).options).toEqual(['plinth', 'wobble']);
+  });
+});
+
+describe('keepAsked: a model\'s options must be in the question', () => {
+  it('drops options taken from the body', () => {
+    const text = '**What differs:** sprockets, the top shelf or side drawer.\n\nShould I start the build now?';
+    expect(keepAsked(['sprockets', 'the top shelf', 'side drawer'], text)).toEqual([]);
+  });
+
+  it('keeps options the question names, whatever their case', () => {
+    expect(keepAsked(['Postgres', 'mysql'], 'The store is next. Should I use Postgres or MySQL?')).toEqual(['Postgres', 'mysql']);
+    expect(keepAsked(['CUT', 'PCD'], 'Let me know which key to use: CUT or PCD.')).toEqual(['CUT', 'PCD']);
   });
 });
