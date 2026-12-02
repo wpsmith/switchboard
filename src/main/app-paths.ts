@@ -50,7 +50,7 @@ export function appPaths(): AppPaths {
     dbPath: path.join(dataDir, 'inbox.db'),
     hookSock: path.join(dataDir, 'hook.sock'),
     cliSock: path.join(dataDir, 'cli.sock'),
-    cliBinDirs: (env.SWITCHBOARD_CLI_BIN_DIRS ?? (test ? '' : `/opt/homebrew/bin:${home}/.local/bin:${home}/bin`)).split(':').filter(Boolean),
+    cliBinDirs: (env.SWITCHBOARD_CLI_BIN_DIRS ?? (test ? '' : `/opt/homebrew/bin:/usr/local/bin:${home}/.local/bin:${home}/bin`)).split(':').filter(Boolean),
     shell: env.SWITCHBOARD_SHELL || env.SHELL || '/bin/zsh',
     sshDir: defaultControlDir(`${process.execPath}\n${dataDir}`), // short /tmp path: macOS caps socket paths at 104 bytes (Ruling 14)
     projectsDir: env.SWITCHBOARD_PROJECTS_DIR || path.join(claudeHome, '.claude/projects'),
