@@ -105,7 +105,7 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * (Snapshot.setup is absent until the first), and after the last keeps what's shown. `updates` is counted, as Setup
  * does. setupAct(id) takes the row through busy (progress 0, 50, 100 of 100, 200 ms apart), then done (`latest`
  * becomes its version), or failed with its `failWith`, which the call rejects with; setupCancel puts it back.
- * AWS (aws spec 3): awsPlan serves the fixture's `awsPlans` (machine id, or 'bedrock'). A sign-in ('run') shows running
+ * AWS (aws spec 3): awsPlan serves the fixture's `awsPlans` (machine id, or 'bedrock'), else the CLI and profile there. A sign-in ('run') shows running
  * with `awsCode` and a page for `awsSignInMs` (default 800), then every signed-out machine is checked (`checks`, else
  * connected), Bedrock's `expired` goes, and it's done; signInPage('cancel') fails it with "Cancelled.".
  */
@@ -309,7 +309,11 @@ export class FakeCore {
       signInPage: async (what) => {
         if (what === 'cancel') cancelSignIn?.();
       },
-      awsPlan: async (target) => aws.plans?.['machine' in target ? target.machine : 'bedrock'] ?? { profile: null, cli: false, exists: false, session: null, covers: [] },
+      awsPlan: async (target) => {
+        const own = 'machine' in target ? (this.snap.machines.find((m) => m.id === target.machine)?.awsProfile ?? 'default') : null;
+        const b = this.snap.bedrockAuth, profile = own ?? (b?.using === 'profile' ? b.profile : null);
+        return aws.plans?.['machine' in target ? target.machine : 'bedrock'] ?? { profile, cli: true, exists: true, session: null, covers: [] }; // all set up, unless the fixture says
+      },
       checkMachine: async (id) => setMachine(id, checks[id] ?? this.snap.machines.find((m) => m.id === id)?.state ?? 'unreachable'),
       focusTerminal: nothing,
       checkModels: async () => {

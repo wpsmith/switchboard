@@ -99,12 +99,12 @@
     },
     {
       "files": ["src/renderer/views/ask-detection.ts", "src/main/models/**", "src/main/asks/auto-provider.ts"],
-      "e2e": ["tests/e2e/ask-detection.spec.ts", "tests/e2e/core-ui.spec.ts", "tests/e2e/settings-modal.spec.ts"]
+      "e2e": ["tests/e2e/aws-signin.spec.ts", "tests/e2e/ask-detection.spec.ts", "tests/e2e/core-ui.spec.ts", "tests/e2e/settings-modal.spec.ts"]
     },
     { "files": ["src/main/setup/**"], "unit": ["tests/unit/setup/*.test.ts"], "int": ["tests/integration/setup-install.int.test.ts"] },
     {
       "files": ["src/main/setup/**", "src/renderer/views/setup.ts"],
-      "e2e": ["tests/e2e/setup.spec.ts", "tests/e2e/settings-modal.spec.ts", "tests/e2e/hook-setup.spec.ts"]
+      "e2e": ["tests/e2e/aws-signin.spec.ts", "tests/e2e/setup.spec.ts", "tests/e2e/settings-modal.spec.ts", "tests/e2e/hook-setup.spec.ts"]
     },
     { "files": ["src/renderer/views/settings-modal.ts", "src/renderer/views/ask-detection.ts", "src/renderer/views/hook-setup.ts", "src/main/hooks/**"], "e2e": ["tests/e2e/setup.spec.ts"] },
     {
@@ -125,7 +125,12 @@
     },
     {
       "files": ["src/renderer/views/signin-dialog.ts"],
-      "e2e": ["tests/e2e/machines.spec.ts", "tests/e2e/core-ui.spec.ts", "tests/e2e/home-focus.spec.ts", "tests/e2e/home-feed.spec.ts", "tests/e2e/home-overview.spec.ts", "tests/e2e/home-parity.spec.ts"]
+      "e2e": ["tests/e2e/aws-signin.spec.ts", "tests/e2e/machines.spec.ts", "tests/e2e/core-ui.spec.ts", "tests/e2e/home-focus.spec.ts", "tests/e2e/home-feed.spec.ts", "tests/e2e/home-overview.spec.ts", "tests/e2e/home-parity.spec.ts"]
+    },
+    {
+      "files": ["src/main/aws/**"],
+      "unit": ["tests/unit/aws/*.test.ts", "tests/unit/core.machines.test.ts", "tests/unit/asks/classifier.test.ts", "tests/unit/exec/runner.test.ts", "tests/unit/setup/checklist.test.ts"],
+      "e2e": ["tests/e2e/aws-signin.spec.ts", "tests/e2e/machines.spec.ts"]
     },
     {
       "files": ["src/main/machines/**"],

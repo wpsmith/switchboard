@@ -8,6 +8,7 @@ import type { HfModel, ModelSetup, OllamaState, SecretName, Settings, Snapshot }
 import { defaultQuant, httpUrl, recommendedModel, sameModel } from '../../shared/defaults';
 import { esc } from '../format';
 import { currentView, refresh, registerView, snapshot } from '../router';
+import { awsPlanFor, awsStatus, coversLine, forgetAws, loadPlan } from './signin-dialog';
 
 const CHECK_MS = 5_000;
 const STEP: Record<OllamaState, number> = { 'not-installed': 0, 'not-running': 1, 'no-model': 2, ready: 3 };
@@ -32,6 +33,7 @@ const replacing = new Set<SecretName>(); // keys whose Replace was clicked: thei
 let search: { q: string; busy?: boolean; error?: string; results?: HfModel[] } = { q: '' };
 let pick: { id: string; quants?: string[]; error?: string } | null = null;
 let problem = ''; // the last button that failed, and why
+let planAsked = false; // Bedrock's awsPlan asked for this visit
 
 const gb = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`);
 const fail = (e: unknown): void => {
@@ -129,10 +131,26 @@ function bedrockPart(snap: Snapshot, cfg: Settings['classifier']): string {
         ? `Signing in with the AWS profile ${esc(a.profile)}${a.fromClaude ? ", from Claude Code's settings.json" : ''}.`
         : 'Add a Bedrock API key or an AWS profile. Until then, ask detection is rules only.';
   return `<div><h4>Amazon Bedrock</h4><div class="line ${a?.using === 'none' ? 'need' : 'using'}" role="status">${using}</div>
+    ${a?.using === 'profile' ? awsPart(snap, a.profile, !!a.expired) : ''}
     ${keyRow(snap, 'bedrock', 'Bedrock API key', 'Used before any AWS profile.')}
     <label class="line">AWS profile <input type="text" name="profile" value="${esc(cfg.profile ?? '')}" placeholder="default" spellcheck="false"></label>
     ${a?.using === 'profile' && a.fromClaude ? `<span class="hint">Claude Code's settings.json sets AWS_PROFILE, so that profile is used over this one.</span>` : ''}
     <label class="line">Region <input type="text" name="region" value="${esc(cfg.region ?? '')}" placeholder="us-west-2" spellcheck="false"></label></div>`;
+}
+
+/** aws spec 5: Bedrock's AWS sign-in expired, with Sign in to AWS, and that sign-in's progress. */
+function awsPart(snap: Snapshot, profile: string, expired: boolean): string {
+  if (expired && !awsPlanFor('bedrock') && !planAsked) {
+    planAsked = true;
+    loadPlan('bedrock');
+  }
+  const p = awsPlanFor('bedrock'), running = snap.awsSignIn?.state === 'running' && snap.awsSignIn.profile === profile;
+  const box = expired
+    ? `<div class="expired" role="alert">AWS sign-in for profile ${esc(profile)} expired. Ask detection is rules only until you sign in.${
+        running ? '' : ' <button class="chip pri" name="aws-run" data-aws="run">Sign in to AWS</button>'
+      }${p?.exists ? coversLine(p) : ''}</div>`
+    : '';
+  return `<div data-aws-target="bedrock">${box}${awsStatus(snap, 'bedrock', profile)}</div>`;
 }
 
 function gatewayPart(snap: Snapshot, cfg: Settings['classifier']): string {
@@ -152,6 +170,8 @@ registerView('asks', (root) => {
     root.innerHTML = `<div class="head"><div class="ttl"><span class="name">Model settings</span><span class="path">A model decides which agent messages are asks. Without one, or when it can't answer, rules decide.</span></div></div>
       <div class="nset asks-ui"></div>`;
     void window.inbox.checkModels().catch(console.error);
+    forgetAws('bedrock'); // a fresh visit: its plan again, no old sign-in line
+    planAsked = false;
   }
   const opt = (v: string, label: string, soon = false): string => `<option value="${esc(v)}" ${v === cfg.provider ? 'selected' : ''} ${soon ? 'disabled' : ''}>${esc(label)}</option>`;
   const about = [...PROVIDERS, ...SOON].find(([v]) => v === cfg.provider)?.[2] ?? '';
