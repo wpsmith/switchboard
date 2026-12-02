@@ -14,6 +14,8 @@ reviews open in a tab next to the session that made them.
 
 New to this? [docs/INSTALL.md](docs/INSTALL.md) walks through it step by step, from download to uninstall.
 
+What's coming, such as more coding agents and model providers, is in [ROADMAP.md](ROADMAP.md).
+
 1. Download `Switchboard-<version>-arm64.dmg` from the latest release in this repo (Apple silicon Macs).
 2. Open the DMG and drag Switchboard onto the Applications link.
 
