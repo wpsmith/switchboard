@@ -58,6 +58,7 @@ import { pageTitle, Reviews } from './lavish/reviews';
 import { openTunnel } from './machines/tunnel';
 import { composeMessage, copyToRemote, saveAttachments } from './send/attachments';
 import type { LocalModels } from './models/setup';
+import type { Setup } from './setup/checklist';
 import type { Secrets } from './config/secrets';
 import { withProvider, type AutoPick } from './asks/auto-provider';
 import { Search } from './search';
@@ -110,6 +111,8 @@ export interface CoreDeps {
   updates?: Updates;
   /** The local model's setup (spec 6.4.1); main passes it, tests may leave it out (no setup card). */
   models?: LocalModels;
+  /** The Setup checklist (setup spec 3.8); left out, the snapshot has none and its calls do nothing. */
+  setup?: Pick<Setup, 'onChange' | 'view' | 'check' | 'act' | 'cancel'>;
   /** keybindings.json (spec 5.4); left out, only the defaults apply and none can be added. */
   keybindingsFile?: string;
   /** Where All settings' JSON saves back the files up (<backups>/switchboard/); left out, beside the files. */
@@ -397,6 +400,9 @@ export class Core {
       modelQuants: async (id) => deps.models?.quants(id) ?? [],
       pullModel: async (model) => deps.models?.pull(model),
       cancelPull: async () => deps.models?.cancel(),
+      setupCheck: async (latest) => deps.setup?.check({ latest: latest === true }),
+      setupAct: async (id) => deps.setup?.act(id),
+      setupCancel: async (id) => deps.setup?.cancel(id),
       focusTerminal: (id) => this.focusTerminal(id),
       setViewing: async (id) => this.setViewing(id),
       listCommands: async () => this.commands.list(),
@@ -435,6 +441,12 @@ export class Core {
     };
     deps.updates?.onChange(() => this.changed());
     deps.models?.onChange(() => this.changed());
+    deps.setup?.onChange(() => {
+      // First run stops opening Setup once the Required rows are done (setup spec 3.10); Not now sets it from the window.
+      const done = (id: string) => deps.setup?.view()?.rows.find((r) => r.id === id)?.state === 'done';
+      if (done('claude') && done('hook') && !repo.settings().setupOffered) repo.updateSettings({ setupOffered: true });
+      this.changed();
+    });
   }
 
   async start(): Promise<void> {
@@ -617,6 +629,7 @@ export class Core {
       a.state === 'open' || (a.closedAt !== null && now - a.closedAt < DAY_MS)
     );
     const modelSetup = this.deps.models?.view();
+    const setup = this.deps.setup?.view();
     const classifierModel = this.deps.classifier.model?.();
     const bedrockAuth = this.deps.classifier.auth?.();
     const auto = this.deps.settings.get().classifier.provider ? undefined : this.deps.classifierAuto?.();
@@ -642,6 +655,7 @@ export class Core {
       ...(auto && { classifierAuto: auto.why }),
       ...(this.deps.secrets && { secrets: this.deps.secrets.list() }),
       ...(modelSetup && { modelSetup }),
+      ...(setup && { setup }),
       ...this.deps.updates?.state(),
       statusFacts: this.statusWatch.all()
     };

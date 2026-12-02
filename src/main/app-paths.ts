@@ -30,6 +30,8 @@ export interface AppPaths {
   insightsDb: string;
   /** Downloads in progress (setup spec 3.6); under the data folder in tests. */
   cacheDir: string;
+  /** A test run (SWITCHBOARD_DATA_DIR set): nothing is looked up or fetched on its own. */
+  test: boolean;
   /** '' means "don't fetch". */
   schemaUrl: string;
   schemaCatalogUrl: string;
@@ -69,6 +71,7 @@ export function appPaths(): AppPaths {
     schemasDir: path.join(dataDir, 'schemas'),
     insightsDb: path.join(dataDir, 'insights.db'),
     cacheDir: test ? path.join(dataDir, 'cache') : path.join(home, 'Library/Caches/Switchboard'),
+    test,
     schemaUrl: url(env.SWITCHBOARD_SCHEMA_URL, 'https://json.schemastore.org/claude-code-settings.json'),
     schemaCatalogUrl: url(env.SWITCHBOARD_SCHEMA_CATALOG_URL, 'https://www.schemastore.org/api/json/catalog.json')
   };

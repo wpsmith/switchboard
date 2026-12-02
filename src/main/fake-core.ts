@@ -8,7 +8,7 @@ import { DEFAULT_KEYBINDINGS } from './config/keybindings';
 import { isDeepStrictEqual } from 'node:util';
 import { parseJsonc } from './config/jsonc';
 import { BUILTIN_SETTINGS, configTextError, fromFlat, keybindingsJsonSchema, settingsJsonSchema, toFlat } from './config/schema';
-import type { CommandRunner, FeedEntry, Resend, RunResult, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Snapshot, ThreadItem, Todo } from '../shared/types';
+import type { CommandRunner, FeedEntry, Resend, RunResult, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, SetupId, SetupRow, SetupState, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
@@ -56,6 +56,9 @@ function fakeRunner(machine: MachineId, t: TranscriptLines): CommandRunner {
   };
 }
 
+/** A Setup state in a fixture; a row's `failWith` is the reason setupAct fails it with. */
+export type FakeSetup = Omit<SetupState, 'rows' | 'updates'> & { rows: (SetupRow & { failWith?: string })[] };
+
 export interface FakeCall {
   method: keyof CoreApi;
   args: unknown[];
@@ -98,6 +101,10 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * pending; a status prompt in Snapshot.resends (`status`) shows pending, even to Ask anyway. With `waitMs` it returns at
  * once with no reply (reply: null): no agent answers here. The fixture's optional `askHeld` (session id -> SendResult)
  * holds those sessions' asks instead of `sendResult`, and `askDelayMs` makes each ask take that long.
+ * Setup (setup spec 3.9): the fixture's optional `setup` is a list of FakeSetups; each setupCheck shows the next one
+ * (Snapshot.setup is absent until the first), and after the last keeps what's shown. `updates` is counted, as Setup
+ * does. setupAct(id) takes the row through busy (progress 0, 50, 100 of 100, 200 ms apart), then done (`latest`
+ * becomes its version), or failed with its `failWith`, which the call rejects with; setupCancel puts it back.
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -122,7 +129,8 @@ export class FakeCore {
     claudeFiles: string[] = [],
     home: { feed?: FeedEntry[]; closeOnAnswer?: boolean; now?: number; askHeld?: Record<string, SendResult>; askDelayMs?: number } = {},
     cliConflicts: Record<string, string> = {},
-    transcripts?: Record<MachineId, TranscriptLines>
+    transcripts?: Record<MachineId, TranscriptLines>,
+    setupFixture: FakeSetup[] = []
   ) {
     this.snap = { ...snap, statusFacts: snap.statusFacts ?? {} };
     const started = Date.now();
@@ -134,6 +142,16 @@ export class FakeCore {
     this.commands.register({ id: 'app.installCommand', title: 'App: Install the switchboard Command', category: 'App', runsIn: 'main', run: async () => setCli(true, { text: INSTALLED, undo: true }) });
     this.commands.register({ id: 'app.uninstallCommand', title: 'App: Uninstall the switchboard Command', category: 'App', runsIn: 'main', run: async () => setCli(false, undefined) });
     const setups = [...(models.setups ?? [])];
+    const setupStates = [...setupFixture], cancelled = new Set<SetupId>();
+    let setupNow: FakeSetup | undefined;
+    const showSetup = (s: FakeSetup): void => {
+      setupNow = s;
+      const rows = s.rows.map(({ failWith: _, ...r }) => r);
+      this.patch({ setup: { ...s, rows, updates: rows.filter((r) => r.state === 'update' && r.action).length } });
+    };
+    const putRow = (row: FakeSetup['rows'][number]): void => {
+      if (setupNow) showSetup({ ...setupNow, rows: setupNow.rows.map((r) => (r.id === row.id ? row : r)) });
+    };
     const authBefore = snap.bedrockAuth; // what clearing the Bedrock key goes back to
     const sent = async (): Promise<SendResult> => sendResult;
     const nothing = async (): Promise<void> => {};
@@ -274,6 +292,29 @@ export class FakeCore {
         this.patch({ settings, classifierStatus: 'model', modelSetup: { state: 'ready', models: [...setup.models, model] } });
       },
       cancelPull: nothing,
+      setupCheck: async () => {
+        const next = setupStates.shift();
+        if (next) showSetup(next);
+      },
+      setupAct: async (id) => {
+        const row = setupNow?.rows.find((r) => r.id === id);
+        if (!row?.action || row.state === 'busy') return;
+        cancelled.delete(id);
+        for (const done of [0, 50, 100]) {
+          if (cancelled.has(id)) return putRow(row);
+          putRow({ ...row, state: 'busy', progress: { done, total: 100, step: done < 100 ? 'download' : 'install' } });
+          await new Promise((r) => setTimeout(r, 200));
+        }
+        if (cancelled.has(id)) return putRow(row);
+        if (row.failWith) {
+          putRow({ ...row, state: 'failed', error: row.failWith });
+          throw new Error(row.failWith);
+        }
+        const { progress: _, error: __, latest, action: ___, note: ____, code: _____, ...rest } = row;
+        const version = latest ?? row.version;
+        putRow({ ...rest, state: 'done', ...(version && { version }) });
+      },
+      setupCancel: async (id) => void cancelled.add(id),
       // Like Core's: the Snapshot says which keys are saved, never the keys. A saved Bedrock key is what it signs in with.
       setSecret: async (name, value) => {
         if (!value.trim()) throw new Error('Paste the key first.');
@@ -372,7 +413,8 @@ export class FakeCore {
   }
 
   static fromFile(json: string, hooks?: HookSetup): FakeCore {
-    type Fixture = Snapshot & {
+    type Fixture = Omit<Snapshot, 'setup'> & {
+      setup?: FakeSetup[];
       threads?: Record<string, ThreadItem[]>;
       sendResult?: SendResult;
       folders?: Record<string, string[]>;
@@ -389,7 +431,7 @@ export class FakeCore {
       cliConflicts?: Record<string, string>;
       search?: { transcripts?: Record<MachineId, TranscriptLines> };
     };
-    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, now, askHeld, askDelayMs, cliConflicts, search, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now, askHeld, askDelayMs }, cliConflicts, search?.transcripts);
+    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, now, askHeld, askDelayMs, cliConflicts, search, setup, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now, askHeld, askDelayMs }, cliConflicts, search?.transcripts, setup);
   }
 }

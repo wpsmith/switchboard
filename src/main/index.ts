@@ -40,6 +40,7 @@ import { bundlePath } from './update/install';
 import { Updater } from './update/updater';
 import { DEFAULT_SETTINGS, MIN_MODEL_CHARS } from '../shared/defaults';
 import { LocalModels } from './models/setup';
+import { Setup } from './setup/checklist';
 import { Secrets } from './config/secrets';
 import { appMenu } from './menu';
 import { startAppearance, windowBackground } from './appearance';
@@ -81,7 +82,7 @@ let updater: Updater | null = null;
 // The window's colour before the page paints, so it has no flash: the palette's --win (colour palettes spec 5.3).
 nativeTheme.on('updated', () => mainWindow?.setBackgroundColor(windowBackground()));
 
-/** `hash` picks the first view of a new window ('hook-setup'). */
+/** `hash` picks the first view of a new window ('setup'). */
 function showWindow(hash?: string): BrowserWindow {
   if (mainWindow) {
     if (!BACKGROUND) {
@@ -348,6 +349,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     return { api: f.api, started: Promise.resolve() };
   }
   updater = startUpdater();
+  const slug = updater ? repoSlug(packageJson().repository) : null; // the repo ghAuth checks gh can see
   const repo = new Repo(openDb(paths.dbPath));
   // A change to settings.json on disk applies at once (spec 5.4); core exists by the time the watcher fires.
   const settings = new SettingsStore(paths.settingsFile, BUILTIN_SETTINGS, () => core.settingsChanged());
@@ -378,6 +380,25 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
   const local = new LocalRunner({ tmuxPrefix: paths.tmuxArgs });
   const runners = new Map<MachineId, CommandRunner>([['local', local]]);
   const models: LocalModels = new LocalModels({ cfg, probeAlways: () => !testOff && !settings.get().classifier.provider, save: (model) => settings.update({ classifier: { model } }), run: (argv) => local.run(argv) });
+  // Setup (setup spec 3.8). Not in a test run: its checks would read this Mac's real gh sign-in, and its rows install here.
+  const setup = paths.test ? undefined : new Setup({
+    runner: new LocalRunner(), dataDir: paths.dataDir, cacheDir: paths.cacheDir, binDirs: paths.cliBinDirs, home: app.getPath('home'), shell: paths.shell,
+    slug, macos: Number(process.getSystemVersion().split('.')[0]), settings: () => settings.get(), models, hook: settingsHooks,
+    cli: {
+      bundle: app.isPackaged ? bundlePath(app.getPath('exe')) : null,
+      install: async () => {
+        const r = await core.api.executeCommand('app.installCommand', {});
+        if (!r.ok) throw new Error(r.error);
+      },
+      note: () => core.snapshot().cliNote?.text
+    }
+  });
+  if (setup) {
+    // The latest versions a minute after start, then every 6 hours, while setup.checkUpdates is on.
+    const look = (): void => void (settings.get().setup.checkUpdates && setup.check({ latest: true }).catch(report));
+    setTimeout(look, FIRST_CHECK_MS).unref();
+    setInterval(look, CHECK_EVERY_MS).unref();
+  }
   // Remote machines: the hosts in ~/.ssh/config, minus git hosts; Core connects the ones Settings leave on (spec 6.8).
   // ponytail: ~/.ssh/config is read once at start, so a host added to it shows up at the next launch.
   const sshText = fs.existsSync(paths.sshConfig) ? fs.readFileSync(paths.sshConfig, 'utf8') : '';
@@ -419,6 +440,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     menu: { window: () => mainWindow, build: (t) => Menu.buildFromTemplate(t) }, // the sidebar's right-click (ask-for-status 5.5)
     updates: updater ?? undefined,
     models,
+    setup,
     // Only a packaged app has a bundle; ensureCli also needs it under /Applications (spec 5.5).
     cli: { bundle: app.isPackaged ? bundlePath(app.getPath('exe')) : null, binDirs: paths.cliBinDirs, shell: paths.shell }
   });
@@ -449,8 +471,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
 function startUpdater(): Updater | null {
   const bundle = bundlePath(app.getPath('exe'));
   if (!app.isPackaged || !bundle) return null;
-  const pkg = JSON.parse(fs.readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as { repository?: unknown };
-  const slug = repoSlug(pkg.repository);
+  const slug = repoSlug(packageJson().repository);
   if (!slug) return null;
   // The PATH is already the login shell's (whenReady), so gh is found where Homebrew put it.
   const u = new Updater({ runner: new LocalRunner(), slug, current: app.getVersion(), dataDir: paths.dataDir, bundle, pid: process.pid, quit: () => app.quit() });
@@ -459,17 +480,16 @@ function startUpdater(): Updater | null {
   return u;
 }
 
+const packageJson = (): { repository?: unknown } => JSON.parse(fs.readFileSync(join(app.getAppPath(), 'package.json'), 'utf8'));
+
 /**
- * True if the window should open on the hook-setup view: on first run (no hooksOffered flag) when anything needs
- * replacing, and at any start when Switchboard's hook runs another command (the app moved, final review I9).
- * On first run with nothing to replace, sets the flag.
+ * True if the window should open on Setup (setup spec 3.10): until setupOffered is set (Not now, or every Required
+ * row done), and at any start when Switchboard's hook runs another command (the app moved, final review I9).
  */
-async function offerHookSetup(api: CoreApi): Promise<boolean> {
-  const offered = (await api.getSnapshot()).settings.hooksOffered;
-  const plan = await api.hookPlan().catch((e: unknown) => void report(e)); // unreadable settings.json: ask again next launch
-  if (plan?.needed) return !offered || plan.update === true;
-  if (plan && !offered) await api.updateSettings({ hooksOffered: true });
-  return false;
+async function offerSetup(api: CoreApi): Promise<boolean> {
+  if (!(await api.getSnapshot()).settings.setupOffered) return true;
+  const plan = await api.hookPlan().catch((e: unknown) => void report(e)); // unreadable settings.json: the hook row says why
+  return plan?.update === true;
 }
 
 function startTray(api: CoreApi): void {
@@ -554,7 +574,7 @@ if (!app.requestSingleInstanceLock()) {
       await startAppearance(api, () => mainWindow); // before the window, so it opens in the palette (spec 5.4)
       api.onSnapshot((s) => panels.sync(new Set(s.asks.filter((a) => a.state === 'open').map((a) => a.id))));
       startTray(api);
-      showWindow((await offerHookSetup(api)) ? 'hook-setup' : undefined);
+      showWindow((await offerSetup(api)) ? 'setup' : undefined);
       afterWindow?.(); // the command's install check starts login shells: not before the window is up
     })
     .catch(fail);

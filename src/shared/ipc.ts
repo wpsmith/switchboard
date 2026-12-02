@@ -16,7 +16,8 @@ import type {
   FeedEntry,
   Keybinding,
   SecretName,
-  NotifyHook
+  NotifyHook,
+  SetupId
 } from './types';
 import type { CommandInfo, CommandResult, RunCommand } from './commands';
 import type { BackupInfo, Insights, SettingsFileRef, WriteResult } from './claude-settings';
@@ -108,6 +109,13 @@ export interface InboxApi {
   pullModel(model: string): Promise<void>;
   /** Stops the pull in progress. */
   cancelPull(): Promise<void>;
+  // Setup (setup spec 3.8); rows land in Snapshot.setup.
+  /** Checks every row on this Mac; with `latest`, also looks up the newest versions (Check again). */
+  setupCheck(latest?: boolean): Promise<void>;
+  /** The row's one action (Install, Update, Sign in, ...). Rejects with the reason the row then shows. */
+  setupAct(id: SetupId): Promise<void>;
+  /** Stops a row's download, gh's sign-in or the model pull; the row goes back to what it was. */
+  setupCancel(id: SetupId): Promise<void>;
   /** Saves an API key (spec 6.4.1) with safeStorage; the window never gets it back, only Snapshot.secrets. */
   setSecret(name: SecretName, value: string): Promise<void>;
   clearSecret(name: SecretName): Promise<void>;
@@ -213,6 +221,9 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   modelQuants: 'inbox:modelQuants',
   pullModel: 'inbox:pullModel',
   cancelPull: 'inbox:cancelPull',
+  setupCheck: 'inbox:setupCheck',
+  setupAct: 'inbox:setupAct',
+  setupCancel: 'inbox:setupCancel',
   setSecret: 'inbox:setSecret',
   clearSecret: 'inbox:clearSecret',
   listCommands: 'inbox:listCommands',
