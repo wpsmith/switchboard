@@ -10,14 +10,15 @@ installed version, and has one **Install** or **Update** button per item it can 
 lives in Settings as the first screen. Installs and updates never use Homebrew, never use sudo, never run on their
 own, and say what they will download and where it goes before the click.
 
-Decisions (user, 2026-12-01): tmux is a trusted prebuilt download, pinned; Claude Code is never installed; every row
-tracks updates and can apply them in the app, but only to copies the checklist installed.
+Decisions (user, 2026-12-01 and 02): tmux is the tmux org's own prebuilt (`tmux/tmux-builds`), pinned by SHA-256 and
+fetched over HTTPS; Claude Code is never installed, but updates itself with its own `claude update`; every other row
+tracks updates and applies them in the app on a click, and only to copies the checklist installed.
 
 ## Rows
 
 | Row | Reason shown | Needed? | Install | Update |
 | --- | --- | --- | --- | --- |
-| Claude Code | Switchboard watches your Claude Code sessions. | Required | none: a link to Anthropic's install page, and Re-check | `claude update` in a visible Terminal window |
+| Claude Code | Switchboard watches your Claude Code sessions. | Required | none: a link to Anthropic's install page, and Re-check | automatic: its own `claude update`, in the background (`setup.autoUpdateClaude`) |
 | Switchboard hook | Claude Code tells Switchboard when a session stops or needs you. | Required | the existing plan and diff | Repair (the existing "Update the hook") |
 | tmux | tmux lets you reply to sessions from Switchboard. | One of tmux or herdr | pinned prebuilt | when the app's pin is newer |
 | herdr | herdr lets you reply to sessions from Switchboard, with agent status built in. | One of tmux or herdr | herdr's release | herdr's release |
@@ -71,9 +72,16 @@ otherwise "Update it the way you installed it". It is never overwritten.
 - **Ollama model.** For a library model (`qwen3`, `qwen3:8b`; not `hf.co/…`), the digest from `/api/tags` against
   the registry manifest's digest (`https://registry.ollama.ai/v2/library/<name>/manifests/<tag>`, SHA-256 of the
   manifest body). Different means "A newer qwen3 is available"; **Update** is the existing pull.
-- **Claude Code.** `claude --version` against `https://downloads.claude.ai/claude-code-releases/latest`. **Update**
-  opens a Terminal window (the user's terminal app, as Open in Terminal does) running `claude update`; the row says
-  "Runs `claude update` in Terminal". Claude Code also updates itself in the background, so this is usually quiet.
+- **Claude Code.** `claude --version` against `https://downloads.claude.ai/claude-code-releases/latest`. It updates
+  itself (user, 2026-12-02: "always auto-update Claude"): `setup.autoUpdateClaude` (on by default; needs `setup.checkUpdates`): when the lookup finds a newer Claude Code,
+  Switchboard runs Claude Code's own `claude update` (the copy on PATH, argv only) in the background, without a
+  click. Never while a `claude update` or `claude install` already runs (`pgrep -f '(^|/)claude (update|install)( |$)'`).
+  Once a version: `<dataDir>/setup/claude-auto.json` records each version's tries, so a restart doesn't run it again;
+  an exit 0 counts even when Claude Code's own channel keeps it older (the row is then done, with what `claude update`
+  printed). A failure backs off 1 h, then 6 h, and stops after 3 tries for that version. The row shows "Updating Claude
+  Code to X…", then "Updated Claude Code to X." or failed with "Couldn't update Claude Code to X: <its last output
+  line>"; `SetupState.notice` carries the same text, which the sidebar shows as a dismissible note. Off, the row's
+  **Update** opens the user's terminal app running `claude update`, as before. Claude Code is still never installed.
 - **Hook, `switchboard` command.** Outdated (hook points at another copy of the app; the link points into an old
   bundle or is gone) shows **Repair**, which is the existing apply/install call.
 

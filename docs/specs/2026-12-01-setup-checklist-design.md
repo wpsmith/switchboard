@@ -181,6 +181,15 @@ scratch folder:
 - claude: found and `latest` newer → update with action `terminal`, note "Runs `claude update` in a Terminal
   window." `act('claude')` opens the user's terminal app (`pickApp`, `openWindowCommand`) running
   `claude update`; missing → recheck.
+- claude, automatically: `setup.autoUpdateClaude` (on by default; needs `setup.checkUpdates`): when the lookup finds a newer Claude Code,
+  Switchboard runs Claude Code's own `claude update` (the copy on PATH, argv only) in the background, without a
+  click. Never while a `claude update` or `claude install` already runs (`pgrep -f '(^|/)claude (update|install)( |$)'`).
+  Once a version: `<dataDir>/setup/claude-auto.json` records each version's tries, so a restart doesn't run it again;
+  an exit 0 counts even when Claude Code's own channel keeps it older (the row is then done, with what `claude update`
+  printed). A failure backs off 1 h, then 6 h, and stops after 3 tries for that version. The row shows "Updating Claude
+  Code to X…", then "Updated Claude Code to X." or failed with "Couldn't update Claude Code to X: <its last output
+  line>"; `SetupState.notice` carries the same text, which the sidebar shows as a dismissible note. Off, the row's
+  **Update** opens the user's terminal app running `claude update`, as before. Claude Code is still never installed.
 - ghAuth: blocked "Needs gh first" while gh is missing. `act('ghAuth')` spawns
   `gh auth login --hostname github.com --git-protocol https --web` with stdin piped; it reads stderr for
   `one-time code: XXXX-XXXX`, puts it in `code`, state you, and writes `\n` to stdin, which makes gh open

@@ -62,7 +62,10 @@ again, and shows "Update available: X → Y". A dot on the Settings gear means u
 itself. Update replaces only copies Setup installed (it records them in
 `~/Library/Application Support/Switchboard/setup/managed.json`); for your own copies it says how to update them, such
 as `brew upgrade tmux`. A newer tmux comes with a Switchboard release, Ollama updates itself from its menu bar icon,
-and Claude Code's Update runs `claude update` in a Terminal window. Turn the lookups off with `setup.checkUpdates`.
+and Claude Code updates itself: when a newer one is out, Switchboard runs Claude Code's own `claude update` in the
+background (once a version, never while one is already running, backing off after a failure) and says what happened in
+the row and in a note in the sidebar. Turn that off with `setup.autoUpdateClaude`; then the row's Update runs it in a
+Terminal window. Turn the lookups off with `setup.checkUpdates`. Everything else updates only when you click.
 Remote machines aren't checked: install Claude Code and tmux or herdr on each one yourself.
 
 ## Updates
