@@ -67,7 +67,28 @@ export interface ThreadItem {
   reviewId?: string;
   /** `update`: it answers a status request; `turn-end`: the last agent line of a finished turn; `status`: a status request (user items). */
   mark?: 'update' | 'turn-end' | 'status';
+  /** The images in a user message, as references: their bytes stay in the transcript (or the image cache). */
+  images?: ThreadImage[];
 }
+
+/**
+ * An image in a user message: where to read it, never its data. `n` is its "[Image #N]" label. `at` is the byte offset
+ * of its transcript line and `block` its index among the line's image blocks; `path` is a "[Image: source: <path>]"
+ * file. `problem`: why it can't be shown, known when read (not a PNG, JPEG, GIF or WebP).
+ */
+export interface ThreadImage {
+  n: number;
+  sha?: string;
+  mime?: string;
+  bytes?: number;
+  at?: number;
+  block?: number;
+  path?: string;
+  problem?: string;
+}
+
+/** An image for the preview, as a data: URL; or why it can't show, `tooLarge` past the preview cap. */
+export type ImageResult = { ok: true; url: string; mime: string } | { ok: false; why: string; tooLarge?: boolean };
 
 /** A home feed row (spec 5.8); `asked` is the status request an `update` answers. */
 export interface FeedEntry {

@@ -1,5 +1,5 @@
-// Migrations 5 (home feed: items.mark, sessions.seen_at, the items_ts index) and 6 (search: the items_fts index), on
-// databases older builds left behind.
+// Migrations 5 (home feed: items.mark, sessions.seen_at, the items_ts index), 6 (search: the items_fts index) and 7
+// (thread images: items.images), on databases older builds left behind.
 import { describe, expect, test } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { openDb } from '../../../src/main/store/db';
 
 /** The version a fresh or migrated database ends at. */
-const LATEST = 6;
+const LATEST = 7;
 
 const userVersion = (db: DatabaseSync) => (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 
@@ -110,11 +110,11 @@ describe('migration 6', () => {
     (db.prepare('SELECT i.id FROM items_fts JOIN items i ON i.rowid = items_fts.rowid WHERE items_fts MATCH ? ORDER BY i.id')
       .all(match) as { id: string }[]).map((r) => r.id);
 
-  test('a v5 database with agent, user, tools and receipt items opens at version 6, indexing only agent and user', () => {
+  test('a v5 database with agent, user, tools and receipt items opens at the latest version, indexing only agent and user', () => {
     const { path, cleanup } = v5WithKinds();
     try {
       const db = openDb(path);
-      expect(userVersion(db)).toBe(6);
+      expect(userVersion(db)).toBe(LATEST);
       const rowids = db.prepare("SELECT rowid FROM items_fts WHERE items_fts MATCH 'word'").all() as { rowid: number }[];
       expect(rowids).toHaveLength(2);
       expect(ftsIds(db, 'word')).toEqual(['a1', 'u1']);
@@ -127,9 +127,9 @@ describe('migration 6', () => {
     }
   });
 
-  test('a fresh database is at version 6 with the index and its triggers', () => {
+  test('a fresh database is at the latest version with the index and its triggers', () => {
     const db = openDb(':memory:');
-    expect(userVersion(db)).toBe(6);
+    expect(userVersion(db)).toBe(LATEST);
     const names = (db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'items_fts%' OR name = 'items_vocab'").all() as { name: string }[])
       .map((r) => r.name);
     expect(names).toEqual(expect.arrayContaining(['items_fts', 'items_vocab', 'items_fts_ai', 'items_fts_ad']));
@@ -150,8 +150,23 @@ describe('migration 6', () => {
       db.exec('DROP TABLE items_vocab');
       db.close();
       db = openDb(path);
-      expect(userVersion(db)).toBe(6);
+      expect(userVersion(db)).toBe(LATEST);
       expect(ftsIds(db, 'word')).toEqual(['a1', 'u1']);
+      db.close();
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe('migration 7', () => {
+  test('a v6 database gets items.images, null on old rows', () => {
+    const { path, cleanup } = oldDb(5);
+    try {
+      const db = openDb(path);
+      expect(userVersion(db)).toBe(LATEST);
+      expect(columns(db, 'items')).toContain('images');
+      expect(db.prepare("SELECT images FROM items WHERE id = 'i1'").get()).toEqual({ images: null });
       db.close();
     } finally {
       cleanup();

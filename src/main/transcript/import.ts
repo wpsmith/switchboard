@@ -70,8 +70,8 @@ async function importFile(file: string, repo: Repo, detector: AskDetector, now: 
   let title: string | undefined, agentName: string | undefined;
 
   const take = async (line: string): Promise<void> => {
+    const entry = parseLine(line, offset);
     offset += Buffer.byteLength(line, 'utf8') + 1;
-    const entry = parseLine(line);
     if (!entry) return;
     if (entry.type === 'custom-title') title = JSON.parse(line).customTitle ?? title;
     if (entry.type === 'agent-name') agentName = JSON.parse(line).agentName ?? agentName;

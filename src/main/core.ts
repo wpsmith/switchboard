@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
 import type {
   Ask,
   AskKind,
@@ -63,6 +64,7 @@ import type { Secrets } from './config/secrets';
 import { withProvider, type AutoPick } from './asks/auto-provider';
 import { Search } from './search';
 import { TranscriptSearch } from './search/transcripts';
+import { EXT, ImageStore, READ_MAX, type ImageMime, type ImageSource } from './transcript/images';
 import { StatusWatch } from './status/facts';
 import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, type AskStatusResult, type StatusFacts, type StatusUpdateRef } from '../shared/status';
 
@@ -126,6 +128,15 @@ export interface CoreDeps {
   appInstalled?: (app: 'iterm' | 'ghostty') => boolean;
   /** The agent menu's native side (ask-for-status spec 5.5): the window it pops in, and Menu.buildFromTemplate; left out, none pops. */
   menu?: { window(): BrowserWindow | null; build(template: MenuItemConstructorOptions[]): Pick<Menu, 'popup'> };
+  /** The image cache (thread images), <data>/images; left out, a folder in the system temp folder. */
+  imagesDir?: string;
+  /** The image preview's native side: the clipboard, the save panel and Finder; left out, those say they can't. */
+  imageIo?: {
+    copy(buf: Buffer): Promise<boolean>;
+    /** False when cancelled. */
+    save(name: string, buf: Buffer): Promise<boolean>;
+    reveal(file: string): void;
+  };
 }
 
 /** What Core needs of the Updater (src/main/update/updater.ts). */
@@ -202,6 +213,7 @@ export class Core {
   private wantUpdate = new Set<string>();
   /** Each session's status facts (ask-for-status spec 5.3), in memory. */
   private readonly statusWatch = new StatusWatch();
+  private readonly images: ImageStore;
   /** The status request whose reply wantUpdate waits for, per session: the update's `asked`. */
   private asking = new Map<string, NonNullable<StatusUpdateRef['asked']>>();
   /**
@@ -269,6 +281,7 @@ export class Core {
 
   constructor(private readonly deps: CoreDeps) {
     this.applied = this.settings();
+    this.images = new ImageStore(deps.imagesDir ?? join(tmpdir(), 'switchboard-images'));
     this.cliInstalled = this.applied.cli.installed;
     registerClaudeCommands(this.commands);
     this.loadKeys();
@@ -302,6 +315,11 @@ export class Core {
       getSnapshot: async () => this.snapshot(),
       getThread: async (id, beforeId) => repo.thread(id, THREAD_PAGE, beforeId),
       getFeed: async (since) => repo.feed(since),
+      image: async (itemId, index) => {
+        const at = this.imageAt(itemId, index);
+        return 'why' in at ? { ok: false, why: at.why } : this.images.preview(at.ref, at.src);
+      },
+      imageAction: async (itemId, index, action) => this.imageAction(itemId, index, action),
       markSeen: async (id, ts) => {
         const s = this.sessions.get(id);
         if (s) this.store({ ...s, seenAt: Math.max(s.seenAt ?? s.lastActivity, ts) });
@@ -470,7 +488,10 @@ export class Core {
       this.importing = undefined;
       this.changed();
     }
-    const prune = async (): Promise<void> => void pruneRetention(repo, this.settings().retentionDays, now());
+    const prune = async (): Promise<void> => {
+      pruneRetention(repo, this.settings().retentionDays, now());
+      this.images.prune(repo.imageShas()); // cached images go with the last item referring to them
+    };
     await prune();
     this.running = true;
     if (firstLaunch && this.deps.detector.modelMinChars !== null)
@@ -1017,8 +1038,10 @@ export class Core {
     const { repo, now } = this.deps;
     let last = s.lastActivity;
     let apiError = false;
+    let at = newOffset - lines.reduce((n, l) => n + Buffer.byteLength(l, 'utf8') + 1, 0); // the next line's byte offset
     for (const line of lines) {
-      const entry = parseLine(line);
+      const entry = parseLine(line, at);
+      at += Buffer.byteLength(line, 'utf8') + 1;
       if (!entry) continue;
       if (!entry.isSidechain) for (const t of entry.toolUses) if (t.name === 'AskUserQuestion') this.prompts.set(t.id, entry.uuid);
       if (entry.toolResultIds.length > 0) this.later(sessionId, () => this.onToolResults(sessionId, entry.toolResultIds));
@@ -1256,6 +1279,34 @@ export class Core {
     if (!ask) return;
     this.deps.repo.upsertAsk(f(ask, this.deps.now()));
     this.changed();
+  }
+
+  // --- thread images ---
+
+  /** A user item's image and where to read it; or why it can't be. */
+  private imageAt(itemId: string, index: number): { ref: NonNullable<ThreadItem['images']>[number]; src: ImageSource } | { why: string } {
+    const item = this.deps.repo.item(itemId), ref = item?.images?.[index];
+    const s = item && (this.sessions.get(item.sessionId) ?? this.deps.repo.listSessions().find((x) => x.id === item.sessionId));
+    if (!ref || !s) return { why: 'This image is no longer here' };
+    const online = s.machine !== 'local' && this.machines.get(s.machine)?.state === 'connected'; // offline: only cached ones show
+    return { ref, src: { machine: s.machine, transcriptPath: s.transcriptPath, runner: online ? this.deps.runners.get(s.machine) : undefined } };
+  }
+
+  private async imageAction(itemId: string, index: number, action: 'copy' | 'save' | 'reveal'): Promise<string | null> {
+    const at = this.imageAt(itemId, index), io = this.deps.imageIo;
+    if ('why' in at) return at.why;
+    if (!io) return "This can't be done here";
+    if (action === 'reveal') {
+      const r = await this.images.reveal(at.ref, at.src);
+      if ('why' in r) return r.why;
+      io.reveal(r.file);
+      return null;
+    }
+    const g = await this.images.get(at.ref, at.src, action === 'save' ? READ_MAX : undefined);
+    if ('why' in g) return g.why;
+    if (action === 'copy') return (await io.copy(g.buf)) ? null : "Couldn't copy this image";
+    await io.save(`Image ${at.ref.n}.${EXT[g.mime as ImageMime]}`, g.buf);
+    return null;
   }
 
   // --- removing agents (spec 6.11) ---

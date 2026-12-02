@@ -17,12 +17,15 @@ import type {
   Keybinding,
   SecretName,
   NotifyHook,
-  SetupId
+  SetupId,
+  ImageResult
 } from './types';
 import type { CommandInfo, CommandResult, RunCommand } from './commands';
 import type { BackupInfo, Insights, SettingsFileRef, WriteResult } from './claude-settings';
 import type { SearchEvent, SearchFilters, SearchResults } from './search';
 import type { AskStatusResult } from './status';
+
+export type ImageAction = 'copy' | 'save' | 'reveal';
 
 /** Thread items per getThread page; a shorter page means the session's first item is in it. */
 export const THREAD_PAGE = 500;
@@ -33,6 +36,10 @@ export interface InboxApi {
   getThread(sessionId: string, beforeId?: string): Promise<ThreadItem[]>;
   /** The home feed (spec 5.8): marked items, receipts and gaps since `since`, newest first, at most 500. */
   getFeed(since: number): Promise<FeedEntry[]>;
+  /** A user item's image `index` (thread images), for its chip and the preview: a PNG, JPEG, GIF or WebP data: URL, or why not. */
+  image(itemId: string, index: number): Promise<ImageResult>;
+  /** The preview's Copy image, Save as… and Open in Finder (local sessions): null once done or cancelled, else why not. */
+  imageAction(itemId: string, index: number, action: ImageAction): Promise<string | null>;
   /** Raises the session's seenAt to `ts` (never lowers it). */
   markSeen(sessionId: string, ts: number): Promise<void>;
   /** images (spec 6.5, Task 31): pasted, dropped or picked in the composer; saved as PNGs and listed after the text. */
@@ -179,6 +186,8 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   getSnapshot: 'inbox:getSnapshot',
   getThread: 'inbox:getThread',
   getFeed: 'inbox:getFeed',
+  image: 'inbox:image',
+  imageAction: 'inbox:imageAction',
   markSeen: 'inbox:markSeen',
   send: 'inbox:send',
   answerOption: 'inbox:answerOption',

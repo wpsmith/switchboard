@@ -1,4 +1,5 @@
-import type { ThreadItem } from '../../shared/types';
+import type { ThreadImage, ThreadItem } from '../../shared/types';
+import { messageImages, SOURCE } from './images';
 
 export interface ToolUse {
   name: string;
@@ -28,6 +29,8 @@ export interface TranscriptEntry {
   isSystemOrigin: boolean;
   /** Claude Code's own line for a turn that stopped on an API error (`isApiErrorMessage`). */
   isApiError: boolean;
+  /** A user message's images, as references (thread images). */
+  images: ThreadImage[];
 }
 
 /** Claude Code's tool_result text when the user rejects a tool use at its permission prompt. */
@@ -49,7 +52,8 @@ function typedByUser(obj: any, text: string): boolean {
   return obj.turnOrigin === 'human' || obj.promptSource === 'typed' || obj.promptSource === 'queued';
 }
 
-export function parseLine(line: string): TranscriptEntry | null {
+/** `at`: the line's byte offset in its transcript, where its images are read again. */
+export function parseLine(line: string, at?: number): TranscriptEntry | null {
   const trimmed = line.trim();
   if (!trimmed) return null;
 
@@ -99,6 +103,7 @@ export function parseLine(line: string): TranscriptEntry | null {
   const permissionMode = typeof obj.permissionMode === 'string' ? obj.permissionMode : undefined;
   let isCrossSession = false;
   let isSystemOrigin = false;
+  let images: ThreadImage[] = [];
 
   if (type === 'assistant') {
     // Assistant messages have message.content array
@@ -142,12 +147,13 @@ export function parseLine(line: string): TranscriptEntry | null {
         for (const block of content) {
           if (typeof block === 'string') {
             text = block;
-          } else if (block.text) {
+          } else if (block.text && !SOURCE.test(block.text.trim())) {
             text = block.text;
           }
         }
       }
       isSystemOrigin = !typedByUser(obj, text);
+      if (!isSystemOrigin) images = messageImages(content, text, at);
     }
   } else if (type === 'system') {
     text = obj.content || '';
@@ -181,6 +187,7 @@ export function parseLine(line: string): TranscriptEntry | null {
     isCrossSession,
     isSystemOrigin,
     isApiError: obj.isApiErrorMessage === true,
+    images,
   };
 }
 
@@ -256,6 +263,7 @@ export function toThreadItems(entries: TranscriptEntry[], sessionId: string): Th
         kind: 'user',
         ts: entry.ts,
         text,
+        ...(entry.images.length > 0 && { images: entry.images }),
       });
     }
   }

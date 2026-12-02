@@ -172,4 +172,12 @@ function migrate(db: DatabaseSync) {
       throw e;
     }
   }
+
+  if (current < 7) {
+    // Thread images: a user item's image references as JSON (ThreadImage[]), never their data.
+    db.exec(`
+      ALTER TABLE items ADD COLUMN images TEXT;
+      PRAGMA user_version = 7;
+    `);
+  }
 }
