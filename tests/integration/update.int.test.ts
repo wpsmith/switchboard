@@ -31,19 +31,20 @@ function makeApp(at: string, id: string, version: string, marker: string): void 
 }
 
 /** Publishes a release to the gh stub: a zip of a fake Switchboard.app. */
-function publish(version: string, id = 'com.switchboard.app'): void {
-  const build = path.join(root, 'build', version);
-  makeApp(path.join(build, 'Switchboard.app'), id, version, `new ${version}`);
-  const zip = `Switchboard-${version}-arm64.zip`;
+function publish(version: string, id = 'com.switchboard.app', arches = ['arm64']): void {
   fs.mkdirSync(path.join(gh, 'assets'), { recursive: true });
-  expect(spawnSync('ditto', ['-c', '-k', '--keepParent', path.join(build, 'Switchboard.app'), path.join(gh, 'assets', zip)]).status).toBe(0);
-  fs.writeFileSync(path.join(gh, 'release.json'), JSON.stringify({ tagName: `v${version}`, assets: [{ name: zip, size: 1 }] }));
+  for (const arch of arches) {
+    const build = path.join(root, 'build', version, arch);
+    makeApp(path.join(build, 'Switchboard.app'), id, version, `new ${version} ${arch}`);
+    expect(spawnSync('ditto', ['-c', '-k', '--keepParent', path.join(build, 'Switchboard.app'), path.join(gh, 'assets', `Switchboard-${version}-${arch}.zip`)]).status).toBe(0);
+  }
+  fs.writeFileSync(path.join(gh, 'release.json'), JSON.stringify({ tagName: `v${version}`, assets: arches.map((a) => ({ name: `Switchboard-${version}-${a}.zip`, size: 1 })) }));
 }
 
-function updater(extraEnv: Record<string, string> = {}): { u: Updater; quits: number[] } {
+function updater(extraEnv: Record<string, string> = {}, arch?: 'arm64' | 'x64'): { u: Updater; quits: number[] } {
   const quits: number[] = [];
   const runner = new LocalRunner({ env: { ...process.env, PATH: `${STUBS}:${PATH0}`, GH_STUB_DIR: gh, ...extraEnv } });
-  const u = new Updater({ runner, slug: SLUG, current: '0.1.0', dataDir, bundle, pid: appProc.pid!, quit: () => quits.push(appProc.kill()) });
+  const u = new Updater({ runner, slug: SLUG, current: '0.1.0', dataDir, bundle, pid: appProc.pid!, quit: () => quits.push(appProc.kill()), ...(arch && { arch }) });
   return { u, quits };
 }
 
@@ -99,9 +100,23 @@ describe('Updater', () => {
     u.install('now');
     expect(quits).toHaveLength(1);
     expect(await installLog()).toMatch(/^installed/m);
-    expect(marker(bundle)).toBe('new 0.2.0');
+    expect(marker(bundle)).toBe('new 0.2.0 arm64');
     expect(marker(path.join(dataDir, 'updates/previous.app'))).toBe('old'); // the older one was replaced
     expect(fs.readFileSync(path.join(root, 'opened'), 'utf8').trim()).toBe(bundle);
+  });
+
+  test('each Mac downloads its own build from a release with both', async () => {
+    for (const arch of ['arm64', 'x64'] as const) {
+      fs.rmSync(gh, { recursive: true, force: true });
+      fs.mkdirSync(gh);
+      publish('0.2.0', 'com.switchboard.app', ['arm64', 'x64']);
+      const { u } = updater({}, arch);
+      await u.check();
+      expect(u.state()).toEqual({ update: { version: '0.2.0', state: 'ready' } });
+      expect(ghCalls()[1]).toBe(`release download v0.2.0 --repo ${SLUG} --pattern Switchboard-*-${arch}.zip --dir ${path.join(dataDir, 'updates/0.2.0')}`);
+      expect(fs.readdirSync(path.join(dataDir, 'updates/0.2.0'))).toEqual(['Switchboard.app']); // the other zip never came
+      expect(marker(path.join(dataDir, 'updates/0.2.0/Switchboard.app'))).toBe(`new 0.2.0 ${arch}`);
+    }
   });
 
   test('Install when I quit: swaps at quit without reopening, and a failed copy puts the old app back', async () => {

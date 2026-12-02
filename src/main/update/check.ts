@@ -26,7 +26,16 @@ export function repoSlug(repository: unknown): string | null {
   return m ? m[1] : null;
 }
 
-export const zipName = (version: string): string => `Switchboard-${version}-arm64.zip`;
+export type Arch = 'arm64' | 'x64';
+
+/**
+ * The build a copy updates to: its running arch, except the Intel build under Rosetta, which moves to the native one.
+ * A universal copy runs as its Mac's arch, so it updates to that thin build.
+ */
+export const updateArch = (arch: string, translated = false): Arch => (arch === 'x64' && !translated ? 'x64' : 'arm64');
+
+/** The release's update file. The arm64 name is the one every copy from 0.1 on downloads: never change it. */
+export const zipName = (version: string, arch: Arch = 'arm64'): string => `Switchboard-${version}-${arch}.zip`;
 
 /** A plain reason for a failed gh call (spec 6.12: missing, signed out, no access, offline). */
 export function ghProblem(r: RunResult, slug: string, doing = "Couldn't check for updates"): string {
@@ -39,7 +48,7 @@ export function ghProblem(r: RunResult, slug: string, doing = "Couldn't check fo
 }
 
 /** The latest release of `slug`, and whether it's newer than `current`. */
-export async function findRelease(runner: CommandRunner, slug: string, current: string): Promise<Found> {
+export async function findRelease(runner: CommandRunner, slug: string, current: string, arch: Arch = 'arm64'): Promise<Found> {
   const r = await runner.run(['gh', 'release', 'view', '--repo', slug, '--json', 'tagName,assets'], { timeoutMs: CHECK_MS });
   if (r.code !== 0) return /release not found/i.test(r.stderr) ? { kind: 'none' } : { kind: 'problem', problem: ghProblem(r, slug) };
   let rel: { tagName?: unknown; assets?: { name?: unknown }[] };
@@ -52,7 +61,8 @@ export async function findRelease(runner: CommandRunner, slug: string, current: 
   const version = /^v(\d+\.\d+\.\d+)$/.exec(tag)?.[1];
   if (!version) return { kind: 'problem', problem: `Couldn't check for updates: the latest release's tag, ${tag}, isn't v<version>.` };
   if (!isNewer(version, current)) return { kind: 'none' };
-  if (!(rel.assets ?? []).some((a) => a.name === zipName(version))) return { kind: 'problem', problem: `Switchboard ${version} has no update file (${zipName(version)}).` };
+  const zip = zipName(version, arch);
+  if (!(rel.assets ?? []).some((a) => a.name === zip)) return { kind: 'problem', problem: `Switchboard ${version} has no update file (${zip}).` };
   return { kind: 'newer', version, tag };
 }
 
@@ -67,17 +77,24 @@ export function verifyInfo(info: Record<string, unknown>, version: string): stri
  * Downloads the release's zip into `dir` (emptied first), unpacks it with ditto and checks the bundle.
  * A bundle that fails the check is deleted.
  */
-export async function downloadUpdate(runner: CommandRunner, slug: string, tag: string, version: string, dir: string): Promise<{ app: string } | { problem: string }> {
+export async function downloadUpdate(
+  runner: CommandRunner,
+  slug: string,
+  tag: string,
+  version: string,
+  dir: string,
+  arch: Arch = 'arm64'
+): Promise<{ app: string } | { problem: string }> {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const discard = (problem: string) => {
     fs.rmSync(dir, { recursive: true, force: true });
     return { problem };
   };
-  const got = await runner.run(['gh', 'release', 'download', tag, '--repo', slug, '--pattern', 'Switchboard-*-arm64.zip', '--dir', dir], { timeoutMs: DOWNLOAD_MS });
+  const got = await runner.run(['gh', 'release', 'download', tag, '--repo', slug, '--pattern', `Switchboard-*-${arch}.zip`, '--dir', dir], { timeoutMs: DOWNLOAD_MS });
   if (got.code !== 0) return discard(ghProblem(got, slug, `Couldn't download Switchboard ${version}`));
-  const zip = path.join(dir, zipName(version));
-  if (!fs.existsSync(zip)) return discard(`Couldn't download Switchboard ${version}: ${zipName(version)} wasn't there.`);
+  const zip = path.join(dir, zipName(version, arch));
+  if (!fs.existsSync(zip)) return discard(`Couldn't download Switchboard ${version}: ${zipName(version, arch)} wasn't there.`);
   const unzip = await runner.run(['ditto', '-x', '-k', zip, dir], { timeoutMs: DOWNLOAD_MS });
   fs.rmSync(zip, { force: true });
   if (unzip.code !== 0) return discard(`Couldn't unpack Switchboard ${version}: ${unzip.stderr.trim().split('\n')[0]}`);

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { CommandRunner, Snapshot } from '../../shared/types';
-import { downloadUpdate, findRelease } from './check';
+import { downloadUpdate, findRelease, type Arch } from './check';
 import { runInstall } from './install';
 
 export type InstallWhen = 'now' | 'quit' | 'later';
@@ -17,6 +17,8 @@ export interface UpdaterDeps {
   pid: number;
   /** Quits the app, for Restart now. */
   quit(): void;
+  /** Which build to download (check.ts updateArch); arm64 by default. */
+  arch?: Arch;
 }
 
 /**
@@ -73,12 +75,12 @@ export class Updater {
   }
 
   private async run(): Promise<void> {
-    const { runner, slug, current, dataDir } = this.deps;
+    const { runner, slug, current, dataDir, arch } = this.deps;
     try {
-      const found = await findRelease(runner, slug, current);
+      const found = await findRelease(runner, slug, current, arch);
       if (found.kind === 'problem') return this.fail(found.problem);
       if (found.kind === 'newer' && found.version !== this.ready?.version) {
-        const got = await downloadUpdate(runner, slug, found.tag, found.version, path.join(dataDir, 'updates', found.version));
+        const got = await downloadUpdate(runner, slug, found.tag, found.version, path.join(dataDir, 'updates', found.version), arch);
         if ('problem' in got) return this.fail(got.problem);
         this.ready = { version: found.version, app: got.app };
         this.onQuit = false;
