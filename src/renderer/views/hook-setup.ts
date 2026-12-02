@@ -1,6 +1,7 @@
 // Settings → Claude Code hook (spec 6.9, Ruling 30): installs Switchboard as a Claude Code hook (the planned change to
 // Claude's settings.json, made once the user confirms; main keeps a backup), and lists the other hooks in Claude's
-// settings files that look like notification scripts, each with Replace with Switchboard, Remove or Keep. Nothing
+// settings files that look like notification scripts, each with Replace with Switchboard, Remove or Keep. Remove the
+// hook (after a confirm) takes Switchboard's own entries out again. Nothing
 // changes without a click, and every change says where its backup went. Opens on first run (main loads #hook-setup)
 // in the main pane; at any start also when Switchboard's hook there runs another copy of the app (final review I9).
 import type { NotifyHook } from '../../shared/types';
@@ -10,7 +11,7 @@ import { openAsks } from './sidebar';
 
 type Plan = Awaited<ReturnType<Window['inbox']['hookPlan']>>;
 type Receipt = { path: string; backupPath: string; what: string };
-let state: { plan?: Plan; found?: NotifyHook[]; backupPath?: string; error?: string; busy?: boolean; receipts: Receipt[]; kept: Set<string> } = { receipts: [], kept: new Set() };
+let state: { plan?: Plan; found?: NotifyHook[]; backupPath?: string; removed?: string; confirmRemove?: boolean; error?: string; busy?: boolean; receipts: Receipt[]; kept: Set<string> } = { receipts: [], kept: new Set() };
 
 // At launch it's the main pane's, not the Settings modal's: an offer, not something that holds up the window.
 if (location.hash === '#hook-setup') navigate({ kind: 'hook' }, true);
@@ -36,19 +37,26 @@ registerView('hook', (root) => {
 });
 
 function install(): string {
-  const { plan, backupPath, busy } = state;
+  const { plan, backupPath, removed, confirmRemove, busy } = state;
   if (backupPath) return `<div><h4>Switchboard's hook</h4><div class="line" role="status">Installed. Your old settings are saved at <span class="mono">${esc(backupPath)}</span>.</div></div>`;
-  if (!plan) return `<div><h4>Switchboard's hook</h4><div class="line">Reading settings.json…</div></div>`;
+  const head = `<h4>Switchboard's hook</h4>${removed ? `<div class="line" role="status">Removed. Your old settings are saved at <span class="mono">${esc(removed)}</span>.</div>` : ''}`;
+  if (!plan) return `<div>${head}<div class="line">Reading settings.json…</div></div>`;
   const file = `<span class="mono">${esc(plan.settingsPath)}</span>`;
-  const later = `<button class="chip ghost" data-hook="later" ${busy ? 'disabled' : ''}>Not now</button>`;
-  if (!plan.needed) return `<div><h4>Switchboard's hook</h4><div class="line" role="status">Switchboard's hook is in ${file}. Nothing to change.</div></div>`;
+  const off = busy ? 'disabled' : '';
+  if (confirmRemove)
+    return `<div>${head}<div class="line">Remove Switchboard's hook from ${file}? This takes out the entries below, which run switchboard-hook.js. Your other hooks stay as they are. A backup of the file is kept. Claude Code then stops telling Switchboard when a session stops or needs you.</div>
+    <pre>${esc(plan.removeDiff ?? '')}</pre>
+    <div class="line"><button class="chip pri" data-hook="remove-yes" ${off}>Yes, remove it</button><button class="chip ghost" data-hook="remove-no" ${off}>Cancel</button></div></div>`;
+  const later = `<button class="chip ghost" data-hook="later" ${off}>Not now</button>`;
+  const remove = plan.installed ? `<button class="chip" data-hook="remove" ${off}>Remove the hook</button>` : '';
+  if (!plan.needed) return `<div>${head}<div class="line" role="status">Switchboard's hook is in ${file}. Nothing to change.</div><div class="line">${remove}</div></div>`;
   if (plan.update)
-    return `<div><h4>Switchboard's hook</h4><div class="line">Switchboard's hook in ${file} runs a copy of the app from another place, so it may not reach this one. This change points it at this copy. A backup of the file is kept.</div>
+    return `<div>${head}<div class="line">Switchboard's hook in ${file} runs a copy of the app from another place, so it may not reach this one. This change points it at this copy. A backup of the file is kept.</div>
     <pre>${esc(plan.diff)}</pre>
-    <div class="line"><button class="chip pri" data-hook="apply" ${busy ? 'disabled' : ''}>Update the hook</button>${later}</div></div>`;
-  return `<div><h4>Switchboard's hook</h4><div class="line">This change to ${file} adds Switchboard's hook for the Stop and Notification events. Your other hooks stay as they are. A backup of the file is kept.</div>
+    <div class="line"><button class="chip pri" data-hook="apply" ${off}>Update the hook</button>${remove}${later}</div></div>`;
+  return `<div>${head}<div class="line">This change to ${file} adds Switchboard's hook for the Stop and Notification events. Your other hooks stay as they are. A backup of the file is kept.</div>
     <pre>${esc(plan.diff)}</pre>
-    <div class="line"><button class="chip pri" data-hook="apply" ${busy ? 'disabled' : ''}>Install the hook</button>${later}</div></div>`;
+    <div class="line"><button class="chip pri" data-hook="apply" ${off}>Install the hook</button>${remove}${later}</div></div>`;
 }
 
 /** The other notification hooks, what matched in each, and what each click did. */
@@ -94,6 +102,19 @@ document.addEventListener('click', (e) => {
       .then(({ receipts }) => {
         update({ busy: false, receipts: [...state.receipts, ...receipts] });
         load(); // the list and the plan, as the files are now
+      })
+      .catch(fail);
+    return;
+  }
+  if (b.dataset.hook === 'remove' || b.dataset.hook === 'remove-no') return update({ confirmRemove: b.dataset.hook === 'remove', error: undefined });
+  if (b.dataset.hook === 'remove-yes') {
+    update({ busy: true, error: undefined });
+    void window.inbox
+      .hookRemove()
+      .then(async ({ backupPath }) => {
+        update({ removed: backupPath, confirmRemove: false, busy: false });
+        load(); // now the not-installed plan, with Install
+        await offered(); // a removed hook isn't offered again at launch
       })
       .catch(fail);
     return;

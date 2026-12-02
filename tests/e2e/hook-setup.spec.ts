@@ -163,3 +163,43 @@ test('at any start, a Switchboard hook from an older app path is offered as an u
   expect(after.hooks.Stop[0].hooks[0].command).toMatch(/^ELECTRON_RUN_AS_NODE=1 ".+" ".+switchboard-hook\.js" stop$/);
   expect(after.hooks.Stop[0].hooks[0].command).not.toContain('/Users/me/old/');
 });
+
+// Remove the hook: confirm first, then only Switchboard's entries go, with a backup; the screen offers Install again,
+// and the next launch doesn't offer it.
+test('Remove the hook asks first, takes out only Switchboard\'s entries with a backup, and stays removed', async () => {
+  f = await launch();
+  await setup(f).getByRole('button', { name: 'Install the hook' }).click();
+  await expect(setup(f).getByRole('status').first()).toContainText('Installed.');
+  const installed = fs.readFileSync(settings, 'utf8');
+  expect(installed).toContain('switchboard-hook.js');
+
+  await openSettings(f.window, 'Claude Code hook');
+  const pane = f.window.locator('dialog.smodal .hooks');
+  await expect(pane).toContainText('Nothing to change.');
+  await pane.getByRole('button', { name: 'Remove the hook' }).click();
+  await expect(pane).toContainText(`Remove Switchboard's hook from ${settings}?`);
+  await expect(pane.locator('pre').first()).toContainText('switchboard-hook.js');
+  await pane.getByRole('button', { name: 'Cancel' }).click(); // Cancel changes nothing
+  await expect(pane.getByRole('button', { name: 'Remove the hook' })).toBeVisible();
+  expect(fs.readFileSync(settings, 'utf8')).toBe(installed);
+
+  await pane.getByRole('button', { name: 'Remove the hook' }).click();
+  await pane.getByRole('button', { name: 'Yes, remove it' }).click();
+  await expect(pane.getByRole('status').filter({ hasText: 'Removed.' })).toContainText(path.join(f.dataDir, 'backups', 'claude-user'));
+  await expect(pane.getByRole('button', { name: 'Install the hook' })).toBeVisible();
+  await expect(pane.getByRole('button', { name: 'Remove the hook' })).toHaveCount(0);
+  expect(JSON.parse(fs.readFileSync(settings, 'utf8'))).toEqual(JSON.parse(ORIGINAL)); // every other hook, as it was
+  const backups = backupsOf(f).map((b) => fs.readFileSync(b, 'utf8'));
+  expect(backups).toHaveLength(2);
+  expect(backups).toContain(installed);
+  await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ hooksOffered: true }] });
+  await f.close();
+
+  fs.writeFileSync(fixture, fs.readFileSync(FIXTURE, 'utf8')); // the flag, as the database keeps it
+  const removed = fs.readFileSync(settings, 'utf8');
+  f = await launch();
+  await openAgent(f.window, 'claymore-b8');
+  await expect(f.window.locator('.head .name')).toHaveText('claymore-b8'); // not offered again
+  await expect(setup(f)).toHaveCount(0);
+  expect(fs.readFileSync(settings, 'utf8')).toBe(removed); // and not put back
+});

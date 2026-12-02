@@ -133,6 +133,34 @@ function processHookEvent(
   return { groups: resultGroups, removed, added, stale };
 }
 
+/**
+ * Claude's settings without Switchboard's hook (Settings → Claude Code hook → Remove the hook): every entry that runs
+ * switchboard-hook.js, in any event, from any app path. A group, event or `hooks` it empties goes; nothing else changes.
+ * With none of its entries there, the text comes back as it was.
+ */
+export function planHookRemove(settingsJson: string): { after: string; removed: number; diff: string } {
+  const parsed: SettingsJson = JSON.parse(settingsJson);
+  const hooks = parsed.hooks;
+  let removed = 0;
+  for (const [event, groups] of Object.entries(hooks && typeof hooks === 'object' ? hooks : {})) {
+    if (!Array.isArray(groups)) continue;
+    const was = removed;
+    const kept = groups.flatMap((g) => {
+      if (!Array.isArray(g?.hooks)) return [g];
+      const left = g.hooks.filter((h) => !(typeof h?.command === 'string' && h.command.includes('switchboard-hook.js')));
+      removed += g.hooks.length - left.length;
+      return left.length === g.hooks.length ? [g] : left.length ? [{ ...g, hooks: left }] : [];
+    });
+    if (removed === was) continue;
+    if (kept.length) hooks![event] = kept;
+    else delete hooks![event];
+  }
+  if (removed === 0) return { after: settingsJson, removed, diff: '' };
+  if (Object.keys(hooks!).length === 0) delete parsed.hooks;
+  const after = JSON.stringify(parsed, null, 2) + '\n';
+  return { after, removed, diff: generateDiff(settingsJson.split('\n'), after.split('\n')) };
+}
+
 function generateDiff(before: string[], after: string[]): string {
   const lines: string[] = [];
   let i = 0;
