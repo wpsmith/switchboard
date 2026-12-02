@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.81.0] - 2026-12-02
+
+### Fixed
+
+- **test:** Test runs never put a window on screen
+
 ## [0.80.0] - 2026-12-02
 
 ### Changed
