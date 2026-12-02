@@ -446,10 +446,15 @@ html, body { height: 100%; background: var(--win); }
 /* Floating panels (spec 6.9, prototype marker 26): the prototype's .ntf, one per transparent window. */
 html.panel, html.panel body { height: auto; background: transparent; overflow: hidden; }
 html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/notify/panels.ts */
-.ntf { background: var(--panel); border-radius: 14px; padding: 10px 12px; box-shadow: 0 0 0 .5px var(--edge), 0 4px 8px -4px var(--shadow); display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 2px 10px; font: 13px/1.38 var(--ui); animation: nin .28s ease-out 1; }
+.ntf { position: relative; z-index: 3; background: var(--panel); border-radius: 14px; padding: 10px 12px; box-shadow: 0 0 0 .5px var(--edge), 0 4px 8px -4px var(--shadow); display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 2px 10px; font: 13px/1.38 var(--ui); animation: nin .28s ease-out 1; }
+.ntf > :not(.nic):not(.countdown) { grid-column: 2; }
 @keyframes nin { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ntf { animation: none; } }
-.ntf .ic { width: 32px; height: 32px; border-radius: 8px; background: var(--brand-tile); display: grid; place-items: center; grid-row: span 3; }
+/* The header, as a macOS notification lays it out: the app icon at a fixed 32 px, inset by the card's padding, its top
+   on the app-name line; the header, title and body in their own column, 10 px to its right. .nic, not .ic: .ic is the
+   instructions card's, and its margin and padding pushed the icon out of place. */
+.ntf .nic { grid-column: 1; grid-row: 1 / span 3; align-self: start; width: 32px; height: 32px; display: block; }
+.ntf .top .app { font-weight: 600; }
 .ntf .top { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--ink-3); }
 .ntf .top .x, .ntf .top .mz { margin-left: auto; }
 .ntf .top .mz + .x { margin-left: 0; }
@@ -467,6 +472,18 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .ntf .held { grid-column: 2; margin-top: 4px; }
 .ntf .countdown { grid-column: 1 / -1; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--teal); transform-origin: left; animation: drain linear forwards; }
 @keyframes drain { to { transform: scaleX(0); } }
+/* The deck (spec 6.9), like Notification Center's grouped stack: the top card's page draws the edges of up to two
+   cards behind it, each peeking 9 px out from under the one above, inset and dimmer; "+N" counts them. Open, the
+   newest card has Show less above it. */
+html.panel body > :empty { display: none; }
+.deckbar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.deckbar .less { font-size: 11.5px; border-radius: 12px; padding: 3px 11px; background: var(--panel); border-color: transparent; box-shadow: 0 0 0 .5px var(--edge), 0 2px 6px -3px var(--shadow); }
+.edges { position: relative; z-index: 2; }
+.edge { position: relative; z-index: 2; height: 23px; margin: -14px 10px 0; border-radius: 14px; background: var(--panel); box-shadow: 0 0 0 .5px var(--edge), 0 4px 8px -4px var(--shadow); filter: brightness(.95); cursor: pointer; }
+.edge + .edge { z-index: 1; margin: -14px 20px 0; filter: brightness(.9); }
+body.decktop .ntf { cursor: pointer; }
+.ntf .deckn .count { font: 600 11px/1 var(--ui); border: 0; border-radius: 9px; padding: 3px 7px; background: var(--tint-2); color: var(--ink-2); cursor: pointer; }
+.ntf .deckn .count:hover { background: var(--teal); color: var(--on-teal); }
 
 /* Model settings and the local model setup card (spec 6.4.1, Task G1) */
 .side button.none.rules { display: block; width: 100%; text-align: left; background: none; border: 0; font: inherit; cursor: pointer; }

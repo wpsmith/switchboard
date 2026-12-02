@@ -27,7 +27,7 @@ const EFFECT_TESTS: Record<string, string[]> = {
   'notify.quiet.to': ['tests/unit/notify/policy.test.ts :: notify.quiet.from and notify.quiet.to set the window'],
   'notify.stackAfterSec': [
     'tests/unit/notify/panels-stack.test.ts :: notify.stackAfterSec: 0 stacks at once',
-    'tests/e2e/panels.spec.ts :: after notify.stackAfterSec, panels that stay move into the stack'
+    'tests/e2e/panels.spec.ts :: after notify.stackAfterSec, panels that stay go into one deck'
   ],
   'notify.soundsOn': ['tests/unit/notify/panels.test.ts :: sounds off (the menu bar switch) keeps the panel and drops the sound', 'tests/unit/tray.test.ts :: Mute sounds is a checkbox'],
   retentionDays: ['tests/unit/core.test.ts :: a changed retentionDays is the one the next prune uses'],

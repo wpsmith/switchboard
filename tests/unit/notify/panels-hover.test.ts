@@ -36,7 +36,7 @@ describe('PanelManager hover and minimize', () => {
       open: (id): PanelWindow => {
         const w: W = { id, bounds: null, closed: false, sent: [] };
         wins.push(w);
-        return { setBounds: (b) => (w.bounds = b), close: () => (w.closed = true), send: (m) => w.sent.push(m) };
+        return { setBounds: (b) => (w.bounds = b), close: () => (w.closed = true), send: (m) => w.sent.push(m as string), setVisible: () => {} };
       },
       workArea: () => AREA,
       play: () => {},

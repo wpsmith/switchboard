@@ -95,9 +95,9 @@ test("today's light waiting and late collide for deuteranopia", () => {
   expect(cvdGap({ teal: '#0E7C74', wait: '#996102', late: '#BA3E0C' }, 'deuteranopia')).toBeLessThan(0.01);
 });
 
-test('the mark and the panel tile use the mark tokens', () => {
+// The panel shows the real app icon (build/icon-small.svg) since 2026-12-02, so no tile of its own to theme.
+test('the mark uses the mark tokens', () => {
   expect(CSS).toMatch(/\.mark \.cable \{ stroke: var\(--mark-accent\)/);
   expect(CSS).toMatch(/\.mark \.plug \{ fill: var\(--mark-accent\)/);
   expect(CSS).toMatch(/\.mark \.wait \{ fill: var\(--mark-dot\)/);
-  expect(CSS).toMatch(/\.ntf \.ic \{[^}]*background: var\(--brand-tile\)/);
 });

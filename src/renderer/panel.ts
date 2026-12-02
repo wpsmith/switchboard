@@ -1,10 +1,12 @@
 // One floating panel (spec 6.9, prototype marker 26), ported from the prototype's renderBanners.
 // Main passes what to show in the `n` query parameter and does every action, via window.panel.
 import './styles.css';
-import type { PanelApi, PanelView } from '../shared/ipc';
+import { DECK_EDGES, type DeckView, type PanelApi, type PanelView } from '../shared/ipc';
 import type { NotifyEvent, SendResult } from '../shared/types';
 import { clock, esc } from './format';
 import { renderInline } from './markdown';
+// The app icon drawn for 16 and 32 px (build/icon-small.svg): crisp at any scale, Retina included.
+import icon from '../../build/icon-small.svg';
 
 declare global {
   interface Window {
@@ -12,7 +14,6 @@ declare global {
   }
 }
 
-const APPICON = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 11l2-6h10l2 6v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 11h4l1 2h4l1-2h4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 const MINIMIZE = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 const EXPAND = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 7.5l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SENT_MS = 2500; // the confirmation stays this long, then the panel closes
@@ -28,10 +29,8 @@ const WHAT: Record<NotifyEvent, (t: string) => string> = {
   'not-sent': (t) => `A message to ${t} wasn't sent`
 };
 
-const q = new URLSearchParams(location.search);
-const v = JSON.parse(q.get('n') ?? '{}') as PanelView;
-// The stack's "+N more" row (spec 6.9) instead of a notification: the oldest rows folded away, Open shows the app.
-let more = q.has('more') ? Number(q.get('more')) : null;
+const v = JSON.parse(new URLSearchParams(location.search).get('n') ?? '{}') as PanelView;
+let deck: DeckView = { behind: 0, less: false, hidden: false }; // its part in the deck (spec 6.9), as main says
 let mode: 'acts' | 'replying' | 'sent' = 'acts';
 let held: string | null = null;
 let sent = '';
@@ -56,24 +55,40 @@ function acts(): string {
   return `${note}<div class="acts">${answers}${session}</div>`;
 }
 
+// The card, and round it the deck's parts: Show less above the open deck's newest card, the edges of the cards
+// behind the shut deck's top card under it. Each has its own slot, so a deck change never redraws the card.
+document.body.innerHTML = '<div class="deckbar"></div><div class="card"></div><div class="edges"></div>';
+const slot = (c: string) => document.querySelector<HTMLElement>(`body > .${c}`)!;
+
+/** The deck's parts round the card, from `deck`. */
+function chrome(): void {
+  document.documentElement.toggleAttribute('data-hidden', deck.hidden); // behind the top card (tests read it)
+  slot('deckbar').innerHTML = deck.less ? '<button type="button" class="chip less" data-act="deck-less">Show less</button>' : '';
+  slot('edges').innerHTML = '<div class="edge" data-act="deck-open"></div>'.repeat(Math.min(deck.behind, DECK_EDGES));
+  const n = document.querySelector('.deckn');
+  if (n)
+    n.innerHTML = deck.behind
+      ? `<button type="button" class="count" data-act="deck-open" aria-label="Show ${deck.behind} more ${deck.behind === 1 ? 'notification' : 'notifications'}">+${deck.behind}</button>`
+      : '';
+  document.body.classList.toggle('decktop', deck.behind > 0);
+}
+
 function render(): void {
-  if (more !== null) {
-    document.body.innerHTML = `<div class="ntf min" role="status"><span class="tt">+${more} more</span>
-      <button type="button" class="chip ghost" data-act="open">Open Switchboard</button></div>`;
-    return;
-  }
+  const card = slot('card');
   const what = esc(WHAT[v.event]?.(v.title) ?? v.title);
   const x = `<button type="button" class="icon-x x" data-act="dismiss" aria-label="Dismiss notification">×</button>`;
   if (minimized) {
-    document.body.innerHTML = `<div class="ntf min" role="status"><span class="tt">${what}</span>${clock(opened)}
+    card.innerHTML = `<div class="ntf min" role="status"><span class="tt">${what}</span>${clock(opened)}<span class="deckn"></span>
       <button type="button" class="icon-x" data-act="expand" aria-label="Expand notification">${EXPAND}</button>${x}</div>`;
+    chrome();
     return;
   }
   const mz = v.closeMs === null ? `<button type="button" class="icon-x mz" data-act="minimize" aria-label="Minimize notification">${MINIMIZE}</button>` : '';
-  document.body.innerHTML = `<div class="ntf" role="status"><span class="ic">${APPICON}</span>
-    <div class="top"><span>Switchboard</span><span>now</span>${mz}${x}</div>
+  card.innerHTML = `<div class="ntf" role="status"><img class="nic" src="${icon}" width="32" height="32" alt="">
+    <div class="top"><span class="app">Switchboard</span><span class="when">now</span><span class="deckn"></span>${mz}${x}</div>
     <div class="tt">${what}</div><div class="bd">${renderInline(v.body)}</div>${acts()}
     ${counting ? `<div class="countdown" style="animation-duration:${v.closeMs}ms;animation-play-state:${paused ? 'paused' : 'running'}"></div>` : ''}</div>`;
+  chrome();
   const form = document.querySelector<HTMLFormElement>('.nform');
   form?.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -121,9 +136,14 @@ async function answered(text: string, r: Promise<SendResult | void>): Promise<vo
 }
 
 document.addEventListener('click', (e) => {
-  const b = (e.target as Element).closest<HTMLButtonElement>('button');
+  const t = e.target as Element;
+  const deckAct = t.closest<HTMLElement>('[data-act^="deck-"]')?.dataset.act;
+  if (deckAct) return void window.panel.act({ kind: 'deck', open: deckAct === 'deck-open' });
+  const b = t.closest<HTMLButtonElement>('button');
   if (!b) {
-    if ((e.target as Element).closest('.ntf.min')) expand(); // clicking the line expands it
+    // Clicking the shut deck's top card opens the deck, as in Notification Center; its buttons, reply box and links act as usual.
+    if (deck.behind && t.closest('.ntf') && !t.closest('a, form, textarea')) return void window.panel.act({ kind: 'deck', open: true });
+    if (t.closest('.ntf.min')) expand(); // clicking the line expands it
     return;
   }
   if (b.dataset.act === 'minimize') {
@@ -154,22 +174,8 @@ function expand(): void {
 
 window.panel.onState((s) => {
   if (typeof s === 'object') {
-    if (s.more !== more) {
-      more = s.more;
-      render();
-    }
-    return;
-  }
-  // Into the stack as its one-line row; not while an answer or a reply is under way (main holds those anyway).
-  if (s === 'stacked') {
-    if (mode === 'acts' && !minimized) {
-      minimized = true;
-      render();
-    }
-    return;
-  }
-  if (s === 'unstacked') {
-    if (minimized) expand();
+    deck = s.deck;
+    chrome();
     return;
   }
   paused = s === 'paused';

@@ -196,7 +196,7 @@
     },
     "notify.stackAfterSec": {
       "type": "number",
-      "description": "Seconds a notification that stays keeps its place before it moves into the stack at the bottom-right of the screen, as a one-line row. 0 stacks it at once.",
+      "description": "Seconds a notification that stays keeps its place before it moves into the deck at the bottom-right of the screen: the newest card on top, the others stacked behind it. 0 stacks it at once.",
       "default": 60,
       "minimum": 0,
       "maximum": 3600

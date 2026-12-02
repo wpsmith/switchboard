@@ -147,7 +147,7 @@ export interface Settings {
     reminderMax: 1 | 3 | 5;
     quiet: { on: boolean; from: string; to: string };
     soundsOn: boolean;
-    /** Seconds a panel that stays keeps its place before it moves into the stack at the bottom-right (spec 6.9); 0 at once. */
+    /** Seconds a panel that stays keeps its place before it moves into the deck at the bottom-right (spec 6.9); 0 at once. */
     stackAfterSec: number;
   };
   retentionDays: number;

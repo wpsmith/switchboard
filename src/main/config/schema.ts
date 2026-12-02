@@ -68,7 +68,7 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('notify.soundsOn', 'boolean', 'Notifications', 'Play sounds.'),
   {
     ...spec('notify.stackAfterSec', 'number', 'Notifications',
-      'Seconds a notification that stays keeps its place before it moves into the stack at the bottom-right of the screen, as a one-line row. 0 stacks it at once.'),
+      'Seconds a notification that stays keeps its place before it moves into the deck at the bottom-right of the screen: the newest card on top, the others stacked behind it. 0 stacks it at once.'),
     min: 0, max: 3600
   },
   spec('retentionDays', 'number', 'Storage', 'Days to keep the threads of inactive sessions. Checked at launch and once a day.'),
