@@ -42,7 +42,7 @@ describe('the retry goes only to integration, e2e and acceptance', () => {
 
   test('a selected run', () => {
     const one = (f: string) => new Map([[f, new Set(['changed'])]]);
-    const p = { full: false, build: true, unit: one('tests/unit/ship.test.ts'), int: one('tests/integration/tunnel.int.test.ts'), e2e: one('tests/e2e/launch.spec.ts'), accept: one('tests/acceptance/stage1.accept.spec.ts') };
+    const p = { full: false, build: true, unit: one('tests/unit/shared/when.test.ts'), int: one('tests/integration/tunnel.int.test.ts'), e2e: one('tests/e2e/launch.spec.ts'), accept: one('tests/acceptance/stage1.accept.spec.ts') };
     const s = Object.fromEntries(steps(p).map(([name, cmd]: [string, string[]]) => [name, cmd]));
     expect(s.unit.join(' ')).not.toMatch(/--retr/);
     expect(s.int).toEqual(expect.arrayContaining(['--retry=1', `--reporter=${REPORTER}`, 'tests/integration/tunnel.int.test.ts']));
@@ -91,7 +91,7 @@ describe('step order', () => {
   });
 
   test('with specs selected too, the build still comes before int', () => {
-    const p = { full: false, build: true, unit: one('tests/unit/ship.test.ts'), int: one('tests/integration/tunnel.int.test.ts'), e2e: one('tests/e2e/launch.spec.ts'), accept: none() };
+    const p = { full: false, build: true, unit: one('tests/unit/shared/when.test.ts'), int: one('tests/integration/tunnel.int.test.ts'), e2e: one('tests/e2e/launch.spec.ts'), accept: none() };
     expect(names(p)).toEqual(['typecheck', 'build', 'unit', 'int', 'e2e']);
   });
 
@@ -104,7 +104,7 @@ describe('step order', () => {
   });
 
   test('any other unit test alone needs no build', () => {
-    const p = { full: false, build: false, unit: one('tests/unit/ship.test.ts'), int: none(), e2e: none(), accept: none() };
+    const p = { full: false, build: false, unit: one('tests/unit/shared/when.test.ts'), int: none(), e2e: none(), accept: none() };
     expect(names(p)).toEqual(['typecheck', 'unit']);
   });
 

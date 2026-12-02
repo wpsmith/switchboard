@@ -186,7 +186,7 @@
       "e2e": ["tests/e2e/launch.spec.ts", "tests/e2e/cli-install.spec.ts"],
       "accept": ["tests/acceptance/harness.accept.spec.ts", "tests/acceptance/stage2.accept.spec.ts"]
     },
-    { "files": ["scripts/ship.sh"], "unit": ["tests/unit/ship.test.ts", "tests/unit/update/release.test.ts"] },
+    { "files": ["scripts/ship.sh"], "int": ["tests/integration/ship.int.test.ts", "tests/integration/release.int.test.ts"] },
     { "files": ["scripts/test-impact.mjs", "scripts/flaky-reporter.mjs", "tests/impact-map.json"], "unit": ["tests/unit/test-impact.test.ts", "tests/unit/flaky-gate.test.ts"] },
     { "files": ["scripts/gate-lock.sh"], "unit": ["tests/unit/gate-lock.test.ts"] },
     { "files": ["scripts/main-lock.sh"], "unit": ["tests/unit/main-lock.test.ts"] },
@@ -204,7 +204,7 @@
       "files": ["tests/integration/harness/**"],
       "int": "all", "accept": ["tests/acceptance/harness-remote.accept.spec.ts", "tests/acceptance/stage4.accept.spec.ts"]
     },
-    { "files": ["personal-names.sha256", "scripts/personal-names.mjs"], "unit": ["tests/unit/no-personal-names.test.ts", "tests/unit/ship.test.ts", "tests/unit/update/release.test.ts"] },
+    { "files": ["personal-names.sha256", "scripts/personal-names.mjs"], "unit": ["tests/unit/no-personal-names.test.ts"], "int": ["tests/integration/ship.int.test.ts", "tests/integration/release.int.test.ts"] },
     { "files": ["build/icon*", "scripts/make-icon.mjs", "scripts/eval-classifier.ts", "scripts/retag-versions.sh", "LICENSE", ".gitignore"], "_note": "no test covers these" },
     {
       "files": ["src/shared/search-match.ts", "src/shared/search.ts", "src/main/search/**", "src/renderer/search/**"],

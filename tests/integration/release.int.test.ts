@@ -11,7 +11,7 @@ import path from 'node:path';
 // hundreds) that takes well over vitest's 5 s default, and over a minute.
 vi.setConfig({ testTimeout: 300_000 });
 
-const SCRIPT = path.resolve(__dirname, '../../../scripts/ship.sh');
+const SCRIPT = path.resolve(__dirname, '../../scripts/ship.sh');
 const dirs: string[] = [];
 afterEach(() => {
   for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
@@ -37,7 +37,7 @@ function repo(): string {
   git('add', '.');
   git('commit', '-q', '-m', 'init');
   git('commit', '-q', '--allow-empty', '-m', 'feat(home): a Focus view');
-  // ship.sh refuses without a recent full test run on main's own line (tests/unit/ship.test.ts covers that).
+  // ship.sh refuses without a recent full test run on main's own line (tests/integration/ship.int.test.ts covers that).
   fs.mkdirSync(path.join(dir, '.superpowers'));
   fs.writeFileSync(path.join(dir, '.superpowers/last-full-gate'), `0.1.0 ${git('rev-parse', 'HEAD').stdout.toString().trim()} 2026-11-23T00:00:00Z\n`);
   return dir;
@@ -400,7 +400,7 @@ describe('ship.sh build failing on EBADF', () => {
   // Not a dry run: npm and npx are stubs on PATH, npx failing the way electron-builder does when Node can't connect.
   test("prints the curl commands that put the missing build tools in electron-builder's cache", () => {
     const dir = repo();
-    fs.symlinkSync(path.resolve(__dirname, '../../../node_modules'), path.join(dir, 'node_modules'));
+    fs.symlinkSync(path.resolve(__dirname, '../../node_modules'), path.join(dir, 'node_modules'));
     const bin = path.join(dir, '.bin');
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, 'npm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });

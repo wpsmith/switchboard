@@ -75,8 +75,8 @@ describe('map rules', () => {
     expect(p.related).toEqual(['src/main/asks/rules.ts']);
   });
 
-  test('a script a unit test reads (not imports) picks that test', () => {
-    expect(names(run('scripts/ship.sh').unit)).toEqual(['release.test.ts', 'ship.test.ts']);
+  test('a script a test reads (not imports) picks that test', () => {
+    expect(names(run('scripts/ship.sh').int)).toEqual(['release.int.test.ts', 'ship.int.test.ts']);
     expect(run('scripts/ship.sh').build).toBe(false);
   });
 
@@ -129,9 +129,9 @@ describe('docs and tests', () => {
   });
 
   test('changed test files run themselves, and a spec needs a build', () => {
-    const p = run('tests/e2e/trash.spec.ts', 'tests/unit/ship.test.ts', 'tests/integration/tunnel.int.test.ts', 'tests/acceptance/stage3.accept.spec.ts');
+    const p = run('tests/e2e/trash.spec.ts', 'tests/unit/shared/when.test.ts', 'tests/integration/tunnel.int.test.ts', 'tests/acceptance/stage3.accept.spec.ts');
     expect(names(p.e2e)).toEqual(['trash.spec.ts']);
-    expect(names(p.unit)).toEqual(['ship.test.ts']);
+    expect(names(p.unit)).toEqual(['when.test.ts']);
     expect(names(p.int)).toEqual(['tunnel.int.test.ts']);
     expect(names(p.accept)).toEqual(['stage3.accept.spec.ts']);
     expect(p.build).toBe(true);
@@ -139,7 +139,7 @@ describe('docs and tests', () => {
   });
 
   test('a unit test only: no build', () => {
-    expect(run('tests/unit/ship.test.ts').build).toBe(false);
+    expect(run('tests/unit/shared/when.test.ts').build).toBe(false);
   });
 
   test('a test helper goes to vitest related, not to escalation', () => {
