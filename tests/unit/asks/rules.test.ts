@@ -163,4 +163,13 @@ describe('keepAsked: a model\'s options must be in the question', () => {
     expect(keepAsked(['Postgres', 'mysql'], 'The store is next. Should I use Postgres or MySQL?')).toEqual(['Postgres', 'mysql']);
     expect(keepAsked(['CUT', 'PCD'], 'Let me know which key to use: CUT or PCD.')).toEqual(['CUT', 'PCD']);
   });
+
+  it('keeps options from the list right under the question, not a list above it', () => {
+    const text = '- Tray badge: works\n- Lid: works\n\nWhich store should it use?\n\n1. **Postgres**, the usual\n2. **SQLite**, one file\n\nThe wobble build waits on it.';
+    expect(keepAsked(['Postgres', 'SQLite', 'Tray badge'], text)).toEqual(['Postgres', 'SQLite']);
+  });
+
+  it('a list after a paragraph under the question is not its choice list', () => {
+    expect(keepAsked(['Lid'], 'Should I start?\n\nThe build has two parts.\n- Lid\n- Tray')).toEqual([]);
+  });
 });

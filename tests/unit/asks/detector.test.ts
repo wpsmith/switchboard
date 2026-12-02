@@ -310,6 +310,29 @@ describe('AskDetector: model fallback', () => {
     expect(await detector(classify, 40).handle(agent(LONG))).toEqual([]);
   });
 
+  // Invented words: a body that lists things, then a question that offers no choice
+  const BODY_LIST = '**What differs:** sprockets, the top shelf or side drawer.\n\nShould I start the striped widget build now?';
+
+  it("drops a model's options that come from the body, not the question", async () => {
+    const classify = vi.fn<ClassifyFn>().mockResolvedValue({ isAsk: true, blocked: true, options: ['sprockets', 'the top shelf', 'side drawer'] });
+    const [ask] = await detector(classify).handle(agent(BODY_LIST));
+    expect(ask).toMatchObject({ kind: 'text', question: 'Should I start the striped widget build now?', options: [] });
+  });
+
+  it("keeps a model's options from the list under the question", async () => {
+    const text = 'The gizmo builds on plinth.\n\n- Tray badge: works\n\nWhich store should it use?\n\n1. **Postgres**, the usual\n2. **SQLite**, one file';
+    const classify = vi.fn<ClassifyFn>().mockResolvedValue({ isAsk: true, blocked: true, options: ['Postgres', 'SQLite', 'Tray badge'] });
+    const [ask] = await detector(classify).handle(agent(text));
+    expect(ask.options).toEqual(['Postgres', 'SQLite']);
+  });
+
+  it("modelYes drops a model's options the message never asks about", async () => {
+    const text = 'The plinth build passed. What differs: sprockets, the top shelf or side drawer. The wobble build is next.';
+    const classify = vi.fn<ClassifyFn>().mockResolvedValue({ isAsk: true, blocked: true, options: ['sprockets', 'side drawer'] });
+    const ask = await detector(classify).modelYes('s1', { id: 'i1', sessionId: 's1', kind: 'agent', ts: 1, text });
+    expect(ask).toMatchObject({ kind: 'text', options: [] });
+  });
+
   it('a went-ahead model ask flips to blocked on idle', async () => {
     const classify = vi.fn<ClassifyFn>().mockResolvedValue({ isAsk: true, blocked: false, options: [] });
     const d = detector(classify, 40);

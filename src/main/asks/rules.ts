@@ -64,10 +64,22 @@ function askingSentence(text: string, code: string, question: string): string {
   return '';
 }
 
-/** The options (a model's) that the sentence asking names; one taken from elsewhere in the message is dropped. */
+/** The list right under the text up to `end` ("Which store?\n\n1. Postgres\n2. SQLite"): the question's choices. */
+function choiceList(text: string, end: number): string {
+  const items: string[] = [];
+  for (const line of text.slice(end).split('\n').slice(1)) {
+    if (/^\s*(?:[-*+]|\d+[.)])\s+/.test(line)) items.push(line);
+    else if (line.trim() || items.length) break;
+  }
+  return items.join('\n');
+}
+
+/** The options (a model's) that the sentence asking names, or the list under it; one from elsewhere is dropped. */
 export function keepAsked(options: string[], text: string): string[] {
-  const asking = askingSentence(text, withoutCode(text), detectByRules(text).question).toLowerCase();
-  return options.filter((o) => o.trim() && asking.includes(o.trim().toLowerCase()));
+  const asking = askingSentence(text, withoutCode(text), detectByRules(text).question);
+  if (!asking) return [];
+  const where = `${asking}\n${choiceList(text, text.indexOf(asking) + asking.length)}`.toLowerCase();
+  return options.filter((o) => o.trim() && where.includes(o.trim().toLowerCase()));
 }
 
 export function detectByRules(text: string): DetectResult {
