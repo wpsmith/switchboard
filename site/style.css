@@ -195,6 +195,9 @@ main { display: block; }
 .install .button.primary { background: var(--teal); color: #fff; }
 .install .button.primary:hover { filter: brightness(1.1); }
 @media (prefers-color-scheme: dark) { .install .button.primary { color: #0a1a18; } }
+.install .button.quiet { color: var(--ink); border-color: var(--line); }
+.install .button.quiet:hover { border-color: var(--ink-2); }
+.install .cta { margin-top: 1.5rem; }
 
 footer { max-width: 86rem; margin: 0 auto; padding: 3rem var(--gutter) 4rem; display: flex; flex-wrap: wrap; gap: 1rem 2rem; justify-content: space-between; align-items: center; color: var(--ink-2); font-size: .95rem; }
 footer .brand { display: flex; align-items: center; gap: .5rem; color: var(--ink); font-weight: 600; }

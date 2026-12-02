@@ -6,16 +6,15 @@ There is no .pkg file. The file you download is the **.dmg**, for example `Switc
 
 - A Mac with Apple silicon (M1 or newer). There is no version for Intel Macs.
 - Claude Code, installed and working.
-- Access to the Switchboard repository on GitHub. It is private, so ask the owner to add you as a collaborator,
-  then accept the email invitation.
 - Optional: tmux or herdr. To reply to a session from Switchboard, that Claude Code session must be running inside
   tmux or herdr. Sessions started anywhere else still show up, but you can only read them.
 
 ## 1. Download
 
-1. Go to the Switchboard repository on GitHub and click **Releases**.
-2. On the newest release, open **Assets**.
-3. Click `Switchboard-<version>-arm64.dmg` (for example `Switchboard-0.78.0-arm64.dmg`) to download it.
+Anyone can download Switchboard. You don't need a GitHub account or the GitHub command-line tool for this.
+
+1. Open the newest release: [https://github.com/wpsmith/switchboard/releases/latest](https://github.com/wpsmith/switchboard/releases/latest).
+2. Under **Assets**, click `Switchboard-<version>-arm64.dmg` (for example `Switchboard-0.78.0-arm64.dmg`) to download it.
    You don't need the `.zip`; that one is for the updater.
 
 ## 2. Install
@@ -63,17 +62,18 @@ Switchboard lives in the menu bar and in its own window. On the first run:
 ## Updates
 
 Switchboard checks for new versions by itself and offers **Restart now**, **Install when I quit** or **Later**.
-Because the repository is private, it uses the GitHub command-line tool to download them. Set this up once in
-Terminal:
+Updates install themselves.
+
+Until the next version, the updater still downloads through the GitHub command-line tool, so for automatic updates
+set it up once in Terminal:
 
 ```sh
 brew install gh
 gh auth login
 ```
 
-You also need your collaborator access to the repository. Without these, updates don't install by themselves, and
-you install each new version by downloading the new `.dmg` and repeating steps 1 and 2. You can check by hand from
-the menu bar icon: **Check for updates**.
+Without it, install each new version by downloading the new `.dmg` and repeating steps 1 and 2. You can check by
+hand from the menu bar icon: **Check for updates**.
 
 ## Uninstall
 
@@ -95,12 +95,11 @@ or `~/bin`: the first one that's on your PATH and that you can write to. You can
 
 ## Troubleshooting
 
-- **The release page says "404" or I can't see Assets.** You don't have access yet. Ask the owner to add you as a
-  collaborator, and accept the invitation email.
 - **macOS says Switchboard "is damaged".** Run the `xattr` command from step 3, then open it again.
 - **Nothing shows up when my sessions stop or need me.** The hook isn't installed. Open **Settings** >
   **Claude Code hook** and click **Install the hook**, then start a new Claude Code session.
 - **I can read a session but can't reply.** That session isn't running in tmux or herdr. Start Claude Code inside
   one of them.
-- **Updates fail.** Check that `gh` is installed and signed in: run `gh auth status` in Terminal. The sidebar
-  shows a line that says why the last check failed.
+- **Updates fail.** Until the next version, automatic updates need `gh` installed and signed in: run
+  `gh auth status` in Terminal. The sidebar shows a line that says why the last check failed. You can always
+  download the newest `.dmg` instead.

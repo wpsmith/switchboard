@@ -33,12 +33,12 @@ Switchboard checks this repo's GitHub releases a minute after it starts, every 6
 pick Check for updates in its menu bar item. A newer version is downloaded and checked, then offered as
 "Switchboard X is ready" with Restart now, Install when I quit, or Later.
 
-The repo is private, so updates use your own GitHub CLI login, and Switchboard stores no token:
+Updates install themselves. Until the next version, the updater downloads through your own GitHub CLI login, and
+Switchboard stores no token: install the GitHub CLI (`brew install gh`) and sign in with `gh auth login`. The
+download itself needs neither: anyone can get the newest `.dmg` from
+[Releases](https://github.com/wpsmith/switchboard/releases/latest).
 
-- you need access to this repo;
-- install the GitHub CLI (`brew install gh`) and sign in with `gh auth login`.
-
-If a check fails (gh missing, not signed in, no access, or offline), it fails quietly and the sidebar's Settings
+If a check fails (gh missing, not signed in, or offline), it fails quietly and the sidebar's Settings
 section says why. A copy of the app it replaced is kept at
 `~/Library/Application Support/Switchboard/updates/previous.app`.
 

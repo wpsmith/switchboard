@@ -1,7 +1,7 @@
 # sha256 of each lowercased real name, then the files where it is allowed. Made by scripts/personal-names.mjs --hash.
 9611d66d2d183aaa44936048ca4a32a5f9b043a615e663a39248653e3ff6ec2b  LICENSE
 a9f5e92339d2613990d189d1aedb8ec01682c23268b4913c77ffa0518583adcc
-da462cc42ba150ab86ffe2ae21c2e09fad0b1a4627c128be2001be52aa8d71f0  package.json
+da462cc42ba150ab86ffe2ae21c2e09fad0b1a4627c128be2001be52aa8d71f0  package.json  README.md  docs/INSTALL.md  site/index.html  site/install.html
 8156a4d902ec13aea1cecc9298081d0b1a52aa73bcfaab2806b7ee01430c2bd7
 7c5ee69aef1d56a4bf4ca8b60004229dab546090f06d54b3f19c96d0701cc40a
 d60a21aa78eab650965d72b27b8289120936f1f7581c8726e429bf525ac4de31

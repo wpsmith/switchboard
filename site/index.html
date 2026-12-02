@@ -37,7 +37,7 @@
       <h1>Every Claude Code session, on one board.</h1>
       <p class="lede">Switchboard keeps your Claude Code sessions on this Mac and on your SSH machines in one window. When an agent needs you, its question is waiting, oldest first, and you answer it right there.</p>
       <div class="cta">
-        <a class="button primary" href="#install">Install for macOS</a>
+        <a class="button primary" href="https://github.com/wpsmith/switchboard/releases/latest">Download for macOS</a>
         <a class="button quiet" href="install.html">Read the install guide</a>
       </div>
       <p class="req">For Macs with Apple silicon (M1 or newer).</p>
@@ -251,7 +251,7 @@ Invoices are done. Events are loading: 2.1M of 9.9M rows, about 30 minutes to go
       <ul>
         <li>Your sessions are read where they run, on this Mac and over your own SSH connections.</li>
         <li>History and settings stay in Switchboard's folder on your Mac.</li>
-        <li>No account and no analytics. Updates come from GitHub through your own <code>gh</code> login, and Switchboard stores no token.</li>
+        <li>No account and no analytics. Updates come from the project's GitHub releases, and Switchboard stores no token.</li>
         <li>API keys you add are encrypted with the macOS keychain and never written to settings files.</li>
       </ul>
     </div>
@@ -267,13 +267,17 @@ Invoices are done. Events are loading: 2.1M of 9.9M rows, about 30 minutes to go
     <div>
       <h2 id="install-h">Install Switchboard</h2>
       <p>You need a Mac with Apple silicon and Claude Code. To reply from Switchboard, run your sessions inside tmux or herdr; sessions started anywhere else still show up, read-only.</p>
-      <a class="button primary" href="install.html">Read the install guide</a>
+      <p>Anyone can download it, free. You don't need a GitHub account or <code>gh</code> for the download; until the next version, <code>gh</code> is only needed for automatic updates.</p>
+      <div class="cta">
+        <a class="button primary" href="https://github.com/wpsmith/switchboard/releases/latest">Download the latest release</a>
+        <a class="button quiet" href="install.html">Read the install guide</a>
+      </div>
     </div>
     <ol class="steps">
-      <li><span><b>Download the .dmg</b>From the newest release in the Switchboard repository on GitHub, named like <code>Switchboard-&lt;version&gt;-arm64.dmg</code>.</span></li>
+      <li><span><b>Download the .dmg</b>From the <a href="https://github.com/wpsmith/switchboard/releases/latest">newest release</a> on GitHub, named like <code>Switchboard-&lt;version&gt;-arm64.dmg</code>.</span></li>
       <li><span><b>Drag it to Applications</b>Open the .dmg and drag Switchboard onto the Applications folder.</span></li>
       <li><span><b>Open it once from System Settings</b>Switchboard isn't signed with an Apple Developer ID yet. The first time, open it, then click Open Anyway in System Settings → Privacy &amp; Security.</span></li>
-      <li><span><b>Install the hook</b>The first window offers it. After that, Switchboard offers each new version itself, through your <code>gh</code> login.</span></li>
+      <li><span><b>Install the hook</b>The first window offers it. After that, updates install themselves.</span></li>
     </ol>
   </section>
 </main>
