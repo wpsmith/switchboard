@@ -21,6 +21,9 @@ extraResources:
   - from: resources/schemas
     to: schemas
 electronDist: node_modules/electron/dist
+# The app is English only: keep Electron's en locale and drop the rest.
+electronLanguages:
+  - en
 mac:
   category: public.app-category.developer-tools
   icon: build/icon.icns
