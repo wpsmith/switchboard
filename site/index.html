@@ -10,10 +10,10 @@
 <meta property="og:site_name" content="Switchboard">
 <meta property="og:title" content="Switchboard: every Claude Code session in one place">
 <meta property="og:description" content="See what each agent is waiting on you for, oldest first, and answer it without finding the terminal. Local and over SSH.">
-<meta property="og:image" content="shots/overview-dark.png">
+<meta property="og:image" content="shots/home-dark.png">
 <meta property="og:image:width" content="2560">
 <meta property="og:image:height" content="1600">
-<meta property="og:image:alt" content="Switchboard's Overview: six asks waiting, four agents running, three machines connected.">
+<meta property="og:image:alt" content="Switchboard's Home view, dark: six asks waiting on you across three machines, each with its answer buttons.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="logo-mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
@@ -166,7 +166,7 @@
     <div class="window">
       <picture>
         <source srcset="shots/search-dark.png" media="(prefers-color-scheme: dark)">
-        <img src="shots/search-light.png" width="1360" height="1114" loading="lazy" alt="The search overlay with the query staging: 4 matches in 4 sessions across This Mac, devbox and gpu-runner, each with the matching line highlighted.">
+        <img src="shots/search-light.png" width="1280" height="1034" loading="lazy" alt="The search overlay with the query staging: 4 matches in 4 sessions across This Mac, devbox and gpu-runner, each with the matching line highlighted.">
       </picture>
     </div>
   </section>
@@ -181,7 +181,7 @@
       <div class="window">
         <picture>
           <source srcset="shots/commands-dark.png" media="(prefers-color-scheme: dark)">
-          <img src="shots/commands-light.png" width="1200" height="420" loading="lazy" alt="The command palette filtered by ask: Asks: List Waiting, Next Waiting, Previous Waiting, and Agents: Ask All Running for Status, with their shortcuts.">
+          <img src="shots/commands-light.png" width="1120" height="340" loading="lazy" alt="The command palette filtered by ask: Asks: List Waiting, Next Waiting, Previous Waiting, and Agents: Ask All Running for Status, with their shortcuts.">
         </picture>
       </div>
 <pre class="terminal" aria-label="An example terminal session"><span class="p">$ </span>switchboard waiting
@@ -267,7 +267,6 @@ Invoices are done. Events are loading: 2.1M of 9.9M rows, about 30 minutes to go
     <div>
       <h2 id="install-h">Install Switchboard</h2>
       <p>You need a Mac with Apple silicon and Claude Code. To reply from Switchboard, run your sessions inside tmux or herdr; sessions started anywhere else still show up, read-only.</p>
-      <p>The repository is private for now, so downloads are by invitation.</p>
       <a class="button primary" href="install.html">Read the install guide</a>
     </div>
     <ol class="steps">

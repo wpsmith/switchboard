@@ -88,12 +88,12 @@ test('search and the command palette', async () => {
   await w.keyboard.press('Shift+Meta+f');
   await overlay.locator('input[type="text"]').fill('staging');
   await expect(overlay.locator('.count')).toBeVisible();
-  await eachMode(w, 'search', overlay, 20);
+  await eachMode(w, 'search', overlay);
   await w.keyboard.press('Escape');
   await w.keyboard.press('Meta+Shift+p');
   const commands = w.getByRole('dialog', { name: 'Command palette' });
   await commands.getByRole('combobox').fill('>ask');
-  await eachMode(w, 'commands', commands, 20);
+  await eachMode(w, 'commands', commands);
 });
 
 test('settings screens', async () => {
@@ -116,9 +116,10 @@ for (const [palette, mode] of [['paper', 'light'], ['solar', 'dark'], ['dusk', '
 }
 
 // site/install.html: docs/INSTALL.md through the app's own Markdown renderer, so the site's guide stays the repo's.
+// The renderer keeps a message's line breaks; the guide's are only its source wrapping, so they become spaces.
 test('install guide page', () => {
   const root = path.resolve(import.meta.dirname, '../..');
   const md = fs.readFileSync(path.join(root, 'docs/INSTALL.md'), 'utf8');
   const page = fs.readFileSync(path.join(import.meta.dirname, 'install.template.html'), 'utf8');
-  fs.writeFileSync(path.join(root, 'site/install.html'), page.replace('<!-- guide -->', renderMarkdown(md)));
+  fs.writeFileSync(path.join(root, 'site/install.html'), page.replace('<!-- guide -->', renderMarkdown(md).replaceAll('<br>', ' ')));
 });

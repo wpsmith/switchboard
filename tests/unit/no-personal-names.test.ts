@@ -39,3 +39,32 @@ describe('personal names', () => {
     expect(found).toEqual([]);
   });
 });
+
+// The marketing site (site/, npm run site:shots) is published, so it gets its own checks: every file in it and in its
+// fixture, tracked or freshly regenerated, names nobody; and any home folder it shows is the invented /Users/dev.
+// The screenshots are images, so only their names are checked here; their text is read by eye when they change.
+describe('the marketing site', () => {
+  const siteFiles = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', 'site', 'tests/site'], { cwd: ROOT, encoding: 'utf8' })
+    .stdout.split('\0').filter((f) => f && fs.existsSync(path.join(ROOT, f)));
+  const texts = siteFiles.filter((f) => !/\.png$/i.test(f)).map((f) => [f, fs.readFileSync(path.join(ROOT, f), 'utf8')] as const);
+
+  test('has its pages, fixture and screenshots', () => {
+    for (const f of ['site/index.html', 'site/install.html', 'tests/site/fixture.ts']) expect(siteFiles).toContain(f);
+    expect(siteFiles.filter((f) => f.startsWith('site/shots/') && f.endsWith('.png')).length).toBeGreaterThan(0);
+  });
+
+  test('no file names a real name', () => {
+    const found: string[] = [];
+    for (const [f, text] of [...texts, ...siteFiles.filter((f) => f.endsWith('.png')).map((f) => [f, ''] as const)]) {
+      [f, ...text.split('\n')].forEach((line, n) => {
+        for (const h of hashesIn(line)) if (list.has(h) && !list.get(h).includes(f)) found.push(`${f}:${n}`);
+      });
+    }
+    expect(found).toEqual([]);
+  });
+
+  test('the only home folder shown is the invented one', () => {
+    const homes = texts.flatMap(([f, text]) => [...text.matchAll(/\/(?:Users|home)\/([^/\s"'`<]+)/g)].map((m) => `${f}: ${m[1]}`));
+    expect(homes.filter((h) => !h.endsWith(': dev'))).toEqual([]);
+  });
+});
