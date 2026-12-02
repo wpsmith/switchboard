@@ -143,7 +143,9 @@ export class Setup {
     ]);
     const auth: SetupRow = gh.path ? { id: 'ghAuth', ...(await ghAuth(this.deps.runner, this.deps.slug, gh.path)) } : { id: 'ghAuth', state: 'blocked', note: 'Needs gh first' };
     const pathRow: SetupRow[] = dir ? [] : [{ id: 'path', state: 'missing', action: 'install', note: `Adds \`${PATH_LINE}\` to ${rcFile(this.deps.shell, this.deps.home)}.` }];
-    return [...pathRow, claude, hook, tmux, herdr, gh, auth, ollama.row, await this.model(ollama, model, lookup), this.cli(pathEnv)];
+    // The hook goes in Claude Code's settings: nothing reads it until Claude Code is installed.
+    const hookRow: SetupRow = claude.state === 'missing' ? { id: 'hook', state: 'blocked', note: 'Needs Claude Code first' } : hook;
+    return [...pathRow, claude, hookRow, tmux, herdr, gh, auth, ollama.row, await this.model(ollama, model, lookup), this.cli(pathEnv)];
   }
 
   private async claude(pathEnv: string, lookup: Promise<void>): Promise<SetupRow> {

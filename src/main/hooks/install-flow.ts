@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import os from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +6,7 @@ import type { SettingsKind } from '../../shared/claude-settings';
 import { hashText, writeSettingsFile } from '../claude-settings/write';
 import type { NotifyHook } from '../../shared/types';
 import { findNotifyHooks, pathOfId, withoutHook } from './notify-hooks';
-import { applyHookEdit, planHookEdit, planHookRemove } from './settings-edit';
+import { applyHookEdit, planHookEdit, planHookRemove, readSettings } from './settings-edit';
 
 /** The built hook beside `mainDir` (out/main); packaged, the copy unpacked from the asar, since Claude Code's Node can't read inside it. */
 export function hookScript(mainDir: string): string {
@@ -45,8 +44,9 @@ export function hookSetup(
   now: () => Date = () => new Date(),
   files: () => Promise<HookFile[]> = async () => [{ path: settingsPath, file: tilde(settingsPath), kind: 'claude-user' }]
 ): HookSetup {
-  const write = async (f: Pick<HookFile, 'path' | 'kind'>, before: string, after: string): Promise<string> => {
-    const r = await writeSettingsFile({ path: f.path, kind: f.kind, readOnly: false, format: 'json' }, after, hashText(before), {
+  // `before` null: the file isn't there yet, and this write creates it.
+  const write = async (f: Pick<HookFile, 'path' | 'kind'>, before: string | null, after: string): Promise<string> => {
+    const r = await writeSettingsFile({ path: f.path, kind: f.kind, readOnly: false, format: 'json' }, after, before === null ? null : hashText(before), {
       saveAnyway: true,
       backupsDir,
       rulePattern: null,
@@ -57,7 +57,7 @@ export function hookSetup(
   };
   return {
     hookPlan: async () => {
-      const text = readFileSync(settingsPath, 'utf8'), p = planHookEdit(text, hookCmd), r = planHookRemove(text);
+      const text = (await readSettings(settingsPath)) ?? '{}', p = planHookEdit(text, hookCmd), r = planHookRemove(text); // none yet: Install creates it
       return { needed: p.removed + p.added > 0, update: p.update, diff: p.diff, settingsPath, installed: r.removed > 0, removeDiff: r.diff };
     },
     hookApply: () => applyHookEdit(settingsPath, hookCmd, { backupsDir, now: now() }),
@@ -87,7 +87,7 @@ export function hookSetup(
       if (action === 'replace' && here) after = planHookEdit(after, hookCmd).after; // one write: out with it, in with Switchboard's
       receipts.push({ path: f.file, backupPath: await write(f, before, after), what: action === 'replace' && here ? "Replaced with Switchboard's hook" : 'Removed the hook' });
       if (action === 'replace' && !here) {
-        const user = readFileSync(settingsPath, 'utf8'), plan = planHookEdit(user, hookCmd);
+        const user = await readSettings(settingsPath), plan = planHookEdit(user ?? '{}', hookCmd);
         if (plan.added + plan.removed > 0)
           receipts.push({ path: tilde(settingsPath), backupPath: await write({ path: settingsPath, kind: 'claude-user' }, user, plan.after), what: "Added Switchboard's hook" });
       }

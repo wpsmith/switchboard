@@ -240,8 +240,21 @@ describe('rows', () => {
     expect(w.row('tmux')?.state).toBe('done'); // one that's there is fine
   });
 
+  test('hook: blocked while Claude Code is missing, whatever the plan says', async () => {
+    const w = world();
+    w.st.plan = { needed: true, update: false, diff: '+ switchboard-hook', settingsPath: '/fake/.claude/settings.json' };
+    await w.setup.check();
+    expect(w.row('hook')).toEqual({ id: 'hook', state: 'blocked', note: 'Needs Claude Code first' });
+    await w.setup.act('hook');
+    expect(w.applied()).toBe(0); // no action, so nothing to run
+    w.put('claude', fixture('claude-version.txt'));
+    await w.setup.check();
+    expect(w.row('hook')).toMatchObject({ state: 'missing', action: 'install' });
+  });
+
   test('hook: Install the hook when needed, Repair when it runs another command, with the change and the file', async () => {
     const w = world();
+    w.put('claude', fixture('claude-version.txt'));
     w.st.plan = { needed: true, update: false, diff: '+ switchboard-hook', settingsPath: '/fake/.claude/settings.json' };
     await w.setup.check();
     expect(w.row('hook')).toEqual({ id: 'hook', state: 'missing', action: 'install', details: [['Settings', '/fake/.claude/settings.json'], ['Change', '+ switchboard-hook']] });

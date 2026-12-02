@@ -244,6 +244,35 @@ describe('hookSetup', () => {
     });
   });
 
+  // A brand-new Mac: Claude Code hasn't written settings.json (or ~/.claude) yet. Setup's hook row plans and installs anyway.
+  it('a missing settings.json is planned as {}, and Install creates it (and its folder), with no backup', async () => {
+    fs.mkdirSync(path.join(tmp, 'fresh')); // the home folder, with no ~/.claude in it
+    const file = path.join(tmp, 'fresh', '.claude', 'settings.json');
+    const backups = path.join(tmp, 'fresh', 'backups');
+    const flow = hookSetup(file, CMD, backups);
+    expect(await flow.hookPlan()).toMatchObject({ needed: true, update: false, settingsPath: file });
+    expect(fs.existsSync(file)).toBe(false); // planning never writes
+    expect(await flow.hookApply()).toEqual({ backupPath: '' });
+    expect(fs.readFileSync(file, 'utf8')).toBe(planHookEdit('{}', CMD).after);
+    expect(fs.statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
+    expect(fs.existsSync(backups)).toBe(false); // nothing to back up
+    expect((await flow.hookPlan()).needed).toBe(false);
+  });
+
+  it("Replace in a project's file installs Switchboard's hook in a user settings.json that isn't there yet", async () => {
+    const project = path.join(tmp, 'proj-settings.json');
+    fs.writeFileSync(project, FIXTURE);
+    fs.mkdirSync(path.join(tmp, 'fresh2'));
+    const file = path.join(tmp, 'fresh2', 'settings.json');
+    const files = async () => [{ path: project, file: 'proj/.claude/settings.json', kind: 'claude-project' as const }];
+    const flow = hookSetup(file, CMD, path.join(tmp, 'fresh2-backups'), undefined, files);
+    const [hook] = await flow.hookScan();
+    const { receipts } = await flow.hookFix(hook.id, 'replace');
+    expect(receipts.map((r) => r.what)).toEqual(['Removed the hook', "Added Switchboard's hook"]);
+    expect(receipts[1].backupPath).toBe('');
+    expect(fs.readFileSync(file, 'utf8')).toBe(planHookEdit('{}', CMD).after);
+  });
+
   it('an entry from an older app path is offered as an update, and applying it points at this app', async () => {
     const OLD = hookCommand('/Users/me/dist/Switchboard', '/Users/me/dist/out/hook/switchboard-hook.js');
     const file = path.join(tmp, 'stale.json');
