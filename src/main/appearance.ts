@@ -3,6 +3,7 @@ import { app, BrowserWindow, ipcMain, nativeImage, nativeTheme } from 'electron'
 import { appearanceOf, PALETTES, paletteCss, resolvePalette, type Palette } from '../shared/appearance';
 import type { CoreApi } from '../shared/ipc';
 import type { Settings } from '../shared/types';
+import { isBackground } from './background';
 
 /** `sendSync` on it answers the current CSS; main pushes new CSS on it. Spelled out in both preloads. */
 export const APPEARANCE_CHANNEL = 'appearance:css';
@@ -44,7 +45,7 @@ export async function startAppearance(api: CoreApi, mainWindow: () => BrowserWin
     if (!win || e.sender !== win.webContents) return;
     if (typeof pngDataUrl !== 'string' || !pngDataUrl.startsWith('data:image/png;base64,')) return;
     if (pngDataUrl.length > 8_000_000) return;
-    if (process.env.SWITCHBOARD_BACKGROUND === '1') return;
+    if (isBackground()) return;
 
     app.dock?.setIcon(nativeImage.createFromDataURL(pngDataUrl));
   });
