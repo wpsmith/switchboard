@@ -241,7 +241,7 @@ describe('movePreferences', () => {
       status: { prompt: 'Status, briefly?', reuseWithinMin: 10 },
       send: { autoResend: 3 },
       appearance: { palette: 'paper', mode: 'dark', markFollowsAccent: false, customPalettes: [{ id: 'custom:test', name: 'Test', basedOn: 'slate', light: {}, dark: {}, overrides: { light: [], dark: [] } }] },
-      setup: { checkUpdates: false },
+      setup: { checkUpdates: false, autoUpdateClaude: false },
       hooksOffered: true,
       setupOffered: true,
       imported: true,

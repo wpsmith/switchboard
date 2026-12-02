@@ -51,13 +51,16 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
     auth: { status: 0, api: 0 },
     ollama: { up: true, installed: true, version: '0.40.19', tags: [{ name: 'qwen3:latest', digest: QWEN }] },
     remote: {} as Record<string, () => Response>,
-    settings: { setup: { checkUpdates: true }, terminal: { app: 'terminal' as const }, classifier: { model: 'qwen3' as string | undefined } },
+    settings: { setup: { checkUpdates: true, autoUpdateClaude: false }, terminal: { app: 'terminal' as const }, classifier: { model: 'qwen3' as string | undefined } },
     plan: { needed: false, update: false, diff: '', settingsPath: '/fake/.claude/settings.json' },
     clock: 10 * H,
     /** dscl's UserShell, or '' when it answers nothing; and what a new login shell has (null: it didn't start). */
     account: '',
     login: { PATH: null as string | null, ZDOTDIR: '' },
     loginShells: [] as string[],
+    /** `claude update`: what it exits with and prints, and the version it leaves; pgrep's exit (0: one is running). */
+    claudeUpdate: { code: 0, stdout: '', stderr: '', to: '2.1.334' as string | null },
+    pgrep: 1,
     cliNote: undefined as string | undefined
   };
   const calls: string[][] = [], fetched: string[] = [], logged: unknown[] = [], spawned: { cmd: string; args: string[]; p: ReturnType<typeof ghProcess> }[] = [];
@@ -67,6 +70,12 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
     run: async (argv) => {
       calls.push(argv);
       const [cmd, sub] = argv;
+      if (cmd === 'pgrep') return { code: st.pgrep, stdout: '', stderr: '' };
+      if (path.basename(cmd) === 'claude' && sub === 'update') {
+        const u = st.claudeUpdate;
+        if (u.code === 0 && u.to) st.versions.claude = `${u.to} (Claude Code)`;
+        return { code: u.code, stdout: u.stdout, stderr: u.stderr };
+      }
       if (cmd === 'dscl') return st.account ? ok(`UserShell: ${st.account}\n`) : { code: 1, stdout: '', stderr: '' };
       if (!cmd.startsWith(tmp)) return ok(); // osascript, open
       if (sub === 'auth') return { code: st.auth.status, stdout: '', stderr: '' };
@@ -154,7 +163,9 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
     put('gh', 'gh version 2.106.0 (2026-11-01)');
     linkCli();
   };
-  return { setup, st, calls, fetched, remote, logged, spawned, models, installs, put, manage, row, env, bin, allThere, applied: () => applied, cliInstalls: () => cliInstalls };
+  /** Another Setup on the same data folder: the app started again. */
+  const again = () => new Setup({ ...(setup as unknown as { deps: SetupDeps }).deps });
+  return { again, setup, st, calls, fetched, remote, logged, spawned, models, installs, put, manage, row, env, bin, allThere, applied: () => applied, cliInstalls: () => cliInstalls };
 }
 
 const until = async (f: () => unknown, ms = 2000) => {
@@ -538,6 +549,75 @@ describe('actions', () => {
     await w.setup.check();
     await expect(w.setup.act('nope' as SetupId)).rejects.toThrow();
     await expect(w.setup.cancel('nope' as SetupId)).rejects.toThrow();
+  });
+});
+
+describe('Claude Code updates itself', () => {
+  const updates = (w: ReturnType<typeof world>) => w.calls.filter((c) => path.basename(c[0]) === 'claude' && c[1] === 'update').length;
+  const auto = () => {
+    const w = world();
+    w.st.settings.setup.autoUpdateClaude = true;
+    w.put('claude', '2.1.0 (Claude Code)');
+    return w;
+  };
+
+  test('a newer Claude Code: `claude update` runs by itself, in the background, once; the row and a note say so', async () => {
+    const w = auto();
+    await w.setup.check({ latest: true });
+    await until(() => w.row('claude')?.state === 'done');
+    expect(w.calls).toContainEqual([path.join(w.bin, 'claude'), 'update']);
+    expect(w.row('claude')).toMatchObject({ version: '2.1.334', note: 'Updated Claude Code to 2.1.334.' });
+    expect(w.setup.view()?.notice).toBe('Updated Claude Code to 2.1.334.');
+    await w.setup.check({ latest: true });
+    expect(updates(w)).toBe(1);
+  });
+
+  test('setup.autoUpdateClaude off: never by itself; the Update button stays', async () => {
+    const w = auto();
+    w.st.settings.setup.autoUpdateClaude = false;
+    await w.setup.check({ latest: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(updates(w)).toBe(0);
+    expect(w.row('claude')).toMatchObject({ state: 'update', action: 'terminal' });
+  });
+
+  test('not while a `claude update` or install is already running', async () => {
+    const w = auto();
+    w.st.pgrep = 0;
+    await w.setup.check({ latest: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(w.calls).toContainEqual(['pgrep', '-f', '(^|/)claude (update|install)( |$)']);
+    expect(updates(w)).toBe(0);
+  });
+
+  test('a failure: the row and the note show its output; tried again only after a back-off, and at most 3 times a version', async () => {
+    const w = auto();
+    w.st.claudeUpdate = { code: 1, stdout: 'Checking for updates\n', stderr: 'Error: network down\n', to: null };
+    await w.setup.check({ latest: true });
+    await until(() => w.row('claude')?.state === 'failed');
+    expect(w.row('claude')?.error).toBe("Couldn't update Claude Code to 2.1.334: Error: network down");
+    expect(w.setup.view()?.notice).toBe("Couldn't update Claude Code to 2.1.334: Error: network down");
+    await w.setup.check({ latest: true });
+    expect(updates(w)).toBe(1); // backing off
+    for (const [n, wait] of [[2, 1], [3, 6], [3, 48]] as const) {
+      w.st.clock += wait * H;
+      await w.setup.check({ latest: true });
+      await until(() => updates(w) === n);
+    }
+    expect(updates(w)).toBe(3);
+  });
+
+  test('once a version across restarts: exit 0 that leaves it older (its own channel) counts, and says what claude said', async () => {
+    const w = auto();
+    w.st.claudeUpdate = { code: 0, stdout: 'Claude Code is up to date (2.1.0)\n', stderr: '', to: null };
+    await w.setup.check({ latest: true });
+    await until(() => w.row('claude')?.note === 'Claude Code is up to date (2.1.0)');
+    expect(w.row('claude')).toMatchObject({ state: 'done', version: '2.1.0' });
+    const next = w.again();
+    await next.check({ latest: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(updates(w)).toBe(1);
+    expect(next.view()?.rows.find((r) => r.id === 'claude')).toMatchObject({ state: 'done', note: 'Claude Code is up to date (2.1.0)' });
   });
 });
 

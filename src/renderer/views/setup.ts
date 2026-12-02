@@ -119,13 +119,15 @@ function end(r: SetupRow): string {
 
 /** The line under the name: what it'll do, why it can't, or how to update a copy Setup didn't install. */
 function plan(r: SetupRow): string {
-  if (r.state === 'blocked' || r.state === 'checking' || r.state === 'done' || (r.state === 'you' && r.code)) return '';
+  // A done row is quiet, except Claude Code's after updating itself: what `claude update` did.
+  if (r.state === 'blocked' || r.state === 'checking' || (r.state === 'done' && !(r.id === 'claude' && r.note)) || (r.state === 'you' && r.code)) return '';
   const settings = r.details?.find(([k]) => k === 'Settings')?.[1];
   let t = r.note ?? '';
   if (r.id === 'hook' && r.action === 'install') t = `Adds Switchboard to the Stop and Notification hooks in \`${home(settings ?? '~/.claude/settings.json')}\`. Your other hooks stay. A backup is kept.`;
   else if (r.id === 'hook' && r.action === 'repair') t = "Switchboard's hook runs a copy of the app from another place, so it may not reach this one. Repair points it at this copy. A backup is kept.";
   else if (r.state === 'missing' && !t) t = PLAN[r.id] ?? '';
-  if (r.state === 'update') t = `Update available.${r.managed && r.action === 'update' ? ` Installed by Switchboard. ${PLAN[r.id] ?? ''}` : ''} ${t}`.trim();
+  // Main's note already says what an Update downloads (its plan); the static one is only for a row without one.
+  if (r.state === 'update') t = `Update available.${r.managed && r.action === 'update' ? ` Installed by Switchboard.${t ? '' : ` ${PLAN[r.id] ?? ''}`}` : ''} ${t}`.trim();
   let h = md(t);
   const page = r.id === 'claude' ? r.details?.find(([k]) => k === 'Install page')?.[1] : undefined; // Claude Code is never installed here: its page is
   if (page) h = h.replace('Install it from Anthropic', `<a href="${esc(page)}" target="_blank" rel="noreferrer">Install it from Anthropic</a>`);

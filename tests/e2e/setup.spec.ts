@@ -215,3 +215,23 @@ test('Not now sets setupOffered and goes on to the inbox; the Ollama card waits 
   await expect(w.locator('.main .head .name')).not.toHaveText('Setup');
   await expect(w.locator('aside.setup')).toBeVisible();
 });
+
+test('Claude Code updated itself: the row says so, and a note in the sidebar until it is dismissed', async () => {
+  const text = 'Updated Claude Code to 2.1.334.';
+  const rows: Row[] = ROWS.map((r): Row => (r.id === 'claude' ? { id: 'claude', state: 'done', version: '2.1.334', path: '/Users/someone/.local/bin/claude', note: text } : r));
+  const snap = JSON.parse(fs.readFileSync(fixture(rows), 'utf8'));
+  snap.settings.setupOffered = true;
+  snap.setup[0].notice = text;
+  const file = path.join(temps.at(-1)!, 'snap.json');
+  fs.writeFileSync(file, JSON.stringify(snap));
+  f = await launchFake(file);
+  const w = f.window;
+  const note = w.locator('.side .setupnote');
+  await openSettings(w, 'Setup'); // its check is what brings Snapshot.setup in FakeCore
+  await expect(w.locator('.smodal .setupv li[data-id="claude"]')).toContainText(text);
+  await w.keyboard.press('Escape');
+  await expect(note).toContainText(text);
+  await expect(note).toHaveAttribute('role', 'status');
+  await note.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(note).toHaveCount(0);
+});

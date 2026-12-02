@@ -190,7 +190,11 @@ export interface Settings {
   /** App state: set by Setup's Not now, or once every Required row is done; unset opens Setup at launch (setup spec 3.10). */
   setupOffered?: boolean;
   /** The Setup screen (setup spec 2): whether it looks up newer versions of the tools it lists. */
-  setup: { checkUpdates: boolean };
+  setup: {
+    checkUpdates: boolean;
+    /** Run Claude Code's own `claude update` by itself when a newer version is out (setup spec 3.8). */
+    autoUpdateClaude: boolean;
+  };
   /** Set once the first-launch import has read every transcript; unset means it hasn't finished (spec 6.2). */
   imported?: boolean;
   /** The New session form's last Settings choice (spec 6.10): a settings file's path, or '' for settings.json alone. */
@@ -296,6 +300,8 @@ export interface SetupState {
   updates: number;
   /** When latest versions were last looked up (ms), or null. */
   checkedAt: number | null;
+  /** What Claude Code's last automatic update did, for a note in the sidebar; absent before one ran. */
+  notice?: string;
 }
 
 /** One entry of keybindings.json (spec 5.4). `command: "-id"` removes the earlier bindings of `id` (of `key` only, if given). */

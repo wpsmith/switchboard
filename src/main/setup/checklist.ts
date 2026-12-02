@@ -39,6 +39,14 @@ const HOW: Record<Downloaded, { from: string; manifest?: string; checks: string;
   gh: { from: 'github.com/cli/cli', manifest: 'https://api.github.com/repos/cli/cli/releases/latest', checks: "Checks its SHA-256, GitHub's signature and Apple's notarization.", checked: 'SHA-256 from the release\'s checksums.txt; signed by GitHub (Team ID VEKTX9H2N7); notarized by Apple.' },
   ollama: { from: 'github.com/ollama/ollama', manifest: 'https://api.github.com/repos/ollama/ollama/releases/latest', checks: "Checks its SHA-256, Ollama's signature and Apple's notarization.", checked: "SHA-256 from the release's sha256sum.txt; signed by Ollama (Team ID 3MU9H2V9Y9); notarized by Apple." }
 };
+// Claude Code's automatic update: at most 3 tries a version, waiting 1 h then 6 h after a failure; 10 min each at most.
+const BACKOFF = [3_600_000, 6 * 3_600_000];
+const AUTO_TRIES = 3;
+const UPDATE_MS = 10 * 60_000;
+const UPDATING = '(^|/)claude (update|install)( |$)'; // pgrep -f: one already running, ours or the user's
+type AutoRecord = { ok?: boolean; said?: string; fails: number; next: number };
+const lastLine = (t: string) => t.trim().split('\n').map((l) => l.trim()).filter(Boolean).at(-1) ?? '';
+
 const ENV_MARK = '@@switchboard-env@@'; // what comes before it is an rc file's greeting
 const LOGIN_MS = 15_000;
 
@@ -103,6 +111,10 @@ export class Setup {
   private listeners: (() => void)[] = [];
   private shown = '';
   /** The login shell and its ZDOTDIR, read once. ponytail: a shell changed while the app runs counts from its next start. */
+  /** What the last automatic Claude Code update said: the sidebar's note, and the row's for the version it left. */
+  private notice: string | undefined;
+  private claudeSaid: { version: string; text: string } | undefined;
+  private autoRunning = false;
   private shellInfo: Promise<{ shell: string; zdotdir?: string }> | undefined;
 
   constructor(private readonly deps: SetupDeps) {
@@ -122,7 +134,7 @@ export class Setup {
       const err = this.failed.get(r.id);
       return this.busy.get(r.id)?.row ?? (err === undefined ? r : { ...r, state: 'failed' as const, error: err });
     });
-    return { rows, updates: rows.filter((r) => r.state === 'update' && r.action).length, checkedAt: this.checkedAt };
+    return { rows, updates: rows.filter((r) => r.state === 'update' && r.action).length, checkedAt: this.checkedAt, ...(this.notice && { notice: this.notice }) };
   }
 
   /** Every row's local check, in parallel; the latest versions too when asked, or when the last lookup is over 6 h old. */
@@ -134,6 +146,60 @@ export class Setup {
     for (const r of rows) if (r.state === 'done') this.failed.delete(r.id); // fixed meanwhile
     this.checked = rows;
     this.emit();
+    void this.autoUpdate().catch((e) => this.report('claude update', e));
+  }
+
+  /** <dataDir>/setup/claude-auto.json: each version's tries, so a restart doesn't run `claude update` again for it. */
+  private get autoFile(): string {
+    return path.join(this.deps.dataDir, 'setup/claude-auto.json');
+  }
+
+  private autoRecords(): Record<string, AutoRecord> {
+    try {
+      return JSON.parse(fs.readFileSync(this.autoFile, 'utf8'));
+    } catch {
+      return {};
+    }
+  }
+
+  /**
+   * setup.autoUpdateClaude: Claude Code's own `claude update`, in the background, when the row says a newer one is
+   * out. Once a version (exit 0 counts even when its channel keeps it older), backing off after a failure, never while
+   * one is running already. The row and the sidebar's note say what it did.
+   */
+  private async autoUpdate(): Promise<void> {
+    const d = this.deps, row = this.checked?.find((r) => r.id === 'claude');
+    if (!d.settings().setup.autoUpdateClaude || row?.state !== 'update' || !row.latest || !row.path || this.autoRunning || this.busy.has('claude')) return;
+    const v = row.latest, all = this.autoRecords(), rec = all[v] ?? { fails: 0, next: 0 }, now = (d.now ?? Date.now)();
+    if (rec.ok || rec.fails >= AUTO_TRIES || now < rec.next) return;
+    this.autoRunning = true;
+    try {
+      if ((await d.runner.run(['pgrep', '-f', UPDATING], { timeoutMs: 5_000 })).code === 0) return;
+      this.busy.set('claude', { ac: new AbortController(), row: { ...row, state: 'busy', note: `Updating Claude Code to ${v}…` } });
+      this.emit();
+      const r = await d.runner.run([row.path, 'update'], { timeoutMs: UPDATE_MS });
+      if (r.code === 0) {
+        const said = lastLine(r.stdout) || lastLine(r.stderr), after = (await detect(d.runner, 'claude', this.env.PATH))?.version;
+        all[v] = { ok: true, fails: rec.fails, next: 0, ...(said && { said }) };
+        const text = after && !newer(after, v) ? `Updated Claude Code to ${after}.` : said || `Claude Code stayed at ${after ?? row.version}.`;
+        if (after) this.claudeSaid = { version: after, text };
+        this.notice = text;
+      } else {
+        const fails = rec.fails + 1;
+        all[v] = { fails, next: now + (BACKOFF[fails - 1] ?? 0) };
+        this.notice = `Couldn't update Claude Code to ${v}: ${lastLine(r.stderr) || lastLine(r.stdout) || `it exited with ${r.code}`}`;
+        this.failed.set('claude', this.notice);
+      }
+      fs.mkdirSync(path.dirname(this.autoFile), { recursive: true });
+      fs.writeFileSync(`${this.autoFile}.tmp`, JSON.stringify(all, null, 2));
+      fs.renameSync(`${this.autoFile}.tmp`, this.autoFile);
+      this.busy.delete('claude');
+      this.autoRunning = false;
+      await this.check(); // its new version; this record keeps the next check from running it again
+    } finally {
+      this.busy.delete('claude');
+      this.autoRunning = false;
+    }
   }
 
   /** The row's action, once at a time. Rejects with the reason the row shows; a cancel isn't a failure. */
@@ -198,8 +264,12 @@ export class Setup {
     if (!found) return { id: 'claude', ...CLAUDE_MISSING };
     await lookup;
     const row: SetupRow = { id: 'claude', state: 'done', path: found.path, ...(found.version && { version: found.version }) };
-    const latest = this.latest.claude;
-    return found.version && latest && newer(found.version, latest) ? { ...row, state: 'update', latest, action: 'terminal', note: 'Runs `claude update` in a Terminal window.' } : row;
+    const latest = this.latest.claude, said = this.claudeSaid?.version === found.version ? this.claudeSaid.text : undefined;
+    if (!(found.version && latest && newer(found.version, latest))) return said ? { ...row, note: said } : row;
+    const rec = this.autoRecords()[latest];
+    // `claude update` exited 0 for this version and left it older: Claude Code's own channel says it's current.
+    if (rec?.ok) return { ...row, note: said ?? rec.said ?? `Claude Code's own update keeps it at ${found.version}.` };
+    return { ...row, state: 'update', latest, action: 'terminal', note: 'Runs `claude update` in a Terminal window.' };
   }
 
   private async hook(): Promise<SetupRow> {
