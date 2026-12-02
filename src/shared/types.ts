@@ -228,7 +228,7 @@ export interface Settings {
 export type SecretName = 'bedrock' | 'gateway';
 
 /** A saved Bedrock API key wins; then the AWS profile, from Claude Code's settings.json env or Settings; else neither. */
-export type BedrockAuth = { using: 'key' } | { using: 'profile'; profile: string; fromClaude: boolean } | { using: 'none' };
+export type BedrockAuth = { using: 'key' } | { using: 'profile'; profile: string; fromClaude: boolean; /** aws spec 3.4 */ expired?: boolean } | { using: 'none' };
 
 export interface Snapshot {
   machines: Machine[];
