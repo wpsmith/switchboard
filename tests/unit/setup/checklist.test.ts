@@ -24,8 +24,10 @@ const REMOTE: Record<string, () => string> = {
   'https://api.github.com/repos/ollama/ollama/releases/latest': () => fixture('ollama-release.json'),
   'https://github.com/ollama/ollama/releases/download/v0.40.19/sha256sum.txt': () => fixture('ollama-sha256sum.txt'),
   'https://downloads.claude.ai/claude-code-releases/latest': () => fixture('claude-latest.txt'),
-  'https://registry.ollama.ai/v2/library/qwen3/manifests/latest': () => fixture('ollama-qwen3-manifest.json')
+  'https://registry.ollama.ai/v2/library/qwen3/manifests/latest': () => fixture('ollama-qwen3-manifest.json'),
+  'https://raw.githubusercontent.com/aws/aws-cli/v2/CHANGELOG.rst': () => fixture('aws-changelog.rst')
 };
+const AWS_PKG = 'https://awscli.amazonaws.com/AWSCLIV2-2.43.2.pkg';
 const QWEN = '500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41'; // the manifest fixture's SHA-256
 const OLLAMA = 'http://ollama.test';
 const H = 3_600_000;
@@ -61,7 +63,10 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
     /** `claude update`: what it exits with and prints, and the version it leaves; pgrep's exit (0: one is running). */
     claudeUpdate: { code: 0, stdout: '', stderr: '', to: '2.1.334' as string | null },
     pgrep: 1,
-    cliNote: undefined as string | undefined
+    cliNote: undefined as string | undefined,
+    /** aws spec 4: the profiles in use, and what `aws configure list-profiles` lists (null: it fails). */
+    awsUsed: [] as { profile: string; who: string }[],
+    awsProfiles: [] as string[] | null
   };
   const calls: string[][] = [], fetched: string[] = [], logged: unknown[] = [], spawned: { cmd: string; args: string[]; p: ReturnType<typeof ghProcess> }[] = [];
   const ok = (stdout = ''): RunResult => ({ code: 0, stdout, stderr: '' });
@@ -78,6 +83,7 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
       }
       if (cmd === 'dscl') return st.account ? ok(`UserShell: ${st.account}\n`) : { code: 1, stdout: '', stderr: '' };
       if (!cmd.startsWith(tmp)) return ok(); // osascript, open
+      if (path.basename(cmd) === 'aws' && sub === 'configure') return st.awsProfiles ? ok(st.awsProfiles.join('\n')) : { code: 255, stdout: '', stderr: 'boom' };
       if (sub === 'auth') return { code: st.auth.status, stdout: '', stderr: '' };
       if (sub === 'api') return { code: st.auth.api, stdout: '', stderr: '' };
       const out = st.versions[path.basename(cmd)];
@@ -89,6 +95,7 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
     fetched.push(url);
     if (url === `${OLLAMA}/api/version`) return st.ollama.up ? Response.json({ version: st.ollama.version }) : Promise.reject(new Error('refused'));
     if (url === `${OLLAMA}/api/tags`) return Response.json({ models: st.ollama.tags });
+    if (url === AWS_PKG && !st.remote[url]) return new Response('x', { status: 206, headers: { 'content-range': 'bytes 0-0/66123456' } });
     const r = st.remote[url] ?? REMOTE[url];
     return r ? (st.remote[url] ? r() : new Response(r() as string)) : new Response('not found', { status: 404 });
   }) as typeof globalThis.fetch;
@@ -135,7 +142,8 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
       spawned.push({ cmd, args, p });
       return p;
     }) as never,
-    installers: { tmux: installer('tmux'), herdr: installer('herdr'), gh: installer('gh'), ollama: installer('ollama') },
+    installers: { tmux: installer('tmux'), herdr: installer('herdr'), gh: installer('gh'), ollama: installer('ollama'), aws: installer('aws') },
+    awsProfiles: () => st.awsUsed,
     now: () => st.clock, log: (e) => logged.push(e),
     loginEnv: async (shell) => (st.loginShells.push(shell), st.login.PATH === null ? null : { PATH: st.login.PATH, ZDOTDIR: st.login.ZDOTDIR })
   });
@@ -162,6 +170,7 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
     put('tmux', 'tmux 3.8');
     put('herdr', 'herdr 0.9.5');
     put('gh', 'gh version 2.106.0 (2026-11-01)');
+    put('aws', 'aws-cli/2.43.2 Python/3.13.9 Darwin/25.6.0 exe/arm64');
     linkCli();
   };
   /** Another Setup on the same data folder: the app started again. */
@@ -185,7 +194,7 @@ describe('rows', () => {
     expect(w.setup.view()).toBeUndefined();
     await w.setup.check({ latest: true });
     const v = w.setup.view()!;
-    expect(v.rows.map((r) => r.id)).toEqual(['claude', 'hook', 'tmux', 'herdr', 'gh', 'ghAuth', 'ollama', 'model', 'cli']);
+    expect(v.rows.map((r) => r.id)).toEqual(['claude', 'hook', 'tmux', 'herdr', 'gh', 'ghAuth', 'ollama', 'model', 'aws', 'cli']);
     expect(v.rows.every((r) => r.state === 'done' && !r.action)).toBe(true);
     expect(v).toMatchObject({ updates: 0, checkedAt: 10 * H });
     expect(w.row('gh')).toEqual({ id: 'gh', state: 'done', path: path.join(w.bin, 'gh'), managed: false, version: '2.106.0' });
@@ -671,5 +680,68 @@ describe('gh sign-in', () => {
     await act;
     expect(w.spawned[0].p.killed).toBe(true);
     expect(w.row('ghAuth')).toEqual({ id: 'ghAuth', state: 'missing', action: 'login' });
+  });
+});
+
+// aws spec 4: the AWS CLI and the AWS profiles in use. The AWS CLI on PATH is a temp file the runner answers for.
+describe('AWS', () => {
+  test('the AWS CLI missing: Install, saying what it downloads, how it is checked and where it goes', async () => {
+    const w = world();
+    await w.setup.check({ latest: true });
+    expect(w.row('aws')).toEqual({
+      id: 'aws', state: 'missing', action: 'install',
+      note: "Downloads AWS CLI 2.43.2, 66 MB, from awscli.amazonaws.com. Checks AWS's signature and Apple's notarization. Installs it for you only in `~/.local/share/aws-cli`, with `aws` in ~/bin.",
+      details: [
+        ['Latest', 'https://raw.githubusercontent.com/aws/aws-cli/v2/CHANGELOG.rst'],
+        ['File', AWS_PKG],
+        ['Checked by', 'pkgutil --check-signature: Developer ID Installer, Team ID 94KV3E626L, notarized; then spctl -t install. AWS publishes no checksum for the pkg.'],
+        ['Runs', 'installer -pkg … -target CurrentUserHomeDirectory. No sudo.'],
+        ['Goes to', '~/.local/share/aws-cli, linked as ~/bin/aws']
+      ]
+    });
+    expect(w.row('awsAuth')).toBeUndefined(); // no machine or Bedrock names a profile
+    void w.setup.act('aws');
+    await until(() => w.installs.length);
+    expect(w.installs[0]).toMatchObject({ tool: 'aws', version: '2.43.2', dir: w.bin });
+  });
+
+  test("Setup's copy is a link into ~/.local/share/aws-cli: done, from Switchboard, and Update replaces it; Homebrew's gets brew's how-to", async () => {
+    const w = world();
+    const real = path.join(tmp, '.local/share/aws-cli/aws');
+    fs.mkdirSync(path.dirname(real), { recursive: true });
+    fs.writeFileSync(real, '#!/bin/sh\n', { mode: 0o755 });
+    fs.symlinkSync(real, path.join(w.bin, 'aws'));
+    w.st.versions.aws = 'aws-cli/2.31.4 Python/3.13.9';
+    await w.manage('aws', real);
+    await w.setup.check({ latest: true });
+    expect(w.row('aws')).toMatchObject({ state: 'update', managed: true, version: '2.31.4', latest: '2.43.2', action: 'update' });
+    fs.rmSync(path.join(w.bin, 'aws'));
+    w.put('aws', 'aws-cli/2.31.4 Python/3.13.9'); // not ours: a plain file
+    await w.setup.check();
+    expect(w.row('aws')).toMatchObject({ state: 'update', managed: false, note: 'Update it the way you installed it.' });
+    expect(w.row('aws')?.action).toBeUndefined();
+  });
+
+  test('AWS sign-in: blocked without the CLI, Set up for a missing profile in Terminal, done listing the profiles', async () => {
+    const w = world();
+    w.st.awsUsed = [{ profile: 'stretch', who: 'stretch-dev' }, { profile: 'bedrock', who: 'Bedrock' }, { profile: 'stretch', who: 'stretch-gpu' }];
+    await w.setup.check();
+    expect(w.row('awsAuth')).toEqual({ id: 'awsAuth', state: 'blocked', note: 'Needs the AWS CLI first' });
+    w.put('aws', 'aws-cli/2.43.2 Python/3.13.9');
+    w.st.awsProfiles = ['bedrock'];
+    await w.setup.check();
+    expect(w.row('awsAuth')).toEqual({
+      id: 'awsAuth', state: 'missing', action: 'terminal',
+      note: "stretch-dev uses the profile `stretch`, which doesn't exist yet. Set up opens Terminal running `aws configure sso --profile stretch`."
+    });
+    expect(w.calls).toContainEqual([path.join(w.bin, 'aws'), 'configure', 'list-profiles']);
+    await w.setup.act('awsAuth');
+    expect(w.calls.find((c) => c[0] === 'osascript')?.at(-1)).toBe("aws 'configure' 'sso' '--profile' 'stretch'");
+    w.st.awsProfiles = ['bedrock', 'stretch'];
+    await w.setup.check();
+    expect(w.row('awsAuth')).toEqual({ id: 'awsAuth', state: 'done', version: 'stretch, bedrock' });
+    w.st.awsProfiles = null;
+    await w.setup.check();
+    expect(w.row('awsAuth')).toMatchObject({ state: 'failed', error: "Couldn't list the AWS profiles: `aws configure list-profiles` failed." });
   });
 });

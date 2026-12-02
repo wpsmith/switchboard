@@ -385,6 +385,12 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
   const setup = paths.test ? undefined : new Setup({
     runner: new LocalRunner(), dataDir: paths.dataDir, cacheDir: paths.cacheDir, binDirs: paths.cliBinDirs, home: app.getPath('home'), shell: paths.shell,
     slug, macos: Number(process.getSystemVersion().split('.')[0]), settings: () => settings.get(), models, hook: settingsHooks,
+    // aws spec 4: the profiles each enabled machine and Bedrock sign in with, names only.
+    awsProfiles: () => {
+      const s = core.snapshot(), b = s.bedrockAuth;
+      const used = s.machines.filter((m) => m.enabled && m.awsProfile).map((m) => ({ profile: m.awsProfile as string, who: m.label }));
+      return b?.using === 'profile' ? [...used, { profile: b.profile, who: 'Bedrock' }] : used;
+    },
     cli: {
       bundle: app.isPackaged ? bundlePath(app.getPath('exe')) : null,
       install: async () => {

@@ -7,7 +7,7 @@ import path from 'node:path';
 /** Origins a download may come from, redirects included. Tests add their own http://127.0.0.1:<port>. */
 export const ALLOW = [
   'https://github.com', 'https://objects.githubusercontent.com', 'https://release-assets.githubusercontent.com',
-  'https://herdr.dev', 'https://releases.herdr.dev', 'https://ollama.com'
+  'https://herdr.dev', 'https://releases.herdr.dev', 'https://ollama.com', 'https://awscli.amazonaws.com'
 ];
 export const SHA_MISMATCH = "The download's SHA-256 doesn't match. Nothing was installed.";
 const TOO_BIG = 'The download is bigger than it should be. Nothing was installed.';
@@ -44,6 +44,7 @@ function origin(url: string): string {
 }
 
 export interface DownloadOptions {
+  /** Empty: no hash to compare (only awsSource's pkg, whose signature is its check). */
   sha256: string;
   /** At most this many bytes. */
   size?: number;
@@ -99,7 +100,7 @@ async function stream(url: string, dest: string, o: DownloadOptions, awake: () =
         o.onProgress?.(done, total);
       }
     }
-    if (hash.digest('hex') !== o.sha256.toLowerCase()) throw new Error(SHA_MISMATCH);
+    if (o.sha256 && hash.digest('hex') !== o.sha256.toLowerCase()) throw new Error(SHA_MISMATCH);
     o.onProgress?.(done, total);
   } catch (e) {
     await fh.close();

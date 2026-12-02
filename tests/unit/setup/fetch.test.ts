@@ -25,7 +25,7 @@ const to = (location: string, status = 302) => new Response(null, { status, head
 
 describe('allowed', () => {
   test('https on the list only', () => {
-    expect(ALLOW).toEqual(['https://github.com', 'https://objects.githubusercontent.com', 'https://release-assets.githubusercontent.com', 'https://herdr.dev', 'https://releases.herdr.dev', 'https://ollama.com']);
+    expect(ALLOW).toEqual(['https://github.com', 'https://objects.githubusercontent.com', 'https://release-assets.githubusercontent.com', 'https://herdr.dev', 'https://releases.herdr.dev', 'https://ollama.com', 'https://awscli.amazonaws.com']);
     expect(allowed('https://github.com/cli/cli/releases/download/v1/gh.zip')).toBe(true);
     expect(allowed('https://release-assets.githubusercontent.com/x?sig=1')).toBe(true);
     expect(allowed('http://github.com/x')).toBe(false);

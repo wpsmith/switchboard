@@ -9,7 +9,7 @@ import { parseVersion, type Tool } from './detect';
 import { download, scratch, SHA_MISMATCH, type DownloadOptions } from './fetch';
 import { hashOf, isManaged, recordManaged } from './managed';
 import type { Source } from './sources';
-import { extractTar, extractZip, verifyCode } from './verify';
+import { extractTar, extractZip, verifyCode, verifyPkg } from './verify';
 
 export interface InstallContext {
   runner: CommandRunner;
@@ -21,6 +21,8 @@ export interface InstallContext {
   toolDir: string | null;
   /** Where Ollama.app may go, in order; by default /Applications, then ~/Applications. */
   appDirs?: string[];
+  /** The user's home, where the AWS CLI goes (~/.local/share/aws-cli); by default os.homedir(). */
+  home?: string;
   /** Download origins; tests add their fixture server. */
   allow?: string[];
   fetch?: typeof fetch;
@@ -35,6 +37,7 @@ export const httpsAsset: FetchAsset = (pin, dest, o) => download(pin.url, dest, 
 
 const NEEDS_FOLDER = 'Needs the command folder first';
 const RUN_MS = 15_000;
+const INSTALLER_MS = 10 * 60_000;
 const VERSION_ARG: Partial<Record<Tool, string>> = { tmux: '-V', herdr: '--version', gh: '--version' };
 
 /** The pinned tmux: one file, `tmux`, in a tar.gz. `fetchAsset` may be swapped (`gh release download`); the pin still decides. */
@@ -95,6 +98,63 @@ export function installOllama(ctx: InstallContext, source: Source, signal: Abort
     // ponytail: rename, so the cache and the Applications folder must share a volume (they do on a standard Mac).
     fs.renameSync(app, dest);
     return record(ctx, 'ollama', dest, version);
+  });
+}
+
+/** Where the AWS CLI's pkg puts it, and the files linked into the command folder. */
+export const awsHome = (home = os.homedir()) => path.join(home, '.local/share/aws-cli');
+const AWS_LINKS = ['aws', 'aws_completer'];
+const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** installer's choice changes: the pkg's `default` choice goes in `dir` (it makes `dir`/aws-cli). */
+const choices = (dir: string) => `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <array>
+    <dict>
+      <key>choiceAttribute</key>
+      <string>customLocation</string>
+      <key>attributeSetting</key>
+      <string>${xml(dir)}</string>
+      <key>choiceIdentifier</key>
+      <string>default</string>
+    </dict>
+  </array>
+</plist>
+`;
+
+/**
+ * AWS's pkg for this user only (aws spec 4.1): checked by its signature and notarization (AWS publishes no checksum),
+ * installed by `installer` into ~/.local/share/aws-cli, then `aws` and `aws_completer` linked into the command folder.
+ * Never over a folder or a command Setup didn't put there.
+ */
+export async function installAws(ctx: InstallContext, source: Source, signal: AbortSignal, onProgress: OnProgress): Promise<Installed> {
+  if (!ctx.toolDir) throw new Error(NEEDS_FOLDER);
+  const team = source.verify.pkgTeamId;
+  if (!team) throw new Error("The AWS CLI's download has no signature to check. Nothing was installed.");
+  const cli = awsHome(ctx.home), real = path.join(cli, 'aws'), links = AWS_LINKS.map((n) => [path.join(ctx.toolDir as string, n), path.join(cli, n)]);
+  const points = (link: string, to: string) => fs.lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink() && fs.readlinkSync(link) === to;
+  for (const [link, to] of links) if (fs.lstatSync(link, { throwIfNoEntry: false }) && !points(link, to)) throw new Error(notOurs(link, false));
+  if (fs.lstatSync(cli, { throwIfNoEntry: false }) && !(await isManaged(ctx.dataDir, 'aws', real))) throw new Error(notOurs(cli, false));
+  return inScratch(ctx, async (dir) => {
+    const pkg = path.join(dir, 'AWSCLIV2.pkg'), total = source.size;
+    onProgress({ done: 0, total, step: 'download' });
+    await download(source.url, pkg, { sha256: '', size: total, signal, allow: ctx.allow, fetch: ctx.fetch, onProgress: (done) => onProgress({ done, total, step: 'download' }) });
+    signal.throwIfAborted();
+    onProgress({ done: total, total, step: 'verify' });
+    await verifyPkg(ctx.runner, 'The AWS CLI', pkg, team);
+    signal.throwIfAborted();
+    onProgress({ done: total, total, step: 'install' });
+    fs.mkdirSync(path.dirname(cli), { recursive: true });
+    const xmlFile = path.join(dir, 'choices.xml');
+    fs.writeFileSync(xmlFile, choices(path.dirname(cli)));
+    const r = await ctx.runner.run(['installer', '-pkg', pkg, '-target', 'CurrentUserHomeDirectory', '-applyChoiceChangesXML', xmlFile], { timeoutMs: INSTALLER_MS });
+    const last = (t: string) => t.trim().split('\n').map((l) => l.trim()).filter(Boolean).at(-1);
+    if (r.code !== 0) throw new Error(`The AWS CLI installer failed: ${last(r.stderr) ?? last(r.stdout) ?? `exit ${r.code}`}`);
+    const v = await ctx.runner.run([real, '--version'], { timeoutMs: RUN_MS });
+    const version = v.code === 0 ? parseVersion('aws', v.stdout) : null;
+    if (!version) throw new Error("The installed AWS CLI didn't run on this Mac.");
+    for (const [link, to] of links) if (!points(link, to)) fs.symlinkSync(to, link);
+    return record(ctx, 'aws', real, version);
   });
 }
 

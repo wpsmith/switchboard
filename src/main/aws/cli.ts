@@ -26,8 +26,8 @@ const SIGN_IN = [
 export const signInNeeded = (text: string): boolean => SIGN_IN.some((s) => text.includes(s));
 
 /** `aws configure list-profiles`; null when the CLI isn't there or fails. */
-export async function profiles(runner: CommandRunner): Promise<string[] | null> {
-  const r = await runner.run(['aws', 'configure', 'list-profiles'], { timeoutMs: RUN_MS }).catch(() => null);
+export async function profiles(runner: CommandRunner, aws = 'aws'): Promise<string[] | null> {
+  const r = await runner.run([aws, 'configure', 'list-profiles'], { timeoutMs: RUN_MS }).catch(() => null);
   return r?.code === 0 ? r.stdout.split('\n').map((l) => l.trim()).filter(Boolean) : null;
 }
 

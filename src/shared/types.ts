@@ -298,7 +298,7 @@ export interface Snapshot {
 }
 
 /** A row of the Setup screen (setup spec 2). */
-export type SetupId = 'path' | 'claude' | 'hook' | 'tmux' | 'herdr' | 'gh' | 'ghAuth' | 'ollama' | 'model' | 'cli';
+export type SetupId = 'path' | 'claude' | 'hook' | 'tmux' | 'herdr' | 'gh' | 'ghAuth' | 'ollama' | 'model' | 'aws' | 'awsAuth' | 'cli';
 
 export interface SetupRow {
   id: SetupId;

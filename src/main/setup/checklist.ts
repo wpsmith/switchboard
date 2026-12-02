@@ -14,19 +14,20 @@ import { appInstalled, openWindowCommand, pickApp } from '../notify/terminal';
 import { CLAUDE_MISSING, detect, ghAuth, HERDR_TOO_OLD, newer, tooOld, which } from './detect';
 import { accountShell, addPathLine, PATH_LINE, rcFile, toolDir } from './folder';
 import { loginShell } from '../login-path';
-import { installGh, installHerdr, installOllama, installTmux, type InstallContext, type Installed, type OnProgress } from './install';
+import { awsHome, installAws, installGh, installHerdr, installOllama, installTmux, type InstallContext, type Installed, type OnProgress } from './install';
+import { PROFILE, profiles } from '../aws/cli';
 import { howTo, isManaged } from './managed';
 import { PINS } from './pins';
-import { claudeLatest, ghSource, herdrSource, modelLatest, ollamaSource, tmuxSource, type Source, type SourceOptions } from './sources';
+import { awsSource, claudeLatest, ghSource, herdrSource, modelLatest, ollamaSource, tmuxSource, type Source, type SourceOptions } from './sources';
 
-export const SETUP_IDS: readonly SetupId[] = ['path', 'claude', 'hook', 'tmux', 'herdr', 'gh', 'ghAuth', 'ollama', 'model', 'cli'];
+export const SETUP_IDS: readonly SetupId[] = ['path', 'claude', 'hook', 'tmux', 'herdr', 'gh', 'ghAuth', 'ollama', 'model', 'aws', 'awsAuth', 'cli'];
 
-type Downloaded = 'tmux' | 'herdr' | 'gh' | 'ollama';
+type Downloaded = 'tmux' | 'herdr' | 'gh' | 'ollama' | 'aws';
 type Installer = (ctx: InstallContext, source: Source, signal: AbortSignal, onProgress: OnProgress) => Promise<Installed>;
 export type Spawn = (cmd: string, args: string[]) => ChildProcessWithoutNullStreams;
 
-const INSTALLERS: Record<Downloaded, Installer> = { tmux: installTmux, herdr: installHerdr, gh: installGh, ollama: installOllama };
-const SOURCES: Record<Downloaded, (o: SourceOptions) => Promise<Source>> = { tmux: async () => tmuxSource(), herdr: herdrSource, gh: ghSource, ollama: ollamaSource };
+const INSTALLERS: Record<Downloaded, Installer> = { tmux: installTmux, herdr: installHerdr, gh: installGh, ollama: installOllama, aws: installAws };
+const SOURCES: Record<Downloaded, (o: SourceOptions) => Promise<Source>> = { tmux: async () => tmuxSource(), herdr: herdrSource, gh: ghSource, ollama: ollamaSource, aws: awsSource };
 const LOOKUP_MS = 6 * 3_600_000;
 const OLLAMA_MS = 2_000;
 const RUN_MS = 15_000;
@@ -37,6 +38,7 @@ const HOW: Record<Downloaded, { from: string; manifest?: string; checks: string;
   tmux: { from: 'github.com/tmux/tmux-builds', checks: 'Checks it against the SHA-256 built into Switchboard.', checked: 'The SHA-256 built into Switchboard. tmux builds are ad-hoc signed, so the checksum is the whole check.' },
   herdr: { from: 'herdr.dev and GitHub', manifest: 'https://herdr.dev/latest.json', checks: 'Checks its SHA-256, which herdr.dev and GitHub must agree on.', checked: "SHA-256 from herdr.dev's latest.json, which must match GitHub's. herdr is ad-hoc signed only, so the checksum is the whole check." },
   gh: { from: 'github.com/cli/cli', manifest: 'https://api.github.com/repos/cli/cli/releases/latest', checks: "Checks its SHA-256, GitHub's signature and Apple's notarization.", checked: 'SHA-256 from the release\'s checksums.txt; signed by GitHub (Team ID VEKTX9H2N7); notarized by Apple.' },
+  aws: { from: 'awscli.amazonaws.com', manifest: 'https://raw.githubusercontent.com/aws/aws-cli/v2/CHANGELOG.rst', checks: "Checks AWS's signature and Apple's notarization.", checked: 'pkgutil --check-signature: Developer ID Installer, Team ID 94KV3E626L, notarized; then spctl -t install. AWS publishes no checksum for the pkg.' },
   ollama: { from: 'github.com/ollama/ollama', manifest: 'https://api.github.com/repos/ollama/ollama/releases/latest', checks: "Checks its SHA-256, Ollama's signature and Apple's notarization.", checked: "SHA-256 from the release's sha256sum.txt; signed by Ollama (Team ID 3MU9H2V9Y9); notarized by Apple." }
 };
 // Claude Code's automatic update: at most 3 tries a version, waiting 1 h then 6 h after a failure; 10 min each at most.
@@ -94,6 +96,8 @@ export interface SetupDeps {
   log?: (e: unknown) => void;
   /** The account whose login shell dscl reads (default: this process's user). */
   user?: string;
+  /** The AWS profiles in use (aws spec 4): each enabled machine's and Bedrock's, with who uses it. */
+  awsProfiles?: () => { profile: string; who: string }[];
   /** Tests: what a new login shell has, instead of starting one. */
   loginEnv?: (shell: string) => Promise<{ PATH: string; ZDOTDIR?: string } | null>;
 }
@@ -118,6 +122,8 @@ export class Setup {
   private claudeSaid: { version: string; text: string } | undefined;
   private autoRunning = false;
   private shellInfo: Promise<{ shell: string; zdotdir?: string }> | undefined;
+  /** The AWS profile the AWS sign-in row's Set up creates. */
+  private awsMissing: string | undefined;
 
   constructor(private readonly deps: SetupDeps) {
     deps.models.onChange(() => {
@@ -246,8 +252,9 @@ export class Setup {
 
   private async rows(lookup: Promise<void>, model: string | undefined): Promise<SetupRow[]> {
     const pathEnv = this.env.PATH ?? '', dir = toolDir(this.deps.binDirs, pathEnv);
-    const [claude, hook, tmux, herdr, gh, ollama] = await Promise.all([
-      this.claude(pathEnv, lookup), this.hook(), this.tool('tmux', dir, pathEnv, lookup), this.tool('herdr', dir, pathEnv, lookup), this.tool('gh', dir, pathEnv, lookup), this.ollama(lookup)
+    const [claude, hook, tmux, herdr, gh, ollama, aws] = await Promise.all([
+      this.claude(pathEnv, lookup), this.hook(), this.tool('tmux', dir, pathEnv, lookup), this.tool('herdr', dir, pathEnv, lookup), this.tool('gh', dir, pathEnv, lookup), this.ollama(lookup),
+      this.tool('aws', dir, pathEnv, lookup)
     ]);
     const auth: SetupRow = gh.path ? { id: 'ghAuth', ...(await ghAuth(this.deps.runner, this.deps.slug, gh.path)) } : { id: 'ghAuth', state: 'blocked', note: 'Needs gh first' };
     const sh = dir ? null : await this.shell(), rc = sh && rcFile(sh.shell, this.deps.home, sh.zdotdir);
@@ -258,7 +265,7 @@ export class Setup {
           : { id: 'path', state: 'you', note: `Add \`${PATH_LINE}\` to the file ${path.basename(sh.shell)} reads when it starts, then open a new Terminal window.` }];
     // The hook goes in Claude Code's settings: nothing reads it until Claude Code is installed.
     const hookRow: SetupRow = claude.state === 'missing' ? { id: 'hook', state: 'blocked', note: 'Needs Claude Code first' } : hook;
-    return [...pathRow, claude, hookRow, tmux, herdr, gh, auth, ollama.row, await this.model(ollama, model, lookup), this.cli(pathEnv)];
+    return [...pathRow, claude, hookRow, tmux, herdr, gh, auth, ollama.row, await this.model(ollama, model, lookup), aws, ...(await this.awsAuth(aws)), this.cli(pathEnv)];
   }
 
   private async claude(pathEnv: string, lookup: Promise<void>): Promise<SetupRow> {
@@ -285,8 +292,26 @@ export class Setup {
     }
   }
 
-  /** gh, herdr, tmux: Install where Setup can put it; Update only for its own copy, else how the user updates theirs. */
-  private async tool(tool: 'tmux' | 'herdr' | 'gh', dir: string | null, pathEnv: string, lookup: Promise<void>): Promise<SetupRow> {
+  /**
+   * AWS sign-in (aws spec 4.2), only while a machine or Bedrock names a profile: each must be in
+   * `aws configure list-profiles`; Set up creates the first missing one. Nothing under ~/.aws is read here.
+   */
+  private async awsAuth(aws: SetupRow): Promise<SetupRow[]> {
+    const used = (this.deps.awsProfiles?.() ?? []).filter((u) => PROFILE.test(u.profile));
+    this.awsMissing = undefined;
+    if (!used.length) return [];
+    if (!aws.path) return [{ id: 'awsAuth', state: 'blocked', note: 'Needs the AWS CLI first' }];
+    const have = await profiles(this.deps.runner, aws.path);
+    if (!have) return [{ id: 'awsAuth', state: 'failed', error: "Couldn't list the AWS profiles: `aws configure list-profiles` failed." }];
+    const miss = used.find((u) => !have.includes(u.profile));
+    if (!miss) return [{ id: 'awsAuth', state: 'done', version: [...new Set(used.map((u) => u.profile))].join(', ') }];
+    this.awsMissing = miss.profile;
+    const cmd = `aws configure sso --profile ${miss.profile}`;
+    return [{ id: 'awsAuth', state: 'missing', action: 'terminal', note: `${miss.who} uses the profile \`${miss.profile}\`, which doesn't exist yet. Set up opens Terminal running \`${cmd}\`.` }];
+  }
+
+  /** gh, herdr, tmux, aws: Install where Setup can put it; Update only for its own copy, else how the user updates theirs. */
+  private async tool(tool: 'tmux' | 'herdr' | 'gh' | 'aws', dir: string | null, pathEnv: string, lookup: Promise<void>): Promise<SetupRow> {
     const found = await detect(this.deps.runner, tool, pathEnv);
     if (!found) {
       if (tool === 'tmux' && this.deps.macos < PINS.tmux.minMacos) return { id: tool, state: 'blocked', note: `Needs macOS ${PINS.tmux.minMacos}` };
@@ -294,7 +319,7 @@ export class Setup {
       await lookup; // its plan names the file a lookup found
       return { id: tool, state: 'missing', action: 'install', ...this.plan(tool, dir) };
     }
-    const [managed] = await Promise.all([isManaged(this.deps.dataDir, tool, found.path), lookup]);
+    const [managed] = await Promise.all([this.managed(tool, found.path), lookup]);
     const v = found.version, latest = this.latest[tool];
     const row: SetupRow = { id: tool, state: 'done', path: found.path, managed, ...(v && { version: v }) };
     const old = !!v && tooOld(tool, v), later = !!v && !!latest && newer(v, latest);
@@ -303,6 +328,14 @@ export class Setup {
     if (!managed) return { ...row, state: 'update', ...(later && { latest }), note: [why, howTo(tool, found.path)].filter(Boolean).join(' ') };
     const plan = this.plan(tool, path.dirname(found.path));
     return { ...row, state: 'update', ...(later && { latest }), action: 'update', ...plan, note: [why, plan.note].filter(Boolean).join(' ') };
+  }
+
+  /** Setup's own copy: the file itself, or for the AWS CLI, a link into ~/.local/share/aws-cli (aws spec 4.1). */
+  private async managed(tool: 'tmux' | 'herdr' | 'gh' | 'aws', found: string): Promise<boolean> {
+    if (tool !== 'aws') return isManaged(this.deps.dataDir, tool, found);
+    const real = path.join(awsHome(this.deps.home), 'aws'), resolve = (p: string) => fs.promises.realpath(p).catch(() => null);
+    const [a, b] = await Promise.all([resolve(found), resolve(real)]);
+    return !!a && a === b && isManaged(this.deps.dataDir, 'aws', real);
   }
 
   /** Ollama's own API: running (its version), installed but not running, or not there. Setup never starts it. */
@@ -362,6 +395,16 @@ export class Setup {
   private plan(tool: Downloaded, dir: string | null): Pick<SetupRow, 'note' | 'details'> {
     const how = HOW[tool], s = this.found[tool];
     const home = this.deps.home, tilde = (p: string) => (p === home || p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p);
+    if (tool === 'aws') {
+      const what = s ? `AWS CLI ${s.version}, ${mb(s.size)},` : 'the latest AWS CLI';
+      return {
+        note: `Downloads ${what} from ${how.from}. ${how.checks} Installs it for you only in \`~/.local/share/aws-cli\`, with \`aws\` in ${tilde(dir ?? '')}.`,
+        details: [
+          ['Latest', how.manifest as string], ...(s ? [['File', s.url] as [string, string]] : []), ['Checked by', how.checked],
+          ['Runs', 'installer -pkg … -target CurrentUserHomeDirectory. No sudo.'], ['Goes to', `${tilde(awsHome(home))}, linked as ${tilde(dir ?? '')}/aws`]
+        ]
+      };
+    }
     const to = tool === 'ollama' ? 'Applications' : tilde(dir ?? '');
     const name = tool === 'ollama' ? 'Ollama' : tool, what = s ? `${name} ${s.version}, ${mb(s.size)},` : `the latest ${name}`;
     const details: [string, string][] = [
@@ -380,6 +423,7 @@ export class Setup {
       ['herdr', async () => (this.found.herdr = await herdrSource(o)).version],
       ['gh', async () => (this.found.gh = await ghSource(o)).version],
       ['ollama', async () => (this.found.ollama = await ollamaSource(o)).version],
+      ['aws', async () => (this.found.aws = await awsSource(o)).version],
       ['claude', () => claudeLatest(o)],
       ...(model ? [[`model:${model}`, () => modelLatest(model, o)] as [string, () => Promise<string | null>]] : [])
     ];
@@ -414,6 +458,9 @@ export class Setup {
       case 'hook':
         await d.hook.hookApply();
         return;
+      case 'awsAuth':
+        if (this.awsMissing) await this.terminal(['aws', 'configure', 'sso', '--profile', this.awsMissing]);
+        return; // the check on window focus finds the new profile
       case 'ghAuth':
         return this.login(this.checked?.find((r) => r.id === 'gh')?.path ?? 'gh', signal);
       case 'model': {
@@ -431,14 +478,15 @@ export class Setup {
       // falls through: Install
       case 'tmux':
       case 'herdr':
-      case 'gh': {
+      case 'gh':
+      case 'aws': {
         const tool = row.id;
         // The file the row's Details showed, when a lookup found one.
         const source = this.found[tool] ?? (this.found[tool] = await SOURCES[tool](d.sources ?? {}));
         signal.throwIfAborted();
         // An update replaces Setup's copy where it is (isManaged checked it), not in whichever folder now comes first.
         const dir = row.action === 'update' && row.path ? path.dirname(row.path) : toolDir(d.binDirs, this.env.PATH);
-        const ctx: InstallContext = { runner: d.runner, dataDir: d.dataDir, cacheDir: d.cacheDir, toolDir: dir, allow: d.sources?.allow, fetch: d.sources?.fetch };
+        const ctx: InstallContext = { runner: d.runner, dataDir: d.dataDir, cacheDir: d.cacheDir, toolDir: dir, home: d.home, allow: d.sources?.allow, fetch: d.sources?.fetch };
         await (d.installers?.[tool] ?? INSTALLERS[tool])(ctx, source, signal, (p) => this.set(tool, { progress: p }));
         return;
       }

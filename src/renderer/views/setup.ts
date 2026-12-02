@@ -20,6 +20,8 @@ const NAME: Record<SetupId, string> = {
   ghAuth: 'GitHub sign-in',
   ollama: 'Ollama',
   model: 'Ollama model',
+  aws: 'AWS CLI',
+  awsAuth: 'AWS sign-in',
   cli: '`switchboard` command'
 };
 const WHY: Record<SetupId, string> = {
@@ -32,6 +34,8 @@ const WHY: Record<SetupId, string> = {
   ghAuth: 'Updates come from a private repo, so gh must be signed in with access to it.',
   ollama: 'Runs a local model that spots when an agent asks you something. Nothing leaves this Mac.',
   model: 'Reads agent messages for the asks the rules miss.',
+  aws: 'Remote machines connect through AWS SSM, and Bedrock signs in with an AWS profile.',
+  awsAuth: 'The AWS profiles your machines and Bedrock use.',
   cli: 'Open and control Switchboard from Terminal.'
 };
 /** What Install does, said before the click (spec 1): where it downloads from, how it's checked, where it goes. */
@@ -46,6 +50,7 @@ const GROUPS: [string, string, SetupId[]][] = [
   ['Reply from Switchboard', 'one is enough', ['tmux', 'herdr']],
   ['Updates', '', ['gh', 'ghAuth']],
   ['Asking questions', 'optional', ['ollama', 'model']],
+  ['AWS', 'for remote machines and Bedrock, optional', ['aws', 'awsAuth']],
   ['Terminal', 'optional', ['cli']]
 ];
 const ROWS = GROUPS.flatMap(([, , ids]) => ids);
@@ -66,7 +71,7 @@ const STEPS: [NonNullable<SetupRow['progress']>['step'], string, string][] = [
   ['verify', 'Check SHA-256', 'Checking'],
   ['install', 'Install', 'Installing']
 ];
-const CANCELS = new Set<SetupId>(['tmux', 'herdr', 'gh', 'ollama', 'model', 'ghAuth']);
+const CANCELS = new Set<SetupId>(['tmux', 'herdr', 'gh', 'ollama', 'model', 'ghAuth', 'aws']);
 
 let problems = new Map<SetupId, string>(); // a click that failed without the row saying why
 const opened = new Set<SetupId>(); // Details left open: a redraw rewrites them
@@ -85,8 +90,9 @@ function label(r: SetupRow): string {
   switch (r.action) {
     case 'install':
       return r.id === 'hook' ? 'Install the hook' : r.id === 'path' ? 'Add ~/.local/bin' : r.id === 'model' ? 'Download' : 'Install';
-    case 'update':
     case 'terminal':
+      return r.id === 'awsAuth' ? 'Set up' : 'Update';
+    case 'update':
       return 'Update';
     case 'repair':
       return 'Repair';
@@ -141,8 +147,9 @@ function progress(r: SetupRow): string {
   const at = STEPS.findIndex(([s]) => s === p.step);
   const words = p.step === 'download' && p.total ? `${size(p.done)} of ${size(p.total)}` : '';
   const bar = p.total ? `<progress max="${p.total}" value="${p.done}"` : '<progress'; // no total: indeterminate
-  return `<div class="prog" role="status"><span>${STEPS[at][2]} ${esc(plain(NAME[r.id]))}${words ? `: ${words}` : '…'}</span>${bar} aria-label="${esc(plain(NAME[r.id]))} ${STEPS[at][1].toLowerCase()}"></progress>
-    <div class="steps3">${STEPS.map(([, w], i) => `<span class="${i < at ? 'did' : i === at ? 'on' : ''}">${w}</span>`).join('')}</div></div>`;
+  const step = (i: number, k: 1 | 2) => (r.id === 'aws' && STEPS[i][0] === 'verify' ? (k === 1 ? 'Check signature' : 'Checking') : STEPS[i][k]); // a pkg: its signature, no SHA-256
+  return `<div class="prog" role="status"><span>${step(at, 2)} ${esc(plain(NAME[r.id]))}${words ? `: ${words}` : '…'}</span>${bar} aria-label="${esc(plain(NAME[r.id]))} ${step(at, 1).toLowerCase()}"></progress>
+    <div class="steps3">${STEPS.map((_, i) => `<span class="${i < at ? 'did' : i === at ? 'on' : ''}">${step(i, 1)}</span>`).join('')}</div></div>`;
 }
 
 function row(r: SetupRow): string {

@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { CommandRunner, SetupRow } from '../../shared/types';
 
-export type Tool = 'claude' | 'tmux' | 'herdr' | 'gh';
+export type Tool = 'claude' | 'tmux' | 'herdr' | 'gh' | 'aws';
 
-const VERSION_ARG: Record<Tool, string> = { claude: '--version', tmux: '-V', herdr: '--version', gh: '--version' };
-const VERSION: Record<Tool, RegExp> = { claude: /^(\d+\.\d+\.\d+)/, tmux: /^tmux (\S+)/, herdr: /^herdr (\S+)/, gh: /^gh version (\S+)/ };
+const VERSION_ARG: Record<Tool, string> = { claude: '--version', tmux: '-V', herdr: '--version', gh: '--version', aws: '--version' };
+const VERSION: Record<Tool, RegExp> = { claude: /^(\d+\.\d+\.\d+)/, tmux: /^tmux (\S+)/, herdr: /^herdr (\S+)/, gh: /^gh version (\S+)/, aws: /^aws-cli\/(\S+)/ };
 const CHECK_MS = 5_000;
 const HERDR_MIN = '0.9.1'; // what tests/fixtures/herdr-agent-get.json came from: `herdr agent` and `herdr pane`
 
