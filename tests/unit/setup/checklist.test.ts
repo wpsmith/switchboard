@@ -125,6 +125,7 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
   const setup = new Setup({
     runner, dataDir, cacheDir: path.join(tmp, 'cache'), binDirs: o.binDirs?.(tmp) ?? [bin], home: tmp, shell: o.shell ?? '/bin/zsh', slug: 'owner/switchboard',
     macos: o.macos ?? 15, env, settings: () => st.settings,
+    memory: () => 16 * 2 ** 30,
     models: { onChange: (cb) => models.onChange(cb), view: () => models.view(), pull: (m) => models.pullModel(m), cancel: () => models.cancel(), open: (w) => models.open(w) },
     hook: { hookPlan: async () => st.plan, hookApply: async () => (applied++, (st.plan = { ...st.plan, needed: false, update: false }), { backupPath: '' }) },
     cli: { bundle: o.bundle === undefined ? path.join(tmp, 'Switchboard.app') : o.bundle, install: async () => void cliInstalls++, note: () => st.cliNote },

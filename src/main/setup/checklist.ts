@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { CommandRunner, SetupId, SetupRow, SetupState, Settings } from '../../shared/types';
-import { RECOMMENDED_MODEL, sameModel } from '../../shared/defaults';
+import { recommendedModel, sameModel } from '../../shared/defaults';
 import { SCRIPT } from '../cli/install';
 import type { HookSetup } from '../hooks/install-flow';
 import type { LocalModels } from '../models/setup';
@@ -89,6 +89,8 @@ export interface SetupDeps {
   spawn?: Spawn;
   installers?: Partial<Record<Downloaded, Installer>>;
   now?: () => number;
+  /** This Mac's memory in bytes, which picks the suggested model (default os.totalmem). */
+  memory?: () => number;
   log?: (e: unknown) => void;
   /** The account whose login shell dscl reads (default: this process's user). */
   user?: string;
@@ -329,7 +331,7 @@ export class Setup {
   private async model(ollama: { tags: { name: string; digest?: string }[] | null }, model: string | undefined, lookup: Promise<void>): Promise<SetupRow> {
     if (!ollama.tags) return { id: 'model', state: 'blocked', note: 'Needs Ollama running' };
     const tag = model ? ollama.tags.find((t) => typeof t?.name === 'string' && sameModel(t.name, model)) : undefined;
-    if (!model || !tag) return { id: 'model', state: 'missing', action: 'install', note: `Downloads ${model ?? RECOMMENDED_MODEL.model}.` };
+    if (!model || !tag) return { id: 'model', state: 'missing', action: 'install', note: `Downloads ${model ?? recommendedModel((this.deps.memory ?? os.totalmem)()).model}.` };
     await lookup;
     const latest = this.latest[`model:${model}`], row: SetupRow = { id: 'model', state: 'done', version: model };
     // A digest isn't a version: the note says so, and Details has both.
@@ -416,7 +418,7 @@ export class Setup {
         return this.login(this.checked?.find((r) => r.id === 'gh')?.path ?? 'gh', signal);
       case 'model': {
         signal.addEventListener('abort', () => void d.models.cancel(), { once: true });
-        await d.models.pull(d.settings().classifier.model ?? RECOMMENDED_MODEL.model);
+        await d.models.pull(d.settings().classifier.model ?? recommendedModel((d.memory ?? os.totalmem)()).model);
         // ponytail: LocalModels keeps a failed pull in view(), which is undefined while another provider is in force; then the check after shows it still missing.
         const err = d.models.view()?.pull?.error;
         if (err && !signal.aborted) throw new Error(err);
