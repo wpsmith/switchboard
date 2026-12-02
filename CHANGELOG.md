@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.83.0] - 2026-12-02
+
+### Added
+
+- **hooks:** Remove the hook on Settings → Claude Code hook
+
 ## [0.82.0] - 2026-12-02
 
 Maintenance only: no changes to the app.
