@@ -39,9 +39,10 @@ function take(s: Snapshot): void {
 }
 
 window.inbox.onSnapshot(take);
-window.inbox.onNavigate(({ sessionId, askId, tab, signin }) => {
+window.inbox.onNavigate(({ sessionId, askId, tab, signin, view }) => {
   if (askId) flashAsk(askId);
   if (signin) navigate({ kind: 'signin', machine: signin });
+  else if (view === 'asks') navigate({ kind: 'asks' });
   else if (sessionId) navigate({ kind: 'session', id: sessionId, tab: tab ?? 'thread' });
 });
 window.inbox.onRunCommand((c) => (started ? runRendererCommand(c.id, c.args) : void queued.push(c)));

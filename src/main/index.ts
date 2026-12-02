@@ -9,7 +9,7 @@ import { appPaths } from './app-paths';
 import { bedrockAuth, createClassifier } from './asks/classifier';
 import { pickProvider, withProvider, type AutoPick } from './asks/auto-provider';
 import { AskDetector } from './asks/detector';
-import { Core, type NotifyRequest } from './core';
+import { BEDROCK_SIGNIN_TITLE, Core, type NotifyRequest } from './core';
 import { LocalRunner } from './exec/runner';
 import { ensureControlDir, SshRunner } from './exec/ssh';
 import { installWakeHandler } from './machines/machine';
@@ -313,6 +313,7 @@ function registerPanelIpc(api: CoreApi): void {
         // is the Sign in to AWS confirmation (spec 6.8).
         const m = n.event === 'machine' ? (await api.getSnapshot()).machines.find((x) => x.label === n.title) : undefined;
         if (m?.state === 'signed-out') navigateTo(main, { signin: m.id });
+        else if (n.event === 'machine' && n.title === BEDROCK_SIGNIN_TITLE) navigateTo(main, { view: 'asks' }); // Model settings: Sign in to AWS
         return;
       }
       case 'terminal':

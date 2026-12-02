@@ -144,6 +144,8 @@ export interface Updates {
 }
 
 const SCREEN_MS = 5_000;
+/** The title of Bedrock's expired AWS sign-in notification (aws spec 3.4); its Open goes to Model settings. */
+export const BEDROCK_SIGNIN_TITLE = 'Ask detection';
 const MODELS_MS = 30_000; // Ollama quitting shows within this; the setup card also checks every 5 s while it shows
 const CHECK_MS = 5_000;
 const SENT_MAX = 20;
@@ -972,7 +974,7 @@ export class Core {
 
   /** The classifier found Bedrock's AWS sign-in expired; it says so once per outage (aws spec 3.4). */
   bedrockSignInNeeded(profile: string): void {
-    this.notify({ event: 'machine', sessionId: null, askId: null, title: 'Ask detection', body: `AWS sign-in for profile ${profile} expired. Asks are found by rules only until you sign in.`, options: [] });
+    this.notify({ event: 'machine', sessionId: null, askId: null, title: BEDROCK_SIGNIN_TITLE, body: `AWS sign-in for profile ${profile} expired. Asks are found by rules only until you sign in.`, options: [] });
     this.changed();
   }
 

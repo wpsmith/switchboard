@@ -131,3 +131,13 @@ test("Setup's AWS group: the AWS CLI's Install, and Set up for a missing profile
   await group.getByRole('button', { name: 'Set up, AWS sign-in' }).click();
   await expect.poll(() => calls('setupAct')).toEqual([{ method: 'setupAct', args: ['awsAuth'] }]);
 });
+
+test("Open on Bedrock's expired sign-in panel goes to Model settings", async () => {
+  const settings = { ...BASE.settings, classifier: { ...BASE.settings.classifier, provider: 'bedrock', profile: 'bedrock' } };
+  f = await launchFake(fixture({ settings, classifierStatus: 'rules-only', bedrockAuth: { using: 'profile', profile: 'bedrock', fromClaude: false, expired: true } }));
+  await f.app.evaluate(({ ipcMain }, n) => void ipcMain.emit('inbox:__notify', {}, n),
+    { event: 'machine', sessionId: null, askId: null, title: 'Ask detection', body: 'AWS sign-in for profile bedrock expired. Asks are found by rules only until you sign in.', options: [] });
+  await expect.poll(() => f!.app.windows().filter((w) => w !== f!.window).length).toBe(1);
+  await f.app.windows().find((w) => w !== f!.window)!.getByRole('button', { name: 'Open' }).click();
+  await expect(f.window.locator('.asks-ui .expired')).toContainText('AWS sign-in for profile bedrock expired.');
+});
