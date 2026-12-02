@@ -82,8 +82,9 @@ These aren't guesses about prose, so they don't go through the model at all:
 
 - Every rule false flag (rhetorical questions, status lines ending in "?", "Please note:") is cleared. The three left
   are the model's own: optional offers.
-- On the full run the load average was 200–365. The first 16 calls timed out while the model loaded, so for those 16
-  the rules' answer stood (recall 0.775 on that run). Rescored at once with no timeouts, those 16 missed only id 13.
-  The table combines the two runs. Median call 0.9 s, under that load.
-- A timeout on a very busy Mac falls back to the rules as designed, so recall drops toward the rules' while the model
-  is slow.
+- One clean run on 2026-12-02 with the model already loaded: 99 calls, none failed, median 1.2 s, p95 2.3 s.
+- **Cold start.** A cold load of this model took 20.7 s (Ollama 0.40.18), longer than the 10 s call timeout. Run cold,
+  every call timed out and fell back to the rules, and the model didn't stay loaded between them, so the run scored
+  like rules alone. The app has the same timeout, so a cold Ollama means rules only until something else loads the
+  model. That isn't new with this change, but it matters more now. A follow-up could give the first call a longer
+  timeout, or warm the model when the app starts.
