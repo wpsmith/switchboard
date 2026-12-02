@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.80.0] - 2026-12-02
+
+### Changed
+
+- **install:** Where an update problem shows, why the hook is removed by hand, where the command link is
+
 ## [0.79.0] - 2026-12-01
 
 ### Changed
