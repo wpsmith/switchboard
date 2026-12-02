@@ -129,7 +129,7 @@ All GETs: `fetch` with a 15 s timeout, `User-Agent: Switchboard`, no credentials
 - `scratch(cacheDir)`: a new empty `mkdtemp` folder under `<cache>/setup/`; the caller removes it in `finally`.
 - `verifyCode(path, { teamId, notarized, deep })`: runs
   `codesign --verify --strict [--deep] -R=anchor apple generic and certificate leaf[subject.OU] = "<teamId>" <path>`
-  and, if `notarized`, `spctl -a -t exec -vv <path>` whose stderr must contain `source=Notarized Developer ID`.
+  and, if `notarized`, `spctl -a -vv -t exec <path>` for an `.app`, or `spctl -a -vv -t open --context context:primary-signature <path>` for a command-line binary (`-t exec` rejects anything that isn't an app); either must exit 0 with `source=Notarized Developer ID`.
   Through the runner (argv, no shell). Failure: "<Tool>'s code signature didn't check out: <first line>".
 - Extraction: zip with `ditto -x -k <zip> <dir>`; tar.gz with `tar -xzf <tgz> -C <dir>`. Before extracting a tar,
   `tar -tzf` must list only safe relative names (no `/` prefix, no `..`). The expected file must exist after
