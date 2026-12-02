@@ -69,3 +69,21 @@ These aren't guesses about prose, so they don't go through the model at all:
 - The int-model Testcontainers Ollama tests cover the classifier's client path, which doesn't change. qwen3:0.6b is
   too weak for a stable verdict on a chosen message, so no detector test runs against it.
 - The bake-off's held-out set, re-run on the new app path with `qwen3.6:35b-a3b-q4_K_M`.
+
+## Result: the held-out set on the new path (2026-12-01)
+
+`scripts/eval-classifier.ts`, now run through `AskDetector`, with `qwen3.6:35b-a3b-q4_K_M` on the local Ollama.
+
+| Path | Recall | False-flag rate | Misses | False flags |
+|---|---|---|---|---|
+| Rules only | 0.575 | 0.267 | 17 | 40–52, 89, 96, 98 |
+| Rules first, then the model (bake-off) | 0.975 | 0.317 | 13 | 40–52, 57–59, 89, 96, 98 |
+| **The model has the final say** | **0.975** | **0.050** | 13 | 57, 58, 59 |
+
+- Every rule false flag (rhetorical questions, status lines ending in "?", "Please note:") is cleared. The three left
+  are the model's own: optional offers.
+- On the full run the load average was 200–365. The first 16 calls timed out while the model loaded, so for those 16
+  the rules' answer stood (recall 0.775 on that run). Rescored at once with no timeouts, those 16 missed only id 13.
+  The table combines the two runs. Median call 0.9 s, under that load.
+- A timeout on a very busy Mac falls back to the rules as designed, so recall drops toward the rules' while the model
+  is slow.
