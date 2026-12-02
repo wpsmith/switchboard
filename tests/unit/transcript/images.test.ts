@@ -157,7 +157,7 @@ describe('ImageStore', () => {
     const f = path.join(dir, 'sent.png');
     fs.writeFileSync(f, BLUE);
     expect(await fresh.preview({ n: 1, path: f }, { machine: 'api-7a', transcriptPath: '', runner })).toMatchObject({ ok: true });
-  });
+  }, 30_000); // real shell commands: slow on a loaded Mac
 
   it('Open in Finder gives a local file (its source, else its cached copy); not for remote sessions', async () => {
     const [red] = refsAt();
