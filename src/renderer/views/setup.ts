@@ -145,7 +145,7 @@ function progress(r: SetupRow): string {
 
 function row(r: SetupRow): string {
   const [cls, tick, word] = MARK[r.state];
-  const error = r.error ?? problems.get(r.id);
+  const error = r.error ?? (r.state === 'done' ? undefined : problems.get(r.id)); // fixed since: the click's error is old
   const change = r.details?.find(([k]) => k === 'Change')?.[1];
   const rest = r.details?.filter(([k]) => k !== 'Change' && !(r.id === 'claude' && k === 'Install page')) ?? [];
   const value = (v: string) => (/^https:\/\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noreferrer">${esc(v)}</a>` : `<span class="mono">${esc(v)}</span>`);
