@@ -303,6 +303,7 @@ There's no Apple Developer ID, so Electron's built-in updater (Squirrel.Mac need
 
 - **Who gets updates:** releases stay in the private repo. Anyone with access to it who is signed in with `gh` can install and update; anyone else is told so in Settings.
 - **Installer:** each release has a DMG (`Switchboard-<version>-arm64.dmg`, the app plus an Applications link) for first installs, and the zip the updater uses.
+- **Intel Macs (the user, 2026-12-02):** from 0.85.0 each release also has `Switchboard-<version>-x64.dmg` and `-x64.zip`. There's no universal build: it would double the download for everyone to save picking a file. `Switchboard-<version>-arm64.zip` keeps its name and meaning for good, since every copy from 0.1 downloads it with `--pattern Switchboard-*-arm64.zip`. A copy updates to the zip for the arch it runs as; the Intel build under Rosetta takes the arm64 one.
 - **Signing:** none for now. The README and release notes explain the first open: System Settings → Privacy & Security → Open Anyway. The release script has a signing and notarization step that runs only when a Developer ID identity and notary credentials are configured.
 - **Releases:** `npm run release [patch|minor|major]`.
   - It requires a clean tree on `main`, then runs the typecheck and unit tests.

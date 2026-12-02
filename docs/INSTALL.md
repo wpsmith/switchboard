@@ -1,10 +1,12 @@
 # Installing Switchboard
 
-There is no .pkg file. The file you download is the **.dmg**, for example `Switchboard-0.78.0-arm64.dmg`.
+There is no .pkg file. The file you download is the **.dmg**: `Switchboard-<version>-arm64.dmg` for a Mac with
+Apple silicon, or `Switchboard-<version>-x64.dmg` for an Intel Mac.
 
 ## What you need
 
-- A Mac with Apple silicon (M1 or newer). There is no version for Intel Macs.
+- A Mac with Apple silicon (M1 or newer) or an Intel Mac. To check which you have, open the Apple menu >
+  **About This Mac**: **Chip** says Apple M1 (or newer), and **Processor** says Intel.
 - Claude Code, installed and working.
 - Access to the Switchboard repository on GitHub. It is private, so ask the owner to add you as a collaborator,
   then accept the email invitation.
@@ -15,8 +17,12 @@ There is no .pkg file. The file you download is the **.dmg**, for example `Switc
 
 1. Go to the Switchboard repository on GitHub and click **Releases**.
 2. On the newest release, open **Assets**.
-3. Click `Switchboard-<version>-arm64.dmg` (for example `Switchboard-0.78.0-arm64.dmg`) to download it.
-   You don't need the `.zip`; that one is for the updater.
+3. Click the DMG for your Mac to download it:
+   - Apple silicon: `Switchboard-<version>-arm64.dmg` (for example `Switchboard-0.85.0-arm64.dmg`)
+   - Intel: `Switchboard-<version>-x64.dmg` (for example `Switchboard-0.85.0-x64.dmg`). Intel builds start at 0.85.0.
+
+   You don't need the `.zip` files; those are for the updater. If you pick the Intel one on Apple silicon, it still
+   runs (through Rosetta), and its first update moves it to the Apple silicon build.
 
 ## 2. Install
 
@@ -90,8 +96,8 @@ If you skipped step 1, remove the hook by hand: open `~/.claude/settings.json` i
 `"Stop"` and in `"Notification"`, delete each entry whose `"command"` contains `switchboard-hook.js`. Leave your
 other hooks as they are.
 
-If you skipped step 2, the command is a link named `switchboard` in one of `/opt/homebrew/bin`, `~/.local/bin`
-or `~/bin`: the first one that's on your PATH and that you can write to. You can delete that link. If you gave it a short name, delete that link too.
+If you skipped step 2, the command is a link named `switchboard` in one of `/opt/homebrew/bin`, `/usr/local/bin`,
+`~/.local/bin` or `~/bin`: the first one that's on your PATH and that you can write to. You can delete that link. If you gave it a short name, delete that link too.
 
 ## Troubleshooting
 
