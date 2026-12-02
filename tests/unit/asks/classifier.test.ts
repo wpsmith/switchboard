@@ -1,6 +1,6 @@
 // Model classifier tests. Uses fake clients - Bedrock can't run in a container.
 
-import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -576,5 +576,138 @@ describe('falling back to Haiku 4.5', () => {
     models.length = 0;
     await classify('Should I continue?');
     expect(models[0]).toBe('anthropic.claude-haiku-5-5');
+  });
+});
+
+// A cold local model takes longer to load than a call may last (20.7 s for qwen3.6 q4 on Ollama 0.40.18, against the
+// 10 s timeout), and a call that times out never let it finish loading: docs/designs/2026-12-01-ask-model-final-say.md.
+// MOCK: a stub HTTP server on a random port stands in for Ollama's /api/generate; `fake` stands in for its Messages API.
+describe('ollama warm-up and keep_alive', () => {
+  const ok = { content: [{ type: 'text', text: '{"is_ask":true,"blocked":false,"options":[]}' }], stop_reason: 'end_turn' };
+  let server: import('node:http').Server | undefined;
+  afterEach(async () => {
+    server?.closeAllConnections();
+    await new Promise((r) => (server ? server.close(r) : r(null)));
+    server = undefined;
+  });
+
+  /** Ollama's /api/generate: records each body, and answers only when `release()` is called (or never). */
+  async function stubOllama() {
+    const http = await import('node:http');
+    const bodies: any[] = [];
+    let waiting: (() => void)[] = [];
+    server = http.createServer((req, res) => {
+      let b = '';
+      req.on('data', (c) => (b += c));
+      req.on('end', () => {
+        bodies.push({ url: req.url, ...JSON.parse(b || '{}') });
+        waiting.push(() => res.end('{"done":true,"done_reason":"load"}'));
+      });
+    });
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(server.address() as import('node:net').AddressInfo).port}`;
+    const release = () => {
+      for (const w of waiting) w();
+      waiting = [];
+    };
+    return { url, bodies, release };
+  }
+  const until = async (f: () => boolean) => {
+    for (let i = 0; i < 300 && !f(); i++) await new Promise((r) => setTimeout(r, 10));
+    expect(f()).toBe(true);
+  };
+
+  it('warm() loads the model once per setup with keep_alive 30m, and again when the model changes', async () => {
+    const o = await stubOllama();
+    let cfg: Settings['classifier'] = { provider: 'ollama', model: 'qwen3' };
+    const c = createClassifier(() => cfg, { client: makeFakeClient() as any, ollamaUrl: o.url });
+    c.warm();
+    c.warm();
+    await until(() => o.bodies.length === 1);
+    expect(o.bodies[0]).toEqual({ url: '/api/generate', model: 'qwen3', keep_alive: '30m' });
+    o.release();
+    cfg = { provider: 'ollama', model: 'gemma4:26b-a4b', keepAlive: '2h' };
+    c.warm();
+    await until(() => o.bodies.length === 2);
+    expect(o.bodies[1]).toEqual({ url: '/api/generate', model: 'gemma4:26b-a4b', keep_alive: '2h' });
+  });
+
+  it('warm() does nothing for another provider or with no local model', async () => {
+    const o = await stubOllama();
+    for (const cfg of [{ provider: 'ollama' }, { provider: 'bedrock' }, { provider: 'off' }, { provider: 'gateway', baseUrl: 'http://x', gatewayModel: 'm' }] as Settings['classifier'][])
+      createClassifier(cfg, { client: makeFakeClient() as any, ollamaUrl: o.url }).warm();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(o.bodies).toEqual([]);
+  });
+
+  it('while the warm-up is under way, calls fall to the rules without asking, and the status is rules only', async () => {
+    const o = await stubOllama();
+    const fake = makeFakeClient();
+    fake.messages.create.mockResolvedValue(ok);
+    const c = createClassifier({ provider: 'ollama', model: 'qwen3' }, { client: fake as any, ollamaUrl: o.url });
+    c.warm();
+    await until(() => o.bodies.length === 1);
+    expect(await c.classify('Should I continue?')).toBeNull();
+    expect(fake.messages.create).not.toHaveBeenCalled();
+    expect(c.status()).toBe('rules-only');
+    o.release();
+    await until(() => c.status() === 'model');
+    expect(await c.classify('Should I continue?')).toEqual({ isAsk: true, blocked: false, options: [] });
+  });
+
+  it('a warm-up that never answers gives up after its own long timeout, and calls go to the model again', async () => {
+    const o = await stubOllama();
+    const fake = makeFakeClient();
+    fake.messages.create.mockResolvedValue(ok);
+    const c = createClassifier({ provider: 'ollama', model: 'qwen3' }, { client: fake as any, ollamaUrl: o.url, warmMs: 100 });
+    c.warm();
+    await until(() => o.bodies.length === 1);
+    expect(await c.classify('Should I continue?')).toBeNull();
+    await new Promise((r) => setTimeout(r, 150));
+    expect(c.status()).toBe('rules-only'); // the warm-up failed
+    expect(await c.classify('Should I continue?')).not.toBeNull();
+    expect(c.status()).toBe('model');
+  });
+
+  it('a call that times out (the model unloaded, or still loading) starts a warm-up; calls meanwhile fall to the rules', async () => {
+    const o = await stubOllama();
+    const fake = makeFakeClient();
+    fake.messages.create.mockImplementationOnce(() => new Promise(() => {})).mockResolvedValue(ok);
+    const c = createClassifier({ provider: 'ollama', model: 'qwen3' }, { client: fake as any, ollamaUrl: o.url, timeoutMs: 30 });
+    expect(await c.classify('Should I continue?')).toBeNull();
+    await until(() => o.bodies.length === 1);
+    expect(await c.classify('Should I continue?')).toBeNull();
+    expect(fake.messages.create).toHaveBeenCalledTimes(1);
+    o.release();
+    await until(() => c.status() === 'model');
+    expect(await c.classify('Should I continue?')).not.toBeNull();
+  });
+
+  it('a call that fails for another reason starts no warm-up', async () => {
+    const o = await stubOllama();
+    const fake = makeFakeClient();
+    fake.messages.create.mockRejectedValue(new Error('connection refused'));
+    const c = createClassifier({ provider: 'ollama', model: 'qwen3' }, { client: fake as any, ollamaUrl: o.url });
+    expect(await c.classify('Should I continue?')).toBeNull();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(o.bodies).toEqual([]);
+  });
+
+  it('classifier.keepAlive goes with each call (30m unset); a value Ollama would refuse, or -1, is 30m', async () => {
+    const fake = makeFakeClient();
+    fake.messages.create.mockResolvedValue(ok);
+    const sent = async (keepAlive?: string) => {
+      fake.messages.create.mockClear();
+      await createClassifier({ provider: 'ollama', model: 'qwen3', ...(keepAlive !== undefined && { keepAlive }) }, { client: fake as any }).classify('Should I continue?');
+      return fake.messages.create.mock.calls[0][0].keep_alive;
+    };
+    expect(await sent()).toBe('30m');
+    expect(await sent('2h')).toBe('2h');
+    expect(await sent(' 45m ')).toBe('45m');
+    expect(await sent('600')).toBe('600');
+    for (const bad of ['-1', 'forever', '', '-5m']) expect(await sent(bad), bad).toBe('30m');
+    fake.messages.create.mockClear();
+    await createClassifier({ provider: 'gateway', baseUrl: 'http://x', gatewayModel: 'm' }, { client: fake as any }).classify('Should I continue?');
+    expect(fake.messages.create.mock.calls[0][0]).not.toHaveProperty('keep_alive');
   });
 });
