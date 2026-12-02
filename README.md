@@ -29,6 +29,39 @@ Switchboard isn't signed with an Apple Developer ID yet, so macOS blocks it the 
 
 You do this once. Updates that Switchboard installs itself open without it.
 
+## Setup
+
+The first window opens on Setup, and it's the first screen in Settings (Command-comma) after that. It checks what
+Switchboard needs on this Mac, ticks what's ready, and has at most one button per item. Nothing installs until you
+click, and each item says what it will download, how it's checked and where it goes. No Homebrew, no sudo. Not now
+closes it; it stops opening by itself once Claude Code and the hook are both ready.
+
+| Item | Installed from | Checked by | Goes to |
+| --- | --- | --- | --- |
+| Claude Code | never installed: a link to Anthropic's install page, then Re-check | | |
+| Switchboard hook | the change shown in the row | a backup of the file first | `~/.claude/settings.json` (made if missing) |
+| tmux | the tmux project's own build on GitHub (`tmux/tmux-builds`), the version this Switchboard pins | the SHA-256 built into Switchboard | `~/.local/bin` |
+| herdr | `herdr.dev/latest.json`, then its GitHub release | the SHA-256 in `latest.json` and on GitHub must agree | `~/.local/bin` |
+| gh | its GitHub release (`cli/cli`) | `checksums.txt`, GitHub's code signature and Apple's notarization | `~/.local/bin` |
+| GitHub sign-in | `gh auth login --web`; the one-time code shows in the row, with Copy code and Open GitHub | gh | gh's keychain entry |
+| Ollama | its GitHub release (`ollama/ollama`) | `sha256sum.txt`, Ollama's code signature and Apple's notarization | `/Applications` (or `~/Applications`) |
+| Ollama model | Ollama's own download | Ollama | Ollama |
+| `switchboard` command | inside the app | | a link on your PATH (see Terminal command) |
+
+`~/.local/bin` stands for the first folder on your PATH that can take new commands. When there's none, a Command
+folder item comes first: it makes `~/.local/bin` and adds a line ending `# added by Switchboard` to `~/.zshrc`
+(`~/.bash_profile` for bash), after a backup. Downloads go to a fresh folder under `~/Library/Caches/Switchboard/setup/`,
+are checked, and only then moved into place. Setup never overwrites a file it didn't put there; the item stops and
+says what's in the way.
+
+Updates: Setup looks for newer versions a minute after Switchboard starts, every 6 hours, and when you click Check
+again, and shows "Update available: X → Y". A dot on the Settings gear means updates are waiting. Nothing updates by
+itself. Update replaces only copies Setup installed (it records them in
+`~/Library/Application Support/Switchboard/setup/managed.json`); for your own copies it says how to update them, such
+as `brew upgrade tmux`. A newer tmux comes with a Switchboard release, Ollama updates itself from its menu bar icon,
+and Claude Code's Update runs `claude update` in a Terminal window. Turn the lookups off with `setup.checkUpdates`.
+Remote machines aren't checked: install Claude Code and tmux or herdr on each one yourself.
+
 ## Updates
 
 Switchboard checks this repo's GitHub releases a minute after it starts, every 6 hours after that, and when you
@@ -38,10 +71,11 @@ pick Check for updates in its menu bar item. A newer version is downloaded and c
 The repo is private, so updates use your own GitHub CLI login, and Switchboard stores no token:
 
 - you need access to this repo;
-- install the GitHub CLI (`brew install gh`) and sign in with `gh auth login`.
+- the GitHub CLI, signed in: Setup installs gh and signs it in for you (its GitHub CLI and GitHub sign-in items), or
+  install it yourself and run `gh auth login`.
 
 If a check fails (gh missing, not signed in, no access, or offline), it fails quietly and the sidebar's Settings
-section says why. A copy of the app it replaced is kept at
+section says why. Setup's GitHub items say which part is missing. A copy of the app it replaced is kept at
 `~/Library/Application Support/Switchboard/updates/previous.app`.
 
 ## Terminal command
