@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ALLOW, allowed, download, follow, scratch, SHA_MISMATCH } from '../../../src/main/setup/fetch';
+import { ALLOW, allowed, download, follow, scratch, SHA_MISMATCH, STALLED } from '../../../src/main/setup/fetch';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sb-fetch-')));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -106,6 +106,21 @@ describe('download', () => {
 
   test('an error status is a failure', async () => {
     await expect(download('https://github.com/f', path.join(tmp, '404'), { sha256: sha(body), fetch: stub({ 'https://github.com/f': () => new Response('no', { status: 404 }) }) })).rejects.toThrow('404');
+  });
+
+  test('a download that stops sending: rejected once idle too long, and nothing is left', async () => {
+    const dest = path.join(tmp, 'stall');
+    const stalled = (async (_u: string, init?: RequestInit) => {
+      const body = new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('abc'));
+          init?.signal?.addEventListener('abort', () => c.error(init.signal!.reason));
+        }
+      });
+      return new Response(body, { status: 200 });
+    }) as typeof fetch;
+    await expect(download('https://github.com/x', dest, { sha256: sha('abcdef'), fetch: stalled, idleMs: 50 })).rejects.toThrow(STALLED);
+    expect(fs.existsSync(dest)).toBe(false);
   });
 
   test('never writes over a file that is there', async () => {

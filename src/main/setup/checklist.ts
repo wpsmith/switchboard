@@ -152,7 +152,10 @@ export class Setup {
       this.claude(pathEnv, lookup), this.hook(), this.tool('tmux', dir, pathEnv, lookup), this.tool('herdr', dir, pathEnv, lookup), this.tool('gh', dir, pathEnv, lookup), this.ollama(lookup)
     ]);
     const auth: SetupRow = gh.path ? { id: 'ghAuth', ...(await ghAuth(this.deps.runner, this.deps.slug, gh.path)) } : { id: 'ghAuth', state: 'blocked', note: 'Needs gh first' };
-    const pathRow: SetupRow[] = dir ? [] : [{ id: 'path', state: 'missing', action: 'install', note: `Adds \`${PATH_LINE}\` to ${rcFile(this.deps.shell, this.deps.home)}.` }];
+    const rc = rcFile(this.deps.shell, this.deps.home, this.env);
+    const pathRow: SetupRow[] = dir
+      ? []
+      : [rc ? { id: 'path', state: 'missing', action: 'install', note: `Adds \`${PATH_LINE}\` to ${rc}.` } : { id: 'path', state: 'you', note: `Add \`${PATH_LINE}\` to your shell's startup file, then open a new Terminal window.` }];
     // The hook goes in Claude Code's settings: nothing reads it until Claude Code is installed.
     const hookRow: SetupRow = claude.state === 'missing' ? { id: 'hook', state: 'blocked', note: 'Needs Claude Code first' } : hook;
     return [...pathRow, claude, hookRow, tmux, herdr, gh, auth, ollama.row, await this.model(ollama, model, lookup), this.cli(pathEnv)];
@@ -318,9 +321,12 @@ export class Setup {
       case 'herdr':
       case 'gh': {
         const tool = row.id;
-        const source = await SOURCES[tool](d.sources ?? {});
+        // The file the row's Details showed, when a lookup found one.
+        const source = this.found[tool] ?? (this.found[tool] = await SOURCES[tool](d.sources ?? {}));
         signal.throwIfAborted();
-        const ctx: InstallContext = { runner: d.runner, dataDir: d.dataDir, cacheDir: d.cacheDir, toolDir: toolDir(d.binDirs, this.env.PATH), allow: d.sources?.allow, fetch: d.sources?.fetch };
+        // An update replaces Setup's copy where it is (isManaged checked it), not in whichever folder now comes first.
+        const dir = row.action === 'update' && row.path ? path.dirname(row.path) : toolDir(d.binDirs, this.env.PATH);
+        const ctx: InstallContext = { runner: d.runner, dataDir: d.dataDir, cacheDir: d.cacheDir, toolDir: dir, allow: d.sources?.allow, fetch: d.sources?.fetch };
         await (d.installers?.[tool] ?? INSTALLERS[tool])(ctx, source, signal, (p) => this.set(tool, { progress: p }));
         return;
       }

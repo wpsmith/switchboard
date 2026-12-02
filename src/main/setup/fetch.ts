@@ -52,10 +52,33 @@ export interface DownloadOptions {
   onProgress?: (done: number, total: number) => void;
   allow?: string[];
   fetch?: typeof fetch;
+  /** How long the download may send nothing before it counts as stalled (default 60 s). */
+  idleMs?: number;
 }
+
+export const STALLED = 'The download stopped. Nothing was installed.';
+const IDLE_MS = 60_000;
 
 /** Streams `url` to `dest` (which must not exist), hashing as it goes; rejects, leaving no file, on any mismatch or abort. */
 export async function download(url: string, dest: string, o: DownloadOptions): Promise<void> {
+  // A stalled connection (sleep, a captive portal) would otherwise leave the row downloading until Cancel.
+  const idle = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  const awake = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => idle.abort(new Error(STALLED)), o.idleMs ?? IDLE_MS);
+  };
+  awake();
+  try {
+    await stream(url, dest, { ...o, signal: o.signal ? AbortSignal.any([o.signal, idle.signal]) : idle.signal }, awake);
+  } catch (e) {
+    throw idle.signal.aborted && !o.signal?.aborted ? new Error(STALLED) : e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function stream(url: string, dest: string, o: DownloadOptions, awake: () => void): Promise<void> {
   const res = await follow(url, o);
   if (!res.ok || !res.body) throw new Error(`The download failed: ${origin(res.url || url)} answered ${res.status}.`);
   const length = Number(res.headers.get('content-length')) || 0;
@@ -66,6 +89,7 @@ export async function download(url: string, dest: string, o: DownloadOptions): P
   let done = 0, shown = 0;
   try {
     for await (const chunk of res.body) {
+      awake();
       done += chunk.length;
       if (o.size !== undefined && done > o.size) throw new Error(TOO_BIG);
       hash.update(chunk);

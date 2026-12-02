@@ -37,11 +37,26 @@ describe('toolDir', () => {
 });
 
 describe('rcFile', () => {
-  test('~/.bash_profile for bash, ~/.zshrc otherwise', () => {
-    expect(rcFile('/bin/bash', '/h')).toBe('/h/.bash_profile');
-    expect(rcFile('/opt/homebrew/bin/bash', '/h')).toBe('/h/.bash_profile');
-    expect(rcFile('/bin/zsh', '/h')).toBe('/h/.zshrc');
-    expect(rcFile('/usr/local/bin/fish', '/h')).toBe('/h/.zshrc');
+  test('zsh: $ZDOTDIR/.zshrc when set, else ~/.zshrc', () => {
+    expect(rcFile('/bin/zsh', '/h', {})).toBe('/h/.zshrc');
+    expect(rcFile('/bin/zsh', '/h', { ZDOTDIR: '/h/.config/zsh' })).toBe('/h/.config/zsh/.zshrc');
+  });
+
+  test('bash: the first of ~/.bash_profile, ~/.bash_login, ~/.profile that exists, as a login bash reads; else ~/.bash_profile', () => {
+    const h = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-rc-'));
+    try {
+      expect(rcFile('/bin/bash', h, {})).toBe(path.join(h, '.bash_profile'));
+      fs.writeFileSync(path.join(h, '.profile'), '');
+      expect(rcFile('/opt/homebrew/bin/bash', h, {})).toBe(path.join(h, '.profile'));
+      fs.writeFileSync(path.join(h, '.bash_login'), '');
+      expect(rcFile('/bin/bash', h, {})).toBe(path.join(h, '.bash_login'));
+    } finally {
+      fs.rmSync(h, { recursive: true, force: true });
+    }
+  });
+
+  test('any other shell: null, as Setup can\'t tell which file it reads', () => {
+    expect(rcFile('/usr/local/bin/fish', '/h', {})).toBeNull();
   });
 });
 
@@ -80,5 +95,28 @@ describe('addPathLine', () => {
     expect(fs.readFileSync(r.file, 'utf8')).toBe(`\n${PATH_LINE}\n`);
     expect(fs.existsSync(path.join(data, 'setup/backups'))).toBe(false);
     expect(fs.existsSync(path.join(home, '.zshrc'))).toBe(false);
+  });
+
+  test('bash with only ~/.profile: the line goes there, backed up, and no ~/.bash_profile hides it', () => {
+    const home = mk('h4'), data = mk('d4');
+    fs.writeFileSync(path.join(home, '.profile'), 'export EDITOR=vi\n');
+    const r = addPathLine({ home, shell: '/bin/bash', dataDir: data, env: {}, now: () => 7 });
+    expect(r.file).toBe(path.join(home, '.profile'));
+    expect(fs.readFileSync(r.file, 'utf8')).toBe(`export EDITOR=vi\n\n${PATH_LINE}\n`);
+    expect(fs.readFileSync(path.join(data, 'setup/backups/.profile-7'), 'utf8')).toBe('export EDITOR=vi\n');
+    expect(fs.existsSync(path.join(home, '.bash_profile'))).toBe(false);
+  });
+
+  test('zsh with $ZDOTDIR: its .zshrc', () => {
+    const home = mk('h5'), data = mk('d5'), zdot = path.join(home, '.config/zsh');
+    fs.mkdirSync(zdot, { recursive: true });
+    expect(addPathLine({ home, shell: '/bin/zsh', dataDir: data, env: { ZDOTDIR: zdot } }).file).toBe(path.join(zdot, '.zshrc'));
+    expect(fs.existsSync(path.join(home, '.zshrc'))).toBe(false);
+  });
+
+  test('another shell: refused, nothing written', () => {
+    const home = mk('h6'), data = mk('d6');
+    expect(() => addPathLine({ home, shell: '/usr/local/bin/fish', dataDir: data, env: {} })).toThrow(/fish/);
+    expect(fs.readdirSync(home)).toEqual([]);
   });
 });

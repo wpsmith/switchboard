@@ -185,7 +185,6 @@ function generateDiff(before: string[], after: string[]): string {
   return lines.join('\n');
 }
 
-/** Applies the plan through writeSettingsFile: a 0600 backup in the data folder first, then an atomic write (spec 5.5). */
 /** settings.json's text, or null when it isn't there: a new Mac, before Claude Code has written it. */
 export const readSettings = (p: string): Promise<string | null> =>
   readFile(p, 'utf-8').catch((e: NodeJS.ErrnoException) => {
@@ -193,6 +192,7 @@ export const readSettings = (p: string): Promise<string | null> =>
     throw e;
   });
 
+/** Applies the plan through writeSettingsFile: a 0600 backup in the data folder first, then an atomic write (spec 5.5). */
 export async function applyHookEdit(settingsPath: string, hookCmd: string, o: { backupsDir: string; now: Date }): Promise<ApplyResult> {
   const original = await readSettings(settingsPath);
   const { after } = planHookEdit(original ?? '{}', hookCmd);

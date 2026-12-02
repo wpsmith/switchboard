@@ -42,7 +42,7 @@ function ghProcess() {
   return p;
 }
 
-function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null; macos?: number } = {}) {
+function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null; macos?: number; shell?: string } = {}) {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-checklist-'));
   const bin = path.join(tmp, 'bin'), dataDir = path.join(tmp, 'data');
   fs.mkdirSync(bin);
@@ -101,15 +101,15 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
     async cancel() { this.cancelled++; this.pull = undefined; this.end(); }
   };
   let applied = 0, cliInstalls = 0;
-  const installs: { tool: string; version: string; signal: AbortSignal; progress: (p: NonNullable<SetupRow['progress']>) => void; done: (e?: Error) => void }[] = [];
+  const installs: { tool: string; version: string; dir: string | null; signal: AbortSignal; progress: (p: NonNullable<SetupRow['progress']>) => void; done: (e?: Error) => void }[] = [];
   const installer = (tool: string): NonNullable<SetupDeps['installers']>['tmux'] => (ctx, source, signal, progress) =>
     new Promise((resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason));
-      installs.push({ tool, version: source.version, signal, progress, done: (e) => (e ? reject(e) : resolve({ path: path.join(ctx.toolDir ?? '', tool), version: source.version, sha256: '' })) });
+      installs.push({ tool, version: source.version, dir: ctx.toolDir, signal, progress, done: (e) => (e ? reject(e) : resolve({ path: path.join(ctx.toolDir ?? '', tool), version: source.version, sha256: '' })) });
     });
   const env: NodeJS.ProcessEnv = { PATH: bin };
   const setup = new Setup({
-    runner, dataDir, cacheDir: path.join(tmp, 'cache'), binDirs: o.binDirs?.(tmp) ?? [bin], home: tmp, shell: '/bin/zsh', slug: 'owner/switchboard',
+    runner, dataDir, cacheDir: path.join(tmp, 'cache'), binDirs: o.binDirs?.(tmp) ?? [bin], home: tmp, shell: o.shell ?? '/bin/zsh', slug: 'owner/switchboard',
     macos: o.macos ?? 15, env, settings: () => st.settings,
     models: { onChange: (cb) => models.onChange(cb), view: () => models.view(), pull: (m) => models.pullModel(m), cancel: () => models.cancel(), open: (w) => models.open(w) },
     hook: { hookPlan: async () => st.plan, hookApply: async () => (applied++, (st.plan = { ...st.plan, needed: false, update: false }), { backupPath: '' }) },
@@ -221,6 +221,15 @@ describe('rows', () => {
     expect(w.row('ollama')?.state).not.toBe('blocked'); // Ollama.app goes in Applications
   });
 
+  test('no command folder in a shell Setup can\'t edit: the line to add by hand, and no button', async () => {
+    const w = world({ binDirs: () => [], shell: '/usr/local/bin/fish' });
+    await w.setup.check();
+    const r = w.setup.view()!.rows[0];
+    expect(r).toMatchObject({ id: 'path', state: 'you' });
+    expect(r.action).toBeUndefined();
+    expect(r.note).toContain(PATH_LINE);
+  });
+
   test('Add ~/.local/bin: the line in ~/.zshrc, the folder on main\'s PATH, and the tools can be installed', async () => {
     const w = world({ binDirs: (t) => [path.join(t, '.local/bin')] }); // what app-paths lists, not on PATH yet
     await w.setup.check();
@@ -321,6 +330,23 @@ describe('updates', () => {
       ['Goes to', '~/bin/herdr']
     ]);
     expect(w.row('ollama')?.note).toContain('Downloads Ollama 0.40.19, 232 MB, from github.com/ollama/ollama.');
+  });
+
+  test('Update replaces the managed copy where it is, even when another folder now comes first; with the file the row showed', async () => {
+    const w = world({ binDirs: (t) => [path.join(t, 'bin'), path.join(t, 'old')] });
+    const old = path.join(tmp, 'old');
+    fs.mkdirSync(old);
+    w.env.PATH = `${w.bin}:${old}`;
+    await w.manage('herdr', w.put('herdr', 'herdr 0.9.1', old));
+    await w.setup.check({ latest: true });
+    expect(w.row('herdr')).toMatchObject({ state: 'update', action: 'update', path: path.join(old, 'herdr') });
+    const looked = w.remote().length;
+    const act = w.setup.act('herdr');
+    await until(() => w.installs.length);
+    expect(w.installs[0]).toMatchObject({ tool: 'herdr', version: '0.9.5', dir: old });
+    expect(w.remote().length).toBe(looked); // the source the lookup found, not a new one
+    w.installs[0].done();
+    await act;
   });
 
   test('tmux\'s latest is the pin, without any lookup', async () => {
