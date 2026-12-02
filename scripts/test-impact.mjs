@@ -22,7 +22,7 @@ const FLAKY = path.join(ROOT, 'scripts/flaky-reporter.mjs');
 const VITEST_RETRY = ['--retry=1', '--reporter=default', `--reporter=${FLAKY}`];
 const PW_RETRY = ['--retries=1', `--reporter=line,${FLAKY}`];
 // The integration files that run a model in Docker: their own step after the rest, so nothing else runs beside them.
-const MODEL_INT = ['tests/integration/openai-gateway.int.test.ts', 'tests/integration/classifier-ollama.int.test.ts'];
+const MODEL_INT = ['tests/integration/openai-gateway.int.test.ts', 'tests/integration/insights-ollama.int.test.ts', 'tests/integration/classifier-ollama.int.test.ts'];
 const INT_MODEL = ['env', 'SB_INT=model', 'npx', 'vitest', 'run', '--config', 'vitest.int.config.ts', ...VITEST_RETRY];
 // Where each suite's test files live; a changed one always runs.
 const TEST_FILE = {
