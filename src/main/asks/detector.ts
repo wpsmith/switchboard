@@ -49,16 +49,20 @@ export class AskDetector {
     return this.deps.classify ? this.deps.minModelChars : null;
   }
 
-  /** Asks the model about an agent message the rules didn't flag. */
-  async modelYes(sessionId: string, item: ThreadItem): Promise<Ask | null> {
+  /** The model's verdict on an agent message; null with no model, under minModelChars, or a failed call or junk reply. */
+  private async verdict(text: string): Promise<Awaited<ReturnType<ClassifyFn>>> {
     const { classify, minModelChars } = this.deps;
-    if (!classify || item.kind !== 'agent' || item.text.length < minModelChars) return null;
-    let res: Awaited<ReturnType<ClassifyFn>>;
+    if (!classify || text.length < minModelChars) return null;
     try {
-      res = await classify(item.text);
+      return await classify(text);
     } catch {
-      return null; // the rules' answer (no ask) stands
+      return null; // the rules' answer stands
     }
+  }
+
+  /** Asks the model about an agent message the rules didn't flag (the import's re-check): an ask on a yes. */
+  async modelYes(sessionId: string, item: ThreadItem): Promise<Ask | null> {
+    const res = item.kind === 'agent' ? await this.verdict(item.text) : null;
     if (!res?.isAsk) return null;
     return this.make(sessionId, this.machines.get(sessionId) ?? 'local', {
       kind: 'text',
@@ -109,18 +113,19 @@ export class AskDetector {
 
     if (entry.text) {
       const r = detectByRules(entry.text);
-      const ask = r.isAsk
+      // The model has the final say when it answers, a rule's false flag included; else the rules' answer stands.
+      // A `! command` for the user to run isn't a guess, so it isn't put to the model.
+      const v = rulesOnly || r.runThis ? null : await this.verdict(entry.text);
+      const ask = (v ?? r).isAsk
         ? this.make(sessionId, machine, {
             kind: 'text',
             itemId,
             ...splitQuestion(entry.text, r.question),
-            options: r.options,
-            blocked: r.blockedCue,
+            options: v ? v.options : r.options,
+            blocked: v ? v.blocked : r.blockedCue,
             since: entry.ts
           })
-        : rulesOnly
-          ? null
-          : await this.modelYes(sessionId, item ?? { id: itemId, sessionId, kind: 'agent', ts: entry.ts, text: entry.text });
+        : null;
       if (ask) {
         asks.push(ask);
         // Tool calls in the same message mean it already carried on.

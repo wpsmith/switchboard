@@ -5,7 +5,7 @@
 // only learns that one is saved. The card shows on first launch and whenever the local model isn't ready, until
 // "Not now"; the view keeps the same steps.
 import type { HfModel, ModelSetup, OllamaState, SecretName, Settings, Snapshot } from '../../shared/types';
-import { defaultQuant, httpUrl, RECOMMENDED_MODEL, sameModel } from '../../shared/defaults';
+import { defaultQuant, httpUrl, recommendedModel, sameModel } from '../../shared/defaults';
 import { esc } from '../format';
 import { currentView, refresh, registerView, snapshot } from '../router';
 
@@ -64,8 +64,9 @@ function picker(ms: ModelSetup, cfg: Settings['classifier']): string {
         ? `<button class="chip" data-use="${esc(n)}">Use</button>`
         : `<button class="chip pri" data-get="${esc(n)}" ${busy ? 'disabled' : ''}>Download</button>`;
   const row = (name: string, hint: string, end: string) => `<div class="mrow"><span class="mname">${esc(name)}</span>${hint ? `<span class="hint">${hint}</span>` : ''}<span class="mend">${end}</span></div>`;
-  let h = row(RECOMMENDED_MODEL.model, `Recommended. ${esc(RECOMMENDED_MODEL.reason)}`, act(RECOMMENDED_MODEL.model));
-  h += ms.models.filter((m) => !sameModel(m, RECOMMENDED_MODEL.model)).map((m) => row(m, 'On this Mac', act(m))).join('');
+  const rec = ms.recommended ?? recommendedModel();
+  let h = row(rec.model, `Recommended. ${esc(rec.reason)}`, act(rec.model));
+  h += ms.models.filter((m) => !sameModel(m, rec.model)).map((m) => row(m, 'On this Mac', act(m))).join('');
   h += `<form class="hfs" role="search"><input type="search" name="q" value="${esc(search.q)}" placeholder="Search Hugging Face for GGUF models" aria-label="Search Hugging Face for GGUF models"><button class="chip" ${search.busy ? 'disabled' : ''}>Search</button></form>`;
   if (search.error) h += `<div class="line" role="alert">Couldn't search Hugging Face: ${esc(search.error)}</div>`;
   if (search.results && !search.results.length) h += `<div class="line hint">No GGUF models match.</div>`;
@@ -148,7 +149,7 @@ const problemLine = (): string => (problem ? `<div class="line" role="alert">${e
 registerView('asks', (root) => {
   const snap = snapshot(), cfg = snap.settings.classifier, ms = snap.modelSetup;
   if (!root.querySelector('.asks-ui')) {
-    root.innerHTML = `<div class="head"><div class="ttl"><span class="name">Model settings</span><span class="path">Rules catch most asks. A model checks the agent messages they don't flag.</span></div></div>
+    root.innerHTML = `<div class="head"><div class="ttl"><span class="name">Model settings</span><span class="path">A model decides which agent messages are asks. Without one, or when it can't answer, rules decide.</span></div></div>
       <div class="nset asks-ui"></div>`;
     void window.inbox.checkModels().catch(console.error);
   }
