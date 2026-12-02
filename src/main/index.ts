@@ -43,6 +43,7 @@ import { LocalModels } from './models/setup';
 import { Secrets } from './config/secrets';
 import { appMenu } from './menu';
 import { startAppearance, windowBackground } from './appearance';
+import { isBackground } from './background';
 
 const POLL_MS = 3_000;
 const STOP_MS = 3_000;
@@ -62,9 +63,9 @@ fs.mkdirSync(paths.dataDir, { recursive: true, mode: 0o700 }); // holds thread t
 // Electron's own files and the single-instance lock follow the data folder, so test runs stay apart.
 app.setPath('userData', paths.dataDir);
 
-// Test runs set SWITCHBOARD_BACKGROUND=1: no Dock icon, windows open without becoming active, and nothing
-// calls focus — so automated runs never take the keyboard from whatever app the user is using.
-const BACKGROUND = process.env.SWITCHBOARD_BACKGROUND === '1';
+// Test runs (see ./background): no Dock icon, no window on screen, and nothing calls focus — so automated runs
+// never take the keyboard from, or cover, whatever app the user is using.
+const BACKGROUND = isBackground();
 // As early as possible: macOS activates a freshly launched app unless it is an accessory before it finishes launching.
 if (BACKGROUND && process.platform === 'darwin') {
   app.setActivationPolicy('accessory');
@@ -83,8 +84,7 @@ nativeTheme.on('updated', () => mainWindow?.setBackgroundColor(windowBackground(
 /** `hash` picks the first view of a new window ('hook-setup'). */
 function showWindow(hash?: string): BrowserWindow {
   if (mainWindow) {
-    if (BACKGROUND) mainWindow.showInactive();
-    else {
+    if (!BACKGROUND) {
       mainWindow.show();
       mainWindow.focus();
     }
@@ -110,7 +110,6 @@ function showWindow(hash?: string): BrowserWindow {
   lockPage(mainWindow.webContents);
   if (process.env.VITE_DEV_SERVER_URL) void mainWindow.loadURL(`${process.env.VITE_DEV_SERVER_URL}${hash ? `#${hash}` : ''}`);
   else void mainWindow.loadFile(join(__dirname, '../renderer/index.html'), { hash });
-  if (BACKGROUND) mainWindow.showInactive();
   mainWindow.on('focus', () => setBadge(0));
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -261,7 +260,7 @@ function openPanel(id: string, n: NotifyRequest, closeMs: number | null): PanelW
   const query = { n: JSON.stringify(view) };
   if (process.env.VITE_DEV_SERVER_URL) void win.loadURL(`${process.env.VITE_DEV_SERVER_URL}/panel.html?${new URLSearchParams(query)}`);
   else void win.loadFile(join(__dirname, '../renderer/panel.html'), { query });
-  win.showInactive();
+  if (!BACKGROUND) win.showInactive();
   return {
     setBounds: (b) => win.isDestroyed() || win.setBounds(b),
     close: () => win.isDestroyed() || win.close(),
