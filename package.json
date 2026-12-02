@@ -25,20 +25,18 @@
     "ship": "scripts/ship.sh"
   },
   "devDependencies": {
+    "@anthropic-ai/bedrock-sdk": "1.1.2",
+    "@anthropic-ai/sdk": "1.11.0",
     "@playwright/test": "1.65.1",
     "@types/node": "26.6.6",
     "electron": "45.4.1",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
+    "monaco-editor": "0.57.0",
     "playwright": "1.65.1",
     "testcontainers": "12.2.2",
     "typescript": "6.0.3",
     "vite": "8.3.8",
     "vitest": "5.1.1"
-  },
-  "dependencies": {
-    "@anthropic-ai/bedrock-sdk": "1.1.2",
-    "@anthropic-ai/sdk": "1.11.0",
-    "monaco-editor": "0.57.0"
   }
 }
