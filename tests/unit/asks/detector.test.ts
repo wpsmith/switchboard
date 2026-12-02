@@ -240,9 +240,49 @@ describe('AskDetector: other permission prompts', () => {
 describe('AskDetector: model fallback', () => {
   const LONG = 'The staging deploy needs a database URL that is not in the repo anywhere.';
 
-  it('does not call the model when the rules match', async () => {
-    const classify = vi.fn<ClassifyFn>();
-    await detector(classify).handle(agent(MAILPIT));
+  it('a model no clears a rule flag', async () => {
+    const classify = vi.fn<ClassifyFn>().mockResolvedValue({ isAsk: false, blocked: false, options: [] });
+    expect(await detector(classify).handle(agent(MAILPIT))).toEqual([]);
+    expect(classify).toHaveBeenCalledWith(MAILPIT);
+  });
+
+  it("a model yes on a rule flag takes the model's blocked and options, and the rules' question sentence", async () => {
+    const classify = vi.fn<ClassifyFn>().mockResolvedValue({ isAsk: true, blocked: true, options: ['2525'] });
+    const [ask] = await detector(classify).handle(agent(MAILPIT));
+    expect(ask).toMatchObject({ kind: 'text', blocked: true, options: ['2525'], question: 'Which SMTP port should it use locally, 1025 or 2525?' });
+  });
+
+  it("the rules' answer stands when the model returns null or throws", async () => {
+    for (const classify of [vi.fn<ClassifyFn>().mockResolvedValue(null), vi.fn<ClassifyFn>().mockRejectedValue(new Error('timed out'))]) {
+      const [ask] = await detector(classify).handle(agent(MAILPIT));
+      expect(ask).toMatchObject({ kind: 'text', blocked: false, options: ['1025', '2525'] });
+    }
+  });
+
+  it("a `! command` for the user isn't put to the model: the rules' ask stands", async () => {
+    const classify = vi.fn<ClassifyFn>().mockResolvedValue({ isAsk: false, blocked: false, options: [] });
+    const asks = await detector(classify).handle(agent('Homebrew needs your password for this step. Run `! brew install tmux` and tell me.'));
+    expect(asks).toMatchObject([{ kind: 'text' }]);
+    expect(classify).not.toHaveBeenCalled();
+  });
+
+  it('a short rule-flagged message keeps the rules\' answer without the model', async () => {
+    const classify = vi.fn<ClassifyFn>().mockResolvedValue({ isAsk: false, blocked: false, options: [] });
+    expect(await detector(classify, 40).handle(agent('Staging or production?'))).toMatchObject([{ kind: 'text' }]);
+    expect(classify).not.toHaveBeenCalled();
+  });
+
+  it('a model no leaves an AskUserQuestion menu alone', async () => {
+    const classify = vi.fn<ClassifyFn>().mockResolvedValue({ isAsk: false, blocked: false, options: [] });
+    const e = entry({ text: 'Two ways to go here; pick one in the menu below, please.', toolUses: [{ name: 'AskUserQuestion', id: 't9', input: { questions: [{ question: 'Which database?', options: [{ label: 'Postgres' }, { label: 'SQLite' }] }] } }] });
+    const asks = await detector(classify).handle({ type: 'entry', sessionId: 's1', machine: 'local', entry: e, item: null });
+    expect(asks).toMatchObject([{ kind: 'question-prompt', question: 'Which database?' }]);
+  });
+
+  it('never asks the model about a rules-only (imported) entry', async () => {
+    const classify = vi.fn<ClassifyFn>().mockResolvedValue({ isAsk: false, blocked: false, options: [] });
+    const ev = agent(MAILPIT) as Extract<DetectorEvent, { type: 'entry' }>;
+    expect(await detector(classify).handle({ ...ev, rulesOnly: true })).toMatchObject([{ kind: 'text' }]);
     expect(classify).not.toHaveBeenCalled();
   });
 

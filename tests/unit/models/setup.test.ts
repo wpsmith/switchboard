@@ -5,6 +5,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { LocalModels } from '../../../src/main/models/setup';
 import type { Settings } from '../../../src/shared/types';
+import { recommendedModel } from '../../../src/shared/defaults';
 
 let server: http.Server | undefined;
 afterEach(async () => {
@@ -39,7 +40,8 @@ function make(url: string, cfg: Settings['classifier'], probeAlways?: () => bool
     save: (model) => (cfg = { ...cfg, model }),
     run: async (argv) => (ran.push(argv), { code: 0, stdout: '', stderr: '' }),
     ollamaUrl: url,
-    installed: () => true
+    installed: () => true,
+    memory: () => 16 * 2 ** 30
   });
   let changes = 0;
   m.onChange(() => changes++);
@@ -83,12 +85,21 @@ describe('LocalModels', () => {
     expect(nothing.rulesOnly()).toBe(false);
   });
 
+  it("suggests the model for this Mac's memory, and never sets it", async () => {
+    const { url } = await ollama([]);
+    let cfg: Settings['classifier'] = { provider: 'ollama' };
+    const m = new LocalModels({ cfg: () => cfg, save: (model) => (cfg = { ...cfg, model }), run: async () => ({ code: 0, stdout: '', stderr: '' }), ollamaUrl: url, installed: () => true, memory: () => 64 * 2 ** 30 });
+    await m.check();
+    expect(m.view()?.recommended).toEqual({ model: 'qwen3.6:35b-a3b-q4_K_M', reason: expect.stringMatching(/^Picked for 64 GB of memory/) });
+    expect(cfg.model).toBeUndefined();
+  });
+
   it('is rules only until the local model is ready', async () => {
     const { url } = await ollama(['qwen3:latest']);
     const { m } = make(url, { provider: 'ollama' });
     expect(m.rulesOnly()).toBe(true); // not checked yet
     await m.check();
-    expect(m.view()).toEqual({ state: 'no-model', models: ['qwen3:latest'] });
+    expect(m.view()).toEqual({ state: 'no-model', models: ['qwen3:latest'], recommended: recommendedModel(16 * 2 ** 30) });
     expect(m.rulesOnly()).toBe(true);
     const ready = make(url, { provider: 'ollama', model: 'qwen3' }).m;
     await ready.check();
@@ -106,7 +117,7 @@ describe('LocalModels', () => {
     finish();
     await pull;
     expect(t.cfg().model).toBe('hf.co/Qwen/Qwen3-4B-GGUF:Q4_K_M');
-    expect(t.m.view()).toEqual({ state: 'ready', models: ['hf.co/Qwen/Qwen3-4B-GGUF:Q4_K_M'] });
+    expect(t.m.view()).toEqual({ state: 'ready', models: ['hf.co/Qwen/Qwen3-4B-GGUF:Q4_K_M'], recommended: recommendedModel(16 * 2 ** 30) });
   });
 
   it('Cancel stops the pull, leaves the model unset, and allows another', async () => {

@@ -43,13 +43,19 @@ export const DEFAULT_SETTINGS: Settings = {
 export const MIN_MODEL_CHARS = 40;
 
 /**
- * The local model listed first in the picker (spec 6.4.1), picked by scripts/eval-classifier.ts against Haiku on the
- * labelled corpus: docs/spikes/2026-11-21-local-model.md.
+ * The local model listed first in the picker (spec 6.4.1), by this Mac's memory (`os.totalmem()`; unknown means the
+ * small one): the bake-off's suggestions, docs/spikes/2026-11-25-local-model-bakeoff.md. It is only suggested.
  */
-export const RECOMMENDED_MODEL = {
-  model: 'qwen3',
-  reason: 'A 5.2 GB download that answers in under a second, with the best balance of misses and false alarms we measured.'
-};
+export function recommendedModel(bytes?: number): { model: string; reason: string } {
+  const gb = bytes === undefined ? 0 : Math.round(bytes / 2 ** 30);
+  const [model, about] =
+    gb >= 64
+      ? ['qwen3.6:35b-a3b-q4_K_M', 'a 23 GB download, the most accurate model we measured, answering in under a second.']
+      : gb >= 32
+        ? ['gemma4:26b-a4b', 'a 16 GB download that answers in about half a second, with few false alarms.']
+        : ['qwen3', 'a 5.2 GB download that answers in under a second, with few false alarms.'];
+  return { model, reason: bytes === undefined ? about[0].toUpperCase() + about.slice(1) : `Picked for ${gb} GB of memory: ${about}` };
+}
 
 /** Ollama's model names: a bare name means `:latest`, and case doesn't matter. */
 export function sameModel(a: string, b: string): boolean {

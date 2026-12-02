@@ -279,6 +279,8 @@ export interface ModelSetup {
   models: string[];
   /** A model being pulled: bytes done of total; `error` when it failed. */
   pull?: { model: string; done: number; total: number; error?: string };
+  /** The model the picker suggests first, for this Mac's memory (`recommendedModel`); never set by itself. */
+  recommended?: { model: string; reason: string };
 }
 
 /** A Hugging Face search result. */

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { FIXTURE, launchFake, type FakeApp, openSettings } from './app';
-import { RECOMMENDED_MODEL } from '../../src/shared/defaults';
+import { recommendedModel } from '../../src/shared/defaults';
 
 type Call = { method: string; args: unknown[] };
 let f: FakeApp | undefined;
@@ -35,7 +35,8 @@ test.afterEach(async () => {
 });
 
 test('the card ticks its three steps in order as it re-checks every 5 s', async () => {
-  f = await launchFake(fixture('not-installed', { setups: [{ state: 'not-running', models: [] }, { state: 'no-model', models: ['qwen3-coder:latest'] }] }));
+  const rec = recommendedModel(64 * 2 ** 30); // main sends the pick for this Mac's memory
+  f = await launchFake(fixture('not-installed', { setups: [{ state: 'not-running', models: [] }, { state: 'no-model', models: ['qwen3-coder:latest'], recommended: rec }] }));
   await expect(card(f)).toBeVisible();
   await expect(current(f)).toContainText('Install Ollama');
   await expect(current(f).getByRole('link', { name: 'Download Ollama' })).toHaveAttribute('href', 'https://ollama.com/download');
@@ -48,8 +49,9 @@ test('the card ticks its three steps in order as it re-checks every 5 s', async 
   await expect(current(f)).toContainText('Add a model', { timeout: 8_000 });
   await expect(step(f, 1).getByRole('img', { name: 'Done' })).toBeVisible();
   const rows = current(f).locator('.mrow');
-  await expect(rows.first()).toContainText(RECOMMENDED_MODEL.model); // the recommended model first, with its reason
-  await expect(rows.first()).toContainText(`Recommended. ${RECOMMENDED_MODEL.reason}`);
+  await expect(rows.first()).toContainText('qwen3.6:35b-a3b-q4_K_M'); // the recommended model first, with its reason
+  await expect(rows.first()).toContainText(`Recommended. ${rec.reason}`);
+  await expect(rows.first()).toContainText('Picked for 64 GB of memory');
   await expect(rows.nth(1)).toContainText('qwen3-coder:latest');
   await expect(rows.nth(1).getByRole('button', { name: 'Use' })).toBeVisible();
   expect((await calls(f)).filter((c) => c.method === 'checkModels').length).toBeGreaterThanOrEqual(2);

@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { createHash } from 'node:crypto';
 import type { Risk } from '../../shared/claude-settings';
-import { RECOMMENDED_MODEL, sameModel } from '../../shared/defaults';
+import { sameModel } from '../../shared/defaults';
 import type { Settings } from '../../shared/types';
 import { jsonObjects, type MessagesClient } from '../asks/classifier';
 import { OLLAMA_URL } from '../models/ollama';
@@ -47,7 +47,7 @@ export function pickInsightsModel(s: Settings, available: string[]): string | nu
   const set = s.claude?.insights?.model?.trim();
   if (set) return set;
   if (s.classifier.provider === 'ollama' && s.classifier.model && has(s.classifier.model)) return s.classifier.model;
-  return has(RECOMMENDED_MODEL.model) ? RECOMMENDED_MODEL.model : null;
+  return has('qwen3') ? 'qwen3' : null; // small and fast; the local ask-detection model above is usually the suggested one
 }
 
 /** `value`: the command, the path (relative inside the project, `.` for the project itself, else absolute), the domain, or the argument. */

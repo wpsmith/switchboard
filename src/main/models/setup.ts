@@ -1,7 +1,9 @@
 // The local model's setup (spec 6.4.1, Task G1): Ollama's state for the setup card and Settings → Model settings,
 // the Hugging Face picker, and one pull at a time. Core serves it; Snapshot.modelSetup shows it.
+import { totalmem } from 'node:os';
 import type { HfModel, ModelSetup, RunResult, Settings } from '../../shared/types';
 import { ggufQuants, HF_URL, searchGguf } from './hf';
+import { recommendedModel } from '../../shared/defaults';
 import { ollamaInstalled, ollamaSetup, OLLAMA_URL, pullModel } from './ollama';
 
 const MODEL_NAME = /^[\w.\-/:]{1,200}$/;
@@ -20,6 +22,8 @@ export interface LocalModelsDeps {
   ollamaUrl?: string;
   hfUrl?: string;
   installed?: () => boolean;
+  /** This Mac's memory in bytes, for the suggested model. */
+  memory?: () => number;
 }
 
 export class LocalModels {
@@ -42,7 +46,8 @@ export class LocalModels {
   view(): ModelSetup | undefined {
     const p = this.deps.cfg().provider, nothingYet = p === 'off' && !!this.deps.probeAlways?.();
     if ((p !== 'ollama' && !nothingYet) || !this.setup) return undefined;
-    return this.pulling ? { ...this.setup, pull: this.pulling } : this.setup;
+    const recommended = recommendedModel((this.deps.memory ?? totalmem)());
+    return { ...this.setup, recommended, ...(this.pulling && { pull: this.pulling }) };
   }
 
   /** Until a local model is ready, ask detection is rules only, and the app says so. */

@@ -2,6 +2,8 @@ export interface DetectResult {
   isAsk: boolean;
   blockedCue: boolean;
   wentAheadCue: boolean;
+  /** A `! command` for the user to run: structural, so a model doesn't override it. */
+  runThis: boolean;
   options: string[];
   question: string;
 }
@@ -58,6 +60,7 @@ export function detectByRules(text: string): DetectResult {
     isAsk: false,
     blockedCue: false,
     wentAheadCue: false,
+    runThis: RUN_THIS.test(text),
     options: [],
     question: ''
   };
@@ -70,7 +73,7 @@ export function detectByRules(text: string): DetectResult {
   const whichQuestion = sentences.some((s) => /^[\W\d]*which\b/i.test(s));
   const hasAskPattern = ASK_PATTERNS.some((pattern) => pattern.test(p));
 
-  result.isAsk = hasQuestionMark || whichQuestion || hasAskPattern || RUN_THIS.test(text);
+  result.isAsk = hasQuestionMark || whichQuestion || hasAskPattern || result.runThis;
 
   if (!result.isAsk) {
     return result;
