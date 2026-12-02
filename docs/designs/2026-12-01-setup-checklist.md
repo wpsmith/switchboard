@@ -82,13 +82,21 @@ otherwise "Update it the way you installed it". It is never overwritten.
 Downloaded tools go in the first of `~/.local/bin`, `~/bin` that is on the login PATH and writable: the
 `cliBinDirs` logic minus `/opt/homebrew/bin`, so nothing lands in a prefix Homebrew manages.
 
-If neither is on PATH, the **Command folder** row says "Make ~/.local/bin a command folder". Its button creates
-`~/.local/bin` and adds one marked line to `~/.zshrc` (bash: `~/.bash_profile`), shown before the click, with a
-backup:
+If neither is on PATH, the **Command folder** row says "Make ~/.local/bin a command folder".
 
-```sh
-export PATH="$HOME/.local/bin:$PATH" # added by Switchboard
-```
+The shell is the account record's login shell (`dscl . -read /Users/<user> UserShell`; a GUI app's `$SHELL` can be
+stale), else `$SHELL`. The file and line per shell, each shown before the click, backed up, one marked line, only on
+its own click:
+
+- **zsh:** `.zshrc` in `$ZDOTDIR` when a login zsh sets it, else `~/.zshrc`: `export PATH="$HOME/.local/bin:$PATH" # added by Switchboard`.
+- **bash:** the first of `~/.bash_profile`, `~/.bash_login`, `~/.profile` that exists, as a login bash reads only
+  that one; else a new `~/.bash_profile`. Never `~/.bashrc`, which macOS Terminal's login shells don't read.
+- **fish:** a file of its own, `~/.config/fish/conf.d/switchboard.fish`: `fish_add_path -g $HOME/.local/bin # added by Switchboard`.
+- **Any other shell:** no edit; the row shows the line and says to put it in the file that shell reads at start.
+
+After the edit, a new login shell (`<shell> -ilc`) must have `~/.local/bin` on its PATH; only then does main's PATH
+get it. Otherwise the row fails: "Added the line to <file>, but a new <shell> still doesn't have ~/.local/bin on its
+PATH." 
 
 The rows that need it say "Needs the command folder first" until it's done. If the destination file already exists
 and isn't the managed copy, the install stops and says what is there.

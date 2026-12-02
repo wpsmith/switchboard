@@ -2,6 +2,7 @@
 // Like LocalModels: view() is what Snapshot.setup shows, onChange tells Core. Nothing changes without act().
 import { spawn as nodeSpawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { CommandRunner, SetupId, SetupRow, SetupState, Settings } from '../../shared/types';
 import { RECOMMENDED_MODEL, sameModel } from '../../shared/defaults';
@@ -11,7 +12,8 @@ import type { LocalModels } from '../models/setup';
 import { ollamaInstalled, OLLAMA_URL } from '../models/ollama';
 import { appInstalled, openWindowCommand, pickApp } from '../notify/terminal';
 import { CLAUDE_MISSING, detect, ghAuth, HERDR_TOO_OLD, newer, tooOld, which } from './detect';
-import { addPathLine, PATH_LINE, rcFile, toolDir } from './folder';
+import { accountShell, addPathLine, PATH_LINE, rcFile, toolDir } from './folder';
+import { loginShell } from '../login-path';
 import { installGh, installHerdr, installOllama, installTmux, type InstallContext, type Installed, type OnProgress } from './install';
 import { howTo, isManaged } from './managed';
 import { PINS } from './pins';
@@ -37,6 +39,18 @@ const HOW: Record<Downloaded, { from: string; manifest?: string; checks: string;
   gh: { from: 'github.com/cli/cli', manifest: 'https://api.github.com/repos/cli/cli/releases/latest', checks: "Checks its SHA-256, GitHub's signature and Apple's notarization.", checked: 'SHA-256 from the release\'s checksums.txt; signed by GitHub (Team ID VEKTX9H2N7); notarized by Apple.' },
   ollama: { from: 'github.com/ollama/ollama', manifest: 'https://api.github.com/repos/ollama/ollama/releases/latest', checks: "Checks its SHA-256, Ollama's signature and Apple's notarization.", checked: "SHA-256 from the release's sha256sum.txt; signed by Ollama (Team ID 3MU9H2V9Y9); notarized by Apple." }
 };
+const ENV_MARK = '@@switchboard-env@@'; // what comes before it is an rc file's greeting
+const LOGIN_MS = 15_000;
+
+/** What a new login shell of `shell` has: its PATH, and ZDOTDIR (where zsh's .zshrc is). Null when it doesn't answer. */
+async function loginEnv(shell: string): Promise<{ PATH: string; ZDOTDIR?: string } | null> {
+  const r = await loginShell(shell, `printf '\\n%s\\n%s\\n%s' ${ENV_MARK} "$ZDOTDIR" "$PATH"`, [], process.env, LOGIN_MS);
+  const at = r?.code === 0 ? r.out.lastIndexOf(ENV_MARK) : -1;
+  if (at < 0) return null;
+  const [, zdotdir = '', PATH = ''] = r!.out.slice(at).split('\n');
+  return { PATH, ...(zdotdir && { ZDOTDIR: zdotdir }) };
+}
+
 const mb = (n: number) => `${n >= 1e7 ? Math.round(n / 1e6) : (n / 1e6).toFixed(1)} MB`;
 
 export interface SetupDeps {
@@ -68,6 +82,10 @@ export interface SetupDeps {
   installers?: Partial<Record<Downloaded, Installer>>;
   now?: () => number;
   log?: (e: unknown) => void;
+  /** The account whose login shell dscl reads (default: this process's user). */
+  user?: string;
+  /** Tests: what a new login shell has, instead of starting one. */
+  loginEnv?: (shell: string) => Promise<{ PATH: string; ZDOTDIR?: string } | null>;
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -84,6 +102,8 @@ export class Setup {
   private logged = new Set<string>();
   private listeners: (() => void)[] = [];
   private shown = '';
+  /** The login shell and its ZDOTDIR, read once. ponytail: a shell changed while the app runs counts from its next start. */
+  private shellInfo: Promise<{ shell: string; zdotdir?: string }> | undefined;
 
   constructor(private readonly deps: SetupDeps) {
     deps.models.onChange(() => {
@@ -142,6 +162,16 @@ export class Setup {
     this.busy.get(valid(id))?.ac.abort();
   }
 
+  /** The account record's login shell (a GUI app's $SHELL can be stale), else deps.shell; and zsh's ZDOTDIR. */
+  private shell(): Promise<{ shell: string; zdotdir?: string }> {
+    return (this.shellInfo ??= (async () => {
+      const d = this.deps;
+      const shell = (await accountShell(d.runner, d.user ?? os.userInfo().username).catch(() => null)) ?? d.shell;
+      const zdotdir = path.basename(shell) === 'zsh' ? (await (d.loginEnv ?? loginEnv)(shell).catch(() => null))?.ZDOTDIR : undefined;
+      return { shell, ...(zdotdir && { zdotdir }) };
+    })());
+  }
+
   private get env(): NodeJS.ProcessEnv {
     return this.deps.env ?? process.env;
   }
@@ -152,10 +182,12 @@ export class Setup {
       this.claude(pathEnv, lookup), this.hook(), this.tool('tmux', dir, pathEnv, lookup), this.tool('herdr', dir, pathEnv, lookup), this.tool('gh', dir, pathEnv, lookup), this.ollama(lookup)
     ]);
     const auth: SetupRow = gh.path ? { id: 'ghAuth', ...(await ghAuth(this.deps.runner, this.deps.slug, gh.path)) } : { id: 'ghAuth', state: 'blocked', note: 'Needs gh first' };
-    const rc = rcFile(this.deps.shell, this.deps.home, this.env);
-    const pathRow: SetupRow[] = dir
+    const sh = dir ? null : await this.shell(), rc = sh && rcFile(sh.shell, this.deps.home, sh.zdotdir);
+    const pathRow: SetupRow[] = !sh
       ? []
-      : [rc ? { id: 'path', state: 'missing', action: 'install', note: `Adds \`${PATH_LINE}\` to ${rc}.` } : { id: 'path', state: 'you', note: `Add \`${PATH_LINE}\` to your shell's startup file, then open a new Terminal window.` }];
+      : [rc
+          ? { id: 'path', state: 'missing', action: 'install', note: `Adds \`${rc.line}\` to ${rc.file}.` }
+          : { id: 'path', state: 'you', note: `Add \`${PATH_LINE}\` to the file ${path.basename(sh.shell)} reads when it starts, then open a new Terminal window.` }];
     // The hook goes in Claude Code's settings: nothing reads it until Claude Code is installed.
     const hookRow: SetupRow = claude.state === 'missing' ? { id: 'hook', state: 'blocked', note: 'Needs Claude Code first' } : hook;
     return [...pathRow, claude, hookRow, tmux, herdr, gh, auth, ollama.row, await this.model(ollama, model, lookup), this.cli(pathEnv)];
@@ -293,9 +325,17 @@ export class Setup {
   private async run(row: SetupRow, signal: AbortSignal): Promise<void> {
     const d = this.deps;
     switch (row.id) {
-      case 'path':
-        addPathLine({ home: d.home, shell: d.shell, dataDir: d.dataDir, env: this.env });
+      case 'path': {
+        const { shell, zdotdir } = await this.shell(), name = path.basename(shell);
+        const { file } = addPathLine({ home: d.home, shell, zdotdir, dataDir: d.dataDir });
+        // Only what a new login shell sees counts: the edit may be in a file this shell never reads.
+        const bin = path.join(d.home, '.local/bin'), seen = await (d.loginEnv ?? loginEnv)(shell).catch(() => null);
+        if (!seen) throw new Error(`Added the line to ${file}, but couldn't start ${name} to check it.`);
+        if (!seen.PATH.split(':').includes(bin)) throw new Error(`Added the line to ${file}, but a new ${name} still doesn't have ~/.local/bin on its PATH.`);
+        const parts = (this.env.PATH ?? '').split(':').filter(Boolean);
+        if (!parts.includes(bin)) this.env.PATH = [bin, ...parts].join(':');
         return;
+      }
       case 'claude':
         if (row.action === 'terminal') await this.terminal(['claude', 'update']);
         return; // Re-check: the check after

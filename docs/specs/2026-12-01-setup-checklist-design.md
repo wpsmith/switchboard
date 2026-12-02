@@ -95,11 +95,23 @@ installed it."
 
 `toolDir(cliBinDirs, pathEnv)`: the first of `cliBinDirs` that isn't `/opt/homebrew/bin`, is on `pathEnv`, and is
 writable. None → the `path` row shows (state missing, action install) and gh, herdr, tmux are blocked with
-"Needs the command folder first". The path row's install: `mkdir -p ~/.local/bin`, then append
-`\nexport PATH="$HOME/.local/bin:$PATH" # added by Switchboard\n` to `~/.zshrc` (`~/.bash_profile` when the shell's
-basename is `bash`), after copying the file to `<dataDir>/setup/backups/<name>-<ms>` if it exists. A line already
-containing `# added by Switchboard` isn't added twice. The row's note shows the line and the file. After it, main's
-PATH gets `~/.local/bin` prepended so the next check finds the folder.
+"Needs the command folder first". The path row's install: `mkdir -p ~/.local/bin`, then append one marked line to
+the login shell's file, after copying the file to `<dataDir>/setup/backups/<name>-<ms>` if it exists; a file with a
+line containing `# added by Switchboard` isn't changed.
+
+The shell is the account record's login shell (`dscl . -read /Users/<user> UserShell`; a GUI app's `$SHELL` can be
+stale), else `$SHELL`. The file and line per shell, each shown before the click, backed up, one marked line, only on
+its own click:
+
+- **zsh:** `.zshrc` in `$ZDOTDIR` when a login zsh sets it, else `~/.zshrc`: `export PATH="$HOME/.local/bin:$PATH" # added by Switchboard`.
+- **bash:** the first of `~/.bash_profile`, `~/.bash_login`, `~/.profile` that exists, as a login bash reads only
+  that one; else a new `~/.bash_profile`. Never `~/.bashrc`, which macOS Terminal's login shells don't read.
+- **fish:** a file of its own, `~/.config/fish/conf.d/switchboard.fish`: `fish_add_path -g $HOME/.local/bin # added by Switchboard`.
+- **Any other shell:** no edit; the row shows the line and says to put it in the file that shell reads at start.
+
+After the edit, a new login shell (`<shell> -ilc`) must have `~/.local/bin` on its PATH; only then does main's PATH
+get it. Otherwise the row fails: "Added the line to <file>, but a new <shell> still doesn't have ~/.local/bin on its
+PATH." 
 
 ### 3.5 Sources (`sources.ts`)
 

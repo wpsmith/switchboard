@@ -10,7 +10,7 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { Setup, type SetupDeps } from '../../../src/main/setup/checklist';
 import { CLAUDE_MISSING, HERDR_TOO_OLD } from '../../../src/main/setup/detect';
-import { PATH_LINE } from '../../../src/main/setup/folder';
+import { FISH_LINE, PATH_LINE } from '../../../src/main/setup/folder';
 import { hashOf, recordManaged } from '../../../src/main/setup/managed';
 import { PINS } from '../../../src/main/setup/pins';
 import type { CommandRunner, RunResult, SetupId, SetupRow } from '../../../src/shared/types';
@@ -54,6 +54,10 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
     settings: { setup: { checkUpdates: true }, terminal: { app: 'terminal' as const }, classifier: { model: 'qwen3' as string | undefined } },
     plan: { needed: false, update: false, diff: '', settingsPath: '/fake/.claude/settings.json' },
     clock: 10 * H,
+    /** dscl's UserShell, or '' when it answers nothing; and what a new login shell has (null: it didn't start). */
+    account: '',
+    login: { PATH: null as string | null, ZDOTDIR: '' },
+    loginShells: [] as string[],
     cliNote: undefined as string | undefined
   };
   const calls: string[][] = [], fetched: string[] = [], logged: unknown[] = [], spawned: { cmd: string; args: string[]; p: ReturnType<typeof ghProcess> }[] = [];
@@ -63,6 +67,7 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
     run: async (argv) => {
       calls.push(argv);
       const [cmd, sub] = argv;
+      if (cmd === 'dscl') return st.account ? ok(`UserShell: ${st.account}\n`) : { code: 1, stdout: '', stderr: '' };
       if (!cmd.startsWith(tmp)) return ok(); // osascript, open
       if (sub === 'auth') return { code: st.auth.status, stdout: '', stderr: '' };
       if (sub === 'api') return { code: st.auth.api, stdout: '', stderr: '' };
@@ -121,7 +126,8 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
       return p;
     }) as never,
     installers: { tmux: installer('tmux'), herdr: installer('herdr'), gh: installer('gh'), ollama: installer('ollama') },
-    now: () => st.clock, log: (e) => logged.push(e)
+    now: () => st.clock, log: (e) => logged.push(e),
+    loginEnv: async (shell) => (st.loginShells.push(shell), st.login.PATH === null ? null : { PATH: st.login.PATH, ZDOTDIR: st.login.ZDOTDIR })
   });
   /** An executable named `tool` on PATH whose version output is `out`. */
   const put = (tool: string, out: string, dir = bin): string => {
@@ -221,8 +227,28 @@ describe('rows', () => {
     expect(w.row('ollama')?.state).not.toBe('blocked'); // Ollama.app goes in Applications
   });
 
+  test('the shell comes from the account record, not the app\'s $SHELL: bash gets ~/.bash_profile', async () => {
+    const w = world({ binDirs: () => [] });
+    w.st.account = '/bin/bash';
+    await w.setup.check();
+    expect(w.setup.view()!.rows[0].note).toBe(`Adds \`${PATH_LINE}\` to ${path.join(tmp, '.bash_profile')}.`);
+  });
+
+  test('zsh with ZDOTDIR set by the login shell: its .zshrc', async () => {
+    const w = world({ binDirs: () => [] });
+    w.st.login = { PATH: '/usr/bin', ZDOTDIR: path.join(tmp, '.config/zsh') };
+    await w.setup.check();
+    expect(w.setup.view()!.rows[0].note).toContain(path.join(tmp, '.config/zsh/.zshrc'));
+  });
+
+  test('fish: its own conf.d file, with fish_add_path', async () => {
+    const w = world({ binDirs: () => [], shell: '/opt/homebrew/bin/fish' });
+    await w.setup.check();
+    expect(w.setup.view()!.rows[0]).toMatchObject({ state: 'missing', action: 'install', note: `Adds \`${FISH_LINE}\` to ${path.join(tmp, '.config/fish/conf.d/switchboard.fish')}.` });
+  });
+
   test('no command folder in a shell Setup can\'t edit: the line to add by hand, and no button', async () => {
-    const w = world({ binDirs: () => [], shell: '/usr/local/bin/fish' });
+    const w = world({ binDirs: () => [], shell: '/bin/tcsh' });
     await w.setup.check();
     const r = w.setup.view()!.rows[0];
     expect(r).toMatchObject({ id: 'path', state: 'you' });
@@ -230,14 +256,28 @@ describe('rows', () => {
     expect(r.note).toContain(PATH_LINE);
   });
 
-  test('Add ~/.local/bin: the line in ~/.zshrc, the folder on main\'s PATH, and the tools can be installed', async () => {
+  test('Add ~/.local/bin: the line in ~/.zshrc, checked in a new login shell, then on main\'s PATH, and the tools can be installed', async () => {
     const w = world({ binDirs: (t) => [path.join(t, '.local/bin')] }); // what app-paths lists, not on PATH yet
     await w.setup.check();
+    w.st.login.PATH = `${path.join(tmp, '.local/bin')}:/usr/bin`; // what the new line gives a new shell
+    w.st.loginShells.length = 0;
     await w.setup.act('path');
+    expect(w.st.loginShells).toEqual(['/bin/zsh']);
     expect(fs.readFileSync(path.join(tmp, '.zshrc'), 'utf8')).toContain(PATH_LINE);
     expect(w.env.PATH?.split(':')[0]).toBe(path.join(tmp, '.local/bin'));
     expect(w.row('path')).toBeUndefined();
     expect(w.row('gh')).toMatchObject({ id: 'gh', state: 'missing', action: 'install' });
+  });
+
+  test('the line added but a new login shell still lacks the folder: failed, saying so, and main\'s PATH unchanged', async () => {
+    const w = world({ binDirs: (t) => [path.join(t, '.local/bin')] });
+    await w.setup.check();
+    w.st.login.PATH = '/usr/bin';
+    await expect(w.setup.act('path')).rejects.toThrow(`Added the line to ${path.join(tmp, '.zshrc')}, but a new zsh still doesn't have ~/.local/bin on its PATH.`);
+    expect(w.env.PATH).toBe(w.bin);
+    expect(w.row('path')).toMatchObject({ state: 'failed' });
+    w.st.login.PATH = null;
+    await expect(w.setup.act('path')).rejects.toThrow(`Added the line to ${path.join(tmp, '.zshrc')}, but couldn't start zsh to check it.`);
   });
 
   test('below macOS 15 a missing tmux is blocked, whatever the folder', async () => {
