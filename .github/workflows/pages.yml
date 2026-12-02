@@ -1,7 +1,6 @@
 # Publishes site/ (the marketing site) to GitHub Pages on each push to main that touches it.
 # It deploys the committed files as they are: screenshots are made locally with `npm run site:shots` and committed.
-# Pages must be turned on once in the repository's settings (Source: GitHub Actions); until then this job fails at
-# the deploy step and changes nothing. A Pages site is public even when the repository is private.
+# Pages is set to deploy from GitHub Actions in the repository settings (github-pages environment, main only).
 name: Pages
 
 on:
@@ -26,16 +25,16 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
       # Open Graph wants absolute URLs, and only the deploy knows the site's address.
       - name: Make the Open Graph URLs absolute
         env:
           BASE: ${{ steps.pages.outputs.base_url }}
         run: sed -i -e "s#content=\"shots/#content=\"$BASE/shots/#" -e "s#<meta property=\"og:type\"#<meta property=\"og:url\" content=\"$BASE/\">\n&#" site/index.html
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
