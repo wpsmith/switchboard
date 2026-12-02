@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Ships and releases a build after each merge into main: npm run ship [-- --dry-run] [-- --no-bump] [-- --release-only [<version>]]
 # (`npm run release` is the same command.) Refreshes the bundled settings schema, bumps the minor version in a commit
-# that also adds its CHANGELOG.md entry, tags it v<version>, builds the app with the DMG and the zip the updater uses,
+# that also adds its CHANGELOG.md entry, tags it v<version>, builds the app for Apple silicon (arm64) and for Intel (x64),
+# each with a DMG and the zip the updater uses,
 # quits the installed app, backs it up, installs the new one in /Applications and reopens it, then pushes main and the
 # tag and starts the GitHub release upload in the background (log: ~/Library/Logs/Switchboard/release-<version>.log),
 # so the caller can release the main lock as soon as ship returns. Signs and notarizes only when
@@ -45,7 +46,11 @@ cd "$(dirname "$0")/.."
 
 APP=/Applications/Switchboard.app
 BIN="$APP/Contents/MacOS/Switchboard"
-BUILT=dist/mac-arm64/Switchboard.app
+BUILT=dist/mac-arm64/Switchboard.app # the arm64 build, the one installed on this Mac
+# The Intel build. node_modules has only this Mac's Electron (arm64), so it takes Electron's own x64 release zip.
+BUILT_X64=dist/mac/Switchboard.app
+EV=$(node -p 'require("./node_modules/electron/package.json").version' 2>/dev/null || echo '<electron version>')
+EZIP="$HOME/Library/Caches/electron-builder/electron/electron-v$EV-darwin-x64.zip"
 BACKUPS="$HOME/Library/Application Support/Switchboard/app-backups"
 LOCK=${SWITCHBOARD_SHIP_LOCK:-/tmp/switchboard-ship.lock}
 LOGS="$HOME/Library/Logs/Switchboard"
@@ -98,15 +103,25 @@ notes_for() {
 
 ## Install
 
-Download Switchboard-$1-arm64.dmg below (Apple silicon Macs), open it and drag Switchboard to Applications.
+Download the DMG for your Mac below, open it and drag Switchboard to Applications:
+- Switchboard-$1-arm64.dmg: a Mac with Apple silicon (M1 or newer)
+$(intel "$1" && echo "- Switchboard-$1-x64.dmg: an Intel Mac")
 
 Switchboard isn't signed by Apple yet, so macOS blocks the first open. Open it once, then go to System Settings → Privacy & Security and click Open Anyway (or right-click the app in Applications and choose Open). You do this once.
 
 Once installed, Switchboard updates itself from these releases. It needs access to this repo and the GitHub CLI signed in (\`gh auth login\`).
 EOF
 }
-# Whether version $1's DMG and zip are in dist/.
+# Whether version $1's DMG and zip are in dist/. The arm64 pair is the one every copy from 0.1 on updates from.
 built() { [ -f "dist/Switchboard-$1-arm64.dmg" ] && [ -f "dist/Switchboard-$1-arm64.zip" ]; }
+# Whether version $1 has an Intel build: this ship builds one, and one built before is in dist/ (none before 0.84).
+building=0
+intel() { [ "$building" = 1 ] || { [ -f "dist/Switchboard-$1-x64.dmg" ] && [ -f "dist/Switchboard-$1-x64.zip" ]; }; }
+# Version $1's release files: the arm64 DMG and zip, then the x64 ones when it has them.
+release_files() {
+  echo "dist/Switchboard-$1-arm64.dmg" "dist/Switchboard-$1-arm64.zip"
+  if intel "$1"; then echo "dist/Switchboard-$1-x64.dmg" "dist/Switchboard-$1-x64.zip"; fi
+}
 # How to get version $1's DMG and zip back into dist/: the current version is rebuilt by ship; an older one is built
 # from its tag in a worktree and copied in.
 rebuild_hint() {
@@ -114,7 +129,8 @@ rebuild_hint() {
     echo "build and release it with: npm run ship -- --no-bump"
   else
     echo "rebuild it from its tag, then run npm run ship -- --release-only $1:
-  git worktree add /tmp/switchboard-v$1 v$1 && (cd /tmp/switchboard-v$1 && ln -s '$PWD/node_modules' node_modules && npm run build && npx electron-builder --mac dmg zip --arm64 -c.mac.notarize=false && cp dist/Switchboard-$1-arm64.dmg dist/Switchboard-$1-arm64.zip '$PWD/dist/')"
+  git worktree add /tmp/switchboard-v$1 v$1 && (cd /tmp/switchboard-v$1 && ln -s '$PWD/node_modules' node_modules && npm run build && npx electron-builder --mac dmg zip --arm64 -c.mac.notarize=false && npx electron-builder --mac dmg zip --x64 '-c.electronDist=$EZIP' -c.mac.notarize=false && cp dist/Switchboard-$1-*.dmg dist/Switchboard-$1-*.zip '$PWD/dist/')
+  (Versions before 0.84 shipped only arm64: leave out the --x64 build for those.)"
   fi
 }
 
@@ -236,7 +252,7 @@ if [ "$upload" = 1 ]; then
   if [ "$draft" = false ]; then
     say "the release v$v is already published; leaving it as it is"
   else
-    for f in "dist/Switchboard-$v-arm64.dmg" "dist/Switchboard-$v-arm64.zip"; do
+    for f in $(release_files "$v"); do
       again put "$f" || die "uploading $f failed; $retry"
     done
     again publish_draft || die "publishing the release v$v failed; $retry"
@@ -440,7 +456,7 @@ publish() {
   if [ "$dry" = 1 ]; then notes_for "$version" "$entry"; else notes_for "$version"; fi >"${notes:-$notes_kept}"
   if [ "$dry" = 1 ]; then
     say "would upload in the background (log: $log):"
-    show "${GH[@]}" release create "v$version" "$dmg" "$zip" -R "$SLUG" --title "Switchboard $version" --notes-file "$LOGS/release-$version.notes.md" --latest=false
+    show "${GH[@]}" release create "v$version" $(release_files "$version") -R "$SLUG" --title "Switchboard $version" --notes-file "$LOGS/release-$version.notes.md" --latest=false
     echo "--- release notes ---"; cat "$notes"
     return
   fi
@@ -454,7 +470,8 @@ if [ "$release_only" = 1 ]; then
     [ -f "$f" ] || die "$f isn't there to release; $(rebuild_hint "$version")"
   done
   pid=$(uploading "$version") && die "an upload of v$version (pid $pid) is already running; see $LOGS/release-$version.log"
-  say "releasing $version ($sha) from $dmg and $zip"
+  intel "$version" || say "no Intel (x64) DMG and zip for $version in dist/; releasing the arm64 ones only"
+  say "releasing $version ($sha) from $(release_files "$version" | tr '\n' ' ')"
   publish
   echo "Pushed Switchboard $version ($sha); its release is uploading in the background"
   exit 0
@@ -478,46 +495,80 @@ toolset_hint() {
   done
 }
 
-# 5. Build the app, the DMG and the zip (electron-builder makes the app in dist/mac-arm64 on the way).
+# The x64 build's Electron zip, $EZIP: fetched with curl when it's missing (Node here can't connect out, EBADF) and,
+# either way, checked against the SHASUMS256.txt of Electron's release before it's used.
+electron_x64() {
+  local base="https://github.com/electron/electron/releases/download/v$EV" name sum
+  name=$(basename "$EZIP")
+  sum=$(curl -fsSL --retry 3 "$base/SHASUMS256.txt" | awk -v f="*$name" '$2 == f { print $1 }') && [ -n "$sum" ] ||
+    die "couldn't read Electron $EV's checksums from $base/SHASUMS256.txt"
+  if [ "$(shasum -a 256 "$EZIP" 2>/dev/null | cut -d' ' -f1)" != "$sum" ]; then
+    say "fetching $name"
+    curl -fsSL --retry 3 --create-dirs -o "$EZIP.part" "$base/$name" || die "couldn't download $base/$name"
+    [ "$(shasum -a 256 "$EZIP.part" | cut -d' ' -f1)" = "$sum" ] || { rm -f "$EZIP.part"; die "$name doesn't match Electron's checksum"; }
+    mv "$EZIP.part" "$EZIP"
+  fi
+}
+
+# 5. Build the app once (npm run build), then package it for each Mac, one arch after the other so the two don't load
+#    this Mac at once: arm64 in dist/mac-arm64 and x64 in dist/mac, each with its DMG and zip.
+building=1
 if [ -n "${SWITCHBOARD_SIGN_IDENTITY:-}" ] && [ -n "${SWITCHBOARD_NOTARY_PROFILE:-}" ]; then
   # electron-builder signs with the identity (it wants the name without its prefix), then notarizes and staples.
   builder=(env APPLE_KEYCHAIN_PROFILE="$SWITCHBOARD_NOTARY_PROFILE" npx electron-builder)
-  flags=(--arm64 "-c.mac.identity=${SWITCHBOARD_SIGN_IDENTITY#Developer ID Application: }" -c.mac.notarize=true)
+  flags=("-c.mac.identity=${SWITCHBOARD_SIGN_IDENTITY#Developer ID Application: }" -c.mac.notarize=true)
 else
   builder=(npx electron-builder)
-  flags=(--arm64 -c.mac.notarize=false)
+  flags=(-c.mac.notarize=false)
 fi
-package=("${builder[@]}" --mac dmg zip "${flags[@]}")
-if [ "$dry" = 0 ]; then
-  buildlog=$(mktemp -t switchboard-build)
-  ok=0
-  { npm run build && "${package[@]}"; } 2>&1 | tee "$buildlog" && ok=1
-  # Under load, hdiutil sometimes can't unmount the DMG's image as it finishes ("Resource busy": Spotlight or another
-  # process still has it). The app is built by then, so only the DMG (and the zip, if it isn't there) is made again,
-  # from that app, after detaching any image left mounted, up to twice.
+# Sets af to arch $1's electron-builder flags.
+arch_flags() { if [ "$1" = x64 ]; then af=(--x64 "-c.electronDist=$EZIP"); else af=(--arm64); fi; }
+# Packages arch $1 into app $2. Under load, hdiutil sometimes can't unmount the DMG's image as it finishes ("Resource
+# busy": Spotlight or another process still has it). The app is built by then, so only the DMG (and the zip, if it isn't
+# there) is made again, from that app, after detaching any image left mounted, up to twice.
+package() {
+  local arch=$1 app=$2 ok=0 try vol targets af
+  arch_flags "$arch"
+  "${builder[@]}" --mac dmg zip "${af[@]}" "${flags[@]}" 2>&1 | tee "$buildlog" && ok=1
   for try in 1 2; do
     { [ "$ok" = 0 ] && grep -q 'Resource busy' "$buildlog"; } || break
-    say "the DMG step failed (hdiutil: Resource busy); detaching any image left mounted and making the DMG again ($try of 2)"
+    say "the $arch DMG step failed (hdiutil: Resource busy); detaching any image left mounted and making the DMG again ($try of 2)"
     for vol in "${SWITCHBOARD_VOLUMES:-/Volumes}"/Switchboard*; do
       [ -d "$vol" ] || continue
       hdiutil detach "$vol" >/dev/null 2>&1 || hdiutil detach -force "$vol" >/dev/null 2>&1 || echo "ship: warning: couldn't detach $vol" >&2
     done
     sleep "${SWITCHBOARD_DMG_RETRY_WAIT:-15}"
     targets=(dmg)
-    [ -f "$zip" ] || targets=(dmg zip)
-    "${builder[@]}" --mac "${targets[@]}" "${flags[@]}" --prepackaged "$BUILT" 2>&1 | tee "$buildlog" && ok=1
+    [ -f "dist/Switchboard-$version-$arch.zip" ] || targets=(dmg zip)
+    "${builder[@]}" --mac "${targets[@]}" "${af[@]}" "${flags[@]}" --prepackaged "$app" 2>&1 | tee "$buildlog" && ok=1
   done
   [ "$ok" = 1 ] || {
     grep -q 'EBADF' "$buildlog" && toolset_hint
-    die "the build failed$([ "$bump" = 1 ] && echo "; the version commit and its tag stay, so re-run with: npm run ship -- --no-bump")"
+    die "the build failed ($arch)$([ "$bump" = 1 ] && echo "; the version commit and its tag stay, so re-run with: npm run ship -- --no-bump")"
   }
-  [ "$(plist CFBundleShortVersionString "$BUILT")" = "$version" ] || die "$BUILT is version $(plist CFBundleShortVersionString "$BUILT"), not $version"
-  [ "$(plist CFBundleIdentifier "$BUILT")" = com.switchboard.app ] || die "$BUILT has bundle id $(plist CFBundleIdentifier "$BUILT"), not com.switchboard.app"
-  for f in "$dmg" "$zip"; do [ -f "$f" ] || die "the build made no $f"; done
+  [ "$(plist CFBundleShortVersionString "$app")" = "$version" ] || die "$app is version $(plist CFBundleShortVersionString "$app"), not $version"
+  [ "$(plist CFBundleIdentifier "$app")" = com.switchboard.app ] || die "$app has bundle id $(plist CFBundleIdentifier "$app"), not com.switchboard.app"
+  # The executable must be the arch the files are named for (an arm64 Electron in the x64 build would pass the rest).
+  local want=$arch got
+  [ "$arch" = x64 ] && want=x86_64
+  got=$(lipo -archs "$app/Contents/MacOS/Switchboard" 2>/dev/null || true)
+  [ "$got" = "$want" ] || die "$app runs on ${got:-nothing lipo can read}, not $want"
+  for f in "dist/Switchboard-$version-$arch.dmg" "dist/Switchboard-$version-$arch.zip"; do [ -f "$f" ] || die "the build made no $f"; done
+}
+if [ "$dry" = 0 ]; then
+  buildlog=$(mktemp -t switchboard-build)
+  npm run build 2>&1 | tee "$buildlog" || die "the build failed$([ "$bump" = 1 ] && echo "; the version commit and its tag stay, so re-run with: npm run ship -- --no-bump")"
+  package arm64 "$BUILT"
+  electron_x64
+  package x64 "$BUILT_X64"
 else
+  say "would check $EZIP against Electron $EV's SHASUMS256.txt, fetching it if it's missing or doesn't match"
   show npm run build
-  show "${package[@]}"
-  say "would check $BUILT is version $version and com.switchboard.app"
+  for arch in arm64 x64; do
+    arch_flags "$arch"
+    show "${builder[@]}" --mac dmg zip "${af[@]}" "${flags[@]}"
+  done
+  say "would check $BUILT (arm64) and $BUILT_X64 (x86_64) are version $version and com.switchboard.app"
 fi
 
 # 6. Quit the installed app (gracefully, never kill; a dev `Electron .` isn't matched).
