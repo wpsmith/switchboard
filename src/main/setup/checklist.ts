@@ -30,6 +30,14 @@ const OLLAMA_MS = 2_000;
 const RUN_MS = 15_000;
 const CODE = /one-time code: ([A-Z0-9]{4}-[A-Z0-9]{4})/;
 const NEEDS_FOLDER = 'Needs the command folder first';
+/** What each download is checked by, and its host, for the row's plan and Details (setup spec 4: shown before the click). */
+const HOW: Record<Downloaded, { from: string; manifest?: string; checks: string; checked: string }> = {
+  tmux: { from: 'github.com/tmux/tmux-builds', checks: 'Checks it against the SHA-256 built into Switchboard.', checked: 'The SHA-256 built into Switchboard. tmux builds are ad-hoc signed, so the checksum is the whole check.' },
+  herdr: { from: 'herdr.dev and GitHub', manifest: 'https://herdr.dev/latest.json', checks: 'Checks its SHA-256, which herdr.dev and GitHub must agree on.', checked: "SHA-256 from herdr.dev's latest.json, which must match GitHub's. herdr is ad-hoc signed only, so the checksum is the whole check." },
+  gh: { from: 'github.com/cli/cli', manifest: 'https://api.github.com/repos/cli/cli/releases/latest', checks: "Checks its SHA-256, GitHub's signature and Apple's notarization.", checked: 'SHA-256 from the release\'s checksums.txt; signed by GitHub (Team ID VEKTX9H2N7); notarized by Apple.' },
+  ollama: { from: 'github.com/ollama/ollama', manifest: 'https://api.github.com/repos/ollama/ollama/releases/latest', checks: "Checks its SHA-256, Ollama's signature and Apple's notarization.", checked: "SHA-256 from the release's sha256sum.txt; signed by Ollama (Team ID 3MU9H2V9Y9); notarized by Apple." }
+};
+const mb = (n: number) => `${n >= 1e7 ? Math.round(n / 1e6) : (n / 1e6).toFixed(1)} MB`;
 
 export interface SetupDeps {
   runner: CommandRunner;
@@ -69,6 +77,8 @@ export class Setup {
   private checkedAt: number | null = null;
   /** Latest versions by tool, and `model:<name>` digests; tmux's is the pin, never looked up. */
   private latest: Record<string, string> = { tmux: PINS.tmux.version };
+  /** The last lookup's sources, so a row can say exactly what Install would download. */
+  private found: Partial<Record<Downloaded, Source>> = { tmux: tmuxSource() };
   private busy = new Map<SetupId, { ac: AbortController; row: SetupRow }>();
   private failed = new Map<SetupId, string>();
   private logged = new Set<string>();
@@ -173,7 +183,9 @@ export class Setup {
     const found = await detect(this.deps.runner, tool, pathEnv);
     if (!found) {
       if (tool === 'tmux' && this.deps.macos < PINS.tmux.minMacos) return { id: tool, state: 'blocked', note: `Needs macOS ${PINS.tmux.minMacos}` };
-      return dir ? { id: tool, state: 'missing', action: 'install' } : { id: tool, state: 'blocked', note: NEEDS_FOLDER };
+      if (!dir) return { id: tool, state: 'blocked', note: NEEDS_FOLDER };
+      await lookup; // its plan names the file a lookup found
+      return { id: tool, state: 'missing', action: 'install', ...this.plan(tool, dir) };
     }
     const [managed] = await Promise.all([isManaged(this.deps.dataDir, tool, found.path), lookup]);
     const v = found.version, latest = this.latest[tool];
@@ -181,7 +193,9 @@ export class Setup {
     const old = !!v && tooOld(tool, v), later = !!v && !!latest && newer(v, latest);
     if (!old && !later) return row;
     const why = old ? HERDR_TOO_OLD : undefined;
-    return { ...row, state: 'update', ...(later && { latest }), ...(managed ? { action: 'update', ...(why && { note: why }) } : { note: [why, howTo(tool, found.path)].filter(Boolean).join(' ') }) };
+    if (!managed) return { ...row, state: 'update', ...(later && { latest }), note: [why, howTo(tool, found.path)].filter(Boolean).join(' ') };
+    const plan = this.plan(tool, path.dirname(found.path));
+    return { ...row, state: 'update', ...(later && { latest }), action: 'update', ...plan, note: [why, plan.note].filter(Boolean).join(' ') };
   }
 
   /** Ollama's own API: running (its version), installed but not running, or not there. Setup never starts it. */
@@ -193,8 +207,9 @@ export class Setup {
     };
     const v = await get('/api/version').catch(() => null);
     if (!v) {
+      await lookup;
       const there = (this.deps.installed ?? (() => ollamaInstalled(this.env.PATH)))();
-      return { row: there ? { id: 'ollama', state: 'you', action: 'open', note: 'Installed, but not running.' } : { id: 'ollama', state: 'missing', action: 'install' }, tags: null };
+      return { row: there ? { id: 'ollama', state: 'you', action: 'open', note: 'Installed, but not running.' } : { id: 'ollama', state: 'missing', action: 'install', ...this.plan('ollama', null) }, tags: null };
     }
     const [tags] = await Promise.all([get('/api/tags').then((t) => (Array.isArray(t?.models) ? t.models : []), () => []), lookup]);
     const version = typeof v.version === 'string' ? v.version : undefined, latest = this.latest.ollama;
@@ -236,13 +251,28 @@ export class Setup {
     return { id: 'cli', state: 'missing', action: 'install', ...(note && { note }) };
   }
 
+  /** The one-line plan and Details for a download: the exact file once a lookup found it, else where it'll come from. */
+  private plan(tool: Downloaded, dir: string | null): Pick<SetupRow, 'note' | 'details'> {
+    const how = HOW[tool], s = this.found[tool];
+    const home = this.deps.home, tilde = (p: string) => (p === home || p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p);
+    const to = tool === 'ollama' ? 'Applications' : tilde(dir ?? '');
+    const name = tool === 'ollama' ? 'Ollama' : tool, what = s ? `${name} ${s.version}, ${mb(s.size)},` : `the latest ${name}`;
+    const details: [string, string][] = [
+      ...(how.manifest ? [['Release', how.manifest] as [string, string]] : []),
+      ...(s ? [['File', s.url], ['SHA-256', s.sha256]] as [string, string][] : []),
+      ['Checked by', how.checked],
+      ['Goes to', tool === 'ollama' ? '/Applications/Ollama.app, or ~/Applications/Ollama.app when /Applications isn\'t writable' : `${to}/${tool}`]
+    ];
+    return { note: `Downloads ${what} from ${how.from}. ${how.checks} Puts ${tool === 'ollama' ? 'Ollama.app' : 'it'} in ${to}.`, details };
+  }
+
   /** Each resolver on its own: a failure keeps the last `latest`, logged once. */
   private async lookup(model: string | undefined, now: number): Promise<void> {
     const o = this.deps.sources ?? {};
     const jobs: [string, () => Promise<string | null>][] = [
-      ['herdr', async () => (await herdrSource(o)).version],
-      ['gh', async () => (await ghSource(o)).version],
-      ['ollama', async () => (await ollamaSource(o)).version],
+      ['herdr', async () => (this.found.herdr = await herdrSource(o)).version],
+      ['gh', async () => (this.found.gh = await ghSource(o)).version],
+      ['ollama', async () => (this.found.ollama = await ollamaSource(o)).version],
       ['claude', () => claudeLatest(o)],
       ...(model ? [[`model:${model}`, () => modelLatest(model, o)] as [string, () => Promise<string | null>]] : [])
     ];

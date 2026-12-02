@@ -185,7 +185,7 @@ describe('rows', () => {
     w.st.ollama = { ...w.st.ollama, up: false, installed: false };
     await w.setup.check();
     expect(w.row('claude')).toEqual({ id: 'claude', ...CLAUDE_MISSING });
-    for (const id of ['tmux', 'herdr', 'gh', 'ollama'] as const) expect(w.row(id)).toEqual({ id, state: 'missing', action: 'install' });
+    for (const id of ['tmux', 'herdr', 'gh', 'ollama'] as const) expect(w.row(id)).toMatchObject({ id, state: 'missing', action: 'install' });
     expect(w.row('ghAuth')).toEqual({ id: 'ghAuth', state: 'blocked', note: 'Needs gh first' });
     expect(w.row('model')).toEqual({ id: 'model', state: 'blocked', note: 'Needs Ollama running' });
     w.put('gh', 'gh version 2.106.0');
@@ -228,7 +228,7 @@ describe('rows', () => {
     expect(fs.readFileSync(path.join(tmp, '.zshrc'), 'utf8')).toContain(PATH_LINE);
     expect(w.env.PATH?.split(':')[0]).toBe(path.join(tmp, '.local/bin'));
     expect(w.row('path')).toBeUndefined();
-    expect(w.row('gh')).toEqual({ id: 'gh', state: 'missing', action: 'install' });
+    expect(w.row('gh')).toMatchObject({ id: 'gh', state: 'missing', action: 'install' });
   });
 
   test('below macOS 15 a missing tmux is blocked, whatever the folder', async () => {
@@ -293,7 +293,7 @@ describe('updates', () => {
     w.st.ollama.tags = [{ name: 'qwen3:latest', digest: '0'.repeat(64) }];
     await w.setup.check({ latest: true });
     expect(w.row('gh')).toMatchObject({ state: 'update', action: 'update', managed: true, version: '2.96.0', latest: '2.106.0' });
-    expect(w.row('gh')?.note).toBeUndefined();
+    expect(w.row('gh')?.note).toBe(`Downloads gh 2.106.0, 14 MB, from github.com/cli/cli. Checks its SHA-256, GitHub's signature and Apple's notarization. Puts it in ~/bin.`);
     expect(w.row('herdr')).toEqual({ id: 'herdr', state: 'update', path: path.join(w.bin, 'herdr'), managed: false, version: '0.9.1', latest: '0.9.5', note: 'Run `herdr update`.' });
     expect(w.row('tmux')).toMatchObject({ state: 'update', latest: PINS.tmux.version, note: 'Update it the way you installed it.' });
     expect(w.row('tmux')?.action).toBeUndefined();
@@ -301,6 +301,26 @@ describe('updates', () => {
     expect(w.row('ollama')).toMatchObject({ state: 'update', action: 'open', latest: '0.40.19', note: 'Ollama updates itself: choose Restart to Update in its menu bar icon.' });
     expect(w.row('model')).toMatchObject({ state: 'update', action: 'update', version: 'qwen3', note: "Ollama's registry has a newer qwen3.", details: [['Yours', '0'.repeat(64)], ['Latest', QWEN]] });
     expect(w.setup.view()?.updates).toBe(4); // gh, claude, ollama, model: herdr and tmux have no button
+  });
+
+  test('before the click, a download says what it is, how it is checked and where it goes; the exact file once looked up', async () => {
+    const w = world({ binDirs: (t) => [path.join(t, 'bin')] });
+    w.st.ollama = { ...w.st.ollama, up: false, installed: false };
+    await w.setup.check();
+    // tmux is pinned, so its file is known without a lookup.
+    expect(w.row('tmux')?.note).toBe(`Downloads tmux ${PINS.tmux.version}, 0.7 MB, from github.com/tmux/tmux-builds. Checks it against the SHA-256 built into Switchboard. Puts it in ~/bin.`);
+    expect(w.row('tmux')?.details).toEqual([['File', PINS.tmux.url], ['SHA-256', PINS.tmux.sha256], ['Checked by', expect.stringContaining('built into Switchboard')], ['Goes to', '~/bin/tmux']]);
+    expect(w.row('gh')?.note).toBe("Downloads the latest gh from github.com/cli/cli. Checks its SHA-256, GitHub's signature and Apple's notarization. Puts it in ~/bin.");
+    expect(w.row('gh')?.details?.map(([k]) => k)).toEqual(['Release', 'Checked by', 'Goes to']);
+    await w.setup.check({ latest: true });
+    expect(w.row('herdr')?.details).toEqual([
+      ['Release', 'https://herdr.dev/latest.json'],
+      ['File', 'https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-aarch64'],
+      ['SHA-256', 'fb77c2232a05a8035421382c894392f4174e4e38a18e48af3dd0290157c3a7e2'],
+      ['Checked by', expect.stringContaining('ad-hoc signed only')],
+      ['Goes to', '~/bin/herdr']
+    ]);
+    expect(w.row('ollama')?.note).toContain('Downloads Ollama 0.40.19, 232 MB, from github.com/ollama/ollama.');
   });
 
   test('tmux\'s latest is the pin, without any lookup', async () => {
@@ -315,7 +335,7 @@ describe('updates', () => {
     const w = world();
     await w.manage('herdr', w.put('herdr', 'herdr 0.9.0'));
     await w.setup.check();
-    expect(w.row('herdr')).toMatchObject({ state: 'update', action: 'update', note: HERDR_TOO_OLD });
+    expect(w.row('herdr')).toMatchObject({ state: 'update', action: 'update', note: expect.stringMatching(new RegExp(`^${HERDR_TOO_OLD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} Downloads`)) });
   });
 
   test('setup.checkUpdates off: no lookups of the latest versions', async () => {
@@ -400,7 +420,8 @@ describe('actions', () => {
     await w.setup.cancel('herdr');
     await act; // not a failure
     expect(w.installs[0].signal.aborted).toBe(true);
-    expect(w.row('herdr')).toEqual({ id: 'herdr', state: 'missing', action: 'install' });
+    expect(w.row('herdr')).toMatchObject({ id: 'herdr', state: 'missing', action: 'install' });
+    expect(w.row('herdr')?.progress).toBeUndefined();
   });
 
   test('Ollama: Install downloads it; Open Ollama and its update open the app', async () => {
