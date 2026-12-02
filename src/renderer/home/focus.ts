@@ -4,6 +4,7 @@ import type { Ask, Session, ThreadItem } from '../../shared/types';
 import { clockStyle } from '../../shared/clock';
 import { ago, clock, esc, hhmm, home as homePath, minsSince } from '../format';
 import { renderInline, renderMarkdown, stripMarkdown } from '../markdown';
+import { shownText, withImages } from '../images';
 import { cantReply, machineOf, refresh, snapshot } from '../router';
 import { dotClass, GLOBE, where } from '../views/sidebar';
 import { todoBtn } from '../views/pins';
@@ -54,7 +55,8 @@ function msg(i: ThreadItem): string {
   if (i.kind === 'tools' || i.kind === 'receipt' || i.kind === 'gap') return `<div class="tools">${esc(i.text)}</div>`;
   if (i.kind === 'review') return '';
   const me = i.kind === 'user', key = `c-${i.id}`, long = isLong(i.text), open = home.openLong.has(key);
-  return `<div class="cm${me ? ' me' : ''}"><span class="meta">${me ? 'You' : 'Claude'} · ${hhmm(i.ts)}</span><div class="txt md${long && !open ? ' long' : ''}">${renderMarkdown(i.text)}</div>${long ? btn('long', open ? 'Show less' : 'Show all', { id: key }, 'lnk t') : ''}</div>`;
+  const body = me ? withImages(renderMarkdown(shownText(i)), i, sessionOf(i.sessionId)) : renderMarkdown(i.text);
+  return `<div class="cm${me ? ' me' : ''}"><span class="meta">${me ? 'You' : 'Claude'} · ${hhmm(i.ts)}</span><div class="txt md${long && !open ? ' long' : ''}">${body}</div>${long ? btn('long', open ? 'Show less' : 'Show all', { id: key }, 'lnk t') : ''}</div>`;
 }
 
 /** The messages before the ask, the ask, what it shows on screen, then what the agent did since. */
