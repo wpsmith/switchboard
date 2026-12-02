@@ -12,6 +12,7 @@ export type View =
   | { kind: 'all'; json?: 'settings' | 'keybindings' } // All settings (spec 5.4); `json`: that file in the JSON editor
   | { kind: 'asks' }
   | { kind: 'hook' }
+  | { kind: 'setup' } // Setup (setup spec 4)
   | { kind: 'review'; id: string }
   | { kind: 'signin'; machine: string }
   | { kind: 'claude'; path?: string; project?: string }
@@ -22,7 +23,7 @@ export type View =
 type Render = (root: HTMLElement, v: View) => void;
 
 /** The settings screens. They open in the Settings modal, over the main pane, which keeps what it showed. */
-export const SETTINGS_KINDS = ['all', 'asks', 'notif', 'appearance', 'keys', 'claude', 'hook'] as const;
+export const SETTINGS_KINDS = ['setup', 'all', 'asks', 'notif', 'appearance', 'keys', 'claude', 'hook'] as const;
 type SettingsKind = (typeof SETTINGS_KINDS)[number];
 const isSettings = (k: View['kind']): k is SettingsKind => (SETTINGS_KINDS as readonly string[]).includes(k);
 
@@ -54,7 +55,7 @@ export function guardLeave(fn: ((next: View) => boolean) | null): void {
 }
 
 /**
- * A settings screen opens the modal on it, unless `inMain`: the hook offer at launch shows in the main pane, so the
+ * A settings screen opens the modal on it, unless `inMain`: the Setup and hook offers at launch show in the main pane, so the
  * window stays usable. Any other view goes to the main pane and closes the modal. `preview`: the search sidebar's
  * preview of a session, which doesn't mark it seen (ruling R1) until endPreview(); any other move to a view opens it.
  */

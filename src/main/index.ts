@@ -332,7 +332,8 @@ function registerPanelIpc(api: CoreApi): void {
  * The real Core, or a FakeCore from SWITCHBOARD_FAKE for e2e tests. `started` settles when Core's start
  * (the first-launch import, then the first poll) is done; the window needn't wait for it (Ruling 33).
  */
-async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afterWindow?: () => void }> {
+/** `setup`: a Setup is behind it (FakeCore's stands in), so first run may open on it. */
+async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afterWindow?: () => void; setup: boolean }> {
   const fake = fakeFixture(process.env, app.isPackaged); // the only branch that opens the inbox:__* test channels
   if (fake) {
     // The fake only edits a settings.json the test made; without one, nothing needs replacing.
@@ -346,7 +347,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     });
     const closeCli = wireCommands(f);
     stop = async () => closeCli();
-    return { api: f.api, started: Promise.resolve() };
+    return { api: f.api, started: Promise.resolve(), setup: true };
   }
   updater = startUpdater();
   const slug = updater ? repoSlug(packageJson().repository) : null; // the repo ghAuth checks gh can see
@@ -461,7 +462,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     await core.stop();
     await hooks.close();
   };
-  return { api: core.api, started: core.start(), afterWindow: () => void core.ensureCli() };
+  return { api: core.api, started: core.start(), afterWindow: () => void core.ensureCli(), setup: !!setup };
 }
 
 /**
@@ -563,7 +564,7 @@ if (!app.requestSingleInstanceLock()) {
       // Opened from the Dock, the app gets launchd's minimal PATH, without tmux, claude, herdr, aws or lavish-axi.
       // Only the installed app: dev runs start from a shell, and test runs put their stubs first on PATH.
       if (app.isPackaged) process.env.PATH = mergePath(await loginPath(), process.env.PATH, app.getPath('home'));
-      const { api, started, afterWindow } = await startCore();
+      const { api, started, afterWindow, setup } = await startCore();
       started.catch(fail);
       coreApi = api;
       registerIpc(api);
@@ -574,7 +575,8 @@ if (!app.requestSingleInstanceLock()) {
       await startAppearance(api, () => mainWindow); // before the window, so it opens in the palette (spec 5.4)
       api.onSnapshot((s) => panels.sync(new Set(s.asks.filter((a) => a.state === 'open').map((a) => a.id))));
       startTray(api);
-      showWindow((await offerSetup(api)) ? 'setup' : undefined);
+      // A test run's real Core has no Setup (acceptance): no screen of empty rows to open on.
+      showWindow(setup && (await offerSetup(api)) ? 'setup' : undefined);
       afterWindow?.(); // the command's install check starts login shells: not before the window is up
     })
     .catch(fail);

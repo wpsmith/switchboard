@@ -64,7 +64,7 @@ export function claudeFixture(o: { managed?: boolean; noUser?: boolean } = {}): 
   snap.todos = [];
   snap.reviews = [];
   snap.threads = Object.fromEntries(snap.sessions.map((s) => [s.id, []]));
-  snap.settings = { ...snap.settings, hooksOffered: true };
+  snap.settings = { ...snap.settings, hooksOffered: true, setupOffered: true };
   const fixture = path.join(root, 'snapshot.json');
   fs.writeFileSync(fixture, JSON.stringify(snap));
 

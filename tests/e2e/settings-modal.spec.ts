@@ -1,5 +1,5 @@
 // The Settings modal: the gear, ⌘, (keybindings.json's settings.open), File > Settings… and the sidebar's links all
-// open it; it lists every settings screen with All settings first; Esc and × close it and focus goes back. Then
+// open it on All settings; it lists every settings screen with Setup first; Esc and × close it and focus goes back. Then
 // Model settings: the providers, the ones coming soon disabled, Bedrock's key or profile, and the OpenAI-compatible
 // gateway's URL, model and key. MOCK: FakeCore stands in for the real Core (see ./app.ts); its setSecret only notes
 // that a key is saved, as Core's Snapshot does, and the key never comes back to the window.
@@ -44,15 +44,15 @@ test('the gear opens Settings on All settings, lists every screen, and Esc close
   await gear(w).click();
   await expect(modal(w)).toBeVisible();
   await expect(gear(w)).toHaveAttribute('aria-expanded', 'true');
-  await expect(screens(w)).toHaveText(['All settings', 'Model settings', 'Notifications', 'Appearance', 'Keyboard shortcuts', 'Claude settings', 'Claude Code hook']);
-  await expect(screens(w).first()).toHaveAttribute('aria-current', 'page');
-  await expect(screens(w).first()).toBeFocused();
+  await expect(screens(w)).toHaveText(['Setup', 'All settings', 'Model settings', 'Notifications', 'Appearance', 'Keyboard shortcuts', 'Claude settings', 'Claude Code hook']);
+  await expect(screens(w).nth(1)).toHaveAttribute('aria-current', 'page'); // the gear opens All settings, the second
+  await expect(screens(w).nth(1)).toBeFocused();
   await expect(title(w)).toHaveText('All settings');
   await expect(w.locator('.main .head .name')).toHaveText(home!); // the main pane stays under it
 
-  await screens(w).nth(2).click();
+  await screens(w).nth(3).click();
   await expect(title(w)).toHaveText('Notification settings');
-  await expect(screens(w).nth(2)).toHaveAttribute('aria-current', 'page');
+  await expect(screens(w).nth(3)).toHaveAttribute('aria-current', 'page');
 
   await w.keyboard.press('Escape');
   await expect(modal(w)).toBeHidden();

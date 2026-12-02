@@ -92,7 +92,7 @@ function picker(ms: ModelSetup, cfg: Settings['classifier']): string {
  * Sets `el`'s HTML only when it changed. Across a redraw it keeps the focused field (its text and caret), and what's
  * typed in a key field, which the HTML never holds.
  */
-function put(el: HTMLElement, html: string): void {
+export function put(el: HTMLElement, html: string): void {
   if (el.dataset.html === html) return;
   const f = document.activeElement as HTMLInputElement | null;
   const had = f?.name && el.contains(f) ? { name: f.name, value: f.value, at: f instanceof HTMLInputElement ? f.selectionStart : null } : null;
@@ -180,8 +180,9 @@ registerView('asks', (root) => {
 
 // --- the setup card ---
 
+// Not over Setup, and not before Setup has been offered (setup spec 3.10): Setup's Ollama rows say the same.
 const cardShown = (s: Snapshot): boolean =>
-  !!s.modelSetup && s.modelSetup.state !== 'ready' && !s.settings.classifier.setupDismissed && currentView()?.kind !== 'asks';
+  !!s.modelSetup && s.modelSetup.state !== 'ready' && !s.settings.classifier.setupDismissed && !!s.settings.setupOffered && !['asks', 'setup'].includes(currentView()?.kind ?? '');
 
 /** Called with each redraw (from the sidebar): shows, updates or hides the card. */
 export function drawSetupCard(s: Snapshot): void {

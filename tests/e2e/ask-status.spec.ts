@@ -60,7 +60,7 @@ function fixture(): string {
     'docs-91': { last: docs, since: 2, idleAt: ago(2) },
     'stretch-3f': { last: st, since: 0, idleAt: ago(10) }
   };
-  const settings = { ...DEFAULT_SETTINGS, hooksOffered: true } as Settings;
+  const settings = { ...DEFAULT_SETTINGS, hooksOffered: true, setupOffered: true } as Settings;
   const snap: Snapshot & { threads: typeof threads; now: number } = {
     version: '0.0.0-test', machines, sessions, asks: [], todos: [], reviews: [], settings, classifierStatus: 'model', configProblems: [],
     statusFacts, threads, now: NOW

@@ -2,11 +2,12 @@
 // It opens on All settings (the gear, File > Settings…, ⌘, and settings.open) or on the screen a link names. The
 // screens are ordinary views (router.ts draws them in the modal's pane); this file only owns the dialog. A native
 // modal <dialog>: the rest of the window is inert, Tab stays inside, Esc closes it, and focus goes back where it was.
-import { closeSettings, currentView, leaveSettings, mainView, navigate, registerModal, type View } from '../router';
+import { closeSettings, currentView, leaveSettings, mainView, navigate, registerModal, snapshot, type View } from '../router';
 import { execute } from '../commands';
 
-/** The list, in order: All settings first. */
+/** The list, in order: Setup first (setup spec 4); the gear still opens on All settings. */
 export const SCREENS: { kind: View['kind']; label: string }[] = [
+  { kind: 'setup', label: 'Setup' },
   { kind: 'all', label: 'All settings' },
   { kind: 'asks', label: 'Model settings' },
   { kind: 'notif', label: 'Notifications' },
@@ -17,7 +18,7 @@ export const SCREENS: { kind: View['kind']; label: string }[] = [
 ];
 
 /** settings.open's `screen` argument, by name. */
-export const SCREEN_ARG: Record<string, View['kind']> = { all: 'all', models: 'asks', notifications: 'notif', appearance: 'appearance', keys: 'keys', claude: 'claude', hook: 'hook' };
+export const SCREEN_ARG: Record<string, View['kind']> = { setup: 'setup', all: 'all', models: 'asks', notifications: 'notif', appearance: 'appearance', keys: 'keys', claude: 'claude', hook: 'hook' };
 
 let dlg: HTMLDialogElement | null = null;
 let back: HTMLElement | null = null; // what had focus before it opened
@@ -63,9 +64,19 @@ function build(): HTMLDialogElement {
   return d;
 }
 
+/** Setup's updates (setup spec 4): a dot on the gear and on Setup in the list, and the count in the gear's name. */
+function paintUpdates(): void {
+  const n = snapshot().setup?.updates ?? 0, g = gear(), nav = dlg?.querySelector<HTMLElement>('[data-screen="setup"]');
+  for (const el of [g, nav]) el?.toggleAttribute('data-updates', n > 0);
+  g?.setAttribute('aria-label', n ? `Settings, ${n} update${n === 1 ? '' : 's'} available` : 'Settings');
+  if (n) nav?.setAttribute('aria-description', 'Updates available'); // its name stays Setup
+  else nav?.removeAttribute('aria-description');
+}
+
 registerModal((v) => {
   if (!v) {
     if (dlg?.open) dlg.close();
+    paintUpdates();
     return null;
   }
   dlg ??= build();
@@ -79,6 +90,7 @@ registerModal((v) => {
     gear()?.setAttribute('aria-expanded', 'true');
     dlg.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
   }
+  paintUpdates();
   return dlg.querySelector<HTMLElement>('.spane');
 });
 

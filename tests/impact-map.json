@@ -103,6 +103,11 @@
     },
     { "files": ["src/main/setup/**"], "unit": ["tests/unit/setup/*.test.ts"], "int": ["tests/integration/setup-install.int.test.ts"] },
     {
+      "files": ["src/main/setup/**", "src/renderer/views/setup.ts"],
+      "e2e": ["tests/e2e/setup.spec.ts", "tests/e2e/settings-modal.spec.ts", "tests/e2e/hook-setup.spec.ts"]
+    },
+    { "files": ["src/renderer/views/settings-modal.ts", "src/renderer/views/ask-detection.ts", "src/renderer/views/hook-setup.ts", "src/main/hooks/**"], "e2e": ["tests/e2e/setup.spec.ts"] },
+    {
       "files": ["src/renderer/views/settings-modal.ts", "src/main/menu.ts", "src/renderer/router.ts", "src/renderer/index.html", "src/renderer/views/sidebar.ts", "src/renderer/views/palette.ts", "src/main/config/**"],
       "e2e": ["tests/e2e/settings-modal.spec.ts", "tests/e2e/palette.spec.ts", "tests/e2e/hook-setup.spec.ts", "tests/e2e/home-shell.spec.ts", "tests/e2e/new-session.spec.ts"]
     },

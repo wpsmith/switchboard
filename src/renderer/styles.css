@@ -1314,3 +1314,62 @@ dialog.askall[open] { gap: 4px; }
 .hooks .nhw { font-size: 12.5px; color: var(--ink-2); }
 .hooks .nhook .line { justify-content: space-between; margin: 0; }
 .hooks .nhook .macts { display: flex; gap: 6px; }
+
+/* Setup (setup spec 4, docs/designs/setup-checklist.html): the summary, the groups of rows, each row's mark, progress,
+   error, sign-in code and Details; and the dot on the gear and on Setup in the Settings list while updates wait. */
+.head .acts { margin: 0 0 0 auto; display: flex; gap: 6px; flex: none; }
+.head .acts .chip { white-space: nowrap; }
+.bar .gear[data-updates], .sm-side nav button[data-updates] { position: relative; }
+.bar .gear[data-updates]::after { content: ""; position: absolute; top: 3px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 1.5px var(--fill-2); }
+.sm-side nav button[data-updates]::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); margin-left: 6px; vertical-align: 1px; }
+.setupv { gap: 14px; }
+.setupv .sum { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.setupv .sum .meter { flex: 1; max-width: 220px; height: 6px; appearance: none; border: 0; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+.setupv progress::-webkit-progress-bar { background: var(--fill-2); }
+.setupv progress::-webkit-progress-value { background: var(--teal); }
+.setupv .sum .ok { color: var(--teal); font-weight: 600; }
+.setupv .sg h4 { margin: 0 0 4px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); letter-spacing: .01em; }
+.setupv .sg h4 span { font-weight: 400; }
+.setupv .chk { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.setupv .chk > li { display: grid; grid-template-columns: 22px minmax(0,1fr) auto; gap: 4px 10px; align-items: start; padding: 9px 12px; }
+.setupv .chk > li + li { border-top: 1px solid var(--line); }
+.setupv .chk > li.blocked { opacity: .62; }
+.setupv .st { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; margin-top: 1px; box-sizing: border-box; }
+.setupv .st.s-done { background: var(--teal-soft); color: var(--teal); }
+.setupv .st.s-miss { box-shadow: inset 0 0 0 1.5px var(--off-ring); }
+.setupv .st.s-busy { border: 2px solid var(--fill-2); border-top-color: var(--teal); animation: setup-spin 1s linear infinite; }
+.setupv .st.s-fail { background: var(--late-soft); color: var(--late); }
+.setupv .st.s-you { background: var(--wait-soft); color: var(--wait); }
+.setupv .st.s-wait { background: var(--fill); color: var(--ink-3); }
+.setupv .st.s-up { background: var(--teal); color: var(--on-teal); }
+.setupv .st.s-chk { background: var(--fill); }
+.setupv .st.s-chk::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--idle); }
+@keyframes setup-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .setupv .st.s-busy { animation: none; } }
+.setupv .rb { min-width: 0; display: grid; gap: 2px; }
+.setupv .rb b { font-weight: 600; font-size: 13px; }
+.setupv .why, .setupv .plan { font-size: 12px; color: var(--ink-2); }
+.setupv .plan { margin-top: 3px; }
+.setupv .plan.wide { grid-column: 2 / -1; margin: 0; }
+.setupv .plan a, .setupv .dt a { color: var(--teal); }
+.setupv .lnk { font: inherit; border: 0; background: none; padding: 0; color: var(--teal); text-decoration: underline; cursor: pointer; }
+.setupv .rend { display: flex; gap: 6px; align-items: center; justify-content: flex-end; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+.setupv .rend .ver { color: var(--ink-2); }
+.setupv .prog { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; font-size: 12px; color: var(--ink-2); }
+.setupv .prog progress { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+.setupv .steps3 { display: flex; gap: 10px; font-size: 11.5px; }
+.setupv .steps3 span { color: var(--ink-3); }
+.setupv .steps3 span.on { color: var(--ink); font-weight: 600; }
+.setupv .steps3 span.did { color: var(--teal); }
+.setupv .err { grid-column: 2 / -1; font-size: 12px; color: var(--late); background: var(--late-soft); border: 1px solid var(--late-line); border-radius: 7px; padding: 6px 9px; }
+.setupv .you-box { grid-column: 2 / -1; font-size: 12px; color: var(--ink); background: var(--wait-soft); border: 1px solid var(--wait-line); border-radius: 7px; padding: 6px 9px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.setupv .you-box .code { font: 600 14px var(--mono); letter-spacing: .08em; background: var(--field); border: 1px solid var(--field-line); border-radius: 5px; padding: 1px 8px; }
+.setupv .you-box a.chip { text-decoration: none; }
+.setupv .dt { grid-column: 2 / -1; font-size: 12px; }
+.setupv .dt summary { cursor: pointer; color: var(--teal); width: max-content; }
+.setupv .dt dl { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 3px 10px; margin: 6px 0 2px; color: var(--ink-2); }
+.setupv .dt dt { color: var(--ink-3); }
+.setupv .dt dd { margin: 0; overflow-wrap: anywhere; }
+.setupv pre.diff { grid-column: 2 / -1; margin: 4px 0 0; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 8px 10px; font: 11px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; }
+.setupv .foot { font-size: 12px; color: var(--ink-3); }
+.setupv summary:focus-visible, .setupv a:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
