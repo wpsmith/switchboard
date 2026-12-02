@@ -616,6 +616,7 @@ export class Repo {
 // A type, not an interface, so it fits the row's Record type.
 export type AppState = {
   hooksOffered?: boolean;
+  setupOffered?: boolean;
   imported?: boolean;
   classifier?: { setupDismissed?: boolean };
   /** Set once the preferences in this row were moved to settings.json. */
@@ -625,10 +626,11 @@ export type AppState = {
 
 /** The app state in `o`, leaving out what isn't set. */
 export function appState(o: DeepPartial<Settings> & { preferencesMoved?: true }): AppState {
-  const { hooksOffered, imported, preferencesMoved, homeSeenAt } = o;
+  const { hooksOffered, setupOffered, imported, preferencesMoved, homeSeenAt } = o;
   const setupDismissed = o.classifier?.setupDismissed;
   return {
     ...(hooksOffered !== undefined && { hooksOffered }),
+    ...(setupOffered !== undefined && { setupOffered }),
     ...(imported !== undefined && { imported }),
     ...(homeSeenAt !== undefined && { homeSeenAt }),
     ...(setupDismissed !== undefined && { classifier: { setupDismissed } }),

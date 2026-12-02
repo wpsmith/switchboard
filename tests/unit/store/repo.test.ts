@@ -164,7 +164,8 @@ describe('Repo', () => {
       repo.updateSettings({ notify: { reminderEveryMin: 15 }, hooksOffered: true });
       repo.updateSettings({ classifier: { provider: 'bedrock', setupDismissed: true }, imported: true });
       repo.updateSettings({ home: { view: 'home' }, homeSeenAt: 7_000 });
-      const state = { hooksOffered: true, imported: true, classifier: { setupDismissed: true }, homeSeenAt: 7_000 };
+      repo.updateSettings({ setup: { checkUpdates: false }, setupOffered: true });
+      const state = { hooksOffered: true, imported: true, classifier: { setupDismissed: true }, homeSeenAt: 7_000, setupOffered: true };
       expect(repo.settings()).toEqual(state);
       expect(repo.settingsBlob()).toEqual(state);
     } finally {

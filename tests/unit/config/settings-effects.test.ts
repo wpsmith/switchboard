@@ -64,7 +64,9 @@ const EFFECT_TESTS: Record<string, string[]> = {
   'appearance.palette': ['tests/e2e/appearance.spec.ts :: palette and mode switch live, without a reload'],
   'appearance.mode': ['tests/e2e/appearance.spec.ts :: palette and mode switch live, without a reload'],
   'appearance.markFollowsAccent': ['tests/e2e/appearance.spec.ts :: the mark follows the accent, and stays teal when switched off'],
-  'appearance.customPalettes': ['tests/unit/appearance.test.ts :: custom id in list']
+  'appearance.customPalettes': ['tests/unit/appearance.test.ts :: custom id in list'],
+  // Setup's checklist (setup plan T3) reads it before each lookup of the latest versions.
+  'setup.checkUpdates': ['tests/unit/setup/checklist.test.ts :: setup.checkUpdates off: no lookups of the latest versions']
 };
 
 test('every setting in the registry lists a test that proves its effect, and nothing else is listed', () => {

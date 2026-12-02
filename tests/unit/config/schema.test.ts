@@ -49,9 +49,9 @@ describe('settings schema', () => {
   test('ids mirror the Settings tree, and app state is not a setting', () => {
     const ids = BUILTIN_SETTINGS.map((s) => s.id);
     for (const id of ['notify.delivery.blocked', 'notify.quiet.from', 'classifier.provider', 'classifier.model', 'classifier.baseUrl',
-      'hosts', 'cli.aliases', 'cli.shortName', 'cli.allowSend', 'cli.installed', 'launchAtLogin', 'retentionDays', 'home.view', 'home.sortOrder'])
+      'hosts', 'cli.aliases', 'cli.shortName', 'cli.allowSend', 'cli.installed', 'launchAtLogin', 'retentionDays', 'home.view', 'home.sortOrder', 'setup.checkUpdates'])
       expect(ids).toContain(id);
-    for (const id of ['hooksOffered', 'imported', 'classifier.setupDismissed', 'preferencesMoved', 'homeSeenAt']) expect(ids).not.toContain(id);
+    for (const id of ['hooksOffered', 'setupOffered', 'imported', 'classifier.setupDismissed', 'preferencesMoved', 'homeSeenAt']) expect(ids).not.toContain(id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const s of BUILTIN_SETTINGS) {
       expect(s.description, s.id).toMatch(/\S/);

@@ -425,6 +425,11 @@
           }
         }
       }
+    },
+    "setup.checkUpdates": {
+      "type": "boolean",
+      "description": "Look for newer versions of tmux, herdr, gh, Ollama, its model and Claude Code. Nothing updates on its own.",
+      "default": true
     }
   },
   "additionalProperties": true

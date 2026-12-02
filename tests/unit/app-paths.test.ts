@@ -37,6 +37,7 @@ test('unset, it returns the real defaults', () => {
     backupsDir: path.join(data, 'backups'),
     schemasDir: path.join(data, 'schemas'),
     insightsDb: path.join(data, 'insights.db'),
+    cacheDir: path.join(home, 'Library/Caches/Switchboard'),
     schemaUrl: 'https://json.schemastore.org/claude-code-settings.json',
     schemaCatalogUrl: 'https://www.schemastore.org/api/json/catalog.json'
   });
@@ -77,6 +78,7 @@ test('with each override set, it returns the override', () => {
     backupsDir: '/tmp/sb/data/backups',
     schemasDir: '/tmp/sb/data/schemas',
     insightsDb: '/tmp/sb/data/insights.db',
+    cacheDir: '/tmp/sb/data/cache',
     schemaUrl: 'http://127.0.0.1:9/schema.json',
     schemaCatalogUrl: 'http://127.0.0.1:9/catalog.json'
   });
