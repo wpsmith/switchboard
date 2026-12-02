@@ -143,14 +143,18 @@ export function parseLine(line: string, at?: number): TranscriptEntry | null {
       if (typeof obj.message?.content === 'string') {
         text = obj.message.content;
       } else if (Array.isArray(content)) {
-        // Extract text from content blocks
+        // Extract text from content blocks; an image's "[Image: source: <path>]" block is its text only when it has no other
+        let source = '';
         for (const block of content) {
           if (typeof block === 'string') {
             text = block;
-          } else if (block.text && !SOURCE.test(block.text.trim())) {
+          } else if (block.text && SOURCE.test(block.text.trim())) {
+            source ||= block.text;
+          } else if (block.text) {
             text = block.text;
           }
         }
+        text ||= source;
       }
       isSystemOrigin = !typedByUser(obj, text);
       if (!isSystemOrigin) images = messageImages(content, text, at);

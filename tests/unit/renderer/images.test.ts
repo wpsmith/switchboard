@@ -2,7 +2,7 @@
 // images without one get chips after the text, and an image that can't show gets a chip that says why.
 import { describe, expect, test } from 'vitest';
 import { renderMarkdown } from '../../../src/renderer/markdown';
-import { altOf, lineWithImages, shownText, withImages } from '../../../src/renderer/images';
+import { altOf, shownText, withImages } from '../../../src/renderer/images';
 import type { ThreadImage } from '../../../src/shared/types';
 
 const S = { name: 'claymore-b8', machine: 'local' as const };
@@ -46,15 +46,6 @@ describe('withImages', () => {
 
   test('a message with no images is untouched', () => {
     expect(withImages('<p>[Image #1]</p>', { id: 'u1' }, S)).toBe('<p>[Image #1]</p>');
-  });
-});
-
-describe('lineWithImages (a one-line feed row)', () => {
-  test('escapes the text and puts the chips in line', () => {
-    const html = lineWithImages('You sent. [Image #2] <hi>', { id: 'u1', images: [{ n: 2 }, { n: 3 }] }, S);
-    expect(html).toContain('&lt;hi&gt;');
-    expect(html).toMatch(/You sent\. <button[^>]*data-img-n="2"/);
-    expect(html).toMatch(/ <span class="imgchips"><button[^>]*data-img-n="3"/);
   });
 });
 

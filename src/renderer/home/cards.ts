@@ -13,7 +13,6 @@ import { ANYWAY_SENDS, cardAge, pendingHeading, pendingRow, showsLine } from '..
 import { askText, isLong } from './body';
 import { groupFeed, openNeeds, type FeedGroups, type FeedRow } from './order';
 import { answer, handle, home, homePrefs, pending } from './state';
-import { lineWithImages, shownText } from '../images';
 
 export const I = {
   check: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -209,15 +208,12 @@ export function rowHtml(r: FeedRow): string {
     }
     case 'history': {
       const s = sessionOf(r.sessionId), q = r.ask ? `“${stripMarkdown(r.ask.question)}”` : '';
-      const said = r.item && (r.what === 'answered' || r.what === 'sent') ? shownText(r.item) : '';
-      const text = r.what === 'answered' ? (r.item ? `You answered. ${said}` : `You answered ${q}`)
-        : r.what === 'sent' ? `You sent. ${said}`
+      const text = r.what === 'answered' ? (r.item ? `You answered. ${r.item.text}` : `You answered ${q}`)
+        : r.what === 'sent' ? `You sent. ${r.item?.text ?? ''}`
         : r.what === 'gap' ? (r.item?.text ?? '')
         : `${HISTORY[r.what]}: ${q}`;
       const icon = r.what === 'gap' ? I.plug : I.check;
-      // What you sent with images: their chips in the line (thread images)
-      const line = said && r.item ? lineWithImages(text, r.item, s) : esc(text);
-      return `<div class="fr">${icon}<b>${esc(s?.name ?? r.sessionId ?? '')}</b>${s ? where(s, machineOf(s)?.label ?? s.machine) : ''}<span class="txt" title="${esc(text)}">${line}</span>${tm(r.ts)}${s ? openBtn(s.id, 'Open') : ''}</div>`;
+      return `<div class="fr">${icon}<b>${esc(s?.name ?? r.sessionId ?? '')}</b>${s ? where(s, machineOf(s)?.label ?? s.machine) : ''}<span class="txt" title="${esc(text)}">${esc(text)}</span>${tm(r.ts)}${s ? openBtn(s.id, 'Open') : ''}</div>`;
     }
   }
 }

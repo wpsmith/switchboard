@@ -31,9 +31,9 @@ export function shownText(i: Pick<ThreadItem, 'text' | 'images'>): string {
 
 /**
  * Puts the chips into a user message's rendered (escaped) HTML: each "[Image #N]" with an image numbered N becomes its
- * chip, once; the images left over go after it, in a row (`inline`: in the same line, for one-line rows).
+ * chip, once; the images left over go after it, in a row.
  */
-export function withImages(html: string, i: Pick<ThreadItem, 'id' | 'images'>, s: Pick<Session, 'name' | 'machine'> | undefined, inline = false): string {
+export function withImages(html: string, i: Pick<ThreadItem, 'id' | 'images'>, s: Pick<Session, 'name' | 'machine'> | undefined): string {
   const imgs = i.images ?? [];
   if (!imgs.length) return html;
   const used = new Set<number>();
@@ -45,9 +45,6 @@ export function withImages(html: string, i: Pick<ThreadItem, 'id' | 'images'>, s
   });
   const rest = imgs.flatMap((x, k) => (used.has(k) ? [] : [chip(i, k, x, s)])).join('');
   if (!rest) return out;
-  return inline ? `${out} <span class="imgchips">${rest}</span>` : `${out}<div class="imgchips">${rest}</div>`;
+  return `${out}<div class="imgchips">${rest}</div>`;
 }
 
-/** A one-line row's text with its chips: the text escaped, the placeholders chips. */
-export const lineWithImages = (text: string, i: Pick<ThreadItem, 'id' | 'images'>, s: Pick<Session, 'name' | 'machine'> | undefined): string =>
-  withImages(esc(text), i, s, true);
