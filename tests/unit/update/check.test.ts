@@ -110,7 +110,7 @@ describe('findRelease', () => {
 });
 
 describe('the update file for each Mac', () => {
-  // Every copy from 0.1 to 0.83 downloads `--pattern Switchboard-*-arm64.zip` and then opens zipName(version), so
+  // Every copy from 0.1 to 0.84 downloads `--pattern Switchboard-*-arm64.zip` and then opens zipName(version), so
   // the arm64 zip keeps that name and meaning for good, and no other build's zip may match that pattern.
   const OLD_PATTERN = 'Switchboard-*-arm64.zip';
 

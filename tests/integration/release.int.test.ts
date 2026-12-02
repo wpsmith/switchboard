@@ -130,7 +130,7 @@ describe('ship.sh release --dry-run', () => {
     expect(r.out).toMatch(/Pushed Switchboard 0\.1\.0 \(\w+\); its release is uploading in the background/);
   });
 
-  // Every installed copy from 0.1 to 0.83 updates from Switchboard-<version>-arm64.zip, found by the pattern
+  // Every installed copy from 0.1 to 0.84 updates from Switchboard-<version>-arm64.zip, found by the pattern
   // Switchboard-*-arm64.zip, so every release keeps that file with that name; the Intel files only join it.
   test('a release with the Intel build has the arm64 DMG and zip under their old names, then the x64 ones', () => {
     const dir = repo();
