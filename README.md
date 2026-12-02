@@ -49,8 +49,11 @@ closes it; it stops opening by itself once Claude Code and the hook are both rea
 | `switchboard` command | inside the app | | a link on your PATH (see Terminal command) |
 
 `~/.local/bin` stands for the first folder on your PATH that can take new commands. When there's none, a Command
-folder item comes first: it makes `~/.local/bin` and adds a line ending `# added by Switchboard` to `~/.zshrc`
-(`~/.bash_profile` for bash), after a backup. Downloads go to a fresh folder under `~/Library/Caches/Switchboard/setup/`,
+folder item comes first: it makes `~/.local/bin` and adds a line ending `# added by Switchboard` to the file your
+login shell reads, after a backup: `~/.zshrc` for zsh (in `$ZDOTDIR` when that's set); for bash the first of
+`~/.bash_profile`, `~/.bash_login` and `~/.profile` that exists, else a new `~/.bash_profile`; for fish its own
+`~/.config/fish/conf.d/switchboard.fish`. The shell is the one your account is set to. For any other shell it shows
+the line for you to add. It only counts as done once a new login shell has the folder on its PATH. Downloads go to a fresh folder under `~/Library/Caches/Switchboard/setup/`,
 are checked, and only then moved into place. Setup never overwrites a file it didn't put there; the item stops and
 says what's in the way.
 

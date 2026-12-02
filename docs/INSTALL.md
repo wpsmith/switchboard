@@ -61,7 +61,9 @@ Switchboard lives in the menu bar and in its own window. On the first run:
   5. **Ollama** and **Ollama model** (optional): see Asking questions below.
 
   If no folder on your PATH can take new commands, a **Command folder** item comes first. Click
-  **Add ~/.local/bin**: it adds one line to `~/.zshrc` and keeps a backup. Open a new Terminal window afterwards.
+  **Add ~/.local/bin**: it adds one line to your shell's startup file (`~/.zshrc` for zsh, `~/.bash_profile` or the
+  one you already have for bash, a file of its own for fish), shows you the line and the file first, and keeps a
+  backup. Open a new Terminal window afterwards.
   Click **Not now** to close Setup. It's always in **Settings** (Command-comma) > **Setup**.
 - **The `switchboard` command.** Switchboard adds a `switchboard` command for Terminal and tells you where it put
   it, with an **Undo** button. It never replaces a command you already have.
@@ -109,8 +111,9 @@ If you skipped step 1, remove the hook by hand: open `~/.claude/settings.json` i
 other hooks as they are.
 
 The tools Setup installed stay where it put them: `tmux`, `herdr` and `gh` in `~/.local/bin`, and `Ollama.app` in
-Applications. Delete them if you don't need them. If Setup added a line to `~/.zshrc`, it ends with
-`# added by Switchboard`; you can delete that line too.
+Applications. Delete them if you don't need them. If Setup added a line to your shell's startup file
+(`~/.zshrc`, `~/.bash_profile`, `~/.bash_login` or `~/.profile`), it ends with `# added by Switchboard`; you can
+delete that line too. For fish, delete `~/.config/fish/conf.d/switchboard.fish`.
 
 If you skipped step 2, the command is a link named `switchboard` in one of `/opt/homebrew/bin`, `~/.local/bin`
 or `~/bin`: the first one that's on your PATH and that you can write to. You can delete that link. If you gave it a short name, delete that link too.
