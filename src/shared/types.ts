@@ -227,6 +227,33 @@ export interface Settings {
 /** An API key kept with safeStorage in the data folder, never in settings.json (spec 6.4.1). */
 export type SecretName = 'bedrock' | 'gateway';
 
+/** An AWS sign-in (aws spec 3.1). Never a token: the sign-in page's URL stays in main. */
+export interface AwsSignIn {
+  profile: string;
+  state: 'running' | 'done' | 'failed';
+  /** The one-time code, when the CLI printed one. */
+  code?: string;
+  /** There's a sign-in page to open again. */
+  page?: boolean;
+  error?: string;
+  /** done: the machines that connected again, by label, and whether ask detection was reset. */
+  reconnected?: string[];
+  classifier?: boolean;
+}
+
+/** What a Sign in to AWS would do (aws spec 3.2). */
+export interface AwsPlan {
+  profile: string | null;
+  /** The AWS CLI is on PATH. */
+  cli: boolean;
+  /** The profile is in `aws configure list-profiles`. */
+  exists: boolean;
+  /** Its SSO session (or start URL), when it has one. */
+  session: string | null;
+  /** The other signed-out machines (labels), and 'ask detection', on the same session or profile. */
+  covers: string[];
+}
+
 /** A saved Bedrock API key wins; then the AWS profile, from Claude Code's settings.json env or Settings; else neither. */
 export type BedrockAuth = { using: 'key' } | { using: 'profile'; profile: string; fromClaude: boolean; /** aws spec 3.4 */ expired?: boolean } | { using: 'none' };
 
@@ -244,6 +271,8 @@ export interface Snapshot {
   secrets?: Record<SecretName, boolean>;
   /** How Bedrock signs in, while it's the provider. */
   bedrockAuth?: BedrockAuth;
+  /** The last AWS sign-in (aws spec 3.1), from its start until the next one. */
+  awsSignIn?: AwsSignIn;
   /** The model that last answered, e.g. `anthropic.claude-haiku-4-5` after a fallback from 5.5 (spec 6.4.1); absent before any answer. */
   classifierModel?: string;
   /** First-launch import progress in transcript files; absent when no import is running. */

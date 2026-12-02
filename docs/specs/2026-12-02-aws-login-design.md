@@ -57,7 +57,7 @@ export interface AwsSignIn {
 
 - `signIn(machine, mode: 'run' | 'copy' | 'setup')`. `run` signs in with the machine's profile (3.3). `copy`
   stays as it is. `setup` opens the user's terminal app running `aws configure sso --profile <p>`. A machine
-  without `awsProfile` rejects "This machine doesn't name an AWS profile.".
+  without `awsProfile` uses `default`, as its ProxyCommand does.
 - `bedrockSignIn(mode: 'run' | 'setup')` does the same for Bedrock's profile (`bedrockAuth`). There's nothing to
   do with a key or with no profile: it rejects.
 - `signInPage(what: 'open' | 'cancel')`. `open` opens the last sign-in's page in the browser (`shell.openExternal`

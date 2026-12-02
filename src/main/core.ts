@@ -6,6 +6,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { dirname, join } from 'node:path';
 import type {
   Ask,
+  AwsPlan,
+  AwsSignIn,
   AskKind,
   CommandRunner,
   HookMessage,
@@ -53,6 +55,7 @@ import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
 import { finalSlug } from './exec/quote';
 import type { HookSetup } from './hooks/install-flow';
 import { MachineMonitor, signInCommand } from './machines/machine';
+import { checkProfile, profiles as awsProfiles, ssoLogin, ssoSession } from './aws/cli';
 import { SshRunner } from './exec/ssh';
 import { pageTitle, Reviews } from './lavish/reviews';
 import { openTunnel } from './machines/tunnel';
@@ -83,7 +86,7 @@ export interface CoreDeps {
   sender: Sender;
   detector: AskDetector;
   /** `warm`: loads a local model in the background (asks/classifier.ts); once per setup, so it's called freely. */
-  classifier: { status(): Snapshot['classifierStatus']; model?(): string | null; auth?(): Snapshot['bedrockAuth']; warm?(): void };
+  classifier: { status(): Snapshot['classifierStatus']; model?(): string | null; auth?(): Snapshot['bedrockAuth']; warm?(): void; reset?(): void };
   /** API keys (spec 6.4.1), kept with safeStorage; main passes them, tests may leave them out (none can be saved). */
   secrets?: Pick<Secrets, 'set' | 'clear' | 'list'>;
   /** The provider in force while settings.json names none (spec 6.4.1), and why; tests may leave it out. */
@@ -106,6 +109,10 @@ export interface CoreDeps {
   connect?: (host: MachineId) => CommandRunner;
   /** Puts text on the clipboard: signIn(machine, 'copy'). */
   copy?: (text: string) => void;
+  /** `aws sso login` (aws spec 2); tests pass a fake, so the real CLI never runs. */
+  ssoLogin?: typeof ssoLogin;
+  /** Opens a URL in the browser (the sign-in page again); left out, nothing opens. */
+  openUrl?: (url: string) => void;
   /** The app's version for the title bar; tests may leave it out. */
   version?: string;
   /** The packaged app's updater (spec 6.12); absent in dev runs and tests, which never check. */
@@ -236,6 +243,10 @@ export class Core {
   private dirty = false;
   private importing: Snapshot['importing'];
   private modelCheck: Promise<void> = Promise.resolve();
+  /** The AWS sign-in running (aws spec 3.3), its page (never in a Snapshot), and the last one's state. */
+  private aws: { profile: string; run: Promise<void>; ac: AbortController } | null = null;
+  private awsPage: string | undefined;
+  private awsState: AwsSignIn | undefined;
   private launched = new Map<string, { machine: MachineId; name: string; until: number }>(); // recently launched sessions for auto-open
   private told = new Map<MachineId, Set<MachineState>>(); // the problems notified in each machine's current outage
   private kicks = new Map<MachineId, () => Promise<void>>(); // runs a remote machine's loop now
@@ -390,6 +401,18 @@ export class Core {
         return url;
       },
       signIn: (machine, mode) => this.signIn(machine, mode),
+      bedrockSignIn: async (mode) => {
+        const p = this.bedrockProfile();
+        if (!p) throw new Error("Bedrock doesn't sign in with an AWS profile.");
+        if (mode === 'setup') return this.awsSetup(p);
+        if (mode !== 'run') throw new Error(`Unknown sign-in mode ${String(mode)}`);
+        return this.awsSignIn(p);
+      },
+      signInPage: async (what) => {
+        if (what === 'cancel') this.aws?.ac.abort();
+        else if (what === 'open' && this.awsPage) this.deps.openUrl?.(this.awsPage);
+      },
+      awsPlan: (target) => this.awsPlan(target),
       checkForUpdates: async () => deps.updates?.check(),
       installUpdate: async (when) => {
         if (when === 'now' || when === 'quit' || when === 'later') deps.updates?.install(when);
@@ -660,6 +683,7 @@ export class Core {
       classifierStatus: this.modelReady() ? 'model' : 'rules-only',
       ...(classifierModel && { classifierModel }),
       ...(bedrockAuth && { bedrockAuth }),
+      ...(this.awsState && { awsSignIn: this.awsState }),
       ...(auto && { classifierAuto: auto.why }),
       ...(this.deps.secrets && { secrets: this.deps.secrets.list() }),
       ...(modelSetup && { modelSetup }),
@@ -875,17 +899,100 @@ export class Core {
   }
 
   /** Only ever from the confirmation (spec 6.8). 'run' runs on this Mac, where the browser sign-in opens. */
-  private async signIn(machine: MachineId, mode: 'run' | 'copy'): Promise<void> {
+  private async signIn(machine: MachineId, mode: 'run' | 'copy' | 'setup'): Promise<void> {
     const m = this.machines.get(machine);
-    const cmd = signInCommand(m?.awsProfile);
+    if (!m) throw new Error(`There's no machine ${String(machine)}.`);
     if (mode === 'copy') {
       if (!this.deps.copy) throw new Error('No clipboard');
-      return this.deps.copy(cmd);
+      return this.deps.copy(signInCommand(m.awsProfile));
     }
+    const profile = m.awsProfile ?? 'default'; // a ProxyCommand without --profile uses the default one
+    if (mode === 'setup') return this.awsSetup(profile);
     if (mode !== 'run') throw new Error(`Unknown sign-in mode ${String(mode)}`);
-    const r = await this.deps.runners.get('local')?.run(cmd.split(' '), { timeoutMs: SIGNIN_MS });
-    if (r && r.code !== 0) throw new Error(`${cmd} failed: ${r.stderr.trim() || `exit ${r.code}`}`);
-    await this.checkMachine(machine);
+    return this.awsSignIn(profile);
+  }
+
+  private bedrockProfile(): string | null {
+    const a = this.deps.classifier.auth?.();
+    return a?.using === 'profile' ? a.profile : null;
+  }
+
+  /** `aws configure sso --profile <p>` in a window of the user's terminal app: it asks its own questions (aws spec 3.2). */
+  private async awsSetup(profile: string): Promise<void> {
+    const app = pickApp(this.settings().terminal.app, this.deps.appInstalled ?? appInstalled);
+    const r = await this.deps.runners.get('local')?.run(openWindowCommand(app, ['aws', 'configure', 'sso', '--profile', checkProfile(profile)]), { timeoutMs: CHECK_MS });
+    if (r && r.code !== 0) throw new Error(r.stderr.trim() || `Opening ${app} failed.`);
+  }
+
+  /**
+   * aws spec 3.3: one sign-in at a time. Afterwards every signed-out machine is checked, whatever its profile, so one
+   * sign-in fixes all that share the SSO session; an expired Bedrock starts afresh.
+   */
+  private async awsSignIn(profile: string): Promise<void> {
+    checkProfile(profile);
+    if (this.aws) {
+      if (this.aws.profile === profile) return this.aws.run;
+      throw new Error('Another AWS sign-in is running.');
+    }
+    const ac = new AbortController();
+    const set = (s: AwsSignIn) => {
+      this.awsState = s;
+      this.changed();
+    };
+    this.awsPage = undefined;
+    set({ profile, state: 'running' });
+    const run = (async () => {
+      try {
+        await (this.deps.ssoLogin ?? ssoLogin)(profile, {
+          signal: ac.signal,
+          timeoutMs: SIGNIN_MS,
+          onOutput: ({ code, url }) => {
+            this.awsPage = url;
+            set({ profile, state: 'running', ...(code && { code }), ...(url && { page: true }) });
+          }
+        });
+      } catch (e) {
+        set({ profile, state: 'failed', error: e instanceof Error ? e.message : String(e) });
+        throw e;
+      }
+      const out = [...this.machines.values()].filter((m) => m.state === 'signed-out');
+      const states = await Promise.all(out.map((m) => this.checkMachine(m.id).catch(() => 'unreachable')));
+      const auth = this.deps.classifier.auth?.(), classifier = auth?.using === 'profile' && !!auth.expired;
+      if (classifier) this.deps.classifier.reset?.();
+      set({ profile, state: 'done', reconnected: out.filter((_, i) => states[i] === 'connected').map((m) => m.label), classifier });
+    })();
+    this.aws = { profile, run, ac };
+    try {
+      await run;
+    } finally {
+      this.aws = null;
+      this.awsPage = undefined;
+    }
+  }
+
+  /** The classifier found Bedrock's AWS sign-in expired; it says so once per outage (aws spec 3.4). */
+  bedrockSignInNeeded(profile: string): void {
+    this.notify({ event: 'machine', sessionId: null, askId: null, title: 'Ask detection', body: `AWS sign-in for profile ${profile} expired. Asks are found by rules only until you sign in.`, options: [] });
+    this.changed();
+  }
+
+  /** aws spec 3.2: names only, from the CLI; nothing under ~/.aws is read here. */
+  private async awsPlan(target: { machine: MachineId } | { bedrock: true }): Promise<AwsPlan> {
+    const own = 'machine' in target ? this.machines.get(target.machine) : undefined;
+    const profile = own ? (own.awsProfile ?? 'default') : this.bedrockProfile();
+    const local = this.deps.runners.get('local');
+    const none: AwsPlan = { profile, cli: false, exists: false, session: null, covers: [] };
+    if (!profile || !local) return none;
+    const list = await awsProfiles(local);
+    if (!list) return none;
+    if (!list.includes(profile)) return { ...none, cli: true };
+    const session = await ssoSession(local, profile).catch(() => null);
+    const same = async (p: string) => p === profile || (session !== null && list.includes(p) && (await ssoSession(local, p).catch(() => null)) === session);
+    const covers: string[] = [];
+    for (const m of this.machines.values()) if (m.id !== own?.id && m.state === 'signed-out' && (await same(m.awsProfile ?? 'default'))) covers.push(m.label);
+    const auth = this.deps.classifier.auth?.();
+    if (own && auth?.using === 'profile' && auth.expired && (await same(auth.profile))) covers.push('ask detection');
+    return { profile, cli: true, exists: true, session, covers };
   }
 
   /**

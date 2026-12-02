@@ -377,7 +377,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     encrypt: (v) => safeStorage.encryptString(v),
     decrypt: (b) => safeStorage.decryptString(b)
   });
-  const classifier = createClassifier(cfg, { secrets });
+  const classifier = createClassifier(cfg, { secrets, onSignInNeeded: (p) => core.bedrockSignInNeeded(p) });
   const local = new LocalRunner({ tmuxPrefix: paths.tmuxArgs });
   const runners = new Map<MachineId, CommandRunner>([['local', local]]);
   const models: LocalModels = new LocalModels({ cfg, probeAlways: () => !testOff && !settings.get().classifier.provider, save: (model) => settings.update({ classifier: { model } }), run: (argv) => local.run(argv) });
@@ -438,6 +438,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     hosts,
     connect,
     copy: (text) => clipboard.writeText(text),
+    openUrl: (url) => void (isWeb(url) && shell.openExternal(url)),
     menu: { window: () => mainWindow, build: (t) => Menu.buildFromTemplate(t) }, // the sidebar's right-click (ask-for-status 5.5)
     updates: updater ?? undefined,
     models,

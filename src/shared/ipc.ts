@@ -1,6 +1,7 @@
 // IPC contract for Switchboard
 
 import type {
+  AwsPlan,
   Snapshot,
   ThreadItem,
   SendResult,
@@ -73,7 +74,14 @@ export interface InboxApi {
   relaunchForReview(reviewId: string): Promise<SendResult>;
   endReview(reviewId: string): Promise<void>;
   reviewUrl(reviewId: string): Promise<string>;
-  signIn(machine: MachineId, mode: 'run' | 'copy'): Promise<void>;
+  /** aws spec 3.2: 'run' signs in with the machine's AWS profile, 'copy' copies the command, 'setup' opens aws configure sso. */
+  signIn(machine: MachineId, mode: 'run' | 'copy' | 'setup'): Promise<void>;
+  /** The same for Bedrock's AWS profile. */
+  bedrockSignIn(mode: 'run' | 'setup'): Promise<void>;
+  /** Opens the running sign-in's page again, or cancels it. */
+  signInPage(what: 'open' | 'cancel'): Promise<void>;
+  /** The CLI, the profile, its SSO session and what else a sign-in covers; names only (aws spec 3.2). */
+  awsPlan(target: { machine: MachineId } | { bedrock: true }): Promise<AwsPlan>;
   /** Probes the machine now ("I've signed in", "Try again"); connected closes its machine ask (spec 6.8). */
   checkMachine(machine: MachineId): Promise<MachineState>;
   focusTerminal(sessionId: string): Promise<void>;
@@ -165,6 +173,8 @@ export interface NavigateTo {
   askId?: string;
   tab?: string;
   signin?: MachineId;
+  /** A screen by its view kind: 'asks' is Model settings (a Bedrock sign-in notification). */
+  view?: 'asks';
 }
 
 /** What Core serves; main sends onNavigate, onRunCommand and setDockIcon itself (see ipc-handlers and appearance.ts). */
@@ -205,6 +215,9 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   endReview: 'inbox:endReview',
   reviewUrl: 'inbox:reviewUrl',
   signIn: 'inbox:signIn',
+  bedrockSignIn: 'inbox:bedrockSignIn',
+  signInPage: 'inbox:signInPage',
+  awsPlan: 'inbox:awsPlan',
   checkMachine: 'inbox:checkMachine',
   focusTerminal: 'inbox:focusTerminal',
   setViewing: 'inbox:setViewing',
