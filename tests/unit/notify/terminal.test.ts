@@ -1,32 +1,16 @@
 // Show in terminal's new window (spec 6.9): the command lines it types and the AppleScript that types them.
-// Nothing here runs osascript or opens a window; the hostile-name tests run the generated line through /bin/sh
-// with printf in place of the command, to prove each word comes back exactly as given and nothing executes.
-import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { describe, expect, test, vi } from 'vitest';
+// Nothing here runs a process: osascript, a window, or the shell. Running the hostile lines through /bin/sh is
+// tests/integration/terminal-words.int.test.ts.
+import { describe, expect, test } from 'vitest';
 import { LocalRunner } from '../../../src/main/exec/runner';
 import { SshRunner } from '../../../src/main/exec/ssh';
 import { shellLine } from '../../../src/main/exec/quote';
 import { herdrAttachArgv, openWindowCommand, pickApp, tmuxAttachArgv } from '../../../src/main/notify/terminal';
 
-// Each hostile test spawns sh; on a busy Mac one spawn can take seconds.
-vi.setConfig({ testTimeout: 60_000 });
 
 const HOSTILE = `it's; $(touch PWN1) \`touch PWN2\` "q" \\ & | > PWN3 \n touch PWN4`;
 const local = new LocalRunner({ tmuxPrefix: ['-L', 'sock'] });
 const remote = (host: string) => new SshRunner({ host, controlDir: '/tmp/sb-501/ssh' });
-
-/** The words /bin/sh reads from the line: the command word swapped for printf, run in an empty folder. */
-function words(line: string): { words: string[]; files: string[] } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-term-'));
-  const cmd = line.slice(0, line.indexOf(' '));
-  const out = execFileSync('/bin/sh', ['-c', `printf '%s\\0' ${line.slice(cmd.length + 1)}`], { cwd: dir, encoding: 'utf8' });
-  const files = fs.readdirSync(dir);
-  fs.rmSync(dir, { recursive: true });
-  return { words: [cmd, ...out.split('\0').slice(0, -1)], files };
-}
 
 describe('command lines', () => {
   test('local tmux: the app socket prefix, attach to the exact session, then its window and pane', () => {
@@ -56,28 +40,19 @@ describe('command lines', () => {
 });
 
 describe('hostile names never execute', () => {
-  test('a hostile tmux session name and pane id: the exact line, and sh reads them back as single words', () => {
+  // The exact lines; tests/integration/terminal-words.int.test.ts runs them through /bin/sh to prove each word comes
+  // back as given and nothing executes.
+  test('a hostile tmux session name and pane id: the exact line', () => {
     const argv = local.terminalArgv(tmuxAttachArgv(HOSTILE, `%1'$(touch PWN5)`));
-    const line = shellLine(argv);
-    expect(line).toBe(
+    expect(shellLine(argv)).toBe(
       "tmux '-L' 'sock' 'attach-session' '-t' '=it'\\''s; $(touch PWN1) `touch PWN2` \"q\" \\ & | > PWN3 \n touch PWN4' ';' " +
         "'select-window' '-t' '%1'\\''$(touch PWN5)' ';' 'select-pane' '-t' '%1'\\''$(touch PWN5)'"
     );
-    expect(words(line)).toEqual({ words: argv, files: [] });
   });
 
-  test('a hostile host and session over ssh: the local shell gets the ssh argv back, the remote shell the tmux argv', () => {
+  test('a hostile host and session over ssh: ssh gets the host, then the remote line as one argument', () => {
     const host = `dev$(touch PWN6)'box`;
-    const argv = remote(host).terminalArgv(tmuxAttachArgv(HOSTILE, '%1'));
-    expect(argv.slice(-2)).toEqual([host, shellLine(tmuxAttachArgv(HOSTILE, '%1'))]);
-    const local = words(shellLine(argv));
-    expect(local).toEqual({ words: argv, files: [] });
-    expect(words(local.words.at(-1)!)).toEqual({ words: tmuxAttachArgv(HOSTILE, '%1'), files: [] });
-  });
-
-  test('a hostile herdr pane', () => {
-    const argv = herdrAttachArgv(HOSTILE);
-    expect(words(shellLine(argv))).toEqual({ words: argv, files: [] });
+    expect(remote(host).terminalArgv(tmuxAttachArgv(HOSTILE, '%1')).slice(-2)).toEqual([host, shellLine(tmuxAttachArgv(HOSTILE, '%1'))]);
   });
 });
 

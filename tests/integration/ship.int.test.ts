@@ -8,9 +8,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// Every test runs git and bash several times over (a throwaway repo, then the script); on a busy Mac that takes
-// well over vitest's 5 s default.
-vi.setConfig({ testTimeout: 60_000 });
+// An integration test, not a unit one: every test forks git and bash dozens of times (a throwaway repo, then the
+// script), and on a Mac at load 100-400 one fork can take seconds, so a test's run time is that many forks' worth and
+// nothing else: nothing here waits on a clock. It ran in the unit step, with no retry and every other unit file beside
+// it, and hit 60 s there. Here files run one at a time, a failure gets one retry, and the limit only catches a hang.
+vi.setConfig({ testTimeout: 300_000 });
 
 const SCRIPT = path.resolve(__dirname, '../../scripts/ship.sh');
 const dirs: string[] = [];
