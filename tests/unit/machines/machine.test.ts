@@ -44,6 +44,25 @@ describe('MachineMonitor', () => {
     expect(monitor.state).toBe('unreachable');
   });
 
+  // remote.int on a loaded Mac: the first probe of a host whose sign-in expired timed out (no stderr), which read as
+  // unreachable, and the next read signed-out: two notifications for one cause.
+  test("a first probe that fails unnamed stays connecting; the next decides, and a second unnamed one is unreachable", async () => {
+    const runner = new FakeRunner();
+    const changes: string[] = [];
+    const expired = new MachineMonitor('test-host', runner, { now: () => 1000, backoffMs: [5000] });
+    expired.onChange(() => changes.push(expired.state));
+    runner.result = { code: 124, stdout: '', stderr: '' }; // our own 15 s timeout
+    expect(await expired.probe()).toBe('connecting');
+    runner.result = { code: 255, stdout: '', stderr: 'ExpiredToken: your session has expired' };
+    expect(await expired.probe()).toBe('signed-out');
+    expect(changes).toEqual(['signed-out']);
+
+    const down = new MachineMonitor('test-host', runner, { now: () => 1000, backoffMs: [5000] });
+    runner.result = { code: 124, stdout: '', stderr: '' };
+    expect(await down.probe()).toBe('connecting');
+    expect(await down.probe()).toBe('unreachable');
+  });
+
   test('success goes to connected', async () => {
     const runner = new FakeRunner();
     runner.result = { code: 0, stdout: '', stderr: '' };
