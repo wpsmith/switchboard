@@ -103,6 +103,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .item .top { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .where { display: inline-flex; flex: none; color: var(--ink-3); }
 .where.remote { color: var(--folder); }
+.cloud { display: inline-flex; flex: none; vertical-align: -2px; margin-left: 4px; color: var(--ink-3); }
 .item .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item .name.dim { font-weight: 500; }
 .item .end { margin-left: auto; display: flex; gap: 6px; align-items: center; }

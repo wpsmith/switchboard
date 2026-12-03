@@ -56,7 +56,7 @@ export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>;
   const machines: Machine[] = [
     { id: 'local', label: 'This Mac', state: 'connected', since: ago(600), enabled: true },
     { id: 'build-box', label: 'build-box', state: 'connected', since: ago(600), enabled: true },
-    { id: 'gpu-box', label: 'gpu-box', state: 'signed-out', since: ago(50), enabled: true, awsProfile: 'dev', awsRegion: 'eu-west-1' }
+    { id: 'gpu-box', label: 'gpu-box', state: 'signed-out', since: ago(50), enabled: true, cloud: 'aws', awsProfile: 'dev', awsRegion: 'eu-west-1' }
   ];
   const busy = new Set<Name>(['api-7a', 'docs-91', 'eval-12', 'old-3d']);
   const threads: Record<string, ThreadItem[]> = Object.fromEntries(NAMES.map((n) => [n, []]));

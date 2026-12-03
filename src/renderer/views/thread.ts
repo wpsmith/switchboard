@@ -14,6 +14,7 @@ import { headTrash, removed } from './trash';
 import { execute } from '../commands';
 import { GEAR } from './claude-settings';
 import { askIcon, pinnedCard, UPD } from './status';
+import { cloudMark } from './sidebar';
 import { syncTip, tipId } from '../home/tip';
 import { cards, clearFind, findBar, findKey, findState, markCurrent, markThread, txCard } from '../search/find';
 
@@ -68,9 +69,9 @@ const gear = (s: Session): string =>
 
 function via(s: Session): string {
   const M = machineOf(s);
-  if (!online(s)) return `<span class="via off">${esc(M?.label ?? s.machine)} is ${M ? STATE_WORD[M.state] : 'unknown'}</span>`;
+  if (!online(s)) return `<span class="via off">${esc(M?.label ?? s.machine)} is ${M ? STATE_WORD[M.state] : 'unknown'}${cloudMark(M)}</span>`;
   if (s.target.kind === 'none') return `<span class="via off">Not in tmux or herdr</span>`;
-  const remote = s.machine !== 'local' ? ', over SSH' : '';
+  const remote = s.machine !== 'local' ? `, over SSH to ${esc(M?.label ?? s.machine)}${cloudMark(M)}` : '';
   return `<span class="via">Replies go to ${s.target.kind} pane ${esc(s.target.label)}${remote}</span>`;
 }
 

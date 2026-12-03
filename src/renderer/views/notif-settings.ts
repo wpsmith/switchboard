@@ -3,6 +3,7 @@
 // notify.sh panels switch (the app replaces notify.sh outright, spec 6.9), and "Send a test notification".
 import type { Delivery, DeepPartial, NotifyEvent, Settings } from '../../shared/types';
 import { esc } from '../format';
+import { cloudMark } from './sidebar';
 import { registerView, snapshot } from '../router';
 
 const TYPES: { id: NotifyEvent; label: string; hint: string }[] = [
@@ -53,7 +54,7 @@ registerView('notif', (root) => {
       }</div>
       <div><h4>Machines</h4>${
         hosts.length
-          ? hosts.map((m) => `<label class="line"><input type="checkbox" data-host="${esc(m.id)}" ${m.enabled ? 'checked' : ''}> ${esc(m.label)}</label>`).join('')
+          ? hosts.map((m) => `<label class="line"><input type="checkbox" data-host="${esc(m.id)}" ${m.enabled ? 'checked' : ''}> ${esc(m.label)}${cloudMark(m)}</label>`).join('')
           : `<div class="line" style="color:var(--ink-3)">No hosts in your ~/.ssh/config.</div>`
       }<span class="hint">Hosts from your ~/.ssh/config, leaving out git hosts. The app doesn't connect to one that's off.</span></div>
     </div>`;

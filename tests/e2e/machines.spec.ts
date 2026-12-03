@@ -10,7 +10,8 @@ import type { Ask, Machine, MachineState, Session } from '../../src/shared/types
 
 const BASE = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
 const T = BASE.machines[0].since as number;
-const machine = (id: string, state: MachineState, enabled = true, awsProfile?: string): Machine => ({ id, label: id, state, since: Date.now() - 35 * 60_000, enabled, awsProfile });
+const machine = (id: string, state: MachineState, enabled = true, awsProfile?: string): Machine =>
+  ({ id, label: id, state, since: Date.now() - 35 * 60_000, enabled, awsProfile, ...(awsProfile && { cloud: 'aws' as const }) });
 const session = (n: number, m: string, name: string): Session => ({
   ...BASE.sessions[0], id: `r${n}`, machine: m, name, cwd: `/home/dev/${name}`, transcriptPath: `/home/dev/.claude/projects/x/r${n}.jsonl`,
   target: { kind: 'tmux', machine: m, pane: `%${n}`, label: `${name}:0` }, lastActivity: T
@@ -160,6 +161,24 @@ test('Settings list every host with an on/off switch', async () => {
   await expect(ftp).toBeChecked();
   await f.window.getByRole('checkbox', { name: 'cutlass' }).uncheck();
   await expect.poll(calls).toContainEqual({ method: 'updateSettings', args: [{ hosts: { cutlass: false } }] });
+});
+
+test('a machine whose SSH goes through AWS has a cloud by its name, naming its profile and region; a plain one has none', async () => {
+  await launch({}, [], [{ ...machine('dev-box', 'connected'), problem: 'claude: command not found' }, { ...machine('ec2-box', 'connected', false), cloud: 'aws', awsProfile: 'stretch', awsRegion: 'us-east-1' }]);
+  const cloud = group('cutlass').getByRole('img', { name: 'AWS · profile dev-profile' });
+  await expect(cloud).toBeVisible();
+  await expect(cloud).toHaveAttribute('title', 'AWS · profile dev-profile');
+  await expect(group('dev-box').locator('.cloud')).toHaveCount(0);
+  await expect(group('This Mac').locator('.cloud')).toHaveCount(0);
+  // The thread header names the machine its replies go to.
+  await f.window.locator('.side .item', { hasText: 'cutlass-api' }).last().click();
+  await expect(f.window.locator('.head .via')).toHaveText('Replies go to tmux pane cutlass-api:0, over SSH to cutlass');
+  await expect(f.window.locator('.head .via .cloud')).toHaveAttribute('title', 'AWS · profile dev-profile');
+  // Settings > Notifications > Machines: hosts that are off keep theirs.
+  await openSettings(f.window, 'Notifications');
+  const row = (host: string) => f.window.locator('label.line', { has: f.window.locator(`[data-host="${host}"]`) });
+  await expect(row('ec2-box').getByRole('img', { name: 'AWS · profile stretch · us-east-1' })).toHaveAttribute('title', 'AWS · profile stretch · us-east-1');
+  await expect(row('ftp.example.com').locator('.cloud')).toHaveCount(0);
 });
 
 test('Open on a machine-problem panel opens Sign in to AWS for that machine (spec 6.8)', async () => {

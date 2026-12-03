@@ -58,6 +58,7 @@ import type { HookSetup } from './hooks/install-flow';
 import { MachineMonitor, signInCommand } from './machines/machine';
 import { checkProfile, profiles as awsProfiles, ssoLogin, ssoSession } from './aws/cli';
 import { SshRunner } from './exec/ssh';
+import type { SshHost } from './machines/sshconfig';
 import { pageTitle, Reviews } from './lavish/reviews';
 import { openTunnel } from './machines/tunnel';
 import { composeMessage, copyToRemote, saveAttachments } from './send/attachments';
@@ -107,7 +108,7 @@ export interface CoreDeps {
   /** A review page's <title>, locally or through its tunnel (default: fetched); tests pass a fake so no real Lavish server is read. */
   pageTitle?: (url: string) => Promise<string | null>;
   /** Every remote host from ~/.ssh/config and whether it's on when Settings don't say (spec 6.8); `connect` makes its runner. */
-  hosts?: { host: MachineId; defaultEnabled: boolean; awsProfile?: string; awsRegion?: string }[];
+  hosts?: SshHost[];
   connect?: (host: MachineId) => CommandRunner;
   /** Puts text on the clipboard: signIn(machine, 'copy'). */
   copy?: (text: string) => void;
@@ -550,15 +551,13 @@ export class Core {
     const { repo, now } = this.deps;
     for (const [id, runner] of runners) {
       const mon = this.monitor(id);
-      const hostData = this.deps.hosts?.find((h) => h.host === id);
       this.setMachine({
         id,
         label: id === 'local' ? 'This Mac' : id,
         state: mon?.state ?? 'connected',
         since: mon?.since ?? now(),
         enabled: true,
-        awsProfile: hostData?.awsProfile,
-        awsRegion: hostData?.awsRegion
+        ...this.hostCloud(id)
       });
       this.registries.set(
         id,
@@ -889,8 +888,14 @@ export class Core {
     this.reviews.delete(id);
     this.deps.runners.delete(id);
     this.closeMachineAsk(id);
-    this.setMachine({ id, label: id, state: 'unreachable', since: this.deps.now(), enabled: false });
+    this.setMachine({ id, label: id, state: 'unreachable', since: this.deps.now(), enabled: false, ...this.hostCloud(id) });
     this.statusWatch.machine(id, this.sessionsOn(id), 'unreachable', this.deps.now()); // not watched while it's off
+  }
+
+  /** What ~/.ssh/config says about a host's cloud: its provider, AWS profile and region. */
+  private hostCloud(id: MachineId): Pick<Machine, 'cloud' | 'awsProfile' | 'awsRegion'> {
+    const h = this.deps.hosts?.find((x) => x.host === id);
+    return { cloud: h?.cloud, awsProfile: h?.awsProfile, awsRegion: h?.awsRegion };
   }
 
   private sessionsOn(machine: MachineId): string[] {

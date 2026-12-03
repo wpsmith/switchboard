@@ -10,10 +10,10 @@ describe('parseSshConfig', () => {
     const result = parseSshConfig(fixtureText);
 
     // Should include these hosts with defaultEnabled: true
-    expect(result).toContainEqual({ host: 'cutlass', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-west-2' });
-    expect(result).toContainEqual({ host: 'claymore', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-west-2' });
-    expect(result).toContainEqual({ host: 'stretch-dev', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-west-2' });
-    expect(result).toContainEqual({ host: 'stretch-ws', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-west-2' });
+    expect(result).toContainEqual({ host: 'cutlass', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-west-2', cloud: 'aws' });
+    expect(result).toContainEqual({ host: 'claymore', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-west-2', cloud: 'aws' });
+    expect(result).toContainEqual({ host: 'stretch-dev', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-west-2', cloud: 'aws' });
+    expect(result).toContainEqual({ host: 'stretch-ws', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-west-2', cloud: 'aws' });
 
     // Should include this host with defaultEnabled: true and no profile
     expect(result).toContainEqual({ host: 'ftp.example.com', defaultEnabled: true });
@@ -128,26 +128,30 @@ Host host5
       host: 'host1',
       defaultEnabled: true,
       awsProfile: 'dev-profile',
-      awsRegion: 'us-east-1'
+      awsRegion: 'us-east-1',
+      cloud: 'aws'
     });
 
     expect(result.find((r) => r.host === 'host2')).toEqual({
       host: 'host2',
       defaultEnabled: true,
       awsProfile: 'prod-profile',
-      awsRegion: 'eu-west-1'
+      awsRegion: 'eu-west-1',
+      cloud: 'aws'
     });
 
     expect(result.find((r) => r.host === 'host3')).toEqual({
       host: 'host3',
       defaultEnabled: true,
       awsProfile: 'staging-profile',
-      awsRegion: 'ap-southeast-1'
+      awsRegion: 'ap-southeast-1',
+      cloud: 'aws'
     });
 
     expect(result.find((r) => r.host === 'host4')).toEqual({
       host: 'host4',
-      defaultEnabled: true
+      defaultEnabled: true,
+      cloud: 'aws'
     });
 
     expect(result.find((r) => r.host === 'host5')).toEqual({
@@ -167,7 +171,7 @@ Host lab
 HOST box
   proxycommand aws ssm start-session --target %h --profile dev-profile --region us-east-1
 `;
-    expect(parseSshConfig(config)).toEqual([{ host: 'box', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-east-1' }]);
+    expect(parseSshConfig(config)).toEqual([{ host: 'box', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-east-1', cloud: 'aws' }]);
   });
 
   test('a Match block ends the host before it', () => {
@@ -186,6 +190,28 @@ Match host *.example.com
 Host box
   ProxyCommand aws --profile dev-profile --region us-east-1 ssm start-session --target %h
 `;
-    expect(parseSshConfig(config)).toEqual([{ host: 'box', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-east-1' }]);
+    expect(parseSshConfig(config)).toEqual([{ host: 'box', defaultEnabled: true, awsProfile: 'dev-profile', awsRegion: 'us-east-1', cloud: 'aws' }]);
+  });
+
+  test('names the cloud the ProxyCommand goes through: AWS, Google Cloud or Azure, and none for plain SSH', () => {
+    const config = `
+Host ec2
+  ProxyCommand /usr/local/bin/aws ssm start-session --target %h
+Host ec2-env
+  ProxyCommand sh -c "AWS_PROFILE=stretch aws ec2-instance-connect open-tunnel --instance-id %h"
+Host gce
+  ProxyCommand gcloud compute start-iap-tunnel %h %p --listen-on-stdin --zone us-central1-a
+Host vm
+  ProxyCommand az network bastion tunnel --name hop --resource-group rg --target-resource-id %h --resource-port %p
+Host jump
+  ProxyCommand ssh -W %h:%p bastion.example.com
+Host aws-named
+  HostName aws.example.com
+  ProxyCommand ssh -W %h:%p awsjump
+Host plain
+  HostName example.com
+`;
+    const cloud = Object.fromEntries(parseSshConfig(config).map((h) => [h.host, h.cloud]));
+    expect(cloud).toEqual({ ec2: 'aws', 'ec2-env': 'aws', gce: 'gcp', vm: 'azure', jump: undefined, 'aws-named': undefined, plain: undefined });
   });
 });
