@@ -2,6 +2,27 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.85.0] - 2026-12-02
+
+### Added
+
+- **setup:** Shared types, the setup.checkUpdates setting, the setupOffered flag and a cache folder
+- **setup:** Detect tools and versions, managed copies, and the install folder
+- **setup:** Pins, sources, verified downloads and installers for tmux, herdr, gh and Ollama
+- **setup:** The checklist, each row's state and its one action
+- **setup:** Setup in Core, IPC and FakeCore; first run opens #setup; latest versions a minute after start and every 6 hours
+- **setup:** The Setup screen, first in Settings and at first run, with the gear's update dot
+- **setup:** Each download says before the click what it is, how it's checked and where it goes
+- **setup:** The PATH line follows the account's login shell (zsh, bash, fish), and counts only once a new login shell has the folder
+- **setup:** Claude Code updates itself with its own `claude update`, once a version, backing off after a failure; the row and a sidebar note say what it did
+
+### Fixed
+
+- **setup:** A missing ~/.claude/settings.json is planned as {} and created on Install; the hook row waits for Claude Code
+- **setup:** A click's error no longer shows under a row a later check found done
+- **setup:** The PATH line goes in the file the login shell reads, Update replaces Setup's copy where it is, and a stalled download stops
+- **setup:** The Ollama model row downloads the model suggested for this Mac's memory
+
 ## [0.84.0] - 2026-12-02
 
 ### Added
