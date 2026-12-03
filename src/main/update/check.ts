@@ -1,13 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CommandRunner, RunResult } from '../../shared/types';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import type { ReadableStream } from 'node:stream/web';
+import type { CommandRunner } from '../../shared/types';
 
 /** The bundle ID every update must carry (electron-builder.yml `appId`). */
 export const BUNDLE_ID = 'com.switchboard.app';
 const CHECK_MS = 30_000;
 const DOWNLOAD_MS = 10 * 60_000;
 
-export type Found = { kind: 'none' } | { kind: 'newer'; version: string; tag: string } | { kind: 'problem'; problem: string };
+export type Found = { kind: 'none' } | { kind: 'newer'; version: string; tag: string; url: string } | { kind: 'problem'; problem: string };
 
 const parts = (v: string): number[] => v.split('.').map(Number);
 
@@ -37,33 +40,49 @@ export const updateArch = (arch: string, translated = false): Arch => (arch === 
 /** The release's update file. The arm64 name is the one every copy from 0.1 on downloads: never change it. */
 export const zipName = (version: string, arch: Arch = 'arm64'): string => `Switchboard-${version}-${arch}.zip`;
 
-/** A plain reason for a failed gh call (spec 6.12: missing, signed out, no access, offline). */
-export function ghProblem(r: RunResult, slug: string, doing = "Couldn't check for updates"): string {
-  const err = r.stderr;
-  if (r.code === 127) return "Updates need the GitHub CLI (gh), and it isn't installed.";
-  if (/gh auth login|not logged in/i.test(err)) return 'Updates need gh to be signed in. Run gh auth login in Terminal.';
-  if (/HTTP 40[34]|Could not resolve to a Repository/i.test(err)) return `This GitHub account can't see ${slug}. Updates need access to it.`;
-  if (r.code === 124 || /error connecting|could not resolve host|network is unreachable|i\/o timeout|dial tcp/i.test(err)) return "Can't reach GitHub. Updates are checked again later.";
-  return `${doing}: ${err.trim().split('\n')[0] || `gh exited with ${r.code}`}`;
+/** Where releases are read from: GitHub's REST API, unauthenticated (60 requests an hour; a check is every 6 hours). */
+export const GITHUB_API = 'https://api.github.com';
+/** How the updater reaches GitHub; tests point it at a local HTTPS server. */
+export interface Http {
+  api?: string;
+  fetch?: typeof fetch;
 }
 
-/** The latest release of `slug`, and whether it's newer than `current`. */
-export async function findRelease(runner: CommandRunner, slug: string, current: string, arch: Arch = 'arm64'): Promise<Found> {
-  const r = await runner.run(['gh', 'release', 'view', '--repo', slug, '--json', 'tagName,assets'], { timeoutMs: CHECK_MS });
-  if (r.code !== 0) return /release not found/i.test(r.stderr) ? { kind: 'none' } : { kind: 'problem', problem: ghProblem(r, slug) };
-  let rel: { tagName?: unknown; assets?: { name?: unknown }[] };
+const OFFLINE = "Can't reach GitHub. Updates are checked again later.";
+
+/** A plain reason for a GitHub answer that isn't 2xx (spec 6.12). */
+export function httpProblem(status: number, doing = "Couldn't check for updates"): string {
+  if (status === 403 || status === 429) return "GitHub's limit on update checks was reached. Updates are checked again later.";
+  return `${doing}: GitHub answered ${status}.`;
+}
+
+/** The latest release of `slug`, whether it's newer than `current`, and where its zip for `arch` is. */
+export async function findRelease(slug: string, current: string, arch: Arch = 'arm64', http: Http = {}): Promise<Found> {
+  let res: Response;
   try {
-    rel = JSON.parse(r.stdout);
+    res = await (http.fetch ?? fetch)(`${http.api ?? GITHUB_API}/repos/${slug}/releases/latest`, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Switchboard', 'X-GitHub-Api-Version': '2022-11-28' },
+      signal: AbortSignal.timeout(CHECK_MS)
+    });
   } catch {
-    return { kind: 'problem', problem: "Couldn't check for updates: gh's answer wasn't JSON." };
+    return { kind: 'problem', problem: OFFLINE };
   }
-  const tag = String(rel.tagName);
+  if (res.status === 404) return { kind: 'none' }; // no release yet
+  if (!res.ok) return { kind: 'problem', problem: httpProblem(res.status) };
+  let rel: { tag_name?: unknown; assets?: { name?: unknown; browser_download_url?: unknown }[] };
+  try {
+    rel = (await res.json()) as typeof rel;
+  } catch {
+    return { kind: 'problem', problem: "Couldn't check for updates: GitHub's answer wasn't JSON." };
+  }
+  const tag = String(rel.tag_name);
   const version = /^v(\d+\.\d+\.\d+)$/.exec(tag)?.[1];
   if (!version) return { kind: 'problem', problem: `Couldn't check for updates: the latest release's tag, ${tag}, isn't v<version>.` };
   if (!isNewer(version, current)) return { kind: 'none' };
   const zip = zipName(version, arch);
-  if (!(rel.assets ?? []).some((a) => a.name === zip)) return { kind: 'problem', problem: `Switchboard ${version} has no update file (${zip}).` };
-  return { kind: 'newer', version, tag };
+  const url = (rel.assets ?? []).find((a) => a.name === zip)?.browser_download_url;
+  if (typeof url !== 'string' || !url.startsWith('https://')) return { kind: 'problem', problem: `Switchboard ${version} has no update file (${zip}).` };
+  return { kind: 'newer', version, tag, url };
 }
 
 /** Null if the Info.plist (as JSON) is Switchboard at `version`, else the reason the update was discarded. */
@@ -74,16 +93,16 @@ export function verifyInfo(info: Record<string, unknown>, version: string): stri
 }
 
 /**
- * Downloads the release's zip into `dir` (emptied first), unpacks it with ditto and checks the bundle.
- * A bundle that fails the check is deleted.
+ * Downloads the release's zip (`url`, its browser_download_url) into `dir` (emptied first), unpacks it with ditto and
+ * checks the bundle. A bundle that fails the check is deleted. `runner` runs ditto and plutil.
  */
 export async function downloadUpdate(
   runner: CommandRunner,
-  slug: string,
-  tag: string,
+  url: string,
   version: string,
   dir: string,
-  arch: Arch = 'arm64'
+  arch: Arch = 'arm64',
+  http: Http = {}
 ): Promise<{ app: string } | { problem: string }> {
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
@@ -91,10 +110,14 @@ export async function downloadUpdate(
     fs.rmSync(dir, { recursive: true, force: true });
     return { problem };
   };
-  const got = await runner.run(['gh', 'release', 'download', tag, '--repo', slug, '--pattern', `Switchboard-*-${arch}.zip`, '--dir', dir], { timeoutMs: DOWNLOAD_MS });
-  if (got.code !== 0) return discard(ghProblem(got, slug, `Couldn't download Switchboard ${version}`));
   const zip = path.join(dir, zipName(version, arch));
-  if (!fs.existsSync(zip)) return discard(`Couldn't download Switchboard ${version}: ${zipName(version, arch)} wasn't there.`);
+  try {
+    const res = await (http.fetch ?? fetch)(url, { headers: { 'User-Agent': 'Switchboard' }, signal: AbortSignal.timeout(DOWNLOAD_MS) });
+    if (!res.ok || !res.body) return discard(httpProblem(res.status, `Couldn't download Switchboard ${version}`));
+    await pipeline(Readable.fromWeb(res.body as ReadableStream), fs.createWriteStream(zip));
+  } catch {
+    return discard(`Couldn't download Switchboard ${version}: the download from GitHub didn't finish. Updates are checked again later.`);
+  }
   const unzip = await runner.run(['ditto', '-x', '-k', zip, dir], { timeoutMs: DOWNLOAD_MS });
   fs.rmSync(zip, { force: true });
   if (unzip.code !== 0) return discard(`Couldn't unpack Switchboard ${version}: ${unzip.stderr.trim().split('\n')[0]}`);

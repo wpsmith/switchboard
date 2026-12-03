@@ -244,7 +244,7 @@ export interface Snapshot {
   modelSetup?: ModelSetup;
   /** The app's version (package.json); dev runs add "-dev". Shown after the title bar's name. */
   version?: string;
-  /** Why the last update check failed (gh missing, signed out, no access, offline); shown in Settings. */
+  /** Why the last update check failed (offline, GitHub's rate limit, a failed download); shown in Settings. */
   updateProblem?: string;
   /** settings.json errors and warnings (spec 5.4); empty when it reads cleanly. */
   configProblems: ConfigProblem[];

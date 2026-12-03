@@ -299,21 +299,21 @@ Port the prototype, with the Switchboard logo in the title bar: the jack-and-cab
 
 ### 6.12 Updates (the user, 2026-11-21)
 
-There's no Apple Developer ID, so Electron's built-in updater (Squirrel.Mac needs a signed app) can't be used. The app updates itself from the private repo's GitHub releases through the user's own `gh` login, and stores no token.
+There's no Apple Developer ID, so Electron's built-in updater (Squirrel.Mac needs a signed app) can't be used. The app updates itself from the public repo's GitHub releases over plain HTTPS, with no login and no token (the user, 2026-12-02; until then the repo was private and updates went through the user's `gh` login).
 
-- **Who gets updates:** releases stay in the private repo. Anyone with access to it who is signed in with `gh` can install and update; anyone else is told so in Settings.
+- **Who gets updates:** anyone. The repo is public, so nothing needs signing in or installing.
 - **Installer:** each release has a DMG (`Switchboard-<version>-arm64.dmg`, the app plus an Applications link) for first installs, and the zip the updater uses.
-- **Intel Macs (the user, 2026-12-02):** from 0.85.0 each release also has `Switchboard-<version>-x64.dmg` and `-x64.zip`. There's no universal build: it would double the download for everyone to save picking a file. `Switchboard-<version>-arm64.zip` keeps its name and meaning for good, since every copy from 0.1 downloads it with `--pattern Switchboard-*-arm64.zip`. A copy updates to the zip for the arch it runs as; the Intel build under Rosetta takes the arm64 one.
+- **Intel Macs (the user, 2026-12-02):** from the first release with Intel builds, each release also has `Switchboard-<version>-x64.dmg` and `-x64.zip`. There's no universal build: it would double the download for everyone to save picking a file. `Switchboard-<version>-arm64.zip` keeps its name and meaning for good, since every copy from 0.1 downloads it with `--pattern Switchboard-*-arm64.zip`. A copy updates to the zip for the arch it runs as; the Intel build under Rosetta takes the arm64 one.
 - **Signing:** none for now. The README and release notes explain the first open: System Settings → Privacy & Security → Open Anyway. The release script has a signing and notarization step that runs only when a Developer ID identity and notary credentials are configured.
 - **Releases:** `npm run release [patch|minor|major]`.
   - It requires a clean tree on `main`, then runs the typecheck and unit tests.
   - It bumps the version (a commit and a `v<version>` tag), builds and packs the app, and zips it as `Switchboard-<version>-arm64.zip`, and builds the DMG.
   - It pushes `main` and the tag, then creates the GitHub release with the zip and the DMG using `gh release create`.
 - **Checking:** the packaged app checks 1 minute after start, then every 6 hours, and from "Check for updates" in the menu bar item.
-  - It checks with `gh release view --repo <the repo in package.json>`, using the login-shell PATH the app already resolves.
-  - A newer version than the running one is downloaded with `gh release download` and unpacked into the data folder.
+  - It reads `https://api.github.com/repos/<the repo in package.json>/releases/latest`, unauthenticated: GitHub allows 60 such requests an hour, and a check is every 6 hours.
+  - A newer version than the running one is downloaded from its zip's `browser_download_url` (the zip for the arch it runs as) and unpacked into the data folder. gh isn't used: it would only be a fallback for a public download, and it was the main way updates failed.
   - It is checked before it's offered: the bundle ID must be `com.switchboard.app` and the version must match the tag.
-  - If `gh` is missing, not signed in, or offline, the check fails quietly, and Settings shows why.
+  - If GitHub can't be reached, its rate limit is reached, or the download fails, the check fails quietly, and Settings shows why.
   - The dev build (`electron .`) never checks.
 - **Asking:** a downloaded update is offered as "Switchboard X is ready", with **Restart now**, **Install when I quit** and **Later**. The offer shows in the sidebar and the menu bar item.
   - "Later" offers it again at the next check.
@@ -366,7 +366,7 @@ There's no Apple Developer ID, so Electron's built-in updater (Squirrel.Mac need
 6. **The `claude` shell function:** in place, in `~/.dotfiles/.autoload/.functions` (4).
 7. **Name:** Switchboard (the user, 2026-11-19). The app, window, data folder (`~/Library/Application Support/Switchboard/`), hook and test settings all use it. The doc and plan file names keep their original `agent-inbox` names.
 8. **Local model:** a local model through Ollama, any GGUF model from Hugging Face. New installs are walked through setting up Ollama and a model; a recommended model is chosen by scoring against Haiku (the user, 2026-11-21; 6.4.1).
-9. **Updates:** the app's own updater, using `gh` and GitHub releases. It asks first, offering restart now or install on quit, and releases come from a local `npm run release` with a DMG installer. Releases stay in the private repo, so other people need repo access and a `gh` login. Signing and notarization are left ready for a future Developer ID (the user, 2026-11-21; 6.12).
+9. **Updates:** the app's own updater, using GitHub releases (over HTTPS since the repo went public, 2026-12-02; `gh` before). It asks first, offering restart now or install on quit, and releases come from a local `npm run release` with a DMG installer. Signing and notarization are left ready for a future Developer ID (the user, 2026-11-21; 6.12).
 10. **Panels:** panels that stay can be minimized, and hovering pauses the countdown of panels that close by themselves (the user, 2026-11-21; 6.9).
 11. **Used by others:** no personal names, hosts, AWS profiles or paths in the code or fixtures. Machine settings (which hosts, which AWS profile) come from each user's own `~/.ssh/config` (the user, 2026-11-21; 6.8).
 12. **Sidebar:** sections collapse from their headers, a bar divides them, and an icon marks each agent as local (laptop) or remote (globe) (the user, 2026-11-21; 6.11).

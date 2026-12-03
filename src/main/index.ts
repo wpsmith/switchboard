@@ -452,7 +452,6 @@ function startUpdater(): Updater | null {
   const pkg = JSON.parse(fs.readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as { repository?: unknown };
   const slug = repoSlug(pkg.repository);
   if (!slug) return null;
-  // The PATH is already the login shell's (whenReady), so gh is found where Homebrew put it.
   const u = new Updater({ runner: new LocalRunner(), slug, current: app.getVersion(), dataDir: paths.dataDir, bundle, pid: process.pid, quit: () => app.quit(), arch: updateArch(process.arch, app.runningUnderARM64Translation) });
   setTimeout(() => void u.check(), FIRST_CHECK_MS).unref();
   setInterval(() => void u.check(), CHECK_EVERY_MS).unref();
