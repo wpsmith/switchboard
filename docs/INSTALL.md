@@ -14,7 +14,7 @@ Apple silicon, or `Switchboard-<version>-x64.dmg` for an Intel Mac.
 
 ## 1. Download
 
-Anyone can download Switchboard. You don't need a GitHub account or the GitHub command-line tool for this.
+Anyone can download Switchboard. You don't need a GitHub account.
 
 1. Open the newest release: [https://github.com/wpsmith/switchboard/releases/latest](https://github.com/wpsmith/switchboard/releases/latest).
 2. Under **Assets**, click the DMG for your Mac to download it:
@@ -62,7 +62,7 @@ Switchboard lives in the menu bar and in its own window. On the first run:
      notification hooks you may have, so you aren't told twice. Each has **Replace with Switchboard**, **Remove**
      and **Keep**. Once the hook is in, that screen also has **Remove the hook**.
   3. **tmux** or **herdr**: one is enough. Click **Install**.
-  4. **GitHub CLI (gh)** and **GitHub sign-in**: these are for updates (see Updates below).
+  4. **GitHub CLI (gh)** and **GitHub sign-in** (optional): updates don't need them.
   5. **Ollama** and **Ollama model** (optional): see Asking questions below.
   6. **AWS CLI** and **AWS sign-in** (optional): for remote machines reached through AWS SSM, and Bedrock. The AWS
      CLI installs for you only, in `~/.local/share/aws-cli`. The sign-in item shows when a machine or Bedrock uses
@@ -86,19 +86,8 @@ Switchboard lives in the menu bar and in its own window. On the first run:
 ## Updates
 
 Switchboard checks for new versions by itself and offers **Restart now**, **Install when I quit** or **Later**.
-Updates install themselves.
-
-Until the next version, the updater still downloads through the GitHub command-line tool, gh. Setup installs gh
-for you. Do this once:
-
-1. Open **Settings** (Command-comma) > **Setup**.
-2. Next to **GitHub CLI (gh)**, click **Install**.
-3. Next to **GitHub sign-in**, click **Sign in**. A code shows in the row. Click **Copy code**, then
-   **Open GitHub**, paste the code on the page that opens, and approve.
-
-If you'd rather use your own gh, install it and run `gh auth login` in Terminal; Setup sees it either way.
-Without gh, install each new version by downloading the new `.dmg` and repeating steps 1 and 2. You can check by
-hand from the menu bar icon: **Check for updates**.
+Updates install themselves: there's nothing to set up, and no GitHub account is needed. You can check by hand from
+the menu bar icon: **Check for updates**.
 
 Setup also looks for newer versions of the tools on its list. A dot on the **Settings** gear means some are waiting:
 open **Setup** and click **Update** on each. Nothing updates by itself, and Setup only updates copies it
@@ -134,9 +123,10 @@ If you skipped step 2, the command is a link named `switchboard` in one of `/opt
   and click **Install the hook**, then start a new Claude Code session.
 - **I can read a session but can't reply.** That session isn't running in tmux or herdr. Start Claude Code inside
   one of them.
-- **Updates fail.** Until the next version, automatic updates need gh installed and signed in. Open **Settings** >
-  **Setup**: the **GitHub CLI (gh)** and **GitHub sign-in** items say what's missing. The sidebar also shows a line
-  that says why the last check failed. You can always download the newest `.dmg` instead.
+- **Updates fail.** The sidebar shows a line that says why the last check failed. "Can't reach GitHub" and
+  "GitHub's limit on update checks was reached" clear up by themselves; Switchboard checks again later.
+  "Couldn't download Switchboard X" gives the reason. You can always download the newest `.dmg` and repeat
+  steps 1 and 2.
 - **A remote machine or ask detection says the AWS sign-in expired.** Click **Sign in to AWS** on the machine's
   ask, or in **Settings** > **Model settings** for Bedrock. Your browser opens; finish signing in there. One sign-in
   reconnects every machine on the same SSO session.

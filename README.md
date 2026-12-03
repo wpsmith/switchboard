@@ -92,15 +92,15 @@ pick Check for updates in its menu bar item. It downloads the zip for the Mac it
 `-x64.zip`; an Intel copy running under Rosetta takes the arm64 one). A newer version is downloaded and checked, then offered as
 "Switchboard X is ready" with Restart now, Install when I quit, or Later.
 
-Updates install themselves. Until the next version, the updater downloads through your own GitHub CLI login, and
-Switchboard stores no token: Setup installs gh and signs it in for you (its GitHub CLI and GitHub sign-in items), or
-install it yourself (`brew install gh`) and run `gh auth login`. The
-download itself needs neither: anyone can get the newest `.dmg` from
-[Releases](https://github.com/wpsmith/switchboard/releases/latest).
+Updates install themselves. The check reads the public
+[latest release](https://github.com/wpsmith/switchboard/releases/latest) over HTTPS and downloads its zip, with no
+GitHub account, CLI or token. If a check fails, it fails quietly and the sidebar's Settings section says why:
 
-If a check fails (gh missing, not signed in, or offline), it fails quietly and the sidebar's Settings
-section says why. Setup's GitHub items say which part is missing. A copy of the app it replaced is kept at
-`~/Library/Application Support/Switchboard/updates/previous.app`.
+- "Can't reach GitHub. Updates are checked again later."
+- "GitHub's limit on update checks was reached. Updates are checked again later."
+- "Couldn't download Switchboard X: ..." with the reason.
+
+A copy of the app it replaced is kept at `~/Library/Application Support/Switchboard/updates/previous.app`.
 
 ## Terminal command
 
