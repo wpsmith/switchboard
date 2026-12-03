@@ -120,12 +120,14 @@ describe('ship.sh --dry-run', () => {
       "git tag -a v0.2.0 -m 'Switchboard 0.2.0'",
       'npm run build',
       'npx electron-builder --mac dmg zip --arm64 -c.mac.notarize=false',
+      // The Intel build, after the arm64 one: Electron's x64 release zip, since node_modules has only arm64's.
+      expect.stringMatching(/^npx electron-builder --mac dmg zip --x64 '-c\.electronDist=\S+\/Library\/Caches\/electron-builder\/electron\/electron-v[^']+-darwin-x64\.zip' -c\.mac\.notarize=false$/),
       `osascript -e 'tell application "/Applications/Switchboard.app" to quit'`,
       'ditto dist/mac-arm64/Switchboard.app /Applications/Switchboard.app',
       'xattr -dr com.apple.quarantine /Applications/Switchboard.app',
       'open /Applications/Switchboard.app',
       "env -u GITHUB_TOKEN git -c http.postBuffer=524288000 -c credential.helper= -c 'credential.helper=!env -u GITHUB_TOKEN gh auth git-credential' push -q https://github.com/someone/switchboard.git main v0.2.0",
-      expect.stringMatching(/^env -u GITHUB_TOKEN gh release create v0\.2\.0 dist\/Switchboard-0\.2\.0-arm64\.dmg dist\/Switchboard-0\.2\.0-arm64\.zip -R someone\/switchboard --title 'Switchboard 0\.2\.0' --notes-file \S+\/Library\/Logs\/Switchboard\/release-0\.2\.0\.notes\.md --latest=false$/)
+      expect.stringMatching(/^env -u GITHUB_TOKEN gh release create v0\.2\.0 dist\/Switchboard-0\.2\.0-arm64\.dmg dist\/Switchboard-0\.2\.0-arm64\.zip dist\/Switchboard-0\.2\.0-x64\.dmg dist\/Switchboard-0\.2\.0-x64\.zip -R someone\/switchboard --title 'Switchboard 0\.2\.0' --notes-file \S+\/Library\/Logs\/Switchboard\/release-0\.2\.0\.notes\.md --latest=false$/)
     ]);
     expect(r.out).toMatch(/^mv \/Applications\/Switchboard\.app '.*\/Library\/Application Support\/Switchboard\/app-backups\/Switchboard \S+ \d{4}-\d\d-\d\d \d{4}\.app'$/m);
     expect(r.out).toContain('/tmp/switchboard-ship.lock');

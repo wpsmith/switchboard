@@ -1,10 +1,12 @@
 # Installing Switchboard
 
-There is no .pkg file. The file you download is the **.dmg**, for example `Switchboard-0.78.0-arm64.dmg`.
+There is no .pkg file. The file you download is the **.dmg**: `Switchboard-<version>-arm64.dmg` for a Mac with
+Apple silicon, or `Switchboard-<version>-x64.dmg` for an Intel Mac.
 
 ## What you need
 
-- A Mac with Apple silicon (M1 or newer). There is no version for Intel Macs.
+- A Mac with Apple silicon (M1 or newer) or an Intel Mac. To check which you have, open the Apple menu >
+  **About This Mac**: **Chip** says Apple M1 (or newer), and **Processor** says Intel.
 - Claude Code, installed and working.
 - Optional: tmux or herdr. To reply to a session from Switchboard, that Claude Code session must be running inside
   tmux or herdr. Sessions started anywhere else still show up, but you can only read them. Setup can install
@@ -15,8 +17,12 @@ There is no .pkg file. The file you download is the **.dmg**, for example `Switc
 Anyone can download Switchboard. You don't need a GitHub account or the GitHub command-line tool for this.
 
 1. Open the newest release: [https://github.com/wpsmith/switchboard/releases/latest](https://github.com/wpsmith/switchboard/releases/latest).
-2. Under **Assets**, click `Switchboard-<version>-arm64.dmg` (for example `Switchboard-0.78.0-arm64.dmg`) to download it.
-   You don't need the `.zip`; that one is for the updater.
+2. Under **Assets**, click the DMG for your Mac to download it:
+   - Apple silicon: `Switchboard-<version>-arm64.dmg` (for example `Switchboard-0.78.0-arm64.dmg`)
+   - Intel: `Switchboard-<version>-x64.dmg`. Releases from before Intel builds began don't have one.
+
+   You don't need the `.zip` files; those are for the updater. If you pick the Intel one on Apple silicon, it still
+   runs (through Rosetta), and its first update moves it to the Apple silicon build.
 
 ## 2. Install
 
@@ -118,8 +124,8 @@ Applications. Delete them if you don't need them. If Setup added a line to your 
 (`~/.zshrc`, `~/.bash_profile`, `~/.bash_login` or `~/.profile`), it ends with `# added by Switchboard`; you can
 delete that line too. For fish, delete `~/.config/fish/conf.d/switchboard.fish`.
 
-If you skipped step 2, the command is a link named `switchboard` in one of `/opt/homebrew/bin`, `~/.local/bin`
-or `~/bin`: the first one that's on your PATH and that you can write to. You can delete that link. If you gave it a short name, delete that link too.
+If you skipped step 2, the command is a link named `switchboard` in one of `/opt/homebrew/bin`, `/usr/local/bin`,
+`~/.local/bin` or `~/bin`: the first one that's on your PATH and that you can write to. You can delete that link. If you gave it a short name, delete that link too.
 
 ## Troubleshooting
 

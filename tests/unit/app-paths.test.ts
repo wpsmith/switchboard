@@ -21,7 +21,7 @@ test('unset, it returns the real defaults', () => {
     dbPath: path.join(data, 'inbox.db'),
     hookSock: path.join(data, 'hook.sock'),
     cliSock: path.join(data, 'cli.sock'),
-    cliBinDirs: ['/opt/homebrew/bin', path.join(home, '.local/bin'), path.join(home, 'bin')],
+    cliBinDirs: ['/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.local/bin'), path.join(home, 'bin')],
     shell: process.env.SHELL || '/bin/zsh',
     sshDir: defaultControlDir(`${process.execPath}\n${data}`),
     projectsDir: path.join(home, '.claude/projects'),

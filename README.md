@@ -16,7 +16,8 @@ New to this? [docs/INSTALL.md](docs/INSTALL.md) walks through it step by step, f
 
 What's coming, such as more coding agents and model providers, is in [ROADMAP.md](ROADMAP.md).
 
-1. Download `Switchboard-<version>-arm64.dmg` from the latest release in this repo (Apple silicon Macs).
+1. Download the DMG for your Mac from the latest release in this repo: `Switchboard-<version>-arm64.dmg` for Apple
+   silicon (M1 or newer), `Switchboard-<version>-x64.dmg` for Intel (releases before Intel builds began have only the arm64 one).
 2. Open the DMG and drag Switchboard onto the Applications link.
 
 ### The first open
@@ -87,7 +88,8 @@ code while it shows.
 ## Updates
 
 Switchboard checks this repo's GitHub releases a minute after it starts, every 6 hours after that, and when you
-pick Check for updates in its menu bar item. A newer version is downloaded and checked, then offered as
+pick Check for updates in its menu bar item. It downloads the zip for the Mac it runs on (`-arm64.zip` or
+`-x64.zip`; an Intel copy running under Rosetta takes the arm64 one). A newer version is downloaded and checked, then offered as
 "Switchboard X is ready" with Restart now, Install when I quit, or Later.
 
 Updates install themselves. Until the next version, the updater downloads through your own GitHub CLI login, and
@@ -103,7 +105,7 @@ section says why. Setup's GitHub items say which part is missing. A copy of the 
 ## Terminal command
 
 Opened from Applications, Switchboard links its `switchboard` command into the first of `/opt/homebrew/bin`,
-`~/.local/bin` and `~/bin` that is on your PATH and that you can write to, and says so with an Undo. It never
+`/usr/local/bin` (Homebrew on Intel), `~/.local/bin` and `~/bin` that is on your PATH and that you can write to, and says so with an Undo. It never
 replaces or shadows anything: if `switchboard` already means something in your shell, it leaves it and tells
 you what it is. Each launch puts the link back if it's missing or points at an older copy of the app.
 

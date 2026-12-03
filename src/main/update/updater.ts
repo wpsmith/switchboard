@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { CommandRunner, Snapshot } from '../../shared/types';
-import { downloadUpdate, findRelease } from './check';
+import { downloadUpdate, findRelease, type Arch, type Http } from './check';
 import { runInstall } from './install';
 
 export type InstallWhen = 'now' | 'quit' | 'later';
 
 export interface UpdaterDeps {
+  /** Runs ditto and plutil on the download. */
   runner: CommandRunner;
   slug: string;
   /** The running version, app.getVersion(). */
@@ -17,10 +18,14 @@ export interface UpdaterDeps {
   pid: number;
   /** Quits the app, for Restart now. */
   quit(): void;
+  /** Which build to download (check.ts updateArch); arm64 by default. */
+  arch?: Arch;
+  /** GitHub's API and fetch; tests point them at a local server. */
+  http?: Http;
 }
 
 /**
- * Checks for, downloads and installs updates from the repo's GitHub releases through gh (spec 6.12).
+ * Checks for, downloads and installs updates from the public repo's GitHub releases over HTTPS, with no login or token (spec 6.12).
  * What it found is in state(), for the Snapshot; onChange fires when that changes.
  */
 export class Updater {
@@ -73,12 +78,12 @@ export class Updater {
   }
 
   private async run(): Promise<void> {
-    const { runner, slug, current, dataDir } = this.deps;
+    const { runner, slug, current, dataDir, arch, http } = this.deps;
     try {
-      const found = await findRelease(runner, slug, current);
+      const found = await findRelease(slug, current, arch, http);
       if (found.kind === 'problem') return this.fail(found.problem);
       if (found.kind === 'newer' && found.version !== this.ready?.version) {
-        const got = await downloadUpdate(runner, slug, found.tag, found.version, path.join(dataDir, 'updates', found.version));
+        const got = await downloadUpdate(runner, found.url, found.version, path.join(dataDir, 'updates', found.version), arch, http);
         if ('problem' in got) return this.fail(got.problem);
         this.ready = { version: found.version, app: got.app };
         this.onQuit = false;

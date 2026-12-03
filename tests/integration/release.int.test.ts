@@ -97,7 +97,7 @@ describe('ship.sh release --dry-run', () => {
     const notes = r.out.slice(r.out.indexOf('--- release notes ---'));
     expect(notes).toContain('### Added\n\n- **home:** A Focus view');
     expect(notes).toContain('## Install');
-    expect(notes).toContain('Switchboard-0.2.0-arm64.dmg');
+    expect(notes).toContain('- Switchboard-0.2.0-arm64.dmg: a Mac with Apple silicon (M1 or newer)\n- Switchboard-0.2.0-x64.dmg: an Intel Mac\n');
     expect(notes).toContain('System Settings → Privacy & Security');
     expect(notes).toContain('Open Anyway');
   });
@@ -128,6 +128,29 @@ describe('ship.sh release --dry-run', () => {
       expect.stringMatching(/^env -u GITHUB_TOKEN gh release create v0\.1\.0 dist\/Switchboard-0\.1\.0-arm64\.dmg dist\/Switchboard-0\.1\.0-arm64\.zip /)
     ]);
     expect(r.out).toMatch(/Pushed Switchboard 0\.1\.0 \(\w+\); its release is uploading in the background/);
+  });
+
+  // Every installed copy from 0.1 to 0.84 updates from Switchboard-<version>-arm64.zip, found by the pattern
+  // Switchboard-*-arm64.zip, so every release keeps that file with that name; the Intel files only join it.
+  test('a release with the Intel build has the arm64 DMG and zip under their old names, then the x64 ones', () => {
+    const dir = repo();
+    fs.mkdirSync(path.join(dir, 'dist'));
+    for (const f of ['arm64.dmg', 'arm64.zip', 'x64.dmg', 'x64.zip']) fs.writeFileSync(path.join(dir, `dist/Switchboard-0.1.0-${f}`), 'x');
+    const r = ship(dir, ['--dry-run', '--release-only']);
+    expect(r.code).toBe(0);
+    expect(r.out).toMatch(/gh release create v0\.1\.0 dist\/Switchboard-0\.1\.0-arm64\.dmg dist\/Switchboard-0\.1\.0-arm64\.zip dist\/Switchboard-0\.1\.0-x64\.dmg dist\/Switchboard-0\.1\.0-x64\.zip -R /);
+    expect(r.out).toContain('- Switchboard-0.1.0-x64.dmg: an Intel Mac');
+    expect(r.out).not.toMatch(/no Intel/);
+  });
+
+  test('a version built before the Intel build (arm64 only) still releases, saying so, and its notes name only arm64', () => {
+    const dir = repo();
+    fs.mkdirSync(path.join(dir, 'dist'));
+    for (const ext of ['dmg', 'zip']) fs.writeFileSync(path.join(dir, `dist/Switchboard-0.1.0-arm64.${ext}`), 'x');
+    const r = ship(dir, ['--dry-run', '--release-only']);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('no Intel (x64) DMG and zip for 0.1.0 in dist/; releasing the arm64 ones only');
+    expect(r.out).not.toContain('x64.dmg: an Intel Mac');
   });
 
   test('--release-only without the built files says how to build them', () => {
@@ -206,6 +229,19 @@ describe('ship.sh --upload', () => {
     expect(c).toContainEqual(expect.stringMatching(/^release edit v0\.1\.0 .*--draft=false --latest=false/));
     expect(c.at(-1)).toMatch(/^release edit v0\.10\.0 .*--latest$/);
     expect(r.out).toMatch(/released v0\.1\.0; latest is v0\.10\.0/);
+  });
+
+  test('uploads the x64 DMG and zip after the arm64 ones when the version has them', () => {
+    const dir = repo();
+    const { env, calls } = stubs(dir);
+    for (const ext of ['dmg', 'zip']) fs.writeFileSync(path.join(dir, `dist/Switchboard-0.1.0-x64.${ext}`), 'x');
+    expect(ship(dir, ['--upload', '0.1.0'], env).code).toBe(0);
+    expect(calls().filter((l) => l.startsWith('release upload')).map((l) => l.split(' ')[3])).toEqual([
+      'dist/Switchboard-0.1.0-arm64.dmg',
+      'dist/Switchboard-0.1.0-arm64.zip',
+      'dist/Switchboard-0.1.0-x64.dmg',
+      'dist/Switchboard-0.1.0-x64.zip'
+    ]);
   });
 
   test('a failed upload is tried again; one that keeps failing gives up with the retry command', () => {
