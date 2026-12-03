@@ -2,6 +2,15 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.87.0] - 2026-12-02
+
+### Fixed
+
+- **thread:** The pinned ask shows its message as Markdown
+- **asks:** Answer options come only from the sentence that asks
+- **asks:** The classifier lists options only when the question offers a choice
+- **asks:** A model's options must be in the question or the list under it
+
 ## [0.86.0] - 2026-12-02
 
 ### Added
