@@ -2,6 +2,27 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.89.0] - 2026-12-03
+
+### Added
+
+- **update:** Download the build for this Mac's arch (arm64 or x64)
+- **ship:** Build, check and release an Intel (x64) DMG and zip beside the arm64 ones
+- **update:** Check and download releases over HTTPS from the public repo, without gh
+- **thread:** Image chips in user messages, and the image preview
+- **thread:** Join a pasted message's "[Image: source:]" line onto it; read the block, then the file, else say it's gone
+- **aws:** The AWS CLI helpers: profile names, SSO sessions, and aws sso login with its code
+- **asks:** Bedrock names an expired AWS sign-in, tells once, and reset() starts afresh
+- **aws:** Core signs in to AWS one at a time, re-checks every signed-out machine, resets Bedrock, and plans what a sign-in covers
+- **setup:** The AWS CLI row installs AWS's signed pkg for this user only, and the AWS sign-in row sets up a missing profile
+- **aws:** The sign-in dialog says what Sign in to AWS covers and shows its code, and Model settings signs Bedrock in again
+- **aws:** Open on Bedrock's expired sign-in notification goes to Model settings
+
+### Fixed
+
+- **cli:** Link the switchboard command into Intel Homebrew's /usr/local/bin too
+- **aws:** A cancelled or timed-out sign-in ends when aws exits, not when a helper lets go of its output
+
 ## [0.88.0] - 2026-12-02
 
 ### Added
