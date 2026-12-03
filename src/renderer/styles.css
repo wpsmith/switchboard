@@ -387,10 +387,10 @@ dialog.confirm .acts { display: flex; gap: 8px; justify-content: flex-end; }
 .nset h4 { margin: 0 0 6px; font-size: 13.5px; }
 .nset .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; margin: 4px 0; }
 /* Rules (notification rules spec 7): a snooze's note, schedules, running snoozes and agents. */
-.nset h4 { display: flex; align-items: center; gap: 8px; }
+.nset h4 { display: flex; align-items: center; gap: 8px; max-width: 720px; }
 .nset h4 .chip { margin-left: auto; font-weight: 400; }
 .nset .why { font-size: 11.5px; color: var(--wait); background: var(--wait-soft); border-radius: 5px; padding: 1px 6px; }
-.nset .snzsel { font-size: 11.5px; color: var(--ink-2); }
+.nset .snzsel { font-size: 11.5px; color: var(--ink-2); width: 96px; }
 .nset .tdot { vertical-align: 1px; }
 .nset .rule { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); margin-bottom: 6px; max-width: 720px; }
 .nset .rule .line { margin: 0; }
