@@ -82,7 +82,8 @@ export interface CoreDeps {
   runners: Map<MachineId, CommandRunner>;
   sender: Sender;
   detector: AskDetector;
-  classifier: { status(): Snapshot['classifierStatus']; model?(): string | null; auth?(): Snapshot['bedrockAuth'] };
+  /** `warm`: loads a local model in the background (asks/classifier.ts); once per setup, so it's called freely. */
+  classifier: { status(): Snapshot['classifierStatus']; model?(): string | null; auth?(): Snapshot['bedrockAuth']; warm?(): void };
   /** API keys (spec 6.4.1), kept with safeStorage; main passes them, tests may leave them out (none can be saved). */
   secrets?: Pick<Secrets, 'set' | 'clear' | 'list'>;
   /** The provider in force while settings.json names none (spec 6.4.1), and why; tests may leave it out. */
@@ -440,7 +441,10 @@ export class Core {
       ...(deps.hookSetup ?? { hookPlan: notYet('hookPlan'), hookApply: notYet('hookApply'), hookRemove: notYet('hookRemove'), hookScan: async () => [], hookFix: notYet('hookFix') })
     };
     deps.updates?.onChange(() => this.changed());
-    deps.models?.onChange(() => this.changed());
+    deps.models?.onChange(() => {
+      this.deps.classifier.warm?.(); // Ollama may be the provider in force only now that it has been found
+      this.changed();
+    });
     deps.setup?.onChange(() => {
       // First run stops opening Setup once the Required rows are done (setup spec 3.10); Not now sets it from the window.
       const done = (id: string) => deps.setup?.view()?.rows.find((r) => r.id === id)?.state === 'done';
@@ -455,6 +459,7 @@ export class Core {
     // Until it has finished once, every start carries it on; offsets make a re-run safe (final review Important 10).
     const models = this.deps.models;
     void models?.check().catch(report); // the setup card needn't wait for the first-launch import
+    this.deps.classifier.warm?.();
     const firstLaunch = !repo.settings().imported;
     if (firstLaunch) {
       await importAll(this.deps.projectsDir, repo, this.deps.detector, now(), (done, total) => {
@@ -560,7 +565,10 @@ export class Core {
     const s = this.settings(), was = this.applied;
     this.applied = s;
     if (this.running && !isDeepStrictEqual(s.hosts, was.hosts)) this.applyHosts();
-    if (!isDeepStrictEqual(s.classifier, was.classifier)) void this.deps.models?.check().catch(report);
+    if (!isDeepStrictEqual(s.classifier, was.classifier)) {
+      void this.deps.models?.check().catch(report);
+      this.deps.classifier.warm?.();
+    }
     if (s.cli.installed === false && this.cliInstalled !== false) this.removeCli();
     else if (s.cli.installed !== this.cliInstalled || (s.cli.shortName || undefined) !== this.cliShort) void this.ensureCli();
     this.changed();

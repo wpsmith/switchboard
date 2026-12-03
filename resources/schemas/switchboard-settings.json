@@ -237,6 +237,10 @@
       "type": "string",
       "description": "The Ollama model, as Ollama names it."
     },
+    "classifier.keepAlive": {
+      "type": "string",
+      "description": "How long Ollama keeps the local model loaded after a call: 30m, 2h, or seconds. Unset, or a value Ollama would refuse, is 30m. Never for good: a large model held all day can run a Mac out of memory."
+    },
     "claude.insights.model": {
       "type": "string",
       "description": "The local Ollama model that groups permission insights. Empty: the ask-detection model if it's local, else qwen3."

@@ -21,6 +21,19 @@ export interface MessagesClient {
 const CLASSIFY_MS = 10_000;
 
 /**
+ * A cold local model can take longer to load than a call may last (20.7 s for qwen3.6 q4), and a call cut off at
+ * CLASSIFY_MS never let it finish. So the model is loaded first, with this long to do it in, and kept loaded between
+ * bursts for `classifier.keepAlive`: docs/designs/2026-12-01-ask-model-final-say.md.
+ */
+const WARM_MS = 90_000;
+const KEEP_ALIVE = '30m'; // not -1 (loaded for good): 24 GB held all day ran this Mac out of swap
+/** Ollama's durations: a number of seconds, or with a unit. Not negative: that keeps the model loaded for good. */
+const DURATION = /^\d+(?:\.\d+)?(?:ms|s|m|h)?$/;
+const keepAlive = (c: Settings['classifier']): string => (DURATION.test(c.keepAlive?.trim() ?? '') ? c.keepAlive!.trim() : KEEP_ALIVE);
+
+class Timeout extends Error {}
+
+/**
  * Ollama (checked live, 0.40.17) ignores `output_config.format`, so a local model is asked for JSON here, and
  * `parseVerdict` reads it leniently. A gateway is asked the same way, as not every one does structured output.
  */
@@ -47,6 +60,8 @@ interface ClassifierResult {
   model(): string | null;
   /** How Bedrock signs in, while it's the provider (spec 6.4.1); undefined for any other. */
   auth(): BedrockAuth | undefined;
+  /** Loads the local model in the background, once per setup; a no-op for any other provider. */
+  warm(): void;
 }
 
 const RETRY_MS = 86_400_000; // after a fallback, Haiku 5.5 is tried again once a day
@@ -84,7 +99,16 @@ export function modelUnavailable(e: unknown): boolean {
  */
 export function createClassifier(
   cfg: Settings['classifier'] | (() => Settings['classifier']),
-  deps?: { client?: MessagesClient; now?: () => number; log?: (msg: string) => void; secrets?: { get(name: SecretName): string | undefined }; timeoutMs?: number }
+  deps?: {
+    client?: MessagesClient;
+    now?: () => number;
+    log?: (msg: string) => void;
+    secrets?: { get(name: SecretName): string | undefined };
+    timeoutMs?: number;
+    /** Ollama's own API, for the warm-up. */
+    ollamaUrl?: string;
+    warmMs?: number;
+  }
 ): ClassifierResult {
   const now = deps?.now ?? Date.now;
   const log = deps?.log ?? ((msg: string) => console.log(msg));
@@ -103,6 +127,27 @@ export function createClassifier(
   let fellBack: { key: string; at: number } | null = null; // when 5.5 last proved unavailable for this setup
   let answered: { key: string; model: string } | null = null;
   let logged: string | null = null;
+  // The setup last warmed, and whether its warm-up has finished. While it hasn't, calls fall to the rules.
+  let warmed: { key: string; done: boolean } | null = null;
+  const warming = (key: string) => warmed?.key === key && !warmed.done;
+  const warmUp = (c: Settings['classifier'], key: string): void => {
+    const w: { key: string; done: boolean } = { key, done: false };
+    warmed = w;
+    // No prompt: Ollama only loads the model, and keeps it for keep_alive.
+    void fetch(`${deps?.ollamaUrl ?? OLLAMA_URL}/api/generate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: c.model, keep_alive: keepAlive(c) }),
+      signal: AbortSignal.timeout(deps?.warmMs ?? WARM_MS)
+    })
+      .then(async (r) => {
+        await r.text();
+        if (!r.ok) throw new Error(`Ollama answered ${r.status}`);
+        if (failedFor === key) failedFor = null;
+      })
+      .catch(() => void (failedFor = key)) // not there, or too slow: calls carry on as before, and the rules answer if they fail
+      .finally(() => void (w.done = true));
+  };
   const clientFor = (c: Settings['classifier']): MessagesClient => {
     if (deps?.client) return deps.client;
     const key = clientKey(c);
@@ -114,6 +159,7 @@ export function createClassifier(
     const c = current();
     if (!usable(c)) return null;
     const key = keyOf(c);
+    if (warming(key)) return null; // still loading: the rules' answer, rather than another call that would time out
     try {
       const own = ownModel(c), local = c.provider === 'ollama';
       const ask = (model: string) => {
@@ -129,6 +175,7 @@ export function createClassifier(
         // A model of the user's own, at its default temperature, can break the JSON (the insights refiner saw it too).
         // Not Bedrock: Haiku 5.5 refuses a temperature other than its default, as API version 2026-10-21 does for all.
         if (own) params.temperature = 0;
+        if (local) params.keep_alive = keepAlive(c); // Ollama keeps the model loaded this long after the call
         return withTimeout((signal) => clientFor(c).messages.create(params, { signal }), deps?.timeoutMs);
       };
 
@@ -154,8 +201,9 @@ export function createClassifier(
       if (failedFor === key && verdict) failedFor = null;
       if (!verdict) failedFor = key;
       return verdict;
-    } catch {
+    } catch (e) {
       failedFor = key;
+      if (e instanceof Timeout && c.provider === 'ollama') warmUp(c, key); // the model unloaded, or is still loading
       return null;
     }
   };
@@ -164,13 +212,17 @@ export function createClassifier(
     classify,
     status: () => {
       const c = current();
-      return usable(c) && failedFor !== keyOf(c) ? 'model' : 'rules-only';
+      return usable(c) && failedFor !== keyOf(c) && !warming(keyOf(c)) ? 'model' : 'rules-only';
     },
     model: () => (answered?.key === keyOf(current()) ? answered.model : null),
     auth: () => {
       const c = current();
       return c.provider === 'bedrock' ? bedrockAuth(c, !!secret(c)) : undefined;
     },
+    warm: () => {
+      const c = current();
+      if (c.provider === 'ollama' && usable(c) && warmed?.key !== keyOf(c)) warmUp(c, keyOf(c));
+    }
   };
 }
 
@@ -227,7 +279,7 @@ async function withTimeout<T>(call: (signal: AbortSignal) => Promise<T>, ms = CL
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       ac.abort();
-      reject(new Error(`classifier request timed out after ${ms} ms`));
+      reject(new Timeout(`classifier request timed out after ${ms} ms`));
     }, ms);
   });
   try {

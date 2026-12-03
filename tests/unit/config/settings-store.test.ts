@@ -228,7 +228,7 @@ describe('movePreferences', () => {
         soundsOn: false
       },
       retentionDays: 30,
-      classifier: { provider: 'bedrock', region: 'eu-west-1', profile: 'work', baseUrl: 'http://localhost:9999', gatewayModel: 'gw-model', model: 'qwen3:8b', setupDismissed: true },
+      classifier: { provider: 'bedrock', region: 'eu-west-1', profile: 'work', baseUrl: 'http://localhost:9999', gatewayModel: 'gw-model', model: 'qwen3:8b', keepAlive: '2h', setupDismissed: true },
       claude: { insights: { model: 'gemma3:4b' } },
       hosts: { devbox: false, buildbox: true },
       launchAtLogin: false,

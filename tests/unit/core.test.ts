@@ -93,7 +93,7 @@ interface World {
   type(text: string, ts?: number): void;
   transcriptOf(sid: string): string;
   clock: { t: number };
-  model: { status: 'model' | 'rules-only'; classify: ClassifyFn };
+  model: { status: 'model' | 'rules-only'; classify: ClassifyFn; warms: number };
   asksOf(sid: string): { id: string; state: string; since: number }[];
   lavish: { list: string; poll: string };
   /** Each runner.stream call (transcript search), with whether it was stopped. */
@@ -152,7 +152,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb>; s
   };
   const streams: { argv: string[]; stopped: boolean }[] = [];
 
-  const model = { status: 'model' as 'model' | 'rules-only', classify: (async () => null) as ClassifyFn };
+  const model = { status: 'model' as 'model' | 'rules-only', classify: (async () => null) as ClassifyFn, warms: 0 };
   const classify: ClassifyFn = (t) => model.classify(t);
   const db = opts.db ?? openDb(':memory:');
   const repo = new Repo(db);
@@ -164,7 +164,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb>; s
     runners: new Map([['local', runner]]),
     sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected', outcomeMs: [0, 20] }),
     detector: new AskDetector({ classify: opts.modelOff ? null : classify, minModelChars: 10, idGen: () => `ask-${++n}` }),
-    classifier: { classify, status: () => model.status },
+    classifier: { classify, status: () => model.status, warm: () => void model.warms++ },
     pollMs: 25,
     ...(opts.screenMs && { screenMs: opts.screenMs }),
     now: () => clock.t,
@@ -582,6 +582,15 @@ describe('Core', () => {
     await w.core.start();
     expect(thread()).toEqual([]);
     expect(w.core.snapshot().sessions).toHaveLength(1);
+  });
+
+  test('the local model is warmed at start and when the model settings change, not on other changes', async () => {
+    expect(w.model.warms).toBeGreaterThanOrEqual(1);
+    const at = w.model.warms;
+    await w.core.api.updateSettings({ retentionDays: 30 });
+    expect(w.model.warms).toBe(at);
+    await w.core.api.updateSettings({ classifier: { provider: 'ollama', model: 'qwen3' } });
+    expect(w.model.warms).toBe(at + 1);
   });
 
   test('a changed retentionDays is the one the next prune uses', async () => {

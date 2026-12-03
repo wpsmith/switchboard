@@ -84,7 +84,23 @@ These aren't guesses about prose, so they don't go through the model at all:
   are the model's own: optional offers.
 - One clean run on 2026-12-02 with the model already loaded: 99 calls, none failed, median 1.2 s, p95 2.3 s.
 - **Cold start.** A cold load of this model took 20.7 s (Ollama 0.40.18), longer than the 10 s call timeout. Run cold,
-  every call timed out and fell back to the rules, and the model didn't stay loaded between them, so the run scored
-  like rules alone. The app has the same timeout, so a cold Ollama means rules only until something else loads the
-  model. That isn't new with this change, but it matters more now. A follow-up could give the first call a longer
-  timeout, or warm the model when the app starts.
+  every call timed out and fell back to the rules, and the model never finished loading, so the run scored like rules
+  alone. Fixed in this branch (section 3).
+
+## 3. Warm-up and keep_alive (the cold-start fix)
+
+Now that the model has the final say, a cold model means it never gets a say. In `createClassifier`:
+
+- **Warm-up.** `warm()` sends one `POST /api/generate {model, keep_alive}` with no prompt, which only loads the model,
+  in the background with a 90 s limit. Core calls it at start, when the classifier settings change, and when the
+  model setup changes (an automatically chosen Ollama is only in force once it has been found). It runs once per
+  setup, so calling it often costs nothing. Nothing waits on it.
+- **While it's under way,** calls return null at once: the rules' answer, with no 10 s call stacked behind the load.
+  The status is 'rules-only' meanwhile, so the first-launch re-check pauses rather than dropping messages, and picks up
+  on the next poll.
+- **A call that times out** starts a warm-up again: the model unloaded after `keepAlive`, or is still loading. Other
+  failures (Ollama not running, a 404) don't, as a warm-up wouldn't help.
+- **A failed warm-up** counts as a failed call (rules only until a call succeeds); calls then carry on as before.
+- **keep_alive.** Each call to Ollama sends `keep_alive`, `classifier.keepAlive`, default `30m`. Not `-1`, which keeps
+  the model loaded for good: 24 GB held all day ran this Mac out of swap before. A value Ollama would refuse, or a
+  negative one, is `30m`.

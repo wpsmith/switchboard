@@ -4,7 +4,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
  * Real model inference on the CPU in Docker: slow, and it slows whatever runs beside it. These run in their own step,
  * after the other integration files (test-impact's int-model, SB_INT=model), and never in the plain int run.
  */
-export const MODEL_INT = ['tests/integration/openai-gateway.int.test.ts', 'tests/integration/insights-ollama.int.test.ts'];
+export const MODEL_INT = ['tests/integration/openai-gateway.int.test.ts', 'tests/integration/insights-ollama.int.test.ts', 'tests/integration/classifier-ollama.int.test.ts'];
 const model = process.env.SB_INT === 'model';
 
 export default defineConfig({

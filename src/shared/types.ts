@@ -165,6 +165,8 @@ export interface Settings {
     gatewayModel?: string;
     /** The Ollama model, as Ollama names it (`qwen3`, `hf.co/<owner>/<repo>:<quant>`); unset until one is set up. */
     model?: string;
+    /** How long Ollama keeps the local model loaded after a call, as Ollama writes it (`30m`, `2h`, seconds); unset is 30m. */
+    keepAlive?: string;
     /** "Not now" on the local model setup card; Settings → Model settings still has the steps. */
     setupDismissed?: boolean;
   };
