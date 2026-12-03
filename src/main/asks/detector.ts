@@ -1,6 +1,6 @@
 import type { Ask, ClassifyFn, MachineId, SessionStatus, ThreadItem } from '../../shared/types';
 import { askUserQuestions, summarizeTools, type TranscriptEntry } from '../transcript/parse';
-import { detectByRules } from './rules';
+import { detectByRules, keepAsked } from './rules';
 import { promptOptions, promptText, unnumbered, type ScreenState } from '../send/screen';
 
 export type DetectorEvent =
@@ -69,7 +69,7 @@ export class AskDetector {
       itemId: item.id,
       question: item.text,
       context: '',
-      options: res.options,
+      options: keepAsked(res.options, item.text),
       blocked: res.blocked,
       since: item.ts
     });
@@ -121,7 +121,8 @@ export class AskDetector {
             kind: 'text',
             itemId,
             ...splitQuestion(entry.text, r.question),
-            options: v ? v.options : r.options,
+            // a model's options must be in the question or the list under it, not a list elsewhere in the message
+            options: v ? keepAsked(v.options, entry.text) : r.options,
             blocked: v ? v.blocked : r.blockedCue,
             since: entry.ts
           })

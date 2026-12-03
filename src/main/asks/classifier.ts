@@ -9,7 +9,7 @@ import { OLLAMA_URL } from '../models/ollama';
 import { openAiCompatible } from './openai-compatible';
 
 export const CLASSIFIER_SYSTEM =
-  'You classify agent messages to determine if they contain a question or request that needs human input. Return is_ask=true if the message asks for something, blocked=true if it says waiting, and extract any clear options like "X or Y".';
+  'You classify agent messages to determine if they contain a question or request that needs human input. Return is_ask=true if the message asks for something, blocked=true if it says waiting, and list options only when the question itself offers a choice ("X or Y?"). A yes/no question has no options, and a list of things elsewhere in the message is not a choice.';
 
 export interface MessagesClient {
   messages: {

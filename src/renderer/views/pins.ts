@@ -1,7 +1,7 @@
 // A session's open asks, pinned above its thread (prototype marker 12), ported from renderMain's pins.
 import type { Session } from '../../shared/types';
 import { clock, esc, minsSince } from '../format';
-import { renderInline } from '../markdown';
+import { askMessage } from '../home/body';
 import { canSend, snapshot } from '../router';
 import { replyTo, showHeld } from './composer';
 import { execute } from '../commands';
@@ -31,7 +31,7 @@ export function renderPins(el: HTMLElement, s: Session): void {
       const review = a.kind === 'review' ? snap.reviews.find((r) => r.sessionId === s.id && r.listening) : undefined;
       return `<div class="ask ${minsSince(a.since) >= 60 ? 'l' : ''} ${flash === a.id ? 'flash' : ''}" id="pin-${esc(a.id)}">
       <div class="lbl">Waiting on you ${clock(a.since)}</div>
-      <div><span class="q">${renderInline(a.question)}</span> <span class="ctx">${renderInline(a.context)}</span></div>
+      ${askMessage(a)}
       <div class="acts">${review ? `<button class="chip pri" data-openrv="${esc(review.id)}">Open review</button>` : ''}
         ${a.options.map((o, i) => `<button class="chip ${i === 0 ? 'pri' : ''}" data-answer="${esc(a.id)}" data-i="${i}" ${can}>${esc(o)}</button>`).join('')}
         ${a.kind === 'review' ? '' : `<button class="chip ghost" data-replyto="${esc(a.id)}" ${can}>Answer in thread</button>`}
