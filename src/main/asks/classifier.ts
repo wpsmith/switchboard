@@ -8,6 +8,7 @@ import { appPaths } from '../app-paths';
 import { OLLAMA_URL } from '../models/ollama';
 import { openAiCompatible } from './openai-compatible';
 import { signInNeeded } from '../aws/cli';
+import { parseTitle, TITLE_SCHEMA, TITLE_SYSTEM, titlePrompt, type TitleInput, type TitleResult } from '../notify/titles';
 
 export const CLASSIFIER_SYSTEM =
   'You classify agent messages to determine if they contain a question or request that needs human input. Return is_ask=true if the message asks for something, blocked=true if it says waiting, and list options only when the question itself offers a choice ("X or Y?"). A yes/no question has no options, and a list of things elsewhere in the message is not a choice.';
@@ -56,6 +57,8 @@ type Verdict = NonNullable<Awaited<ReturnType<ClassifyFn>>>;
 
 interface ClassifierResult {
   classify: ClassifyFn;
+  /** A notification's title (notification rules spec 2), from the same model; null when there's none or it isn't grounded. */
+  title(input: TitleInput): Promise<TitleResult | null>;
   status(): 'model' | 'rules-only';
   /** The model that last answered for the setup in force (Haiku 4.5 after a fallback); null before any answer. */
   model(): string | null;
@@ -161,7 +164,12 @@ export function createClassifier(
     return made.client;
   };
 
-  const classify: ClassifyFn = async (text: string) => {
+  /**
+   * One call to the model in force: its reply's text, or null when there's no usable model, it's warming, or the call
+   * fails (which counts against the setup until a call succeeds). `system` gets the JSON instruction for a model of
+   * the user's own, which may not do structured output.
+   */
+  const call = async (prompt: string, p: { system: string; json: string; schema: object; maxTokens: number }): Promise<{ key: string; text: string | null } | null> => {
     const c = current();
     if (!usable(c)) return null;
     const key = keyOf(c);
@@ -171,11 +179,11 @@ export function createClassifier(
       const ask = (model: string) => {
         const params: any = {
           model,
-          max_tokens: 256,
-          messages: [{ role: 'user', content: text }],
-          system: own ? CLASSIFIER_SYSTEM + JSON_ONLY : CLASSIFIER_SYSTEM,
+          max_tokens: p.maxTokens,
+          messages: [{ role: 'user', content: prompt }],
+          system: own ? p.system + p.json : p.system,
           // Haiku 4.5 refuses `effort` (checked live, Task G1).
-          output_config: { ...(model.includes('haiku-4-5') ? {} : { effort: 'low' }), format: { type: 'json_schema', schema: SCHEMA } },
+          output_config: { ...(model.includes('haiku-4-5') ? {} : { effort: 'low' }), format: { type: 'json_schema', schema: p.schema } },
         };
         if (local) params.thinking = { type: 'disabled' }; // qwen3 and other thinking models: fast, and no prose first
         // A model of the user's own, at its default temperature, can break the JSON (the insights refiner saw it too).
@@ -202,12 +210,9 @@ export function createClassifier(
       }
       answered = { key, model };
       if (logged !== model) log(`switchboard: ask classifier using ${(logged = model)}`);
-      const textBlock = response.stop_reason === 'refusal' ? undefined : response.content.find((b: any) => b.type === 'text');
-      const verdict = textBlock ? parseVerdict(textBlock.text) : null;
-      if (failedFor === key && verdict) failedFor = null;
       if (expiredFor === clientKey(c)) expiredFor = null;
-      if (!verdict) failedFor = key;
-      return verdict;
+      const textBlock = response.stop_reason === 'refusal' ? undefined : response.content.find((b: any) => b.type === 'text');
+      return { key, text: textBlock ? textBlock.text : null };
     } catch (e) {
       failedFor = key;
       if (e instanceof Timeout && c.provider === 'ollama') warmUp(c, key); // the model unloaded, or is still loading
@@ -220,8 +225,24 @@ export function createClassifier(
     }
   };
 
+  const classify: ClassifyFn = async (text: string) => {
+    const r = await call(text, { system: CLASSIFIER_SYSTEM, json: JSON_ONLY, schema: SCHEMA, maxTokens: 256 });
+    if (!r) return null;
+    const verdict = r.text === null ? null : parseVerdict(r.text);
+    failedFor = verdict ? (failedFor === r.key ? null : failedFor) : r.key; // no verdict counts as an error
+    return verdict;
+  };
+
+  // An unreadable title isn't held against the setup: ask detection is what its health is about.
+  const title = async (input: TitleInput): Promise<TitleResult | null> => {
+    const r = await call(titlePrompt(input), { system: TITLE_SYSTEM, json: '', schema: TITLE_SCHEMA, maxTokens: 160 });
+    if (r?.text && failedFor === r.key) failedFor = null;
+    return r?.text ? parseTitle(r.text, input, jsonObjects) : null;
+  };
+
   return {
     classify,
+    title,
     status: () => {
       const c = current();
       return usable(c) && failedFor !== keyOf(c) && !warming(keyOf(c)) ? 'model' : 'rules-only';

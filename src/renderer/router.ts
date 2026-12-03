@@ -7,7 +7,7 @@ export type View =
   | { kind: 'session'; id: string; tab: 'thread' | string }
   | { kind: 'saved' }
   | { kind: 'new' }
-  | { kind: 'notif' }
+  | { kind: 'notif'; agent?: string } // `agent`: opened at that agent's rules (notification rules spec 7)
   | { kind: 'appearance'; edit?: 'new' | 'import' | string; from?: string } // colour palettes spec 5.8; `edit` opens the editor (5.9)
   | { kind: 'all'; json?: 'settings' | 'keybindings' } // All settings (spec 5.4); `json`: that file in the JSON editor
   | { kind: 'asks' }

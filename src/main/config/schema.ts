@@ -41,6 +41,19 @@ const DELIVERY: Values = [
 const delivery = (event: string, what: string): SettingSpec =>
   spec(`notify.delivery.${event}`, 'enum', 'Notifications', `How you're told ${what}: panel and sound, panel, badge (a count on the Dock icon) or off.`, DELIVERY);
 
+const EVENTS = ['blocked', 'went-ahead', 'update', 'reminder', 'failed', 'machine', 'turn-finished', 'not-sent', 'info'] as const;
+const DAY = { enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] };
+const EVENT = { enum: EVENTS };
+const HHMM = { type: 'string', pattern: '^([01]\\d|2[0-3]):[0-5]\\d$' };
+const SCHEDULE = {
+  type: 'object', required: ['on', 'from', 'to'],
+  properties: { name: { type: 'string' }, on: { type: 'boolean' }, days: { type: 'array', items: DAY }, from: HHMM, to: HHMM, allow: { type: 'array', items: EVENT } }
+};
+const SNOOZE = {
+  type: 'object', required: ['until'],
+  properties: { until: { type: 'string', description: 'An ISO time, such as 2026-12-03T17:30:00-05:00.' }, agent: { type: 'string' }, session: { type: 'string' }, types: { type: 'array', items: EVENT } }
+};
+
 /** An enum's values, each with what it means. */
 type Values = readonly (readonly [string | number, string])[];
 const SOON = 'Coming soon — rules only for now.';
@@ -60,11 +73,21 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   delivery('machine', 'when a machine goes offline or needs a sign-in'),
   delivery('turn-finished', 'when an agent finishes its turn'),
   delivery('not-sent', "when a message you sent wasn't typed in, its resends (send.autoResend) used up"),
+  delivery('info', 'about a turn or message with nothing to act on: progress, an FYI'),
   spec('notify.reminderEveryMin', 'enum', 'Notifications', 'Minutes between reminders about an open question.', [[15, 'Every 15 minutes.'], [30, 'Every 30 minutes.'], [60, 'Every hour.']]),
   spec('notify.reminderMax', 'enum', 'Notifications', 'Reminders about one question, at most.', [[1, 'One reminder.'], [3, 'Up to 3 reminders.'], [5, 'Up to 5 reminders.']]),
   spec('notify.quiet.on', 'boolean', 'Notifications', 'Hold sounds and panels during quiet hours.'),
   spec('notify.quiet.from', 'string', 'Notifications', 'When quiet hours start, as HH:MM.'),
   spec('notify.quiet.to', 'string', 'Notifications', 'When quiet hours end, as HH:MM.'),
+  spec('notify.quiet.days', 'list', 'Notifications', 'The days quiet hours start on: mon to sun. Empty is every day.', undefined, { items: DAY }),
+  spec('notify.quiet.allow', 'list', 'Notifications', 'Notifications still shown during quiet hours, such as blocked. Otherwise a blocked ask waits for its panel until they end.', undefined, { items: EVENT }),
+  spec('notify.schedules', 'list', 'Notifications',
+    'More quiet windows, after quiet hours: each makes panels and sounds badge only from `from` to `to` on the days it starts on, except the events in `allow`.', undefined, { items: SCHEDULE }),
+  spec('notify.snoozes', 'list', 'Notifications',
+    'Snoozed notifications: badge only until `until`, for one agent, one session or all, and for some types or all. Ended ones are ignored.', undefined, { items: SNOOZE }),
+  spec('notify.agents', 'map', 'Notifications', 'Per agent (a session name): how each event differs from notify.delivery.', undefined, {
+    additionalProperties: { type: 'object', properties: Object.fromEntries(EVENTS.map((e) => [e, { enum: DELIVERY.map(([v]) => v) }])), additionalProperties: false }
+  }),
   spec('notify.soundsOn', 'boolean', 'Notifications', 'Play sounds.'),
   {
     ...spec('notify.stackAfterSec', 'number', 'Notifications',

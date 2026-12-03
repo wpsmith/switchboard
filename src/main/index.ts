@@ -9,7 +9,8 @@ import { appPaths } from './app-paths';
 import { bedrockAuth, createClassifier } from './asks/classifier';
 import { pickProvider, withProvider, type AutoPick } from './asks/auto-provider';
 import { AskDetector } from './asks/detector';
-import { BEDROCK_SIGNIN_TITLE, Core, type NotifyRequest } from './core';
+import { BEDROCK_SIGNIN_TITLE, Core, type NotifyRequest, type Retitle } from './core';
+import { panelMenu } from './menu';
 import { LocalRunner } from './exec/runner';
 import { ensureControlDir, SshRunner } from './exec/ssh';
 import { installWakeHandler } from './machines/machine';
@@ -26,7 +27,7 @@ import { ollamaSetup } from './models/ollama';
 import { registerBuiltins } from './commands/builtins';
 import { cliHandler, startCliServer } from './cli/server';
 import { startHookServer, type HookServer } from './notify/hook-server';
-import { deliveryFor, PANEL_WIDTH, PanelManager, type PanelWindow } from './notify/panels';
+import { decisionFor, PANEL_WIDTH, PanelManager, type PanelWindow } from './notify/panels';
 import { playSound } from './notify/sounds';
 import { Sender } from './send/sender';
 import { openDb } from './store/db';
@@ -257,7 +258,10 @@ function openPanel(id: string, n: NotifyRequest, closeMs: number | null): PanelW
     panelIds.delete(wcId);
     panels.dismiss(id);
   });
-  const view: PanelView = { event: n.event, sessionId: n.sessionId, askId: n.askId, title: n.title, body: n.body, options: n.options, closeMs };
+  const view: PanelView = {
+    event: n.event, sessionId: n.sessionId, askId: n.askId, title: n.title, body: n.body, options: n.options, closeMs,
+    ...(n.heading && { heading: n.heading }), ...(n.subtitle && { subtitle: n.subtitle })
+  };
   const query = { n: JSON.stringify(view) };
   if (process.env.VITE_DEV_SERVER_URL) void win.loadURL(`${process.env.VITE_DEV_SERVER_URL}/panel.html?${new URLSearchParams(query)}`);
   else void win.loadFile(join(__dirname, '../renderer/panel.html'), { query });
@@ -275,13 +279,38 @@ function openPanel(id: string, n: NotifyRequest, closeMs: number | null): PanelW
 let badged = 0;
 const setBadge = (n: number): void => app.dock?.setBadge((badged = n) ? String(n) : '');
 
+/**
+ * Blocked asks a snooze or schedule held (notification rules spec 5): by ask, the request and when the rule that held
+ * it ends. Each gets its panel then, as a reminder, if it's still open and nothing else holds it.
+ */
+const held = new Map<string, { n: NotifyRequest; until: number }>();
+const HELD_CHECK_MS = 60_000;
+
 function onNotify(api: CoreApi, n: NotifyRequest): void {
   void api
     .getSnapshot()
     .then((s) => {
-      const d = deliveryFor(n, s, new Date());
-      if (d === 'badge' && !mainWindow?.isFocused()) setBadge(badged + 1);
-      panels.show(n, d, s.settings.notify.stackAfterSec);
+      const d = decisionFor(n, s, new Date());
+      if (d.delivery === 'badge' && !mainWindow?.isFocused()) setBadge(badged + 1);
+      if (n.askId && d.holdUntil !== undefined) held.set(n.askId, { n, until: d.holdUntil });
+      panels.show(n, d.delivery, s.settings.notify.stackAfterSec);
+    })
+    .catch(report);
+}
+
+function releaseHeld(api: CoreApi): void {
+  if (!held.size) return;
+  void api
+    .getSnapshot()
+    .then((s) => {
+      const open = new Set(s.asks.filter((a) => a.state === 'open').map((a) => a.id));
+      for (const [id, h] of held) {
+        if (!open.has(id)) held.delete(id);
+        else if (h.until <= Date.now()) {
+          held.delete(id);
+          onNotify(api, { ...h.n, event: 'reminder', ref: undefined }); // held again if another rule covers it now
+        }
+      }
     })
     .catch(report);
 }
@@ -324,6 +353,16 @@ function registerPanelIpc(api: CoreApi): void {
         return;
       case 'dismiss':
         return panels.dismiss(id);
+      case 'snooze': {
+        // Notification rules spec 6: snooze its type or agent, or mute its session; the panel closes after a pick.
+        const s = (await api.getSnapshot()).sessions.find((x) => x.id === n.sessionId);
+        const run = (command: string, args?: Record<string, unknown>) => {
+          panels.dismiss(id);
+          void api.executeCommand(command, args ?? {}).then((r) => r.ok || report(r.error));
+        };
+        if (win) Menu.buildFromTemplate(panelMenu(n, s, run)).popup({ window: win });
+        return;
+      }
       case 'height':
         if (Number.isFinite(a.px) && a.px > 0) panels.resize(id, Math.ceil(a.px));
         return;
@@ -346,7 +385,10 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     ipcMain.handle('inbox:__calls', () => f.calls);
     ipcMain.on('inbox:__notify', (_e, n: NotifyRequest) => f.emitNotify(n)); // tests emit from main, never a page
     ipcMain.on('inbox:__patch', (_e, p: Partial<Snapshot>) => f.patch(p)); // likewise: a Snapshot change from Core
+    ipcMain.on('inbox:__retitle', (_e, r: Retitle) => f.emitRetitle(r));
     f.on('notify', (n) => onNotify(f.api, n));
+    f.on('retitle', (r) => panels.retitle(r));
+    setInterval(() => releaseHeld(f.api), HELD_CHECK_MS).unref();
     f.on('navigate', (n) => {
       if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
     });
@@ -434,6 +476,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     sender,
     detector: new AskDetector({ classify: classifier.classify, minModelChars: MIN_MODEL_CHARS, idGen: randomUUID }),
     classifier,
+    titles: classifier.title,
     secrets,
     classifierAuto: autoPick,
     pollMs: POLL_MS,
@@ -478,6 +521,8 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
   fs.rmSync(paths.hookSock, { force: true });
   const hooks: HookServer = await startHookServer(paths.hookSock, (m) => core.hookEvent(m));
   core.on('notify', (n) => onNotify(core.api, n)); // before start: the first poll can raise asks
+  core.on('retitle', (r) => panels.retitle(r)); // the model's title, after the panel opened with the rules'
+  setInterval(() => releaseHeld(core.api), HELD_CHECK_MS).unref();
   core.on('navigate', (n) => {
     if (mainWindow) navigateTo(mainWindow, { sessionId: n.sessionId });
   });

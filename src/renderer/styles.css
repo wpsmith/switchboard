@@ -378,6 +378,7 @@ dialog.confirm .acts { display: flex; gap: 8px; justify-content: flex-end; }
 .bell, .htrash { border: 0; background: none; color: var(--ink-3); padding: 3px; border-radius: 6px; display: grid; place-items: center; line-height: 0; margin-left: 6px; }
 .bell:hover, .htrash:hover { background: var(--tint-2); color: var(--ink); }
 .bell.muted { color: var(--late); }
+.bell.snz { color: var(--wait); display: inline-flex; gap: 4px; align-items: center; font: 11.5px var(--ui); line-height: 1; padding: 3px 5px; }
 .nset { grid-row: 2 / -1; overflow-y: auto; padding: 16px 20px; display: grid; gap: 18px; align-content: start; }
 .nset table { border-collapse: collapse; width: 100%; max-width: 720px; }
 .nset td { padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -386,6 +387,34 @@ dialog.confirm .acts { display: flex; gap: 8px; justify-content: flex-end; }
 .nset select, .nset input[type=time] { font: inherit; font-size: 12.5px; border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 6px; background: var(--field); }
 .nset h4 { margin: 0 0 6px; font-size: 13.5px; }
 .nset .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; margin: 4px 0; }
+/* Rules (notification rules spec 7): a snooze's note, schedules, running snoozes and agents. */
+.nset h4 { display: flex; align-items: center; gap: 8px; max-width: 720px; }
+.nset h4 .chip { margin-left: auto; font-weight: 400; }
+.nset .why { font-size: 11.5px; color: var(--wait); background: var(--wait-soft); border-radius: 5px; padding: 1px 6px; }
+.nset .snzsel { font-size: 11.5px; color: var(--ink-2); width: 96px; }
+.nset .tdot { vertical-align: 1px; }
+.nset .rule { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); margin-bottom: 6px; max-width: 720px; }
+.nset .rule .line { margin: 0; }
+.nset .rule .sub { font-size: 12.5px; }
+.nset .rule .hint { display: inline; }
+.nset .snm { width: 110px; }
+.nset .days { display: inline-flex; gap: 2px; }
+.nset .day { position: relative; }
+.nset .day input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.nset .day b { font: 600 11px/1 var(--ui); width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; background: var(--fill); color: var(--ink-3); }
+.nset .day input:checked + b { background: var(--teal); color: var(--on-teal); }
+.nset .day input:focus-visible + b { outline: 3px solid var(--focus); }
+.nset .snzrow { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); max-width: 720px; font-size: 13px; }
+.nset .snzrow .what { font-weight: 600; }
+.nset .snzrow .until { color: var(--ink-2); }
+.nset .snzrow .chip { margin-left: auto; }
+.nset .agent { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; background: var(--card); margin-bottom: 6px; max-width: 720px; }
+.nset .agent .ah { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.nset .agent .ah .hint { display: inline; }
+.nset .agent .ah .chip { margin-left: auto; font-weight: 400; }
+.nset .agent .ov { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; margin-top: 6px; font-size: 12.5px; align-items: center; }
+.nset .agent .chg { color: var(--teal); font-weight: 600; }
+.nset .agent.ag-sel { outline: 2px solid var(--focus); outline-offset: 2px; }
 .mprob.cfgprob { margin: 12px 14px 0; }
 .cfgprob .cfgmsg { overflow-wrap: anywhere; }
 
@@ -464,6 +493,15 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .ntf.min { display: flex; align-items: center; gap: 8px; height: 36px; box-sizing: border-box; padding: 0 6px 0 12px; cursor: pointer; }
 .ntf.min .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ntf .tt { font-weight: 700; }
+/* The type (notification rules spec 4): a dot by the app name, coloured for the ones that need you. */
+.tdot { width: 7px; height: 7px; border-radius: 50%; flex: none; display: inline-block; background: var(--idle); }
+.tdot.t-blocked, .tdot.t-reminder { background: var(--wait); }
+.tdot.t-failed, .tdot.t-not-sent { background: var(--late); }
+.tdot.t-turn-finished { background: var(--teal); }
+.ntf .tname { font-size: 11px; }
+.ntf .top .zz { margin-left: auto; }
+.ntf .top .zz + .mz, .ntf .top .zz + .x { margin-left: 0; }
+.ntf .sub { color: var(--ink); font-size: 12.5px; }
 .ntf .bd { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ntf .acts { grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 .ntf .acts .chip { font-size: 11.5px; padding: 2px 8px; }

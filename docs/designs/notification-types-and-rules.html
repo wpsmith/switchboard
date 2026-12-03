@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switchboard: notification types, titles and rules</title>
+<style>
+  /* ---- The app's palette (src/renderer/styles.css): .lt is light, .dk is dark ---- */
+  *, *::before, *::after { box-sizing: border-box; }
+  .lt, :root {
+    color-scheme: light;
+    --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #646C76;
+    --win: #FFFFFF; --side: #EEEFF2; --line: #E3E5E8;
+    --teal: #0E7C74; --teal-soft: #E6F7F5; --on-teal: #FFFFFF;
+    --wait: #996102; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
+    --late: #AB2C39; --late-soft: #FFE7DA; --late-line: #F6C9C2;
+    --focus: #7CC4BD; --divider: #C9CED4; --idle: #B6BCC4;
+    --light-red: #FF5F57; --light-yellow: #FEBC2E; --light-green: #28C840;
+    --edge: rgba(0,0,0,.2); --shadow: rgba(20,30,45,.45);
+    --hover: rgba(0,0,0,.035); --tint: rgba(0,0,0,.05); --tint-2: rgba(0,0,0,.06);
+    --field: #FFFFFF; --field-line: #D5D8DD; --chip-line: rgba(0,0,0,.14);
+    --card: #FCFCFD; --fill: #EEF0F2; --fill-2: #D9DDE2; --panel: rgba(250,250,251,.97);
+    --code-bg: #1D2228; --code-ink: #E6E8EB; --menu: rgba(236,237,240,.97); --menu-hi: #0A63D6;
+    --ui: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  .dk {
+    color-scheme: dark;
+    --page: #0D1014; --ink: #E4E7EB; --ink-2: #A3ACB7; --ink-3: #959EA9;
+    --win: #181B20; --side: #1F2329; --line: #2E333B;
+    --teal: #3DBDB0; --teal-soft: #16302E; --on-teal: #0A1A18;
+    --wait: #F2B84B; --wait-soft: #33270D; --wait-line: #574215;
+    --late: #FF8F66; --late-soft: #3A1E12; --late-line: #66331C;
+    --focus: #5CC2B8; --divider: #3A4048; --idle: #5C646E;
+    --edge: rgba(255,255,255,.14); --shadow: rgba(0,0,0,.6);
+    --hover: rgba(255,255,255,.04); --tint: rgba(255,255,255,.07); --tint-2: rgba(255,255,255,.08);
+    --field: #23272D; --field-line: #3A4048; --chip-line: rgba(255,255,255,.16);
+    --card: #1E2227; --fill: #2A2F36; --fill-2: #363C44; --panel: rgba(36,40,46,.97);
+    --code-bg: #0E1115; --code-ink: #E4E7EB; --menu: rgba(44,47,53,.97); --menu-hi: #2F6FD8;
+  }
+  html { background: #E7EBEF; color: #1D2228; }
+  body { margin: 0; font: 15px/1.55 var(--ui); -webkit-font-smoothing: antialiased; }
+  button { cursor: pointer; }
+  button:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+  code { font-family: var(--mono); font-size: .9em; }
+
+  /* ---- review page ---- */
+  .doc { max-width: 1200px; margin: 0 auto; padding: 32px 28px 64px; }
+  .doc h1 { font-size: 26px; margin: 0 0 4px; }
+  .doc h2 { font-size: 19px; margin: 44px 0 8px; }
+  .lede, .note { color: #5B6470; margin: 0 0 16px; max-width: 800px; }
+  .note { font-size: 14px; }
+  .cap { font-size: 12.5px; font-weight: 600; color: #5B6470; margin: 0 0 6px; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px; }
+  .tri { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 18px; }
+  @media (max-width: 900px) { .pair, .tri { grid-template-columns: minmax(0,1fr); } }
+  .frame { background: var(--page); border-radius: 14px; padding: 16px; color: var(--ink); min-width: 0; }
+  .decide { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+  @media (max-width: 900px) { .decide { grid-template-columns: minmax(0,1fr); } }
+  .dcard { background: #fff; border: 1px solid #D5D8DD; border-radius: 12px; padding: 14px 16px; font-size: 14px; display: grid; gap: 8px; align-content: start; }
+  .dcard .q { font-size: 15px; }
+  .dcard label { display: flex; gap: 8px; align-items: baseline; font-size: 13.5px; }
+  .dcard .rec { font-size: 11.5px; font-weight: 700; color: #0E7C74; }
+  .dcard button[type=submit] { justify-self: start; font: inherit; font-size: 13px; border: 1px solid #0E7C74; background: #0E7C74; color: #fff; border-radius: 7px; padding: 4px 12px; }
+  .types { width: 100%; border-collapse: collapse; font-size: 13.5px; background: #fff; border-radius: 12px; overflow: hidden; }
+  .types th, .types td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #E3E5E8; vertical-align: top; }
+  .types th { background: #F3F4F6; font-size: 12px; color: #5B6470; }
+  .before { color: #8A929C; text-decoration: line-through; }
+
+  /* ---- app pieces (styles.css) ---- */
+  .chip { font: inherit; font-size: 12px; border: 1px solid var(--chip-line); background: var(--field); border-radius: 6px; padding: 3px 9px; color: var(--ink); }
+  .chip.pri { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
+  .chip.ghost { background: transparent; color: var(--ink-2); }
+  .chip.sm { font-size: 11px; padding: 1px 7px; }
+  .icon-x { border: 0; background: none; color: var(--ink-3); padding: 2px 4px; border-radius: 5px; font-size: 14px; line-height: 1; }
+  .icon-x:hover { background: var(--tint-2); color: var(--ink); }
+  .icon-x svg { display: block; }
+
+  .ntf { position: relative; z-index: 3; background: var(--panel); border-radius: 14px; padding: 10px 12px; box-shadow: 0 0 0 .5px var(--edge), 0 4px 8px -4px var(--shadow); display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 2px 10px; font: 13px/1.38 var(--ui); color: var(--ink); width: 424px; max-width: 100%; }
+  .ntf > :not(.nic):not(.countdown) { grid-column: 2; min-width: 0; }
+  .ntf .nic { grid-column: 1; grid-row: 1 / span 3; width: 32px; height: 32px; border-radius: 8px; background: #009999; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 15px; }
+  .ntf .top { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--ink-3); }
+  .ntf .top .app { font-weight: 600; }
+  .ntf .top .zz { margin-left: auto; }
+  .ntf .tt { font-weight: 700; }
+  .ntf .sub { color: var(--ink); font-size: 12.5px; }
+  .ntf .bd { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .ntf .acts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .ntf .acts .chip { font-size: 11.5px; padding: 2px 8px; }
+  .ntf .countdown { grid-column: 1 / -1; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--teal); width: 62%; }
+  .ntf.min { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 12px; }
+  .ntf.min .tt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ntf .deckn .count { font: 600 11px/1 var(--ui); border: 0; border-radius: 9px; padding: 3px 7px; background: var(--tint-2); color: var(--ink-2); }
+  /* new: the type dot */
+  .tdot { width: 7px; height: 7px; border-radius: 50%; flex: none; display: inline-block; }
+  .t-blocked { background: var(--wait); } .t-failed { background: var(--late); } .t-finished { background: var(--teal); }
+  .t-question, .t-update, .t-info { background: var(--idle); }
+  .tname { font-size: 11px; color: var(--ink-3); }
+  .edge { position: relative; z-index: 2; height: 23px; margin: -14px 10px 0; border-radius: 14px; background: var(--panel); box-shadow: 0 0 0 .5px var(--edge), 0 4px 8px -4px var(--shadow); filter: brightness(.95); }
+  .edge + .edge { z-index: 1; margin: -14px 20px 0; filter: brightness(.9); }
+  .deckbar { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+  .deckbar .less { font-size: 11.5px; border-radius: 12px; padding: 3px 11px; background: var(--panel); border-color: transparent; box-shadow: 0 0 0 .5px var(--edge), 0 2px 6px -3px var(--shadow); }
+  .col { display: grid; gap: 8px; justify-items: end; }
+  .desk { min-height: 100%; display: grid; align-content: end; justify-items: end; gap: 8px; }
+
+  /* window */
+  .win { position: relative; background: var(--win); border-radius: 12px; overflow: hidden; font: 13px/1.42 var(--ui); box-shadow: 0 0 0 .5px var(--edge), 0 18px 40px -18px var(--shadow); }
+  .bar { height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--side); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-2); }
+  .lights { display: flex; gap: 7px; margin-right: 8px; } .lights i { width: 11px; height: 11px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1){background:var(--light-red)}.lights i:nth-child(2){background:var(--light-yellow)}.lights i:nth-child(3){background:var(--light-green)}
+  .head { padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .head .ttl { display: grid; min-width: 0; line-height: 1.3; }
+  .head .name { font-weight: 700; font-size: 14px; white-space: nowrap; }
+  .head .path { color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; } .dot.idle { background: var(--idle); } .dot.busy { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+  .bell { border: 0; background: none; color: var(--ink-3); padding: 3px; border-radius: 6px; display: inline-flex; gap: 4px; align-items: center; margin-left: 6px; font: 11.5px var(--ui); }
+  .bell:hover, .bell.open { background: var(--tint-2); color: var(--ink); }
+  .bell.snz { color: var(--wait); }
+  .thread { padding: 14px 18px; display: grid; gap: 10px; color: var(--ink-2); font-size: 12.5px; }
+  .thread .msg { background: var(--fill); border-radius: 10px; padding: 8px 10px; color: var(--ink); max-width: 85%; }
+  .side { background: var(--side); border-right: 1px solid var(--line); width: 240px; flex: none; }
+  .item { display: grid; gap: 2px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .item .top { display: flex; gap: 7px; align-items: center; } .item .nm { font-weight: 600; } .item .when { margin-left: auto; color: var(--ink-3); font-size: 11px; }
+  .item .snip { color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item.sel { background: var(--tint); }
+  .item .zbadge { font-size: 10.5px; color: var(--wait); }
+  .appw { display: flex; min-height: 330px; }
+  .appw .main { flex: 1; min-width: 0; position: relative; }
+
+  /* native macOS menu mock */
+  .menu { position: absolute; z-index: 30; min-width: 250px; background: var(--menu); border-radius: 8px; padding: 5px; box-shadow: 0 0 0 .5px var(--edge), 0 10px 28px -6px var(--shadow); font: 13px/1 var(--ui); color: var(--ink); }
+  .menu .mi { display: flex; align-items: center; gap: 8px; padding: 5px 10px 5px 22px; border-radius: 4px; position: relative; white-space: nowrap; }
+  .menu .mi.hi { background: var(--menu-hi); color: #fff; }
+  .menu .mi.hi .k, .menu .mi.hi .sl { color: #fff; opacity: .85; }
+  .menu .mi .k { margin-left: auto; color: var(--ink-3); font-size: 12px; padding-left: 16px; }
+  .menu .mi .sl { display: block; font-size: 11px; color: var(--ink-3); margin-top: 3px; }
+  .menu .mi.chk::before { content: "✓"; position: absolute; left: 8px; }
+  .menu .mi.sub::after { content: "›"; margin-left: auto; padding-left: 16px; font-size: 14px; }
+  .menu .sep { height: 1px; background: var(--edge); margin: 5px 8px; }
+  .menu .hd { padding: 6px 10px 3px; font-size: 11px; font-weight: 600; color: var(--ink-3); }
+  .menu .dim { color: var(--ink-3); }
+
+  /* Settings → Notifications (.nset in styles.css) */
+  .nset { padding: 16px 20px; display: grid; gap: 18px; align-content: start; font-size: 13px; }
+  .nset table { border-collapse: collapse; width: 100%; }
+  .nset td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .nset td:last-child { text-align: right; white-space: nowrap; }
+  .nset .hint { display: block; font-size: 12px; color: var(--ink-2); font-weight: 400; }
+  .nset select, .nset input[type=time], .nset input[type=text] { font: inherit; font-size: 12.5px; border: 1px solid var(--field-line); border-radius: 7px; padding: 3px 6px; background: var(--field); color: var(--ink); }
+  .nset h4 { margin: 0 0 6px; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+  .nset h4 .chip { margin-left: auto; font-weight: 400; }
+  .nset .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  .nset .why { font-size: 11.5px; color: var(--wait); background: var(--wait-soft); border-radius: 5px; padding: 1px 6px; margin-right: 6px; }
+  .nset .rule { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 6px 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--card); margin-bottom: 6px; }
+  .nset .rule .nmf { width: 84px; }
+  .days { display: inline-flex; gap: 2px; }
+  .days b { font: 600 11px/1 var(--ui); width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; background: var(--fill); color: var(--ink-3); }
+  .days b.on { background: var(--teal); color: var(--on-teal); }
+  .tog { width: 28px; height: 16px; border-radius: 8px; background: var(--fill-2); position: relative; flex: none; display: inline-block; }
+  .tog::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  .tog.on { background: var(--teal); } .tog.on::after { left: 14px; }
+  .snzrow { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .snzrow .what { font-weight: 600; } .snzrow .until { color: var(--ink-2); } .snzrow .chip { margin-left: auto; }
+  .agent { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; background: var(--card); margin-bottom: 6px; }
+  .agent .ah { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+  .agent .ah .chip { margin-left: auto; font-weight: 400; }
+  .agent .ov { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; margin-top: 6px; font-size: 12.5px; align-items: center; }
+  .agent .ov .chg { color: var(--teal); font-weight: 600; }
+  .ag-sel { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  .flow { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 8px; }
+  @media (max-width: 900px) { .flow { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+  .step { background: #fff; border: 1px solid #D5D8DD; border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+  .step b { display: block; margin-bottom: 4px; }
+  .step .out { display: inline-block; margin-top: 6px; font-size: 11.5px; font-weight: 700; border-radius: 5px; padding: 1px 6px; background: #EEF0F2; color: #5B6470; }
+  .step .out.badge { background: #FFF3D4; color: #996102; } .step .out.off { background: #FFE7DA; color: #AB2C39; }
+  pre.json { background: #1D2228; color: #E6E8EB; border-radius: 10px; padding: 12px 14px; font: 12px/1.5 var(--mono); overflow-x: auto; margin: 0; }
+</style>
+</head>
+<body>
+<main class="doc">
+  <h1>Notification types, dynamic titles and rules</h1>
+  <p class="lede">Panels today get their title from how an ask was raised ("{agent} is blocked on you"), not from what it says. This change gives each notification a type and a short, accurate title from the local model, with rules as the fallback.
+    It also adds rules: per-type on, quiet, off or snoozed; schedules; and per-agent and per-session snoozes. Design doc: <code>docs/designs/2026-12-03-notification-types-and-rules.md</code>.</p>
+
+  <h2>Three decisions for you</h2>
+  <div class="decide">
+    <form class="dcard" data-lavish-question="finished-default" onsubmit="event.preventDefault(); const v = new FormData(this).get('a'); if (v) window.lavish?.queuePrompt('Finished default: ' + v, { tag: 'choice', text: 'Finished default: ' + v, element: this, data: { question: 'finished-default', answer: v }, queueKey: 'finished-default' });">
+      <b class="q">1. "Finished": a panel or badge only by default?</b>
+      <span>Today every finished turn is badge only, because most say little. Now the ones that say little go to Informational, which stays badge only.</span>
+      <label><input type="radio" name="a" value="panel" checked> <span>Panel, closes itself after 15 s <span class="rec">Recommended</span></span></label>
+      <label><input type="radio" name="a" value="badge"> <span>Badge only, as today</span></label>
+      <button type="submit">Queue answer</button>
+    </form>
+    <form class="dcard" data-lavish-question="blocked-quiet" onsubmit="event.preventDefault(); const v = new FormData(this).get('a'); if (v) window.lavish?.queuePrompt('Blocked during a schedule or snooze: ' + v, { tag: 'choice', text: 'Blocked when quiet: ' + v, element: this, data: { question: 'blocked-quiet', answer: v }, queueKey: 'blocked-quiet' });">
+      <b class="q">2. A blocked ask during a schedule or snooze</b>
+      <span>It always shows in the feed and the Asks list, with a badge. The question is when its panel shows.</span>
+      <label><input type="radio" name="a" value="delay" checked> <span>Its panel shows when the schedule or snooze ends, if it's still open. Each schedule can still "Let blocked through". <span class="rec">Recommended</span></span></label>
+      <label><input type="radio" name="a" value="through"> <span>Always let blocked through</span></label>
+      <label><input type="radio" name="a" value="badge"> <span>Badge only, never a late panel</span></label>
+      <button type="submit">Queue answer</button>
+    </form>
+    <form class="dcard" data-lavish-question="agent-scope" onsubmit="event.preventDefault(); const v = new FormData(this).get('a'); if (v) window.lavish?.queuePrompt('Agent means: ' + v, { tag: 'choice', text: 'Agent = ' + v, element: this, data: { question: 'agent-scope', answer: v }, queueKey: 'agent-scope' });">
+      <b class="q">3. What "agent" means for a rule</b>
+      <span>A <b>session</b> is one row in the sidebar and ends when it does. An <b>agent</b> is meant to outlive a restart.</span>
+      <label><input type="radio" name="a" value="session name" checked> <span>The session name, e.g. <code>api-refactor</code>, on any machine <span class="rec">Recommended</span></span></label>
+      <label><input type="radio" name="a" value="project folder"> <span>The project folder. This would also silence a second agent in the same repo.</span></label>
+      <button type="submit">Queue answer</button>
+    </form>
+  </div>
+
+  <h2>1. Types</h2>
+  <p class="note">Six types. Each one uses a <code>notify.delivery</code> key, so today's settings.json keeps working. Only <code>info</code> is new. Reminders, machines and "not sent" stay as they are.</p>
+  <table class="types">
+    <thead><tr><th>Type</th><th>Delivery key</th><th>Raised from</th><th>Default</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tdot t-blocked lt"></span> <b>Needs you</b> (blocked)</td><td><code>blocked</code></td><td>permission or trust prompt, AskUserQuestion, a text ask that waits, a review</td><td>panel and sound</td></tr>
+      <tr><td><span class="tdot t-question lt"></span> <b>Asked, carrying on</b> (question)</td><td><code>went-ahead</code></td><td>a text ask that went ahead with a guess</td><td>panel</td></tr>
+      <tr><td><span class="tdot t-finished lt"></span> <b>Finished</b></td><td><code>turn-finished</code></td><td>Stop, when the last message reports a result</td><td>panel <span class="before">badge</span> (decision 1)</td></tr>
+      <tr><td><span class="tdot t-update lt"></span> <b>Update</b></td><td><code>update</code></td><td>the reply to a status request</td><td>panel</td></tr>
+      <tr><td><span class="tdot t-failed lt"></span> <b>Failed</b></td><td><code>failed</code></td><td>an API error then idle; a Stop whose last message says it failed</td><td>panel and sound</td></tr>
+      <tr><td><span class="tdot t-info lt"></span> <b>Informational</b></td><td><code>info</code> <i>new</i></td><td>a Stop with nothing to act on; a Notification hook that isn't about permission</td><td>badge only</td></tr>
+    </tbody>
+  </table>
+
+  <h2>2. Panels with dynamic titles</h2>
+  <p class="note">The title comes from the message, never from a template. Every word of four or more letters must appear in the message, apart from the agent's name and a few framing words. If not, the rules' title is used. A coloured dot gives the type. The new bell button with a <b>z</b> opens the snooze menu (section 4). The struck-through line is today's title.</p>
+  <div class="pair">
+    <div><p class="cap">Light</p><div class="frame lt"><div class="col" data-panels="a"></div></div></div>
+    <div><p class="cap">Dark</p><div class="frame dk"><div class="col" data-panels="b"></div></div></div>
+  </div>
+
+  <h3 style="font-size:15px;margin:22px 0 6px">When the model is cold or slow</h3>
+  <p class="note">The panel waits up to 1 s for the model. If the model hasn't answered, it opens with the rules' title. When the answer comes, the title is replaced in place on the open card, the minimized card or the deck's top card. A late answer never moves or adds a panel.</p>
+  <div class="pair">
+    <div><p class="cap">At 1 s: the rules' title</p><div class="frame lt" data-late="rules"></div></div>
+    <div><p class="cap">At 2.4 s: the model's title, in place</p><div class="frame lt" data-late="model"></div></div>
+  </div>
+
+  <h2>3. The deck with mixed types</h2>
+  <p class="note">The deck works as it does today. Each card now carries its own title and dot, so you can see what's in the deck at a glance. Info turns aren't in it: they're badge only.</p>
+  <div class="pair">
+    <div><p class="cap">Shut: the newest on top, +3 behind (dark)</p><div class="frame dk" style="min-height:260px"><div class="desk" data-deck="shut"></div></div></div>
+    <div><p class="cap">Open: every stacked card in a column (light)</p><div class="frame lt"><div class="desk" data-deck="open"></div></div></div>
+  </div>
+
+  <h2>4. Snooze menus</h2>
+  <p class="note">These are native menus, like the agent menu today. All three offer the same choices. "Until tomorrow" means 08:00 the next morning.</p>
+  <div class="tri">
+    <div><p class="cap">From a panel: the bell button with a z</p><div class="frame lt" style="min-height:360px;position:relative" data-menu="panel"></div></div>
+    <div><p class="cap">Thread header: the bell now opens a menu</p><div class="frame lt" style="min-height:360px;position:relative" data-menu="thread"></div></div>
+    <div><p class="cap">Sidebar right-click: a Notifications submenu</p><div class="frame dk" style="min-height:360px;position:relative" data-menu="side"></div></div>
+  </div>
+
+  <h2>5. Settings → Notifications: Rules</h2>
+  <p class="note">Global rules on the left. On the right, a snoozed session as it shows in the thread and the sidebar, with Settings opened from "Notification rules for infra-plan…".</p>
+  <div class="pair">
+    <div><p class="cap">Global (light)</p><div class="frame lt"><div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div>Settings · Notifications</div><div class="nset" data-set="global"></div></div></div></div>
+    <div style="display:grid;gap:18px;align-content:start">
+      <div><p class="cap">A snoozed session (dark)</p><div class="frame dk"><div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div>Switchboard</div><div class="appw" style="min-height:200px" data-snoozed></div></div></div></div>
+      <div><p class="cap">Per agent: opened at infra-plan (dark)</p><div class="frame dk"><div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div>Settings · Notifications · Agents</div><div class="nset" data-set="agent"></div></div></div></div>
+    </div>
+  </div>
+
+  <h2>6. How a notification is decided</h2>
+  <p class="note">This is a pure function of the event, the settings and the clock, and it replaces <code>decide()</code> in <code>src/main/notify/policy.ts</code>. The first step that matches decides.</p>
+  <div class="flow">
+    <div class="step"><b>1. Configured</b>The agent's override for this type, if it has one. Otherwise the global <code>notify.delivery</code>.</div>
+    <div class="step"><b>2. Off</b>Stays off. No other step can turn it back on.<span class="out off">off</span></div>
+    <div class="step"><b>3. Muted session</b>The bell's mute, as today.<span class="out badge">badge</span></div>
+    <div class="step"><b>4. Snoozed</b>Any snooze that is still running and covers all, this agent or this session, for all types or this one.<span class="out badge">badge · blocked held</span></div>
+    <div class="step"><b>5. Schedule</b>A schedule that is on and covers now, unless it lets this type through.<span class="out badge">badge · blocked held</span></div>
+    <div class="step"><b>6. Deliver</b>The configured delivery. With sounds off, panel and sound plays no sound.<span class="out">panel ± sound</span></div>
+  </div>
+  <p class="note" style="margin-top:12px"><b>Schedules across midnight:</b> a schedule belongs to the day it starts on. "18:00–08:00 Mon–Fri" covers Friday night into Saturday, but not Sunday night into Monday. macOS Focus works the same way. Times are local wall-clock time, so DST needs no special case.
+    <b>Quiet hours</b> becomes the first schedule and keeps its <code>notify.quiet.*</code> keys, so nothing needs migrating. It gains <code>days</code> and <code>allow</code>.</p>
+  <pre class="json">"notify.delivery.turn-finished": "panel",
+"notify.delivery.info": "badge",
+"notify.quiet.allow": ["blocked"],
+"notify.schedules": [{ "name": "Evenings", "on": true, "days": ["mon","tue","wed","thu","fri"], "from": "18:00", "to": "08:00", "allow": [] }],
+"notify.snoozes": [{ "agent": "docs-site", "until": "2026-12-03T17:30:00-05:00" },
+                   { "types": ["info", "update"], "until": "2026-12-04T08:00:00-05:00" }],
+"notify.agents": { "infra-plan": { "turn-finished": "badge" } }</pre>
+</main>
+
+<script>
+const BELLZ = '<svg viewBox="0 0 14 14" width="13" height="13" aria-hidden="true"><path d="M7 1.8a3.4 3.4 0 0 0-3.4 3.4v2.3L2.5 9.6h9L10.4 7.5V5.2A3.4 3.4 0 0 0 7 1.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.6 11.3a1.5 1.5 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3"/><text x="10.2" y="5.4" font-size="5.6" font-weight="800" fill="currentColor" font-family="-apple-system,sans-serif">z</text></svg>';
+const BELL = '<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M7 1.8a3.4 3.4 0 0 0-3.4 3.4v2.3L2.5 9.6h9L10.4 7.5V5.2A3.4 3.4 0 0 0 7 1.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.6 11.3a1.5 1.5 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
+const MIN = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+const TN = { blocked: 'Needs you', question: 'Asked, carrying on', finished: 'Finished', update: 'Update', failed: 'Failed', info: 'Informational' };
+
+// Fake agents and messages.
+const P = [
+  { t: 'blocked', stays: true, was: 'infra-plan is blocked on you', tt: 'infra-plan needs permission to run terraform apply', sub: 'Bash · terraform apply -auto-approve in envs/staging', bd: 'Do you want to proceed?', opts: ['Yes', 'No'] },
+  { t: 'blocked', stays: true, was: 'docs-site is blocked on you', tt: 'docs-site asks which theme to use', sub: 'Choices: Paper, Slate', bd: 'Which theme should the new docs site use: Paper or Slate?', opts: ['Paper', 'Slate'] },
+  { t: 'question', was: 'billing-api asked and went ahead', tt: 'billing-api assumed USD for the default currency', sub: 'It carried on; answering corrects it', bd: "I've assumed USD for the default currency for now. Let me know if it should be EUR." },
+  { t: 'finished', was: 'api-refactor finished its turn', tt: 'api-refactor finished: all 214 tests pass', sub: 'Split the router into three modules', bd: 'Split the router into routes/, handlers/ and middleware/. All 214 tests pass and typecheck is clean.' },
+  { t: 'update', was: 'search-index sent the update you asked for', tt: 'search-index: reindexing 60% done, about 8 min left', bd: 'Reindexing is 60% done (1.2M of 2M docs). About 8 minutes left; no errors so far.' },
+  { t: 'failed', stays: true, was: 'etl-nightly: an agent failed', tt: 'etl-nightly failed: API rate limit (429)', sub: 'Last step: ran 3 Bash commands', bd: 'API Error: 429 rate_limit_error. The turn stopped with an error.' }
+];
+
+function card(p, o = {}) {
+  const dot = `<span class="tdot t-${p.t}"></span><span class="tname">${TN[p.t]}</span>`;
+  const zz = `<button class="icon-x zz" title="Snooze…" aria-label="Snooze notifications">${BELLZ}</button>`;
+  const mz = p.stays ? `<button class="icon-x" aria-label="Minimize">${MIN}</button>` : '';
+  const deckn = o.behind ? `<span class="deckn"><button class="count">+${o.behind}</button></span>` : '';
+  if (o.min) return `<div class="ntf min"><span class="tdot t-${p.t}"></span><span class="tt">${p.tt}</span><span class="tname">now</span>${zz}<button class="icon-x">×</button></div>`;
+  const opts = (p.opts || []).map((x) => `<button class="chip">${x}</button>`).join('');
+  const acts = o.noActs ? '' : `<div class="acts">${opts}<button class="chip">Reply</button><button class="chip ghost">Open</button><button class="chip ghost">Show in terminal</button></div>`;
+  return `<div class="ntf"><div class="nic">S</div>
+    <div class="top"><span class="app">Switchboard</span>${dot}<span>· now</span>${deckn}${zz}${mz}<button class="icon-x">×</button></div>
+    ${o.was ? `<div class="tname before">${p.was}</div>` : ''}<div class="tt">${p.tt}</div>${p.sub ? `<div class="sub">${p.sub}</div>` : ''}<div class="bd">${p.bd}</div>${acts}
+    ${p.stays ? '' : '<div class="countdown"></div>'}</div>`;
+}
+document.querySelector('[data-panels="a"]').innerHTML = P.slice(0, 3).map((p) => card(p, { was: true })).join('');
+document.querySelector('[data-panels="b"]').innerHTML = P.slice(3).map((p) => card(p, { was: true })).join('');
+
+const rulesP = { t: 'finished', tt: 'api-refactor finished', bd: 'Split the router into routes/, handlers/ and middleware/. All 214 tests pass and typecheck is clean.' };
+document.querySelector('[data-late="rules"]').innerHTML = card(rulesP, { noActs: false });
+document.querySelector('[data-late="model"]').innerHTML = card(P[3]);
+
+const edges = (n) => '<div class="edge"></div>'.repeat(Math.min(n, 2));
+document.querySelector('[data-deck="shut"]').innerHTML = `<div>${card(P[0], { behind: 3, noActs: true })}${edges(3)}</div>`;
+document.querySelector('[data-deck="open"]').innerHTML = `<div class="deckbar" style="width:424px"><button class="chip less">Show less</button></div>` +
+  [P[0], P[5], P[1], P[3]].map((p) => card(p, { noActs: true })).join('');
+
+// Menus
+const mi = (l, x = {}) => `<div class="mi${x.hi ? ' hi' : ''}${x.chk ? ' chk' : ''}${x.sub ? ' sub' : ''}${x.dim ? ' dim' : ''}"><span>${l}${x.sl ? `<span class="sl">${x.sl}</span>` : ''}</span>${x.k ? `<span class="k">${x.k}</span>` : ''}</div>`;
+const sep = '<div class="sep"></div>', hd = (t) => `<div class="hd">${t}</div>`;
+document.querySelector('[data-menu="panel"]').innerHTML = `<div style="transform:scale(.82);transform-origin:top left;width:122%">${card(P[3])}</div>
+  <div class="menu" style="top:86px;right:18px">${hd('Finished')}${mi('Snooze for 1 hour')}${mi('Snooze until tomorrow', { hi: true, sl: 'Until 08:00, Thursday' })}${mi('Turn off')}${sep}${hd('api-refactor')}${mi('Snooze for 1 hour')}${mi('Snooze until tomorrow')}${mi('Mute this session')}${sep}${mi('Notification settings…')}</div>`;
+document.querySelector('[data-menu="thread"]').innerHTML = `<div class="win"><div class="head"><span class="dot busy"></span><div class="ttl"><span class="name">api-refactor</span><span class="path">~/code/api · local</span></div><button class="bell open">${BELL}</button></div><div class="thread"><div class="msg">Splitting the router now…</div></div></div>
+  <div class="menu" style="top:64px;right:24px">${mi('Mute this session', { k: '⇧⌘M' })}${sep}${mi('Snooze this session for 1 hour', { hi: true })}${mi('Snooze this session until tomorrow')}${mi('Snooze api-refactor', { sub: true, sl: 'Every session named api-refactor' })}${sep}${mi('Notification rules for api-refactor…')}</div>`;
+document.querySelector('[data-menu="side"]').innerHTML = `<div class="side" style="border-radius:10px;width:100%;overflow:hidden">
+    <div class="item"><div class="top"><span class="dot busy"></span><span class="nm">api-refactor</span><span class="when">2m</span></div><div class="snip">Splitting the router now…</div></div>
+    <div class="item sel"><div class="top"><span class="dot idle"></span><span class="nm">infra-plan</span><span class="when">5m</span></div><div class="snip">terraform plan: 3 to add, 1 to change</div></div>
+    <div class="item"><div class="top"><span class="dot idle"></span><span class="nm">docs-site</span><span class="when">9m</span></div><div class="snip">Which theme should the new docs site use?</div></div></div>
+  <div class="menu" style="top:110px;left:56px;min-width:190px">${mi('Open')}${mi('Ask for status', { k: '⇧⌘U' })}${mi('Show in terminal')}${sep}${mi('Notifications', { sub: true, hi: true })}${mi('Remove from Switchboard', { k: '⌫' })}</div>
+  <div class="menu" style="top:178px;left:150px;min-width:200px">${mi('Mute this session')}${sep}${mi('Snooze for 1 hour')}${mi('Snooze until tomorrow')}${mi('Snooze infra-plan', { sub: true })}${sep}${mi('Rules for infra-plan…')}</div>`;
+
+// Settings
+const D = [['panel+sound', 'Panel and sound'], ['panel', 'Panel'], ['badge', 'Badge only'], ['off', 'Off']];
+const sel = (cur, first) => `<select>${first ? `<option>${first}</option>` : ''}${D.map(([v, l]) => `<option ${v === cur ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+const T = [
+  ['blocked', 'Needs you', 'It has stopped until you answer: permission prompts, question prompts, reviews.', 'panel+sound'],
+  ['question', 'Asked, carrying on', 'It made a guess and kept working. Your answer confirms or changes it.', 'panel'],
+  ['finished', 'Finished', 'A turn that ended with a result: tests pass, a PR opened, a plan written.', 'panel'],
+  ['update', 'Update', 'The reply to a status request you sent.', 'panel', 'Snoozed until 08:00'],
+  ['failed', 'Failed', 'An API error, or a turn that says it failed.', 'panel+sound'],
+  ['info', 'Informational', 'Progress and FYI turns, and Claude\'s "waiting for your input". Nothing to do.', 'badge', 'Snoozed until 08:00']
+];
+const rows = T.map(([t, l, h, d, z]) => `<tr><td><span class="tdot t-${t}"></span> <b>${l}</b><span class="hint">${h}</span></td><td>${z ? `<span class="why">${z}</span><button class="chip sm ghost">Resume</button> ` : '<button class="chip sm ghost">Snooze</button> '}${sel(d)}</td></tr>`).join('');
+const days = (on) => `<span class="days">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => `<b class="${on.includes(i) ? 'on' : ''}">${d}</b>`).join('')}</span>`;
+const sched = (nm, on, ds, f, t, allow) => `<div class="rule"><span class="tog ${on ? 'on' : ''}"></span><div class="line" style="margin:0"><input type="text" class="nmf" value="${nm}"> ${days(ds)} <input type="time" value="${f}"> to <input type="time" value="${t}"></div><button class="icon-x" aria-label="Delete">×</button>
+  <span></span><label class="line" style="margin:0;font-size:12.5px"><input type="checkbox" ${allow ? 'checked' : ''}> Let <b>Needs you</b> through <span class="hint" style="display:inline">(otherwise its panel waits until ${t})</span></label><span></span></div>`;
+document.querySelector('[data-set="global"]').innerHTML = `
+  <div><h4>Types</h4><table><tbody>${rows}</tbody></table></div>
+  <div><h4>Schedules <button class="chip sm">Add a schedule</button></h4>
+    ${sched('Quiet hours', false, [0,1,2,3,4,5,6], '22:00', '07:00', true)}${sched('Evenings', true, [0, 1, 2, 3, 4], '18:00', '08:00', false)}
+    <span class="hint">Panels and sounds become badge only. A schedule belongs to the day it starts. Same start and end means all day.</span></div>
+  <div><h4>Snoozed now</h4>
+    <div class="snzrow"><span class="tdot t-info"></span><span class="what">Informational, Update</span><span class="until">all agents · until 08:00 tomorrow</span><button class="chip sm ghost">Resume</button></div>
+    <div class="snzrow"><span class="what">docs-site</span><span class="until">agent · all types · until 17:30</span><button class="chip sm ghost">Resume</button></div>
+    <div class="snzrow"><span class="what">api-refactor</span><span class="until">this session · all types · until 16:05</span><button class="chip sm ghost">Resume</button></div></div>
+  <div><h4>Agents <button class="chip sm">Add an agent</button></h4>
+    <div class="agent"><div class="ah">infra-plan <span class="hint" style="display:inline">1 type changed</span><button class="chip sm ghost">Edit</button></div></div>
+    <div class="agent"><div class="ah">etl-nightly <span class="hint" style="display:inline">2 types changed</span><button class="chip sm ghost">Edit</button></div></div></div>
+  <div><h4>Muted sessions</h4><div class="line">billing-api <button class="chip sm ghost">Unmute</button></div></div>
+  <div><h4>Reminders</h4><div class="line">Remind me every <select><option>30 minutes</option></select> while an ask waits, up to <select><option>3 times</option></select></div></div>`;
+document.querySelector('[data-set="agent"]').innerHTML = `<div><h4>Agents <button class="chip sm">Add an agent</button></h4>
+  <div class="agent ag-sel"><div class="ah">infra-plan <span class="hint" style="display:inline">every session named infra-plan</span><button class="chip sm ghost">Remove</button></div>
+    <div class="ov">${T.map(([t, l, , d]) => `<span><span class="tdot t-${t}"></span> ${l}${t === 'finished' ? ' <span class="chg">changed</span>' : ''}</span>${t === 'finished' ? sel('badge', 'As global (Panel)') : sel('', `As global (${D.find(([v]) => v === d)[1]})`)}`).join('')}</div>
+    <div class="line" style="margin-top:8px"><button class="chip sm">Snooze for 1 hour</button><button class="chip sm">Until tomorrow</button></div></div></div>`;
+document.querySelector('[data-snoozed]').innerHTML = `<div class="side">
+    <div class="item"><div class="top"><span class="dot busy"></span><span class="nm">api-refactor</span><span class="when">2m</span></div><div class="snip"><span class="zbadge">z until 16:05</span> · Splitting the router…</div></div>
+    <div class="item"><div class="top"><span class="dot idle"></span><span class="nm">infra-plan</span><span class="when">5m</span></div><div class="snip">terraform plan: 3 to add</div></div></div>
+  <div class="main"><div class="head"><span class="dot busy"></span><div class="ttl"><span class="name">api-refactor</span><span class="path">~/code/api · local</span></div><button class="bell snz" title="Snoozed until 16:05">${BELLZ}<span>until 16:05</span></button></div>
+    <div class="thread"><div class="msg">Splitting the router now…</div><div style="font-size:12px">Its notifications are badge only until 16:05. Asks still show in the feed and under Waiting on you.</div></div></div>`;
+</script>
+</body>
+</html>

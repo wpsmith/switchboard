@@ -137,7 +137,7 @@ test("the agent's gear opens its project's file, or its Create buttons; a remote
   await w.keyboard.press('Escape');
 
   await openAgent(w, 'infra-5e');
-  await expect(w.locator('.main .head [data-mute]')).toBeVisible();
+  await expect(w.locator('.main .head [data-bell]')).toBeVisible();
   await expect(gear).toHaveCount(0);
 });
 

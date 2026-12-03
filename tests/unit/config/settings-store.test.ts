@@ -64,6 +64,14 @@ describe('SettingsStore', () => {
     expect(parseJsonc(read()).value).toEqual({ hosts: { a: true, b: false } });
   });
 
+  test('in a map, null removes its entry, at any depth (notify.agents)', () => {
+    const s = store();
+    s.update({ notify: { agents: { a: { update: 'off', info: 'panel' }, b: { blocked: 'badge' } } } });
+    s.update({ notify: { agents: { a: { update: null }, b: null } } } as never);
+    expect(s.get().notify.agents).toEqual({ a: { info: 'panel' } });
+    expect(parseJsonc(read()).value).toEqual({ 'notify.agents': { a: { info: 'panel' } } });
+  });
+
   test('Review Focus 1: a hand edit between load and update survives the update', () => {
     write('{\n  "retentionDays": 30\n}\n');
     const s = store();
@@ -221,10 +229,13 @@ describe('movePreferences', () => {
   test('every preference set to a non-default value moves, and app state stays in the database', () => {
     const changed: Settings = {
       notify: {
-        delivery: { blocked: 'off', 'went-ahead': 'badge', update: 'off', reminder: 'badge', failed: 'panel', machine: 'off', 'turn-finished': 'panel+sound', 'not-sent': 'badge' },
+        delivery: { blocked: 'off', 'went-ahead': 'badge', update: 'off', reminder: 'badge', failed: 'panel', machine: 'off', 'turn-finished': 'panel+sound', 'not-sent': 'badge', info: 'panel' },
         reminderEveryMin: 15,
         reminderMax: 5,
-        quiet: { on: true, from: '22:00', to: '07:30' },
+        quiet: { on: true, from: '22:00', to: '07:30', days: ['mon'], allow: ['blocked'] },
+        schedules: [{ name: 'Evenings', on: true, days: [], from: '18:00', to: '08:00', allow: [] }],
+        snoozes: [{ agent: 'docs-site', until: '2026-12-03T17:30:00-05:00' }],
+        agents: { 'infra-plan': { 'turn-finished': 'badge' } },
         soundsOn: false,
         stackAfterSec: 0
       },

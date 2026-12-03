@@ -27,14 +27,14 @@ test('New session in the sidebar runs agent.newSession, which opens the form', a
   expect(await calls()).toContainEqual({ method: 'executeCommand', args: ['agent.newSession', {}] });
 });
 
-test('the header mute runs agent.toggleMute for that agent', async () => {
+test('the header bell opens its notifications menu (mute, snooze, rules), and agent.toggleMute mutes', async () => {
   f = await launchFake();
   await sessionRow('claymore-b8').click();
-  await f.window.locator('.head [data-mute]').click();
-  await expect(f.window.locator('.head [data-mute]')).toHaveAttribute('aria-pressed', 'true');
-  const log = await calls();
-  expect(log).toContainEqual({ method: 'executeCommand', args: ['agent.toggleMute', { id: CLAYMORE }] });
-  expect(log).toContainEqual({ method: 'setMuted', args: [CLAYMORE, true] });
+  await f.window.locator('.head [data-bell]').click();
+  await expect.poll(calls).toContainEqual({ method: 'showAgentMenu', args: [CLAYMORE, 'notify'] });
+  await f.window.evaluate((id) => (window as unknown as { inbox: { executeCommand(c: string, a: object): Promise<unknown> } }).inbox.executeCommand('agent.toggleMute', { id }), CLAYMORE);
+  await expect(f.window.locator('.head [data-bell]')).toHaveAttribute('data-muted', 'true');
+  expect(await calls()).toContainEqual({ method: 'setMuted', args: [CLAYMORE, true] });
 });
 
 test('a quick answer runs asks.answerOption, which types the option', async () => {

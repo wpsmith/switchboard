@@ -3,7 +3,9 @@
 // The claude.* and settings/keybindings JSON commands are commands/claude.ts's; view.* and home.* are home.ts's.
 import type { ArgSpec, RunCommand } from '../../shared/commands';
 import type { CoreApi } from '../../shared/ipc';
-import type { LaunchForm, SendResult, Session } from '../../shared/types';
+import type { LaunchForm, NotifyEvent, SendResult, Session, Snooze } from '../../shared/types';
+import { NOTIFY_LABEL } from '../../shared/notify';
+import { addSnooze, resume, snoozeUntil } from '../notify/policy';
 import { finalSlug } from '../exec/quote';
 import { agentsNamed } from '../../shared/status';
 import { TIMEOUT_MS, UsageError, type Command, type CommandRegistry } from './registry';
@@ -186,11 +188,49 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
     }
   });
 
+  // --- Notifications (notification rules spec 6): snoozes, kept in notify.snoozes ---
+  const SCOPE: ArgSpec[] = [
+    ID,
+    { name: 'scope', type: 'string', description: 'session (this one) or agent (every session of its name); all with no id' },
+    { name: 'type', type: 'string', description: 'One type only, such as info or turn-finished' }
+  ];
+  /** The snooze `a` names: an agent's session or its name, a type, or everything. */
+  const target = async (a: Record<string, unknown>): Promise<Partial<Snooze>> => {
+    const t: Partial<Snooze> = {};
+    const id = str(a.id);
+    if (id) {
+      const s = (await snap()).sessions.find((x) => x.id === id) ?? fail(`There's no agent ${id}.`);
+      if (a.scope === 'agent') t.agent = s.name;
+      else t.session = s.id;
+    }
+    const type = str(a.type);
+    if (type) t.types = [(type in NOTIFY_LABEL ? type : fail(`There's no notification type ${type}.`)) as NotifyEvent];
+    return t;
+  };
+  const snoozes = async () => (await snap()).settings.notify.snoozes ?? [];
+  cmd({
+    id: 'notify.snooze', title: 'Notifications: Snooze', category: 'Notifications',
+    args: [...SCOPE, { name: 'for', type: 'string', required: true, description: '1h, tomorrow (08:00) or off (until resumed)' }],
+    run: async (a) => {
+      const f = a.for === '1h' || a.for === 'tomorrow' || a.for === 'off' ? a.for : fail('Say 1h, tomorrow or off.');
+      const s: Snooze = { ...(await target(a)), until: snoozeUntil(f, new Date()) };
+      await api.updateSettings({ notify: { snoozes: addSnooze(await snoozes(), s, Date.now()) } });
+      return { until: s.until };
+    }
+  });
+  cmd({
+    id: 'notify.resume', title: 'Notifications: Resume', category: 'Notifications', args: SCOPE,
+    run: async (a) => void (await api.updateSettings({ notify: { snoozes: resume(await snoozes(), await target(a), Date.now()) } }))
+  });
+
   // --- Settings ---
   // The Settings window (a modal over the main pane), on All settings unless `screen` names another.
   cmd({
     id: 'settings.open', title: 'Settings: Open Settings', category: 'Settings',
-    args: [{ name: 'screen', type: 'string', description: 'setup, all, models, notifications, keys, claude, appearance or hook; all by default' }]
+    args: [
+      { name: 'screen', type: 'string', description: 'setup, all, models, notifications, keys, claude, appearance or hook; all by default' },
+      { name: 'agent', type: 'string', description: 'notifications: the agent whose rules it opens at' }
+    ]
   });
   cmd({ id: 'settings.openAll', title: 'Settings: Open All Settings', category: 'Settings' });
   cmd({ id: 'settings.openModels', title: 'Settings: Open Model Settings', category: 'Settings' });

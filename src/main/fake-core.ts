@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { parseJsonc } from './config/jsonc';
 import { BUILTIN_SETTINGS, configTextError, fromFlat, keybindingsJsonSchema, settingsJsonSchema, toFlat } from './config/schema';
 import type { AwsPlan, CommandRunner, FeedEntry, Resend, RunResult, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, SetupId, SetupRow, SetupState, Snapshot, ThreadItem, Todo } from '../shared/types';
-import type { NotifyRequest } from './core';
+import type { NotifyRequest, Retitle } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
 import { settingsFileNames } from './launch/settings-files';
@@ -441,6 +441,7 @@ export class FakeCore {
   }
 
   on(ev: 'notify', cb: (n: NotifyRequest) => void): void;
+  on(ev: 'retitle', cb: (r: Retitle) => void): void;
   on(ev: 'navigate', cb: (n: { sessionId: string }) => void): void;
   on(ev: 'runCommand', cb: (c: RunCommand) => void): void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -461,6 +462,10 @@ export class FakeCore {
 
   emitNotify(n: NotifyRequest): void {
     this.emitter.emit('notify', n);
+  }
+
+  emitRetitle(r: Retitle): void {
+    this.emitter.emit('retitle', r);
   }
 
   emitNavigate(sessionId: string): void {

@@ -44,11 +44,11 @@ test('All settings, from the gear, lists every setting grouped by category', asy
   await expect(row('home.sortOrder').locator('select')).toHaveValue('oldest');
 });
 
-test('typing "quiet" leaves only the quiet-hours settings', async () => {
+test('typing "quiet" leaves only the quiet-hours and schedule settings', async () => {
   f = await launchFake();
   await openAll();
   await f.window.getByRole('searchbox', { name: 'Search settings' }).fill('quiet');
-  await expect(f.window.locator('.aset [data-id]')).toHaveText([/notify\.quiet\.on/, /notify\.quiet\.from/, /notify\.quiet\.to/]);
+  await expect(f.window.locator('.aset [data-id]')).toHaveText([/notify\.quiet\.on/, /notify\.quiet\.from/, /notify\.quiet\.to/, /notify\.quiet\.days/, /notify\.quiet\.allow/, /notify\.schedules/]);
   await expect(f.window.locator('.aset h4')).toHaveText(['Notifications']);
 });
 

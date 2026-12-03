@@ -15,6 +15,12 @@ const DEBOUNCE_MS = 200;
 const KEPT = 'Your last saved settings are still in use.';
 const DEFAULTS = "Switchboard is using its default settings until it's fixed.";
 
+/** A map without its null entries, at any depth: null in a patch removes an entry (notify.agents' types). */
+function dropNulls(v: unknown): unknown {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return v;
+  return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => [k, dropNulls(x)]));
+}
+
 type Parsed = { settings: Settings; problems: ConfigProblem[] } | { error: ConfigProblem };
 
 export class SettingsStore {
@@ -76,7 +82,7 @@ export class SettingsStore {
     const next = deepMerge(parsed.settings, patch);
     let out = text;
     for (const s of touched) {
-      const v = valueAt(next, s.id);
+      const v = s.type === 'map' ? dropNulls(valueAt(next, s.id)) : valueAt(next, s.id);
       out = setTopLevelKey(out, s.id, v === null || isDeepStrictEqual(v, s.default) ? undefined : v);
     }
     if (out !== text) {

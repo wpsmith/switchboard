@@ -50,6 +50,9 @@ process.stdin.on('end', () => {
     const message = raw.message;
     const cwd = raw.cwd;
     const tty = raw.tty;
+    // Claude Code 2.1.x: the turn's last message (Stop) and what a Notification is about; either may be missing.
+    const lastMessage = typeof raw.last_assistant_message === 'string' ? raw.last_assistant_message.slice(0, 4000) : undefined;
+    const kind = typeof raw.notification_type === 'string' ? raw.notification_type : undefined;
 
     // Extract terminal environment variables
     const env = {
@@ -70,6 +73,8 @@ process.stdin.on('end', () => {
       message,
       cwd,
       env,
+      ...(lastMessage && { lastMessage }),
+      ...(kind && { kind }),
       tty: finalTty
     };
 
