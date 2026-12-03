@@ -2,6 +2,19 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.88.0] - 2026-12-02
+
+### Added
+
+- **site:** Marketing site with screenshots from invented FakeCore data
+- **site:** Pages deploy, site name guard, tighter overlay shots
+- **panels:** After notify.stackAfterSec a panel that stays moves into a bottom-right stack of rows, past four the oldest fold into +N more
+- **panels:** Stacked panels go into a deck like Notification Center's grouped stack; the header lays out the real app icon as macOS does
+
+### Fixed
+
+- **home:** The Overview's counts say 1 update and 1 agent, not 1 updates and 1 agents
+
 ## [0.87.0] - 2026-12-02
 
 ### Fixed
