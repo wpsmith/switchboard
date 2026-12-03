@@ -76,10 +76,8 @@ Ships inside the app. `pins.ts` loads and validates it (https URL on an allowed 
   `<tool> <versionArg>` with a 5 s timeout. → `{ path, version } | null`.
 - herdr below `0.9.1` is reported as installed with `note: 'Switchboard needs herdr 0.9.1 or newer.'` and action
   update (managed) or the how-to note (not managed).
-- ghAuth: `gh auth status --hostname github.com` exit 0, then `gh api repos/<slug> --silent` exit 0 → done;
-  first fails → missing (action login); second fails → you, note "Signed in, but this account can't see the
-  Switchboard repo. Ask the owner to add you." `<slug>` is the updater's repo slug; without one (dev), only the
-  first check runs.
+- ghAuth: `gh auth status --hostname github.com` exit 0 → done; otherwise missing (action login). Updates
+  download over plain HTTPS (0.89.0), so gh is optional and no repo is checked.
 - Claude Code missing → state missing, action `recheck`, note "Not found on this Mac. Install it from Anthropic,
   then Re-check.", `details: [['Install page', 'https://code.claude.com/docs/en/setup']]`. No install action.
 
@@ -231,9 +229,10 @@ while `setupOffered` is unset.
 - View kind `{ kind: 'setup' }` (`router.ts`), registered by `src/renderer/views/setup.ts`; `SCREENS` gets
   `{ kind: 'setup', label: 'Setup' }` first; `SCREEN_ARG.setup = 'setup'`. In the main pane at first run, the head
   has **Not now**; in Settings, it doesn't. Both have **Check again**.
-- Layout per the visual (`docs/designs/setup-checklist.html`): summary line ("N of M ready" · "K updates"),
-  groups (Required: claude, hook; Reply from Switchboard, one is enough: tmux, herdr; Updates: gh, ghAuth;
-  Asking questions, optional: ollama, model; Terminal, optional: cli), the path row above all groups when present,
+- Layout per the visual (`docs/designs/setup-checklist.html`): summary line ("N of M ready" · "K updates"; gh and ghAuth, `SETUP_EXTRAS`, are in neither count, nor the gear's dot),
+  groups (Required: claude, hook; Reply from Switchboard, one is enough: tmux, herdr; Asking questions, optional:
+  ollama, model; AWS, optional: aws, awsAuth; Terminal, optional: cli; GitHub, optional: gh, ghAuth), the path row
+  above all groups when present,
   remote-machines footer.
 - A row: mark (`role="img"` with the state's name), name, reason, version or `from → to`, the button, note,
   progress (`<progress>` with an `aria-label`, step names, Cancel), error (`role="alert"`, Try again), Details

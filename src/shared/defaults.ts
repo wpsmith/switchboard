@@ -1,6 +1,6 @@
 // Default settings for Switchboard
 
-import type { SecretName, Settings } from './types';
+import type { SecretName, SetupId, SetupRow, Settings } from './types';
 import { DEFAULT_STATUS_PROMPT } from './status';
 
 export { CHANNELS } from './ipc';
@@ -73,3 +73,9 @@ export const SECRET_NAMES: readonly SecretName[] = ['bedrock', 'gateway'];
 
 /** An http or https URL, the only kind the OpenAI-compatible gateway takes (spec 6.4.1). */
 export const httpUrl = (s: string | undefined): boolean => /^https?:$/.test(URL.parse(s?.trim() ?? '')?.protocol ?? '');
+
+/** Setup rows Switchboard itself doesn't need (gh, for those who use it): Setup's summary and the gear's dot leave them out. */
+export const SETUP_EXTRAS: readonly SetupId[] = ['gh', 'ghAuth'];
+
+/** What the gear's dot counts: rows with an update and a button for it, extras aside. */
+export const setupUpdates = (rows: SetupRow[]): number => rows.filter((r) => r.state === 'update' && r.action && !SETUP_EXTRAS.includes(r.id)).length;

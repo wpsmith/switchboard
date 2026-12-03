@@ -12,6 +12,7 @@ import { openDb } from '../../src/main/store/db';
 import { AskDetector } from '../../src/main/asks/detector';
 import { Sender } from '../../src/main/send/sender';
 import { SshRunner } from '../../src/main/exec/ssh';
+import type { SshHost } from '../../src/main/machines/sshconfig';
 import type { CommandRunner, MachineId, RunResult } from '../../src/shared/types';
 import { tempSettings } from '../helpers/settings';
 
@@ -67,7 +68,7 @@ afterEach(async () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-function world(opts: { hosts?: { host: string; defaultEnabled: boolean; awsProfile?: string }[]; remote?: MachineId[]; setting?: Record<MachineId, boolean>; deps?: Partial<ConstructorParameters<typeof Core>[0]> } = {}) {
+function world(opts: { hosts?: SshHost[]; remote?: MachineId[]; setting?: Record<MachineId, boolean>; deps?: Partial<ConstructorParameters<typeof Core>[0]> } = {}) {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-m-'));
   const local = fakeRunner('local');
   const made = new Map<MachineId, Fake>();
@@ -362,6 +363,20 @@ describe('host toggles (spec 6.8)', () => {
     expect(w.machine('ftp.example.com')).toMatchObject({ enabled: false });
     expect(w.runners.has('ftp.example.com')).toBe(false);
     expect(w.made.has('ftp.example.com')).toBe(false);
+  });
+
+  test("a machine carries its host's cloud, AWS profile and region, whether on or off", async () => {
+    const w = world({
+      hosts: [
+        { host: 'cutlass', defaultEnabled: true, cloud: 'aws', awsProfile: 'stretch', awsRegion: 'us-east-1' },
+        { host: 'gce', defaultEnabled: false, cloud: 'gcp' },
+        { host: 'ftp.example.com', defaultEnabled: true }
+      ]
+    });
+    await w.core.start();
+    expect(w.machine('cutlass')).toMatchObject({ enabled: true, cloud: 'aws', awsProfile: 'stretch', awsRegion: 'us-east-1' });
+    expect(w.machine('gce')).toMatchObject({ enabled: false, cloud: 'gcp' });
+    expect(w.machine('ftp.example.com')?.cloud).toBeUndefined();
   });
 
   test('the Settings value wins over the default', async () => {

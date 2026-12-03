@@ -64,14 +64,8 @@ export async function detect(runner: CommandRunner, tool: Tool, pathEnv?: string
   return { path: p, version: r.code === 0 ? parseVersion(tool, r.stdout) : null };
 }
 
-/**
- * gh signed in to github.com, then able to see `slug` (the updater's repo; null in a dev run, which checks only the
- * sign-in). Signed out: missing, Sign in. No access: waiting on the repo's owner.
- */
-export async function ghAuth(runner: CommandRunner, slug: string | null, gh = 'gh'): Promise<Pick<SetupRow, 'state' | 'action' | 'note'>> {
+/** gh signed in to github.com: done; signed out: missing, Sign in. Updates don't need gh, so no repo is checked. */
+export async function ghAuth(runner: CommandRunner, gh = 'gh'): Promise<Pick<SetupRow, 'state' | 'action'>> {
   const status = await runner.run([gh, 'auth', 'status', '--hostname', 'github.com'], { timeoutMs: CHECK_MS });
-  if (status.code !== 0) return { state: 'missing', action: 'login' };
-  if (!slug) return { state: 'done' };
-  const api = await runner.run([gh, 'api', `repos/${slug}`, '--silent'], { timeoutMs: CHECK_MS });
-  return api.code === 0 ? { state: 'done' } : { state: 'you', note: "Signed in, but this account can't see the Switchboard repo. Ask the owner to add you." };
+  return status.code === 0 ? { state: 'done' } : { state: 'missing', action: 'login' };
 }

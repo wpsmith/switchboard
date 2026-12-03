@@ -1,5 +1,5 @@
 // The sidebar (prototype markers 3, 4, 5, 7), ported from the prototype's renderSide.
-import type { Ask, ConfigProblem, Machine, MachineId, Session, Snapshot } from '../../shared/types';
+import type { Ask, Cloud, ConfigProblem, Machine, MachineId, Session, Snapshot } from '../../shared/types';
 import { ago, agoShort, clock, esc, minsSince } from '../format';
 import { stripMarkdown } from '../markdown';
 import { currentView, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
@@ -90,6 +90,15 @@ function section(key: string, head: string, body: string, n: number | null = (bo
 
 export const LAPTOP = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="3.5" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 12.5h13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
 export const GLOBE = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.4 8h11.2M8 2.2c-2 2.2-2 9.4 0 11.6M8 2.2c2 2.2 2 9.4 0 11.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>';
+const CLOUD = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M5.5 13.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.6-.9A3 3 0 0 1 13 13.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+const CLOUD_NAME: Record<Cloud, string> = { aws: 'AWS', gcp: 'Google Cloud', azure: 'Azure' };
+
+/** A cloud by a machine's name when its SSH goes through a cloud provider, e.g. "AWS · profile dev · us-east-1". */
+export function cloudMark(m: Machine | undefined): string {
+  if (!m?.cloud) return '';
+  const t = esc([CLOUD_NAME[m.cloud], m.awsProfile && `profile ${m.awsProfile}`, m.awsRegion].filter(Boolean).join(' · '));
+  return `<span class="cloud" role="img" aria-label="${t}" title="${t}">${CLOUD}</span>`;
+}
 
 /** The icon saying whether an agent runs on this Mac or on a remote machine. */
 export const where = (s: Session, machineLabel: string): string =>
@@ -183,7 +192,7 @@ export function renderSidebar(root: HTMLElement): void {
   const machineAsks = asks.filter((a) => a.kind === 'machine');
   let w = machineAsks
     .map(
-      (a) => `<div class="item mrow" data-signin="${esc(a.machine)}"><span class="top"><span class="name">${esc(label(a.machine))}</span><span class="mlabel">machine</span><span class="end">${clock(a.since)}</span></span>
+      (a) => `<div class="item mrow" data-signin="${esc(a.machine)}"><span class="top"><span class="name">${esc(label(a.machine))}</span>${cloudMark(snap.machines.find((m) => m.id === a.machine))}<span class="mlabel">machine</span><span class="end">${clock(a.since)}</span></span>
       <span class="snip">${esc(stripMarkdown(a.question))}</span>${still(a.machine)}${signInButtons(a.machine)}</div>`
     )
     .join('');
@@ -195,7 +204,7 @@ export function renderSidebar(root: HTMLElement): void {
           // Clicking a review ask opens its review tab directly (prototype marker 3).
           const rv = a.kind === 'review' ? snap.reviews.find((r) => r.sessionId === s.id && r.listening) : undefined;
           return `<button class="item" data-go="${esc(s.id)}" data-ask="${esc(a.id)}"${rv ? ` data-rv="${esc(rv.id)}"` : ''}>
-      <span class="top"><span class="dot ${dotClass(s)}"></span>${where(s, label(s.machine))}<span class="name">${esc(s.name)}</span>${s.machine !== 'local' ? `<span class="mlabel">${esc(label(s.machine))}</span>` : ''}<span class="end">${askEnd(a)}</span></span>
+      <span class="top"><span class="dot ${dotClass(s)}"></span>${where(s, label(s.machine))}<span class="name">${esc(s.name)}</span>${s.machine !== 'local' ? `<span class="mlabel">${esc(label(s.machine))}</span>${cloudMark(snap.machines.find((m) => m.id === s.machine))}` : ''}<span class="end">${askEnd(a)}</span></span>
       <span class="snip">${esc(stripMarkdown(a.question))}</span>
     </button>`;
         })
@@ -216,7 +225,7 @@ export function renderSidebar(root: HTMLElement): void {
     if (!list.length && !M.problem) continue; // a machine whose sessions can't be listed still says why
     const bad = M.state === 'signed-out' || M.state === 'unreachable';
     const remote = M.id !== 'local' && M.enabled; // a host turned off in Settings has no state to show
-    const head = `<span>${esc(M.label)}</span>${remote ? `<span class="mst ${bad ? 'bad' : M.state === 'connected' ? 'ok' : ''}">${STATE_WORD[M.state]}</span>` : ''}`;
+    const head = `<span>${esc(M.label)}</span>${cloudMark(M)}${remote ? `<span class="mst ${bad ? 'bad' : M.state === 'connected' ? 'ok' : ''}">${STATE_WORD[M.state]}</span>` : ''}`;
     h += section(`machine:${M.id}`, head, (remote || M.problem ? machineNotice(M) : '') + list
       .map((s) => {
         const sel = v?.kind === 'session' && v.id === s.id;

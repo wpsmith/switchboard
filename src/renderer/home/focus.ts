@@ -6,7 +6,7 @@ import { ago, clock, esc, hhmm, home as homePath, minsSince } from '../format';
 import { renderInline, renderMarkdown, stripMarkdown } from '../markdown';
 import { shownText, withImages } from '../images';
 import { cantReply, machineOf, refresh, snapshot } from '../router';
-import { dotClass, GLOBE, where } from '../views/sidebar';
+import { cloudMark, dotClass, GLOBE, where } from '../views/sidebar';
 import { todoBtn } from '../views/pins';
 import { paint } from '../views/home';
 import { ssoCommand } from '../views/signin-dialog';
@@ -93,8 +93,8 @@ function focusCard(a: Ask): string {
   const s = sessionOf(a.sessionId), off = s ? cantReply(s) : null, p = pane(s), tn = tone(a);
   const [, words, why] = kindOf(a);
   const r1 = s
-    ? `<div class="r1"><span class="dot ${dotClass(s)}"></span>${where(s, label(s))}<b>${esc(s.name)}</b><span class="mlabel">${esc(label(s))}</span><span class="path" title="${esc(s.cwd)}">${esc(homePath(s.cwd))}</span><span class="end">${p ? `<span class="via">${esc(p)}</span>` : ''}${a.kind === 'failure' ? '' : clock(a.since)}</span></div>`
-    : `<div class="r1"><span class="where remote" role="img" aria-label="Remote machine">${GLOBE}</span><b>${esc(nameOf(a))}</b><span class="mlabel">machine</span><span class="path">${esc(how(machine(a.machine)))}</span><span class="end">${clock(a.since)}</span></div>`;
+    ? `<div class="r1"><span class="dot ${dotClass(s)}"></span>${where(s, label(s))}<b>${esc(s.name)}</b><span class="mlabel">${esc(label(s))}</span>${cloudMark(machineOf(s))}<span class="path" title="${esc(s.cwd)}">${esc(homePath(s.cwd))}</span><span class="end">${p ? `<span class="via">${esc(p)}</span>` : ''}${a.kind === 'failure' ? '' : clock(a.since)}</span></div>`
+    : `<div class="r1"><span class="where remote" role="img" aria-label="Remote machine">${GLOBE}</span><b>${esc(nameOf(a))}</b>${cloudMark(machine(a.machine))}<span class="mlabel">machine</span><span class="path">${esc(how(machine(a.machine)))}</span><span class="end">${clock(a.since)}</span></div>`;
   const wentAhead = a.kind === 'text' && !a.blocked;
   const st = `<div class="st">${words}<span>${why} · ${a.kind === 'failure' ? 'stopped' : 'asked'} at ${hhmm(a.since)}${wentAhead ? ' · still working' : ''}</span></div>`;
   const typed = a.kind === 'text' || a.kind === 'failure';

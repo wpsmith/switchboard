@@ -99,6 +99,10 @@ test('the Machines filter: the sign-in card, then a row per machine', async () =
   await expect(w.locator('.feed > .fr')).toHaveCount(3);
   await expect(w.locator('.feed > .fr').nth(2)).toContainText('gpu-box');
   await expect(w.locator('.feed > .fr').nth(2)).toContainText('EC2 over AWS SSM, profile dev · 0 agents');
+  // The AWS machine's cloud, in its row and its sign-in card; none by the plain one.
+  await expect(w.locator('.feed > .fr').nth(2).getByRole('img', { name: 'AWS · profile dev · eu-west-1' })).toHaveAttribute('title', 'AWS · profile dev · eu-west-1');
+  await expect(kids.nth(1).locator('.cloud')).toHaveAttribute('title', 'AWS · profile dev · eu-west-1');
+  await expect(w.locator('.feed > .fr', { hasText: 'build-box' }).locator('.cloud')).toHaveCount(0);
   await expect(w.locator('.hhead .sortseg')).toHaveCount(0);
 });
 

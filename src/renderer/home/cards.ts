@@ -6,7 +6,7 @@ import { backgroundAgent } from '../../shared/outcome';
 import { agoShort, clock, esc, hhmm, home as homePath, minsSince, when } from '../format';
 import { renderInline, renderMarkdown, stripMarkdown } from '../markdown';
 import { cantReply, machineOf, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
-import { dotClass, GLOBE, LAPTOP, where } from '../views/sidebar';
+import { cloudMark, dotClass, GLOBE, LAPTOP, where } from '../views/sidebar';
 import { todoBtn } from '../views/pins';
 import { ASKI, askIcon, pendingAsk, showsUpdate } from '../views/status';
 import { ANYWAY_SENDS, cardAge, pendingHeading, pendingRow, showsLine } from '../../shared/status';
@@ -64,10 +64,10 @@ function who(sessionId: string | null, machineId: string, end: string): string {
   const s = sessionOf(sessionId);
   if (!s) {
     const m = machine(machineId);
-    return `<div class="who"><span class="where remote" role="img" aria-label="Remote machine">${GLOBE}</span><b>${esc(m?.label ?? machineId)}</b><span class="mlabel">machine</span><span class="path">${esc(how(m))}</span><span class="end">${end}</span></div>`;
+    return `<div class="who"><span class="where remote" role="img" aria-label="Remote machine">${GLOBE}</span><b>${esc(m?.label ?? machineId)}</b>${cloudMark(m)}<span class="mlabel">machine</span><span class="path">${esc(how(m))}</span><span class="end">${end}</span></div>`;
   }
   const label = machineOf(s)?.label ?? s.machine;
-  return `<div class="who"><span class="dot ${dotClass(s)}"></span>${where(s, label)}<b>${esc(s.name)}</b><span class="mlabel">${esc(label)}</span><span class="path" title="${esc(s.cwd)}">${esc(homePath(s.cwd))}</span><span class="end">${end}</span></div>`;
+  return `<div class="who"><span class="dot ${dotClass(s)}"></span>${where(s, label)}<b>${esc(s.name)}</b><span class="mlabel">${esc(label)}</span>${cloudMark(machineOf(s))}<span class="path" title="${esc(s.cwd)}">${esc(homePath(s.cwd))}</span><span class="end">${end}</span></div>`;
 }
 
 /** The current Snapshot and feed, grouped. Asks being answered stay cards until the answer comes back. */
@@ -249,7 +249,7 @@ export function feedHtml(g: FeedGroups, only?: 'finished' | 'running' | 'machine
   if (only === 'machines') {
     const rows = snap.machines.map((m) => {
       const n = snap.sessions.filter((s) => s.machine === m.id && !s.trashedAt).length, ok = m.state === 'connected';
-      return `<div class="fr"><span class="dot ${ok ? 'busy' : 'off'}"></span>${m.id === 'local' ? LAPTOP : GLOBE}<b>${esc(m.label)}</b><span class="mst ${ok ? 'ok' : 'bad'}">${STATE_WORD[m.state][0]!.toUpperCase()}${STATE_WORD[m.state].slice(1)}</span><span class="txt">${esc(how(m))} · ${n} agent${n === 1 ? '' : 's'}</span></div>`;
+      return `<div class="fr"><span class="dot ${ok ? 'busy' : 'off'}"></span>${m.id === 'local' ? LAPTOP : GLOBE}<b>${esc(m.label)}</b>${cloudMark(m)}<span class="mst ${ok ? 'ok' : 'bad'}">${STATE_WORD[m.state][0]!.toUpperCase()}${STATE_WORD[m.state].slice(1)}</span><span class="txt">${esc(how(m))} · ${n} agent${n === 1 ? '' : 's'}</span></div>`;
     });
     const signIns = g.needs.filter((r) => r.kind === 'need' && r.ask.kind === 'machine');
     const gaps = g.earlier.filter((r) => r.kind === 'history' && r.what === 'gap');

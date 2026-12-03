@@ -3,6 +3,7 @@
 // (main loads #setup), with Not now, and as the first screen of Settings. It checks again when it opens, on window
 // focus, and every 5 s while a row is busy or waits on the user.
 import type { SetupId, SetupRow, Snapshot } from '../../shared/types';
+import { SETUP_EXTRAS } from '../../shared/defaults';
 import { esc, home } from '../format';
 import { navigate, refresh, registerView, snapshot } from '../router';
 import { put } from './ask-detection';
@@ -30,8 +31,8 @@ const WHY: Record<SetupId, string> = {
   hook: 'Claude Code tells Switchboard when a session stops or needs you.',
   tmux: 'tmux lets you reply to sessions from Switchboard.',
   herdr: 'herdr lets you reply to sessions from Switchboard, with agent status built in.',
-  gh: 'Switchboard uses it to download its own updates.',
-  ghAuth: 'Updates come from a private repo, so gh must be signed in with access to it.',
+  gh: 'The GitHub CLI, if you use it. Switchboard doesn\'t need it.',
+  ghAuth: 'Signs gh in to GitHub, if you use gh.',
   ollama: 'Runs a local model that spots when an agent asks you something. Nothing leaves this Mac.',
   model: 'Reads agent messages for the asks the rules miss.',
   aws: 'Remote machines connect through AWS SSM, and Bedrock signs in with an AWS profile.',
@@ -48,10 +49,10 @@ const PLAN: Partial<Record<SetupId, string>> = {
 const GROUPS: [string, string, SetupId[]][] = [
   ['Required', '', ['claude', 'hook']],
   ['Reply from Switchboard', 'one is enough', ['tmux', 'herdr']],
-  ['Updates', '', ['gh', 'ghAuth']],
   ['Asking questions', 'optional', ['ollama', 'model']],
   ['AWS', 'for remote machines and Bedrock, optional', ['aws', 'awsAuth']],
-  ['Terminal', 'optional', ['cli']]
+  ['Terminal', 'optional', ['cli']],
+  ['GitHub', 'optional', [...SETUP_EXTRAS]]
 ];
 const ROWS = GROUPS.flatMap(([, , ids]) => ids);
 const REQUIRED: SetupId[] = ['claude', 'hook'];
@@ -174,7 +175,7 @@ function row(r: SetupRow): string {
 function body(s: Snapshot): string {
   const rows = s.setup?.rows ?? ROWS.map((id): SetupRow => ({ id, state: 'checking' }));
   const by = new Map(rows.map((r) => [r.id, r]));
-  const counted = rows.filter((r) => r.id !== 'path'), ready = counted.filter((r) => r.state === 'done').length;
+  const counted = rows.filter((r) => r.id !== 'path' && !SETUP_EXTRAS.includes(r.id)), ready = counted.filter((r) => r.state === 'done').length;
   const left = REQUIRED.filter((id) => by.get(id)?.state !== 'done').length, updates = s.setup?.updates ?? 0;
   let h = `<div class="sum" role="status"><span><b>${s.setup ? `${ready} of ${counted.length} ready` : 'Checking…'}</b>${updates ? ` · ${updates} update${updates === 1 ? '' : 's'}` : ''}</span>
     <progress class="meter" max="${counted.length}" value="${ready}" aria-label="Setup: ${ready} of ${counted.length} ready"></progress>${

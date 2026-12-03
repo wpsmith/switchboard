@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { CommandRunner, SetupId, SetupRow, SetupState, Settings } from '../../shared/types';
-import { recommendedModel, sameModel } from '../../shared/defaults';
+import { recommendedModel, sameModel, setupUpdates } from '../../shared/defaults';
 import { SCRIPT } from '../cli/install';
 import type { HookSetup } from '../hooks/install-flow';
 import type { LocalModels } from '../models/setup';
@@ -72,8 +72,6 @@ export interface SetupDeps {
   binDirs: string[];
   home: string;
   shell: string;
-  /** The updater's repo, which ghAuth checks gh can see; null in a dev run. */
-  slug: string | null;
   /** macOS's major version. */
   macos: number;
   settings(): Pick<Settings, 'setup' | 'terminal' | 'classifier'>;
@@ -142,7 +140,7 @@ export class Setup {
       const err = this.failed.get(r.id);
       return this.busy.get(r.id)?.row ?? (err === undefined ? r : { ...r, state: 'failed' as const, error: err });
     });
-    return { rows, updates: rows.filter((r) => r.state === 'update' && r.action).length, checkedAt: this.checkedAt, ...(this.notice && { notice: this.notice }) };
+    return { rows, updates: setupUpdates(rows), checkedAt: this.checkedAt, ...(this.notice && { notice: this.notice }) };
   }
 
   /** Every row's local check, in parallel; the latest versions too when asked, or when the last lookup is over 6 h old. */
@@ -256,7 +254,7 @@ export class Setup {
       this.claude(pathEnv, lookup), this.hook(), this.tool('tmux', dir, pathEnv, lookup), this.tool('herdr', dir, pathEnv, lookup), this.tool('gh', dir, pathEnv, lookup), this.ollama(lookup),
       this.tool('aws', dir, pathEnv, lookup)
     ]);
-    const auth: SetupRow = gh.path ? { id: 'ghAuth', ...(await ghAuth(this.deps.runner, this.deps.slug, gh.path)) } : { id: 'ghAuth', state: 'blocked', note: 'Needs gh first' };
+    const auth: SetupRow = gh.path ? { id: 'ghAuth', ...(await ghAuth(this.deps.runner, gh.path)) } : { id: 'ghAuth', state: 'blocked', note: 'Needs gh first' };
     const sh = dir ? null : await this.shell(), rc = sh && rcFile(sh.shell, this.deps.home, sh.zdotdir);
     const pathRow: SetupRow[] = !sh
       ? []

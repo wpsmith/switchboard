@@ -26,7 +26,12 @@ export interface Machine {
   awsProfile?: string;
   /** AWS region for this machine, parsed from its SSH ProxyCommand. */
   awsRegion?: string;
+  /** The cloud provider its SSH goes through, from the CLI its ProxyCommand runs; shown as a glyph by its name. */
+  cloud?: Cloud;
 }
+
+/** A cloud provider a machine's SSH can go through. More can join as their ProxyCommands become recognisable. */
+export type Cloud = 'aws' | 'gcp' | 'azure';
 
 export type ReplyTarget =
   | { kind: 'tmux'; machine: MachineId; pane: string; label: string } // pane = '%12', label = 'myproject:1'
@@ -350,7 +355,7 @@ export interface SetupRow {
 
 export interface SetupState {
   rows: SetupRow[];
-  /** Rows in state 'update' whose action isn't absent (what the gear dot counts). */
+  /** Rows in state 'update' whose action isn't absent, SETUP_EXTRAS aside (what the gear dot counts). */
   updates: number;
   /** When latest versions were last looked up (ms), or null. */
   checkedAt: number | null;
