@@ -2,6 +2,16 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.91.0] - 2026-12-03
+
+### Added
+
+- **machines:** A cloud glyph by a machine's name when its SSH goes through AWS, Google Cloud or Azure
+
+### Fixed
+
+- **setup:** Gh and its sign-in are an optional GitHub group, out of the summary and the gear's dot
+
 ## [0.90.0] - 2026-12-03
 
 ### Added
