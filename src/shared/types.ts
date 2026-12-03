@@ -157,16 +157,47 @@ export type NotifyEvent =
   | 'failed'
   | 'machine'
   | 'turn-finished'
-  | 'not-sent';
+  | 'not-sent'
+  /** Nothing to act on: a turn that only reports progress, or a Notification hook that isn't about permission. */
+  | 'info';
 
 export type Delivery = 'panel+sound' | 'panel' | 'badge' | 'off';
+
+export type DayName = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+/**
+ * A quiet window (notification rules spec 4): panels and sounds become badge only from `from` to `to` (HH:MM, local)
+ * on each of `days` it starts on (empty: every day), except for the events in `allow`. `from` = `to` is all day.
+ */
+export interface Schedule {
+  name?: string;
+  on: boolean;
+  days: DayName[];
+  from: string;
+  to: string;
+  allow: NotifyEvent[];
+}
+
+/** Notifications badge only until `until` (ISO time): for one agent (a session name), one session, or all; for `types`, or all. */
+export interface Snooze {
+  until: string;
+  agent?: string;
+  session?: string;
+  types?: NotifyEvent[];
+}
 
 export interface Settings {
   notify: {
     delivery: Record<NotifyEvent, Delivery>;
     reminderEveryMin: 15 | 30 | 60;
     reminderMax: 1 | 3 | 5;
-    quiet: { on: boolean; from: string; to: string };
+    /** Quiet hours: the first schedule, named "Quiet hours". */
+    quiet: Omit<Schedule, 'name'>;
+    /** More schedules, after quiet hours. */
+    schedules: Schedule[];
+    snoozes: Snooze[];
+    /** Per agent (a session name): the events whose delivery differs from `delivery`. */
+    agents: Record<string, Partial<Record<NotifyEvent, Delivery>>>;
     soundsOn: boolean;
     /** Seconds a panel that stays keeps its place before it moves into the deck at the bottom-right (spec 6.9); 0 at once. */
     stackAfterSec: number;

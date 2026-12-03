@@ -149,7 +149,7 @@ describe('deliveryFor', () => {
 
   test('follows decide(): defaults, and a muted session is badge only', () => {
     expect(deliveryFor(req(), snap(), noon)).toBe('panel+sound');
-    expect(deliveryFor(req({ event: 'turn-finished' }), snap(), noon)).toBe('badge');
+    expect(deliveryFor(req({ event: 'info' }), snap(), noon)).toBe('badge');
     expect(deliveryFor(req(), snap({ muted: true }), noon)).toBe('badge');
   });
 

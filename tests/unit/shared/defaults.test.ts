@@ -17,13 +17,14 @@ describe('defaults', () => {
       reminder: 'panel',
       failed: 'panel+sound',
       machine: 'panel',
-      'turn-finished': 'badge',
-      'not-sent': 'panel+sound'
+      'turn-finished': 'panel', // notification rules spec 1: progress-only turns are info now
+      'not-sent': 'panel+sound',
+      info: 'badge'
     });
     expect(DEFAULT_SETTINGS.send.autoResend).toBe(1);
     expect(DEFAULT_SETTINGS.notify.reminderEveryMin).toBe(30);
     expect(DEFAULT_SETTINGS.notify.reminderMax).toBe(3);
-    expect(DEFAULT_SETTINGS.notify.quiet).toEqual({ on: false, from: '19:00', to: '08:00' });
+    expect(DEFAULT_SETTINGS.notify.quiet).toEqual({ on: false, from: '19:00', to: '08:00', days: [], allow: [] });
     expect(DEFAULT_SETTINGS.retentionDays).toBe(365);
     expect(DEFAULT_SETTINGS.classifier).toEqual({}); // spec 6.4.1: no provider until one is picked; the first available is in force
     expect(DEFAULT_SETTINGS.launchAtLogin).toBe(true);

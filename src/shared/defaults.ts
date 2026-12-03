@@ -14,12 +14,16 @@ export const DEFAULT_SETTINGS: Settings = {
       reminder: 'panel',
       failed: 'panel+sound',
       machine: 'panel',
-      'turn-finished': 'badge',
-      'not-sent': 'panel+sound'
+      'turn-finished': 'panel',
+      'not-sent': 'panel+sound',
+      info: 'badge'
     },
     reminderEveryMin: 30,
     reminderMax: 3,
-    quiet: { on: false, from: '19:00', to: '08:00' },
+    quiet: { on: false, from: '19:00', to: '08:00', days: [], allow: [] },
+    schedules: [],
+    snoozes: [],
+    agents: {},
     soundsOn: true,
     stackAfterSec: 60
   },

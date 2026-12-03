@@ -125,7 +125,7 @@
         "Badge only: a count on the Dock icon, no panel or sound.",
         "Not told."
       ],
-      "default": "badge"
+      "default": "panel"
     },
     "notify.delivery.not-sent": {
       "type": "string",
@@ -143,6 +143,23 @@
         "Not told."
       ],
       "default": "panel+sound"
+    },
+    "notify.delivery.info": {
+      "type": "string",
+      "description": "How you're told about a turn or message with nothing to act on: progress, an FYI: panel and sound, panel, badge (a count on the Dock icon) or off.",
+      "enum": [
+        "panel+sound",
+        "panel",
+        "badge",
+        "off"
+      ],
+      "markdownEnumDescriptions": [
+        "A panel on screen and a sound.",
+        "A panel on screen, no sound.",
+        "Badge only: a count on the Dock icon, no panel or sound.",
+        "Not told."
+      ],
+      "default": "badge"
     },
     "notify.reminderEveryMin": {
       "type": "number",
@@ -188,6 +205,221 @@
       "type": "string",
       "description": "When quiet hours end, as HH:MM.",
       "default": "08:00"
+    },
+    "notify.quiet.days": {
+      "type": "array",
+      "description": "The days quiet hours start on: mon to sun. Empty is every day.",
+      "default": [],
+      "items": {
+        "enum": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri",
+          "sat",
+          "sun"
+        ]
+      }
+    },
+    "notify.quiet.allow": {
+      "type": "array",
+      "description": "Notifications still shown during quiet hours, such as blocked. Otherwise a blocked ask waits for its panel until they end.",
+      "default": [],
+      "items": {
+        "enum": [
+          "blocked",
+          "went-ahead",
+          "update",
+          "reminder",
+          "failed",
+          "machine",
+          "turn-finished",
+          "not-sent",
+          "info"
+        ]
+      }
+    },
+    "notify.schedules": {
+      "type": "array",
+      "description": "More quiet windows, after quiet hours: each makes panels and sounds badge only from `from` to `to` on the days it starts on, except the events in `allow`.",
+      "default": [],
+      "items": {
+        "type": "object",
+        "required": [
+          "on",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat",
+                "sun"
+              ]
+            }
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "allow": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "blocked",
+                "went-ahead",
+                "update",
+                "reminder",
+                "failed",
+                "machine",
+                "turn-finished",
+                "not-sent",
+                "info"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "notify.snoozes": {
+      "type": "array",
+      "description": "Snoozed notifications: badge only until `until`, for one agent, one session or all, and for some types or all. Ended ones are ignored.",
+      "default": [],
+      "items": {
+        "type": "object",
+        "required": [
+          "until"
+        ],
+        "properties": {
+          "until": {
+            "type": "string",
+            "description": "An ISO time, such as 2026-12-03T17:30:00-05:00."
+          },
+          "agent": {
+            "type": "string"
+          },
+          "session": {
+            "type": "string"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "blocked",
+                "went-ahead",
+                "update",
+                "reminder",
+                "failed",
+                "machine",
+                "turn-finished",
+                "not-sent",
+                "info"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "notify.agents": {
+      "type": "object",
+      "description": "Per agent (a session name): how each event differs from notify.delivery.",
+      "default": {},
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "blocked": {
+            "enum": [
+              "panel+sound",
+              "panel",
+              "badge",
+              "off"
+            ]
+          },
+          "went-ahead": {
+            "enum": [
+              "panel+sound",
+              "panel",
+              "badge",
+              "off"
+            ]
+          },
+          "update": {
+            "enum": [
+              "panel+sound",
+              "panel",
+              "badge",
+              "off"
+            ]
+          },
+          "reminder": {
+            "enum": [
+              "panel+sound",
+              "panel",
+              "badge",
+              "off"
+            ]
+          },
+          "failed": {
+            "enum": [
+              "panel+sound",
+              "panel",
+              "badge",
+              "off"
+            ]
+          },
+          "machine": {
+            "enum": [
+              "panel+sound",
+              "panel",
+              "badge",
+              "off"
+            ]
+          },
+          "turn-finished": {
+            "enum": [
+              "panel+sound",
+              "panel",
+              "badge",
+              "off"
+            ]
+          },
+          "not-sent": {
+            "enum": [
+              "panel+sound",
+              "panel",
+              "badge",
+              "off"
+            ]
+          },
+          "info": {
+            "enum": [
+              "panel+sound",
+              "panel",
+              "badge",
+              "off"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
     },
     "notify.soundsOn": {
       "type": "boolean",
