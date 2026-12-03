@@ -196,7 +196,7 @@ describe('Repo', () => {
       const stmt = db.prepare('PRAGMA table_info(items)');
       const columns = stmt.all() as Array<{ name: string }>;
       const columnNames = columns.map(c => c.name);
-      expect(columnNames).toEqual(['id', 'session_id', 'kind', 'ts', 'text', 'source', 'ask_id', 'review_id', 'mark']);
+      expect(columnNames).toEqual(['id', 'session_id', 'kind', 'ts', 'text', 'source', 'ask_id', 'review_id', 'mark', 'images']); // images: references (thread images), never data
     } finally {
       cleanup();
     }
@@ -212,10 +212,10 @@ describe('Repo', () => {
       // Back to the version 3 file an older build left behind.
       db.exec(`DROP TABLE items_vocab; DROP TABLE items_fts; DROP TRIGGER items_fts_ai; DROP TRIGGER items_fts_ad;
                ALTER TABLE sessions DROP COLUMN trashed_at; ALTER TABLE sessions DROP COLUMN seen_at;
-               ALTER TABLE items DROP COLUMN mark; DROP INDEX items_ts; PRAGMA user_version = 3;`);
+               ALTER TABLE items DROP COLUMN mark; ALTER TABLE items DROP COLUMN images; DROP INDEX items_ts; PRAGMA user_version = 3;`);
       db.close();
       const again = openDb(path);
-      expect((again.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(6);
+      expect((again.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(7);
       const r = new Repo(again);
       expect(r.listSessions()).toEqual([{ ...s, trashedAt: null, seenAt: 1_000 }]);
       r.upsertSession({ ...s, trashedAt: 5_000 });

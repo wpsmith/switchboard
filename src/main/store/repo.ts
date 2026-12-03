@@ -10,7 +10,8 @@ import type {
   Settings,
   DeepPartial,
   MachineId,
-  FeedEntry
+  FeedEntry,
+  ThreadImage
 } from '../../shared/types';
 import { THREAD_PAGE } from '../../shared/ipc';
 import type { StatusUpdateRef } from '../../shared/status';
@@ -58,6 +59,7 @@ type ItemRow = {
   ask_id: string | null;
   review_id: string | null;
   mark: string | null;
+  images: string | null;
 };
 
 const toItem = (r: ItemRow): ThreadItem => ({
@@ -69,7 +71,8 @@ const toItem = (r: ItemRow): ThreadItem => ({
   source: r.source as 'app' | 'terminal' | undefined,
   askId: r.ask_id ?? undefined,
   reviewId: r.review_id ?? undefined,
-  mark: (r.mark ?? undefined) as ThreadItem['mark']
+  mark: (r.mark ?? undefined) as ThreadItem['mark'],
+  ...(r.images && { images: JSON.parse(r.images) })
 });
 
 /** getFeed's cap (home feed spec 5.8). */
@@ -193,8 +196,8 @@ export class Repo {
 
   addItems(items: ThreadItem[]): number {
     const stmt = this.db.prepare(
-      `INSERT INTO items (id, session_id, kind, ts, text, source, ask_id, review_id, mark)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO items (id, session_id, kind, ts, text, source, ask_id, review_id, mark, images)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO NOTHING`
     );
 
@@ -209,7 +212,8 @@ export class Repo {
         item.source ?? null,
         item.askId ?? null,
         item.reviewId ?? null,
-        item.mark ?? null
+        item.mark ?? null,
+        item.images?.length ? JSON.stringify(item.images) : null
       );
       if (result.changes > 0) inserted++;
     }
@@ -407,6 +411,19 @@ export class Repo {
     const items = this.db.prepare(`DELETE FROM items WHERE session_id IN (${stale}) AND id NOT IN (SELECT item_id FROM todos)`).run(before);
     const asks = this.db.prepare(`DELETE FROM asks WHERE state != 'open' AND session_id IN (${stale})`).run(before);
     return Number(items.changes) + Number(asks.changes);
+  }
+
+  /** Replaces an item's image references (thread images: a later "[Image: source:]" line names their files). */
+  setImages(id: string, images: ThreadImage[]): void {
+    this.db.prepare('UPDATE items SET images = ? WHERE id = ?').run(images.length ? JSON.stringify(images) : null, id);
+  }
+
+  /** The hashes of every stored item's images: the image cache keeps these (thread images). */
+  imageShas(): Set<string> {
+    const rows = this.db
+      .prepare(`SELECT DISTINCT json_extract(j.value, '$.sha') AS sha FROM items i, json_each(i.images) j WHERE i.images IS NOT NULL`)
+      .all() as { sha: string | null }[];
+    return new Set(rows.flatMap((r) => (r.sha ? [r.sha] : [])));
   }
 
   /** Runs `f` as one transaction: one disk sync, not one per row. Nothing else may write until it settles. */

@@ -4,6 +4,7 @@ import { pageTarget } from '../../shared/search';
 import type { Session, Snapshot, ThreadItem } from '../../shared/types';
 import { esc, hhmm, home } from '../format';
 import { renderMarkdown } from '../markdown';
+import { shownText, withImages } from '../images';
 import { machineOf, navigate, online, registerView, snapshot, STATE_WORD } from '../router';
 import { renderComposer } from './composer';
 import { renderPins, todoBtn } from './pins';
@@ -87,7 +88,7 @@ function itemHtml(i: ThreadItem, snap: Snapshot): string {
       const saved = i.askId && savedAnswers().some((x) => x.askId === i.askId);
       const save = !i.askId ? '' : saved ? `<span class="tag done">Saved</span>` : `<button class="linkbtn" data-save="${esc(i.askId)}">Save answer</button>`;
       const st = i.mark === 'status' ? `<span class="tag st">Status request</span>` : '';
-      return `<div class="m me" id="msg-${esc(i.id)}"><div class="meta">${st}${save}<span>You, ${hhmm(i.ts)}</span></div><div class="txt md">${renderMarkdown(i.text)}</div></div>`;
+      return `<div class="m me" id="msg-${esc(i.id)}"><div class="meta">${st}${save}<span>You, ${hhmm(i.ts)}</span></div><div class="txt md">${withImages(renderMarkdown(shownText(i)), i, snap.sessions.find((x) => x.id === i.sessionId))}</div></div>`;
     }
     case 'agent': {
       const a = snap.asks.find((x) => x.itemId === i.id);

@@ -220,6 +220,7 @@
       "int": ["tests/integration/search-local.int.test.ts", "tests/integration/search-remote.int.test.ts"],
       "accept": ["tests/acceptance/search.accept.spec.ts", "tests/acceptance/search-transcripts.accept.spec.ts"]
     },
-    { "files": ["src/main/search/search-worker.ts"], "unit": ["tests/unit/build-scan-worker.test.ts"] }
+    { "files": ["src/main/search/search-worker.ts"], "unit": ["tests/unit/build-scan-worker.test.ts"] },
+    { "files": ["src/main/transcript/images.ts", "src/renderer/images.ts", "src/renderer/views/image-preview.ts", "src/renderer/views/thread.ts", "src/renderer/home/focus.ts", "src/renderer/styles.css", "tests/helpers/png.ts"], "e2e": ["tests/e2e/thread-images.spec.ts"] }
   ]
 }

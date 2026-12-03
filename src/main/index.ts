@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, screen, session, shell, Tray, WebContentsView, type Rectangle, type WebContents } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, screen, session, shell, Tray, WebContentsView, type Rectangle, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -442,6 +442,23 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     hosts,
     connect,
     copy: (text) => clipboard.writeText(text),
+    imagesDir: join(paths.dataDir, 'images'),
+    imageIo: {
+      copy: async (buf) => {
+        const img = nativeImage.createFromBuffer(buf); // GIF and WebP go on the clipboard as PNG
+        if (img.isEmpty()) return false;
+        await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(img.toPNG())], { type: 'image/png' }) })]);
+        return true;
+      },
+      save: async (name, buf) => {
+        const opts = { defaultPath: join(app.getPath('downloads'), name) };
+        const r = mainWindow ? await dialog.showSaveDialog(mainWindow, opts) : await dialog.showSaveDialog(opts);
+        if (r.canceled || !r.filePath) return false;
+        fs.writeFileSync(r.filePath, buf);
+        return true;
+      },
+      reveal: (file) => shell.showItemInFolder(file)
+    },
     menu: { window: () => mainWindow, build: (t) => Menu.buildFromTemplate(t) }, // the sidebar's right-click (ask-for-status 5.5)
     updates: updater ?? undefined,
     models,

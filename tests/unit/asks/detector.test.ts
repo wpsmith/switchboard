@@ -28,6 +28,7 @@ function entry(over: Partial<TranscriptEntry> = {}): TranscriptEntry {
     isSidechain: false,
     isCrossSession: false,
     isApiError: false,
+    images: [],
     ...over
   };
 }

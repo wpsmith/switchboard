@@ -19,6 +19,9 @@ import { Search } from './search';
 import { TranscriptSearch } from './search/transcripts';
 import { INSTALLED } from './cli/install';
 import { DEFAULT_SETTINGS } from '../shared/defaults';
+import { ImageStore } from './transcript/images';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, type AskStatusResult } from '../shared/status';
 
 /** One machine's transcript lines in a fixture: what its grep stream prints, `delayMs` after it starts; then it exits `exit` (0) with `stderr`. */
@@ -89,6 +92,7 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * Tests push Snapshot changes in with `patch`.
  * The terminal command (Task 8): app.installCommand notes the install with Undo, app.uninstallCommand clears the note;
  * a cli.shortName found in the optional `cliConflicts` (name -> what it is) notes the conflict, as Core's shell check does.
+ * Thread images: image reads each one from its session's transcript with the real ImageStore; imageAction does nothing.
  * Search (search spec 5.9) is the real Search and MessageSearch over an in-memory Repo, seeded with the Snapshot's
  * sessions and the `threads` items; removed sessions and offline machines come from the live Snapshot.
  * The fixture's optional `search.transcripts` (machine -> transcript lines) is served by the real TranscriptSearch,
@@ -170,8 +174,20 @@ export class FakeCore {
       db: repo.db, repo, sessions, machines: () => this.snap.machines, runners, projectsDir: '',
       ...(transcripts && { transcripts: new TranscriptSearch({ repo, runners, projectsDir: '', sessions }) })
     });
+    // Thread images: the real ImageStore reads each image from its session's transcript (a remote one has no runner).
+    const images = new ImageStore(join(process.env.SWITCHBOARD_DATA_DIR || tmpdir(), 'images'));
+    const imageAt = (itemId: string, index: number) => {
+      const item = Object.values(threads).flat().find((i) => i.id === itemId), ref = item?.images?.[index];
+      const s = this.snap.sessions.find((x) => x.id === item?.sessionId);
+      return ref && s ? { ref, src: { machine: s.machine, transcriptPath: s.transcriptPath } } : null;
+    };
     const impl: CoreApi = {
       getSnapshot: async () => this.snap,
+      image: async (itemId, index) => {
+        const at = imageAt(itemId, index);
+        return at ? images.preview(at.ref, at.src) : { ok: false, why: 'This image is no longer here' };
+      },
+      imageAction: async () => null,
       getThread: async (id, beforeId) => {
         const t = threads[id] ?? [], end = beforeId === undefined ? t.length : t.findIndex((i) => i.id === beforeId);
         return end < 0 ? [] : t.slice(Math.max(0, end - THREAD_PAGE), end);
