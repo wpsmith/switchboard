@@ -181,6 +181,7 @@ test('at any start, a Switchboard hook from an older app path opens Setup, and t
 // and the next launch doesn't offer it.
 test('Remove the hook asks first, takes out only Switchboard\'s entries with a backup, and stays removed', async () => {
   f = await launch();
+  await offer(f);
   await setup(f).getByRole('button', { name: 'Install the hook' }).click();
   await expect(setup(f).getByRole('status').first()).toContainText('Installed.');
   const installed = fs.readFileSync(settings, 'utf8');
