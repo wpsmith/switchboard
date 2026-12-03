@@ -1,0 +1,227 @@
+/* Switchboard's site. The colours are the app's own Switchboard palette (src/shared/appearance.ts), light and dark;
+   the type is the app's, SF Pro, with the system face elsewhere. No web fonts, no third-party requests. */
+:root {
+  color-scheme: light dark;
+  --page: #dce1e6;
+  --win: #ffffff;
+  --side: #eeeff2;
+  --ink: #1d2228;
+  --ink-2: #5b6470;
+  --line: #c9ced4;
+  --teal: #0a6a63; /* the app's #0E7C74, a step darker so text on --page passes 4.5:1 */
+  --teal-soft: #e6f7f5;
+  --wait: #996102;
+  --lamp: #c48509;
+  --panel: #181b20;
+  --panel-2: #1f2329;
+  --panel-ink: #e4e7eb;
+  --panel-ink-2: #a3acb7;
+  --panel-teal: #3dbdb0;
+  --panel-amber: #f2b84b;
+  --panel-late: #ff8f66;
+  --code-bg: #1d2228;
+  --code-ink: #e6e8eb;
+  --shadow: 0 1px 0 rgba(0, 0, 0, .06), 0 24px 60px -24px rgba(20, 30, 45, .45);
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --measure: 34rem;
+  --gutter: clamp(1.25rem, 4vw, 3rem);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0d1014;
+    --win: #181b20;
+    --side: #1f2329;
+    --ink: #e4e7eb;
+    --ink-2: #a3acb7;
+    --line: #3a4048;
+    --teal: #3dbdb0;
+    --teal-soft: #16302e;
+    --wait: #f2b84b;
+    --lamp: #f2b84b;
+    --panel: #181b20;
+    --panel-2: #1f2329;
+    --code-bg: #0e1115;
+    --shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 24px 60px -20px rgba(0, 0, 0, .7);
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 1rem; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 400 1.125rem/1.55 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--teal); text-underline-offset: .18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; border-radius: 4px; }
+code, kbd { font-family: var(--mono); font-size: .88em; }
+kbd {
+  display: inline-block; padding: 0 .35em; border: 1px solid var(--line); border-bottom-width: 2px;
+  border-radius: 5px; background: var(--win); line-height: 1.5;
+}
+p code { background: var(--side); padding: .05em .3em; border-radius: 4px; }
+
+.skip { position: absolute; left: -999px; top: .5rem; background: var(--win); color: var(--ink); padding: .5rem 1rem; z-index: 10; }
+.skip:focus { left: .5rem; }
+
+/* The hero: the app's dark window, as a patch panel. */
+.hero { background: var(--panel); color: var(--panel-ink); }
+.hero a { color: var(--panel-teal); }
+.hero :focus-visible { outline-color: var(--panel-teal); }
+.top {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  max-width: 86rem; margin: 0 auto; padding: 1.25rem var(--gutter);
+}
+.top .brand { display: flex; align-items: center; gap: .6rem; color: var(--panel-ink); text-decoration: none; font-weight: 600; font-size: 1.2rem; letter-spacing: -.01em; }
+.top nav { display: flex; gap: 1.5rem; font-size: 1rem; }
+.top nav a { color: var(--panel-ink-2); text-decoration: none; }
+.top nav a:hover { color: var(--panel-ink); }
+
+.hero-body {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(2rem, 5vw, 4rem); align-items: center;
+  max-width: 86rem; margin: 0 auto; padding: clamp(2rem, 6vw, 5rem) var(--gutter) clamp(3rem, 7vw, 6rem);
+}
+.hero h1 {
+  margin: 0 0 1.25rem; font-size: clamp(2.5rem, 4.2vw + 1rem, 4.4rem); line-height: 1.02; font-weight: 650; letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.hero .lede { margin: 0 0 2rem; max-width: 31rem; font-size: 1.25rem; line-height: 1.5; color: var(--panel-ink-2); }
+.cta { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.button {
+  display: inline-flex; align-items: center; gap: .5rem; padding: .7rem 1.2rem; border-radius: 8px;
+  font-weight: 600; font-size: 1.05rem; text-decoration: none; border: 1px solid transparent;
+}
+.button.primary { background: var(--panel-teal); color: #0a1a18; }
+.button.primary:hover { background: #5cc2b8; }
+.button.quiet { color: var(--panel-ink); border-color: #3a4048; }
+.button.quiet:hover { border-color: var(--panel-ink-2); }
+.hero .req { margin: 1rem 0 0; font-size: .95rem; color: var(--panel-ink-2); }
+
+.board { width: 100%; height: auto; overflow: visible; }
+.board .plate { fill: var(--panel-2); stroke: #2e333b; }
+.board .rowline { stroke: #2e333b; }
+.board .machine { fill: var(--panel-ink-2); font: 600 13px var(--sans); }
+.board .name { fill: var(--panel-ink); font: 500 12.5px var(--sans); text-anchor: middle; }
+.board .jack { fill: #0a0d10; stroke: #6b737d; stroke-width: 2.5; }
+.board .lamp { fill: #3a4048; }
+.board .lamp.run { fill: var(--panel-teal); }
+.board .lamp.wait { fill: var(--panel-amber); }
+.board .lamp.late { fill: var(--panel-late); }
+.board .you { fill: var(--panel-ink); font: 650 15px var(--sans); text-anchor: end; }
+.board .cable { fill: none; stroke: var(--panel-teal); stroke-width: 6; stroke-linecap: round; }
+.board .plug { fill: var(--panel-teal); }
+.board .legend { fill: var(--panel-ink-2); font: 400 12px var(--sans); }
+
+/* One moment on load: the lamps come on, then the cable patches ml-pipeline through to you and its lamp goes teal. */
+@media (prefers-reduced-motion: no-preference) {
+  .board .lamp { animation: lamp-on .35s ease-out both; animation-delay: calc(var(--i) * 90ms + 200ms); }
+  .board .cable { stroke-dasharray: 520; stroke-dashoffset: 520; animation: patch 1s cubic-bezier(.6, .05, .3, 1) 1.3s forwards; }
+  .board .plug { opacity: 0; animation: lamp-on .2s ease-out forwards; }
+  .board .plug.a { animation-delay: 1.25s; }
+  .board .plug.b { animation-delay: 2.25s; }
+  .board .lamp.answered { animation: lamp-on .35s ease-out both, answered .4s ease-out 2.4s forwards; animation-delay: calc(var(--i) * 90ms + 200ms), 2.4s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board .lamp.answered { fill: var(--panel-teal); }
+}
+@keyframes lamp-on { from { opacity: 0; } to { opacity: 1; } }
+@keyframes patch { to { stroke-dashoffset: 0; } }
+@keyframes answered { to { fill: var(--panel-teal); } }
+
+/* The app itself, right under the hero. */
+.showcase { max-width: 86rem; margin: calc(-1 * clamp(2rem, 5vw, 4rem)) auto 0; padding: 0 var(--gutter); }
+.window { border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); background: var(--win); }
+.window img { width: 100%; }
+.caption { margin: .9rem 0 0; font-size: .95rem; color: var(--ink-2); max-width: var(--measure); }
+
+/* Features: text in a measure on the left, the screen on the right. */
+main { display: block; }
+.feature {
+  display: grid; grid-template-columns: minmax(0, 21rem) minmax(0, 1fr); gap: clamp(2rem, 5vw, 4.5rem); align-items: start;
+  max-width: 86rem; margin: 0 auto; padding: clamp(3.5rem, 8vw, 7rem) var(--gutter) 0;
+}
+.feature > .text { position: sticky; top: 2rem; }
+.feature h2, .section-head h2 {
+  margin: 0 0 1rem; font-size: clamp(1.75rem, 1.6vw + 1.1rem, 2.4rem); line-height: 1.12; font-weight: 650; letter-spacing: -.025em; text-wrap: balance;
+}
+.feature p, .section-head p { margin: 0 0 1rem; color: var(--ink-2); }
+.feature p strong { color: var(--ink); font-weight: 600; }
+.feature ul { margin: 0 0 1rem; padding-left: 1.1rem; color: var(--ink-2); }
+.feature li { margin: .35rem 0; }
+.feature li::marker { color: var(--lamp); }
+.stack { display: grid; gap: 1.5rem; }
+
+.terminal {
+  margin: 0; padding: 1.25rem 1.4rem; border-radius: 12px; background: var(--code-bg); color: var(--code-ink);
+  font: 400 .85rem/1.65 var(--mono); white-space: pre-wrap; box-shadow: var(--shadow);
+}
+.terminal .p { color: #3dbdb0; user-select: none; }
+.terminal .c { color: #959ea9; }
+
+/* Palettes */
+.section-head { max-width: 86rem; margin: 0 auto; padding: clamp(3.5rem, 8vw, 7rem) var(--gutter) 2rem; }
+.section-head p { max-width: var(--measure); }
+.palettes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 2.5vw, 2rem); max-width: 86rem; margin: 0 auto; padding: 0 var(--gutter); }
+.palettes figure { margin: 0; }
+.palettes figcaption { margin-top: .75rem; font-size: .95rem; color: var(--ink-2); }
+.palettes figcaption b { color: var(--ink); font-weight: 600; }
+.swatches { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; list-style: none; margin: 2rem auto 0; padding: 0 var(--gutter); max-width: 86rem; font-size: .95rem; color: var(--ink-2); }
+.swatches li { display: flex; align-items: center; gap: .45rem; }
+.swatches i { width: 1.1rem; height: 1.1rem; border-radius: 50%; background: linear-gradient(135deg, var(--l) 50%, var(--d) 50%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
+
+/* Setup is a real sequence, so it's numbered. */
+.steps { counter-reset: step; list-style: none; margin: 0; padding: 0; display: grid; gap: 1.25rem; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 2.25rem minmax(0, 1fr); gap: .9rem; color: var(--ink-2); }
+.steps li::before {
+  content: counter(step); display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%;
+  border: 2px solid var(--teal); color: var(--teal); font-weight: 650;
+}
+.steps b { display: block; color: var(--ink); font-weight: 600; }
+
+/* Install */
+.install {
+  max-width: 86rem; margin: clamp(4rem, 9vw, 8rem) auto 0; padding: clamp(2.5rem, 5vw, 4rem) var(--gutter);
+  background: var(--win); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: clamp(2rem, 5vw, 4.5rem);
+}
+@media (min-width: 86rem) { .install { border: 1px solid var(--line); border-radius: 14px; } }
+.install h2 { margin: 0 0 1rem; font-size: clamp(1.75rem, 1.6vw + 1.1rem, 2.4rem); line-height: 1.12; font-weight: 650; letter-spacing: -.025em; }
+.install p { color: var(--ink-2); margin: 0 0 1rem; }
+.install .button.primary { background: var(--teal); color: #fff; }
+.install .button.primary:hover { filter: brightness(1.1); }
+@media (prefers-color-scheme: dark) { .install .button.primary { color: #0a1a18; } }
+.install .button.quiet { color: var(--ink); border-color: var(--line); }
+.install .button.quiet:hover { border-color: var(--ink-2); }
+.install .cta { margin-top: 1.5rem; }
+
+footer { max-width: 86rem; margin: 0 auto; padding: 3rem var(--gutter) 4rem; display: flex; flex-wrap: wrap; gap: 1rem 2rem; justify-content: space-between; align-items: center; color: var(--ink-2); font-size: .95rem; }
+footer .brand { display: flex; align-items: center; gap: .5rem; color: var(--ink); font-weight: 600; }
+
+/* The install guide page */
+.doc { max-width: 44rem; margin: 0 auto; padding: 2rem var(--gutter) 4rem; }
+.doc h1 { font-size: clamp(2rem, 2vw + 1.4rem, 2.8rem); letter-spacing: -.03em; line-height: 1.1; }
+.doc h2 { margin-top: 2.5rem; font-size: 1.5rem; letter-spacing: -.015em; }
+.doc li { margin: .4rem 0; }
+.doc pre { background: var(--code-bg); color: var(--code-ink); padding: 1rem 1.2rem; border-radius: 10px; overflow-x: auto; }
+.doc pre code { background: none; padding: 0; }
+.doc :not(pre) > code { background: var(--side); padding: .05em .3em; border-radius: 4px; }
+.doc-top { background: var(--panel); }
+.doc-top .top { padding-block: 1rem; }
+
+@media (max-width: 860px) {
+  .hero-body, .feature, .install { grid-template-columns: minmax(0, 1fr); }
+  .feature > .text { position: static; }
+  .showcase { margin-top: 0; }
+  .hero-body { padding-bottom: 3rem; }
+  .top nav { gap: 1rem; }
+}
+@media (max-width: 560px) {
+  .palettes { grid-template-columns: minmax(0, 1fr); }
+  .top nav a.opt { display: none; }
+  body { font-size: 1.0625rem; }
+}

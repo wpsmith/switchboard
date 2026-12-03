@@ -6,17 +6,16 @@ There is no .pkg file. The file you download is the **.dmg**, for example `Switc
 
 - A Mac with Apple silicon (M1 or newer). There is no version for Intel Macs.
 - Claude Code, installed and working.
-- Access to the Switchboard repository on GitHub. It is private, so ask the owner to add you as a collaborator,
-  then accept the email invitation.
 - Optional: tmux or herdr. To reply to a session from Switchboard, that Claude Code session must be running inside
   tmux or herdr. Sessions started anywhere else still show up, but you can only read them. Setup can install
   either one for you (step 4).
 
 ## 1. Download
 
-1. Go to the Switchboard repository on GitHub and click **Releases**.
-2. On the newest release, open **Assets**.
-3. Click `Switchboard-<version>-arm64.dmg` (for example `Switchboard-0.78.0-arm64.dmg`) to download it.
+Anyone can download Switchboard. You don't need a GitHub account or the GitHub command-line tool for this.
+
+1. Open the newest release: [https://github.com/wpsmith/switchboard/releases/latest](https://github.com/wpsmith/switchboard/releases/latest).
+2. Under **Assets**, click `Switchboard-<version>-arm64.dmg` (for example `Switchboard-0.78.0-arm64.dmg`) to download it.
    You don't need the `.zip`; that one is for the updater.
 
 ## 2. Install
@@ -78,7 +77,9 @@ Switchboard lives in the menu bar and in its own window. On the first run:
 ## Updates
 
 Switchboard checks for new versions by itself and offers **Restart now**, **Install when I quit** or **Later**.
-Because the repository is private, it uses the GitHub command-line tool, gh, to download them. Setup installs gh
+Updates install themselves.
+
+Until the next version, the updater still downloads through the GitHub command-line tool, gh. Setup installs gh
 for you. Do this once:
 
 1. Open **Settings** (Command-comma) > **Setup**.
@@ -87,9 +88,8 @@ for you. Do this once:
    **Open GitHub**, paste the code on the page that opens, and approve.
 
 If you'd rather use your own gh, install it and run `gh auth login` in Terminal; Setup sees it either way.
-You also need your collaborator access to the repository. Without these, updates don't install by themselves, and
-you install each new version by downloading the new `.dmg` and repeating steps 1 and 2. You can check by hand from
-the menu bar icon: **Check for updates**.
+Without gh, install each new version by downloading the new `.dmg` and repeating steps 1 and 2. You can check by
+hand from the menu bar icon: **Check for updates**.
 
 Setup also looks for newer versions of the tools on its list. A dot on the **Settings** gear means some are waiting:
 open **Setup** and click **Update** on each. Nothing updates by itself, and Setup only updates copies it
@@ -120,14 +120,13 @@ or `~/bin`: the first one that's on your PATH and that you can write to. You can
 
 ## Troubleshooting
 
-- **The release page says "404" or I can't see Assets.** You don't have access yet. Ask the owner to add you as a
-  collaborator, and accept the invitation email.
 - **macOS says Switchboard "is damaged".** Run the `xattr` command from step 3, then open it again.
 - **Nothing shows up when my sessions stop or need me.** The hook isn't installed. Open **Settings** > **Setup**
   and click **Install the hook**, then start a new Claude Code session.
 - **I can read a session but can't reply.** That session isn't running in tmux or herdr. Start Claude Code inside
   one of them.
-- **Updates fail.** Open **Settings** > **Setup**: the **GitHub CLI (gh)** and **GitHub sign-in** items say what's
-  missing. The sidebar also shows a line that says why the last check failed.
+- **Updates fail.** Until the next version, automatic updates need gh installed and signed in. Open **Settings** >
+  **Setup**: the **GitHub CLI (gh)** and **GitHub sign-in** items say what's missing. The sidebar also shows a line
+  that says why the last check failed. You can always download the newest `.dmg` instead.
 - **A Setup item shows an error.** It says what went wrong, and nothing was installed. Click **Try again**. If it
   says a file is in the way, Setup didn't put that file there and won't replace it.

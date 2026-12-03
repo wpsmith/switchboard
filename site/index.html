@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switchboard: every Claude Code session in one place</title>
+<meta name="description" content="A macOS app that keeps your Claude Code sessions, on this Mac and over SSH, in one window. See what each agent is waiting on you for, oldest first, and answer without finding the terminal.">
+<meta name="theme-color" content="#181B20">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Switchboard">
+<meta property="og:title" content="Switchboard: every Claude Code session in one place">
+<meta property="og:description" content="See what each agent is waiting on you for, oldest first, and answer it without finding the terminal. Local and over SSH.">
+<meta property="og:image" content="shots/home-dark.png">
+<meta property="og:image:width" content="2560">
+<meta property="og:image:height" content="1600">
+<meta property="og:image:alt" content="Switchboard's Home view, dark: six asks waiting on you across three machines, each with its answer buttons.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="logo-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="hero">
+  <div class="top">
+    <a class="brand" href="./" aria-label="Switchboard home">
+      <img src="logo-mark.svg" alt="" width="30" height="30">Switchboard
+    </a>
+    <nav aria-label="Site">
+      <a class="opt" href="#asks">Features</a>
+      <a class="opt" href="#privacy">Privacy</a>
+      <a href="#install">Install</a>
+    </nav>
+  </div>
+  <div class="hero-body">
+    <div>
+      <h1>Every Claude Code session, on one board.</h1>
+      <p class="lede">Switchboard keeps your Claude Code sessions on this Mac and on your SSH machines in one window. When an agent needs you, its question is waiting, oldest first, and you answer it right there.</p>
+      <div class="cta">
+        <a class="button primary" href="https://github.com/wpsmith/switchboard/releases/latest">Download for macOS</a>
+        <a class="button quiet" href="install.html">Read the install guide</a>
+      </div>
+      <p class="req">For Macs with Apple silicon (M1 or newer).</p>
+    </div>
+
+    <svg class="board" viewBox="0 0 560 440" role="img" aria-labelledby="board-t">
+      <title id="board-t">A patch panel of sessions: acme-api, docs-site, web-app, mobile-app and billing-svc on This Mac; infra-tf and data-etl on devbox; ml-pipeline on gpu-runner. Lamps show which are working, waiting on you or failed, and a cable connects ml-pipeline to you.</title>
+      <rect class="plate" x="1" y="1" width="558" height="438" rx="16"/>
+      <line class="rowline" x1="20" x2="540" y1="130" y2="130"/>
+      <line class="rowline" x1="20" x2="540" y1="230" y2="230"/>
+      <line class="rowline" x1="20" x2="540" y1="330" y2="330"/>
+
+      <text class="machine" x="28" y="85">This Mac</text>
+      <text class="machine" x="28" y="185">devbox</text>
+      <text class="machine" x="28" y="285">gpu-runner</text>
+
+      <g>
+        <circle class="lamp wait" style="--i:0" cx="150" cy="54" r="5"/><circle class="jack" cx="150" cy="80" r="15"/><text class="name" x="150" y="116">acme-api</text>
+        <circle class="lamp wait" style="--i:1" cx="232" cy="54" r="5"/><circle class="jack" cx="232" cy="80" r="15"/><text class="name" x="232" y="116">docs-site</text>
+        <circle class="lamp wait" style="--i:2" cx="314" cy="54" r="5"/><circle class="jack" cx="314" cy="80" r="15"/><text class="name" x="314" y="116">web-app</text>
+        <circle class="lamp run" style="--i:3" cx="396" cy="54" r="5"/><circle class="jack" cx="396" cy="80" r="15"/><text class="name" x="396" y="116">mobile-app</text>
+        <circle class="lamp late" style="--i:4" cx="478" cy="54" r="5"/><circle class="jack" cx="478" cy="80" r="15"/><text class="name" x="478" y="116">billing-svc</text>
+
+        <circle class="lamp wait" style="--i:5" cx="150" cy="154" r="5"/><circle class="jack" cx="150" cy="180" r="15"/><text class="name" x="150" y="216">infra-tf</text>
+        <circle class="lamp run" style="--i:6" cx="232" cy="154" r="5"/><circle class="jack" cx="232" cy="180" r="15"/><text class="name" x="232" y="216">data-etl</text>
+
+        <circle class="lamp wait answered" style="--i:7" cx="150" cy="254" r="5"/><circle class="jack" cx="150" cy="280" r="15"/><text class="name" x="150" y="316">ml-pipeline</text>
+      </g>
+
+      <circle class="lamp run" style="--i:8" cx="36" cy="366" r="5"/><text class="legend" x="50" y="370">Working</text>
+      <circle class="lamp wait" style="--i:9" cx="36" cy="390" r="5"/><text class="legend" x="50" y="394">Waiting on you</text>
+      <circle class="lamp late" style="--i:10" cx="36" cy="414" r="5"/><text class="legend" x="50" y="418">Turn failed</text>
+
+      <text class="you" x="452" y="391">You</text>
+      <circle class="jack" cx="478" cy="386" r="17"/>
+      <path class="cable" d="M150 280C300 280 478 296 478 386"/>
+      <circle class="plug a" cx="150" cy="280" r="8"/>
+      <circle class="plug b" cx="478" cy="386" r="8"/>
+    </svg>
+  </div>
+</header>
+
+<div class="showcase">
+  <div class="window">
+    <picture>
+      <source srcset="shots/home-dark.png" media="(prefers-color-scheme: dark)">
+      <img src="shots/home-light.png" width="2560" height="1600" alt="Switchboard's Home view. The sidebar lists six asks waiting on you and the sessions on each machine. The main pane shows cards for each ask, blocked ones first: a question prompt from ml-pipeline on gpu-runner with three answer buttons, a review from docs-site, a question from infra-tf on devbox, and a failed turn from billing-svc.">
+    </picture>
+  </div>
+  <p class="caption">Home: everything that needs you, blocked first, with the answer buttons on each card.</p>
+</div>
+
+<main id="main">
+  <section class="feature" id="asks" aria-labelledby="asks-h">
+    <div class="text">
+      <h2 id="asks-h">What's waiting on you, oldest first</h2>
+      <p>An agent that stops to ask you something shows up in <strong>Waiting on you</strong>, with how long it has waited. That covers question prompts, permission prompts, reviews waiting for your notes and turns that stopped with an error.</p>
+      <p>Agents that asked and carried on with a guess are listed too, after the blocked ones, so you can confirm or change the guess.</p>
+      <p>Overview adds the counts: what's running, what finished since you last looked and which machines are connected. Focus shows one ask at a time, large, with what came before it. <kbd>⌘1</kbd> <kbd>⌘2</kbd> <kbd>⌘3</kbd> switch between them.</p>
+    </div>
+    <div class="stack">
+      <div class="window">
+        <picture>
+          <source srcset="shots/overview-dark.png" media="(prefers-color-scheme: dark)">
+          <img src="shots/overview-light.png" width="1960" height="1524" loading="lazy" alt="Overview, with four tiles above the feed: 6 waiting on you, the oldest 38 minutes; 4 agents running; 2 finished since 10:10; 3 of 3 machines connected.">
+        </picture>
+      </div>
+      <div class="window">
+        <picture>
+          <source srcset="shots/focus-dark.png" media="(prefers-color-scheme: dark)">
+          <img src="shots/focus-light.png" width="1960" height="1524" loading="lazy" alt="Focus, showing one ask: ml-pipeline on gpu-runner asks which learning-rate schedule the fine-tune run should use, with buttons for Cosine, Linear warmup and Constant, and the next five asks in a row below.">
+        </picture>
+      </div>
+    </div>
+  </section>
+
+  <section class="feature" id="reply" aria-labelledby="reply-h">
+    <div class="text">
+      <h2 id="reply-h">Answer without hunting for the terminal</h2>
+      <p>Each session is a thread, with the agent's messages as Markdown and tool runs folded into one line. Click an answer, or type a reply, and Switchboard types it into the session's tmux or herdr pane, then says where it went.</p>
+      <p>If the agent is busy and Claude's input box isn't ready, the message waits and goes in on its own once it is. <strong>Show in terminal</strong> opens the live session in iTerm, Ghostty or Terminal when you'd rather be there.</p>
+    </div>
+    <div class="window">
+      <picture>
+        <source srcset="shots/thread-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="shots/thread-light.png" width="1960" height="1524" loading="lazy" alt="The acme-api thread. A banner at the top shows its open question, cursors or page numbers, with answer buttons. Below are the agent's messages, including a bulleted summary of the new invoices endpoint, and a reply typed in the composer. A note says replies go to tmux pane acme-api:0.">
+      </picture>
+    </div>
+  </section>
+
+  <section class="feature" id="status" aria-labelledby="status-h">
+    <div class="text">
+      <h2 id="status-h">Ask how it's going, and get the answer back here</h2>
+      <p>Ask any running agent for a status update with one click, or <kbd>⇧⌘U</kbd>, or all of them at once. The reply lands in Home as an update you asked for, next to the question you asked, even if you've moved on to something else.</p>
+      <p>Ask again within five minutes and Switchboard shows the last update instead of interrupting the agent twice.</p>
+    </div>
+    <div class="window">
+      <picture>
+        <source srcset="shots/update-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="shots/update-light.png" width="1876" height="572" loading="lazy" alt="An update card from data-etl on devbox: you asked how far along the import is at 10:14, and the agent answered with a table of four tables, their rows loaded and status.">
+      </picture>
+    </div>
+  </section>
+
+  <section class="feature" id="detect" aria-labelledby="detect-h">
+    <div class="text">
+      <h2 id="detect-h">It notices when an agent is asking</h2>
+      <p>Prompts and permission requests are easy to spot. A question buried at the end of a long message isn't, so Switchboard checks the agent's messages that its rules don't flag with a small language model.</p>
+      <p>By default that's a local model through Ollama: it runs on your Mac, and nothing leaves it. Switchboard can set Ollama up for you, recommends a model, and finds others on Hugging Face. Amazon Bedrock or any OpenAI-compatible server work too.</p>
+      <p>Only the text of agent messages goes to the model. Your own messages and tool output never do.</p>
+    </div>
+    <div class="window">
+      <picture>
+        <source srcset="shots/model-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="shots/model-light.png" width="2080" height="1360" loading="lazy" alt="Model settings: the model is Local model (Ollama), which runs on this Mac and sends nothing elsewhere. The qwen3 model is in use, and a search field finds GGUF models on Hugging Face.">
+      </picture>
+    </div>
+  </section>
+
+  <section class="feature" id="search" aria-labelledby="search-h">
+    <div class="text">
+      <h2 id="search-h">Find anything any agent said</h2>
+      <p><kbd>⇧⌘F</kbd> searches every session's messages, and the transcripts on each machine, local and remote. Results are grouped by session, and a typo still finds what you meant.</p>
+      <p>Narrow it to one machine, local or remote, or a time range. Open a result and the thread scrolls to the match, with the rest marked.</p>
+    </div>
+    <div class="window">
+      <picture>
+        <source srcset="shots/search-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="shots/search-light.png" width="1280" height="1034" loading="lazy" alt="The search overlay with the query staging: 4 matches in 4 sessions across This Mac, devbox and gpu-runner, each with the matching line highlighted.">
+      </picture>
+    </div>
+  </section>
+
+  <section class="feature" id="keys" aria-labelledby="keys-h">
+    <div class="text">
+      <h2 id="keys-h">Keyboard first, with a command for your terminal</h2>
+      <p>The command palette, <kbd>⇧⌘P</kbd>, runs anything Switchboard can do. <kbd>⌘P</kbd> jumps to a session by name. Add your own shortcuts in <code>keybindings.json</code>.</p>
+      <p>The <code>switchboard</code> command does the same from a shell: list what's waiting, ask an agent for status and wait for the reply, or open a folder's session. Switchboard links it onto your PATH for you, and never replaces a command you already have.</p>
+    </div>
+    <div class="stack">
+      <div class="window">
+        <picture>
+          <source srcset="shots/commands-dark.png" media="(prefers-color-scheme: dark)">
+          <img src="shots/commands-light.png" width="1120" height="340" loading="lazy" alt="The command palette filtered by ask: Asks: List Waiting, Next Waiting, Previous Waiting, and Agents: Ask All Running for Status, with their shortcuts.">
+        </picture>
+      </div>
+<pre class="terminal" aria-label="An example terminal session"><span class="p">$ </span>switchboard waiting
+10:02  acme-api  This Mac  Should the invoice list paginate with cursors or page numbers?
+10:09  ml-pipeline  gpu-runner  The eval set is ready. Which learning-rate schedule should the fine-tune run use?
+10:28  infra-tf  devbox  Which region should the staging cluster go in?
+<span class="p">$ </span>switchboard status data-etl --wait
+Invoices are done. Events are loading: 2.1M of 9.9M rows, about 30 minutes to go.
+<span class="p">$ </span>switchboard ~/code/docs-site   <span class="c"># open that folder's session</span></pre>
+    </div>
+  </section>
+
+  <section aria-labelledby="pal-h">
+    <div class="section-head">
+      <h2 id="pal-h">Ten palettes, each in light and dark</h2>
+      <p>Pick one in Settings → Appearance, follow the system's light and dark, or make your own; the editor checks its contrast as you go. The Dock icon takes the palette's accent while the app runs.</p>
+    </div>
+    <div class="palettes">
+      <figure>
+        <div class="window"><img src="shots/palette-paper-light.png" width="2560" height="1600" loading="lazy" alt="Overview in the Paper palette, light: cream pages with an indigo accent."></div>
+        <figcaption><b>Paper</b>, light. Warm cream pages and fountain-pen indigo.</figcaption>
+      </figure>
+      <figure>
+        <div class="window"><img src="shots/palette-solar-dark.png" width="2560" height="1600" loading="lazy" alt="Overview in the Solar palette, dark: deep teal-navy with a violet accent."></div>
+        <figcaption><b>Solar</b>, dark. Deep teal-navy with a violet accent.</figcaption>
+      </figure>
+      <figure>
+        <div class="window"><img src="shots/palette-forest-light.png" width="2560" height="1600" loading="lazy" alt="Overview in the Forest palette, light: sage greys with a pine-green accent."></div>
+        <figcaption><b>Forest</b>, light. Sage greys and pine green.</figcaption>
+      </figure>
+      <figure>
+        <div class="window"><img src="shots/palette-dusk-dark.png" width="2560" height="1600" loading="lazy" alt="Overview in the Dusk palette, dark: a plum night sky with an orchid accent."></div>
+        <figcaption><b>Dusk</b>, dark. A plum night sky and an orchid accent.</figcaption>
+      </figure>
+    </div>
+    <ul class="swatches" aria-label="All ten palettes">
+      <li><i style="--l:#0E7C74;--d:#3DBDB0"></i>Switchboard</li>
+      <li><i style="--l:#4B66B6;--d:#85A1FE"></i>Paper</li>
+      <li><i style="--l:#39718F;--d:#69B2CE"></i>Slate</li>
+      <li><i style="--l:#0A3CC2;--d:#9CC0FF"></i>High contrast</li>
+      <li><i style="--l:#5F61B0;--d:#999AFB"></i>Solar</li>
+      <li><i style="--l:#00663E;--d:#4CB483"></i>Forest</li>
+      <li><i style="--l:#7C53AF;--d:#BD8AF8"></i>Dusk</li>
+      <li><i style="--l:#626466;--d:#A4A7AA"></i>Graphite</li>
+      <li><i style="--l:#AC4772;--d:#DB6B9D"></i>Rose</li>
+      <li><i style="--l:#2B6BBC;--d:#5CAAFF"></i>Ocean</li>
+    </ul>
+  </section>
+
+  <section class="feature" id="setup" aria-labelledby="setup-h">
+    <div class="text">
+      <h2 id="setup-h">Set up in a few minutes</h2>
+      <p>The first run walks you through it. Each step says what it will change before it changes anything, and each can be undone from Settings.</p>
+    </div>
+    <ol class="steps">
+      <li><span><b>Install the Claude Code hook</b>Switchboard shows the change it will make to <code>~/.claude/settings.json</code>, keeps a backup, and lists any notification hooks you already have so you aren't told twice.</span></li>
+      <li><span><b>Get the <code>switchboard</code> command</b>It links itself onto your PATH and tells you where, with an Undo.</span></li>
+      <li><span><b>Choose how asks are spotted</b>Set up a local model with Ollama, pick another provider, or use the rules alone.</span></li>
+      <li><span><b>Add your other machines</b>Hosts in <code>~/.ssh/config</code> are picked up over shared SSH connections, leaving out git hosts. Untick any you'd rather it left alone.</span></li>
+    </ol>
+  </section>
+
+  <section class="feature" id="privacy" aria-labelledby="privacy-h">
+    <div class="text">
+      <h2 id="privacy-h">Notifications that know what matters, and data that stays put</h2>
+      <p>Choose, for each kind of event, a panel with sound, a panel, the Dock badge or nothing. A blocked agent rings by default; a finished turn only counts on the badge. Reminders repeat while an ask waits, and quiet hours keep the evenings to the badge.</p>
+      <ul>
+        <li>Your sessions are read where they run, on this Mac and over your own SSH connections.</li>
+        <li>History and settings stay in Switchboard's folder on your Mac.</li>
+        <li>No account and no analytics. Updates come from the project's GitHub releases, and Switchboard stores no token.</li>
+        <li>API keys you add are encrypted with the macOS keychain and never written to settings files.</li>
+      </ul>
+    </div>
+    <div class="window">
+      <picture>
+        <source srcset="shots/notifications-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="shots/notifications-light.png" width="2080" height="1360" loading="lazy" alt="Notification settings: for each event, such as an agent blocked on you or a session finishing its turn, a choice of Panel and sound, Panel or Badge only; then reminders every 30 minutes up to 3 times, and quiet hours.">
+      </picture>
+    </div>
+  </section>
+
+  <section class="install" id="install" aria-labelledby="install-h">
+    <div>
+      <h2 id="install-h">Install Switchboard</h2>
+      <p>You need a Mac with Apple silicon and Claude Code. To reply from Switchboard, run your sessions inside tmux or herdr; sessions started anywhere else still show up, read-only.</p>
+      <p>Anyone can download it, free. You don't need a GitHub account or <code>gh</code> for the download; until the next version, <code>gh</code> is only needed for automatic updates.</p>
+      <div class="cta">
+        <a class="button primary" href="https://github.com/wpsmith/switchboard/releases/latest">Download the latest release</a>
+        <a class="button quiet" href="install.html">Read the install guide</a>
+      </div>
+    </div>
+    <ol class="steps">
+      <li><span><b>Download the .dmg</b>From the <a href="https://github.com/wpsmith/switchboard/releases/latest">newest release</a> on GitHub, named like <code>Switchboard-&lt;version&gt;-arm64.dmg</code>.</span></li>
+      <li><span><b>Drag it to Applications</b>Open the .dmg and drag Switchboard onto the Applications folder.</span></li>
+      <li><span><b>Open it once from System Settings</b>Switchboard isn't signed with an Apple Developer ID yet. The first time, open it, then click Open Anyway in System Settings → Privacy &amp; Security.</span></li>
+      <li><span><b>Install the hook</b>The first window offers it. After that, updates install themselves.</span></li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <span class="brand"><img src="logo-mark.svg" alt="" width="22" height="22">Switchboard</span>
+  <span>An independent app for Claude Code, not made by Anthropic. The screens show invented sessions and machines.</span>
+</footer>
+</body>
+</html>

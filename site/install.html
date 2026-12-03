@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installing Switchboard</title>
+<meta name="description" content="How to download, install, open, update and uninstall Switchboard on a Mac with Apple silicon.">
+<meta name="theme-color" content="#181B20">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Switchboard">
+<meta property="og:title" content="Installing Switchboard">
+<meta property="og:description" content="Download, install, first open, updates and uninstall, step by step.">
+<link rel="icon" href="logo-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Made by npm run site:shots from docs/INSTALL.md and tests/site/install.template.html. Edit those, not this. -->
+<a class="skip" href="#main">Skip to the content</a>
+<header class="hero doc-top">
+  <div class="top">
+    <a class="brand" href="./"><img src="logo-mark.svg" alt="" width="30" height="30">Switchboard</a>
+    <nav aria-label="Site"><a href="./">Overview</a><a href="./#install">Install</a></nav>
+  </div>
+</header>
+<main id="main" class="doc">
+<h1>Installing Switchboard</h1>
+<p>There is no .pkg file. The file you download is the <strong>.dmg</strong>, for example <code>Switchboard-0.78.0-arm64.dmg</code>.</p>
+<h2>What you need</h2>
+<ul><li>A Mac with Apple silicon (M1 or newer). There is no version for Intel Macs.</li><li>Claude Code, installed and working.</li><li>Optional: tmux or herdr. To reply to a session from Switchboard, that Claude Code session must be running inside tmux or herdr. Sessions started anywhere else still show up, but you can only read them. Setup can install either one for you (step 4).</li></ul>
+<h2>1. Download</h2>
+<p>Anyone can download Switchboard. You don&#39;t need a GitHub account or the GitHub command-line tool for this.</p>
+<ol><li>Open the newest release: <a href="https://github.com/wpsmith/switchboard/releases/latest" target="_blank" rel="noopener noreferrer">https://github.com/wpsmith/switchboard/releases/latest</a>.</li><li>Under <strong>Assets</strong>, click <code>Switchboard-&lt;version&gt;-arm64.dmg</code> (for example <code>Switchboard-0.78.0-arm64.dmg</code>) to download it. You don&#39;t need the <code>.zip</code>; that one is for the updater.</li></ol>
+<h2>2. Install</h2>
+<ol><li>Open the downloaded <code>.dmg</code> file.</li><li>Drag <strong>Switchboard</strong> onto the <strong>Applications</strong> folder in the same window.</li><li>Eject the disk: in Finder&#39;s sidebar, click the eject button next to <strong>Switchboard</strong>.</li></ol>
+<h2>3. Open it the first time</h2>
+<p>Switchboard isn&#39;t signed with an Apple Developer ID, so macOS blocks it the first time. You only do this once.</p>
+<ol><li>Open <strong>Switchboard</strong> from your Applications folder.</li><li>macOS says it can&#39;t check the app. Click <strong>Done</strong>.</li><li>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>.</li><li>Scroll down. Next to the message about Switchboard, click <strong>Open Anyway</strong>, then confirm.</li></ol>
+<p>If macOS instead says Switchboard <strong>&quot;is damaged and can&#39;t be opened&quot;</strong>, open <strong>Terminal</strong> and run:</p>
+<div class="code"><div class="lang">sh</div><pre><code>xattr -dr com.apple.quarantine /Applications/Switchboard.app</code></pre></div>
+<p>Then open Switchboard again.</p>
+<h2>4. First run</h2>
+<p>Switchboard lives in the menu bar and in its own window. On the first run:</p>
+<ul><li><strong>Setup.</strong> The window opens on <strong>Setup</strong>, a list of what Switchboard needs on this Mac. Each item has a tick when it&#39;s ready, and at most one button. Nothing installs until you click it, and each item says what it will download, how it&#39;s checked, and where it goes. Work down the list:<ol><li><strong>Claude Code.</strong> Switchboard never installs Claude Code. If it&#39;s missing, click the link to Anthropic&#39;s install page, install it, then click <strong>Re-check</strong>.</li><li><strong>Switchboard hook.</strong> Click <strong>Install the hook</strong>. It shows the change it will make to your <code>~/.claude/settings.json</code> and keeps a backup of the file. Without it, Switchboard can&#39;t tell when a session stops or needs you. <strong>Review your other notification hooks</strong> opens <strong>Claude Code hook</strong>, which lists other notification hooks you may have, so you aren&#39;t told twice. Each has <strong>Replace with Switchboard</strong>, <strong>Remove</strong> and <strong>Keep</strong>. Once the hook is in, that screen also has <strong>Remove the hook</strong>.</li><li><strong>tmux</strong> or <strong>herdr</strong>: one is enough. Click <strong>Install</strong>.</li><li><strong>GitHub CLI (gh)</strong> and <strong>GitHub sign-in</strong>: these are for updates (see Updates below).</li><li><strong>Ollama</strong> and <strong>Ollama model</strong> (optional): see Asking questions below.</li></ol><p>If no folder on your PATH can take new commands, a <strong>Command folder</strong> item comes first. Click <strong>Add ~/.local/bin</strong>: it adds one line to your shell&#39;s startup file (<code>~/.zshrc</code> for zsh, <code>~/.bash_profile</code> or the one you already have for bash, a file of its own for fish), shows you the line and the file first, and keeps a backup. Open a new Terminal window afterwards. Click <strong>Not now</strong> to close Setup. It&#39;s always in <strong>Settings</strong> (Command-comma) &gt; <strong>Setup</strong>.</p></li><li><strong>The <code>switchboard</code> command.</strong> Switchboard adds a <code>switchboard</code> command for Terminal and tells you where it put it, with an <strong>Undo</strong> button. It never replaces a command you already have.</li><li><strong>Asking questions (optional).</strong> Switchboard can use a local model with Ollama to spot when an agent is asking you something. It runs on your Mac, and nothing leaves it. Setup&#39;s <strong>Ollama</strong> and <strong>Ollama model</strong> items install both. After Setup, a card offers the same, or another provider; click <strong>Not now</strong> to hide it. It&#39;s in <strong>Settings</strong> &gt; <strong>Model settings</strong> any time.</li><li><strong>Remote machines (optional).</strong> Switchboard also watches Claude Code on the machines in your <code>~/.ssh/config</code> (it leaves out git hosts like GitHub). To stop it connecting to one, untick it under <strong>Settings</strong> &gt; <strong>Notifications</strong> &gt; <strong>Machines</strong>.</li></ul>
+<h2>Updates</h2>
+<p>Switchboard checks for new versions by itself and offers <strong>Restart now</strong>, <strong>Install when I quit</strong> or <strong>Later</strong>. Updates install themselves.</p>
+<p>Until the next version, the updater still downloads through the GitHub command-line tool, gh. Setup installs gh for you. Do this once:</p>
+<ol><li>Open <strong>Settings</strong> (Command-comma) &gt; <strong>Setup</strong>.</li><li>Next to <strong>GitHub CLI (gh)</strong>, click <strong>Install</strong>.</li><li>Next to <strong>GitHub sign-in</strong>, click <strong>Sign in</strong>. A code shows in the row. Click <strong>Copy code</strong>, then <strong>Open GitHub</strong>, paste the code on the page that opens, and approve.</li></ol>
+<p>If you&#39;d rather use your own gh, install it and run <code>gh auth login</code> in Terminal; Setup sees it either way. Without gh, install each new version by downloading the new <code>.dmg</code> and repeating steps 1 and 2. You can check by hand from the menu bar icon: <strong>Check for updates</strong>.</p>
+<p>Setup also looks for newer versions of the tools on its list. A dot on the <strong>Settings</strong> gear means some are waiting: open <strong>Setup</strong> and click <strong>Update</strong> on each. Nothing updates by itself, and Setup only updates copies it installed. For your own copies, it says how to update them.</p>
+<h2>Uninstall</h2>
+<ol><li>Remove the hook: open <strong>Settings</strong> &gt; <strong>Claude Code hook</strong>, click <strong>Remove the hook</strong>, then <strong>Yes, remove it</strong>. This takes Switchboard&#39;s entries out of <code>~/.claude/settings.json</code> and leaves your other hooks as they are. A backup of the file goes in Switchboard&#39;s data folder.</li><li>Remove the <code>switchboard</code> command: click the menu bar icon, then <strong>Uninstall the switchboard command</strong>.</li><li>Quit Switchboard: click the menu bar icon, then <strong>Quit</strong>.</li><li>Drag <strong>Switchboard</strong> from Applications to the Trash.</li><li>In Finder, choose <strong>Go</strong> &gt; <strong>Go to Folder</strong>, enter <code>~/Library/Application Support/Switchboard</code>, and move that folder to the Trash. It holds Switchboard&#39;s settings, history, and backups.</li></ol>
+<p>If you skipped step 1, remove the hook by hand: open <code>~/.claude/settings.json</code> in a text editor. Under <code>&quot;hooks&quot;</code>, in <code>&quot;Stop&quot;</code> and in <code>&quot;Notification&quot;</code>, delete each entry whose <code>&quot;command&quot;</code> contains <code>switchboard-hook.js</code>. Leave your other hooks as they are.</p>
+<p>The tools Setup installed stay where it put them: <code>tmux</code>, <code>herdr</code> and <code>gh</code> in <code>~/.local/bin</code>, and <code>Ollama.app</code> in Applications. Delete them if you don&#39;t need them. If Setup added a line to your shell&#39;s startup file (<code>~/.zshrc</code>, <code>~/.bash_profile</code>, <code>~/.bash_login</code> or <code>~/.profile</code>), it ends with <code># added by Switchboard</code>; you can delete that line too. For fish, delete <code>~/.config/fish/conf.d/switchboard.fish</code>.</p>
+<p>If you skipped step 2, the command is a link named <code>switchboard</code> in one of <code>/opt/homebrew/bin</code>, <code>~/.local/bin</code> or <code>~/bin</code>: the first one that&#39;s on your PATH and that you can write to. You can delete that link. If you gave it a short name, delete that link too.</p>
+<h2>Troubleshooting</h2>
+<ul><li><strong>macOS says Switchboard &quot;is damaged&quot;.</strong> Run the <code>xattr</code> command from step 3, then open it again.</li><li><strong>Nothing shows up when my sessions stop or need me.</strong> The hook isn&#39;t installed. Open <strong>Settings</strong> &gt; <strong>Setup</strong> and click <strong>Install the hook</strong>, then start a new Claude Code session.</li><li><strong>I can read a session but can&#39;t reply.</strong> That session isn&#39;t running in tmux or herdr. Start Claude Code inside one of them.</li><li><strong>Updates fail.</strong> Until the next version, automatic updates need gh installed and signed in. Open <strong>Settings</strong> &gt; <strong>Setup</strong>: the <strong>GitHub CLI (gh)</strong> and <strong>GitHub sign-in</strong> items say what&#39;s missing. The sidebar also shows a line that says why the last check failed. You can always download the newest <code>.dmg</code> instead.</li><li><strong>A Setup item shows an error.</strong> It says what went wrong, and nothing was installed. Click <strong>Try again</strong>. If it says a file is in the way, Setup didn&#39;t put that file there and won&#39;t replace it.</li></ul>
+</main>
+</body>
+</html>
