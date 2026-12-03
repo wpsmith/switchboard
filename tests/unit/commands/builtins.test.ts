@@ -132,8 +132,8 @@ describe('registerBuiltins', () => {
     expect(wrote()).toEqual([{ until: soon, agent: 'api-refactor' }, { types: ['info'], until: '9999-12-31T00:00:00Z' }]);
     await run('notify.resume', { id: 'S1', scope: 'agent' });
     expect(wrote()).toEqual([]);
-    await expect(run('notify.snooze', { for: 'soon' })).rejects.toThrow(/1h, tomorrow or off/);
-    await expect(run('notify.snooze', { id: 'nobody', scope: 'agent', for: '1h' })).rejects.toThrow(/no agent nobody/);
+    expect(await run('notify.snooze', { for: 'soon' })).toEqual({ ok: false, error: 'Say 1h, tomorrow or off.' });
+    expect(await run('notify.snooze', { id: 'nobody', scope: 'agent', for: '1h' })).toMatchObject({ ok: false, error: expect.stringMatching(/no agent nobody/) });
   });
 
   it('agent.askStatus asks through Core and returns its result; a held ask is an error (ask-for-status spec 5.9)', async () => {

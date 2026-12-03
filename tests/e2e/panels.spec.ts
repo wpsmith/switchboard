@@ -51,12 +51,12 @@ test('a blocked ask opens a panel with the session, two quick answers, Reply, Op
   await notify(BLOCKED);
   const p = await panelWith('claymore-b8');
   await expect(p.getByText('Which SMTP port should Mailpit use locally, 1025 or 2525?')).toBeVisible();
-  await expect(p.getByRole('button')).toHaveText(['', '×', '1025 is right', 'Use 2525', 'Reply', 'Open', 'Show in terminal']);
+  await expect(p.getByRole('button')).toHaveText(['', '', '×', '1025 is right', 'Use 2525', 'Reply', 'Open', 'Show in terminal']); // snooze, minimize, dismiss
   await expect.poll(() => sounds(), { timeout: 5000 }).toEqual(['/System/Library/Sounds/Sosumi.aiff']);
 });
 
 test('badge-only and muted deliveries open no panel', async () => {
-  await notify({ event: 'turn-finished', sessionId: SONG, askId: null, title: 'song-7e', body: 'Finished its turn', options: [] });
+  await notify({ event: 'info', sessionId: SONG, askId: null, title: 'song-7e', body: 'Working on it', options: [] });
   await f.window.evaluate((id) => (window as unknown as { inbox: { setMuted(id: string, m: boolean): Promise<void> } }).inbox.setMuted(id, true), SONG);
   await notify({ ...WENT_AHEAD, sessionId: SONG, askId: null, title: 'song-7e' });
   await notify(BLOCKED);
@@ -68,13 +68,13 @@ test('badge-only and muted deliveries open no panel', async () => {
 // "Badge only" is the Dock icon's count; Off adds nothing (spec 6.9). The menu bar count holds open asks either way.
 test('badge only counts on the Dock icon while the window is away, off adds nothing, and coming back clears it', async () => {
   const badge = () => f.app.evaluate(({ app }) => app.dock?.getBadge() ?? '');
-  const finished: NotifyRequest = { event: 'turn-finished', sessionId: SONG, askId: null, title: 'song-7e', body: 'Finished its turn', options: [] };
+  const finished: NotifyRequest = { event: 'info', sessionId: SONG, askId: null, title: 'song-7e', body: 'Working on it', options: [] };
   expect(await (await f.app.browserWindow(f.window)).evaluate((w) => w.isFocused())).toBe(false); // a test window never takes focus
   await notify(finished); // badge only, by default
   await expect.poll(badge).toBe('1');
   await notify(finished);
   await expect.poll(badge).toBe('2');
-  await f.window.evaluate(() => (window as unknown as { inbox: { updateSettings(p: object): Promise<void> } }).inbox.updateSettings({ notify: { delivery: { 'turn-finished': 'off' } } }));
+  await f.window.evaluate(() => (window as unknown as { inbox: { updateSettings(p: object): Promise<void> } }).inbox.updateSettings({ notify: { delivery: { info: 'off' } } }));
   await notify(finished);
   await new Promise((r) => setTimeout(r, 500));
   expect(await badge()).toBe('2');
@@ -355,26 +355,21 @@ test('the renderer tells Core which session is on screen, and null when the wind
   await expect.poll(async () => (await calls()).filter((c) => c.method === 'setViewing').at(-1)).toEqual({ method: 'setViewing', args: [null] });
 });
 
-test('notification settings list the 8 event types with the spec defaults, and a change is saved', async () => {
+test('notification settings list the 9 types with the defaults, and a change is saved', async () => {
   await openSettings(f.window, 'Notifications');
   const v = f.window.locator('.nset');
   const expected: [string, string][] = [
-    ['An agent is blocked on you', 'panel+sound'],
-    ['An agent asked and went ahead', 'panel'],
-    ['An update you asked for arrived', 'panel'],
-    ['Reminders for unanswered asks', 'panel'],
-    ['A workflow or agent failed', 'panel+sound'],
-    ['A machine went offline or needs sign-in', 'panel'],
-    ['A session finished its turn', 'badge'],
-    ["A message you sent wasn't typed in", 'panel+sound']
+    ['Needs you', 'panel+sound'], ['Asked, carrying on', 'panel'], ['Finished', 'panel'], ['Update', 'panel'], ['Failed', 'panel+sound'],
+    ['Informational', 'badge'], ['Reminder', 'panel'], ['Machine', 'panel'], ['Not sent', 'panel+sound']
   ];
-  await expect(v.locator('select[data-event]')).toHaveCount(8);
-  for (const [label, value] of expected) await expect(v.getByRole('combobox', { name: label })).toHaveValue(value);
+  await expect(v.locator('select[data-event]')).toHaveCount(9);
+  for (const [label, value] of expected) await expect(v.getByRole('combobox', { name: label, exact: true })).toHaveValue(value);
   await expect(v.getByRole('combobox', { name: 'Reminder interval' })).toHaveValue('30');
   await expect(v.getByRole('combobox', { name: 'Most reminders per ask' })).toHaveValue('3');
   await expect(v).not.toContainText('Follow macOS Focus');
-  await v.getByRole('combobox', { name: 'A session finished its turn' }).selectOption('panel');
-  await expect.poll(calls).toContainEqual({ method: 'updateSettings', args: [{ notify: { delivery: { 'turn-finished': 'panel' } } }] });
-  await v.getByRole('checkbox', { name: /Badge only between/ }).check();
+  await v.getByRole('combobox', { name: 'Finished', exact: true }).selectOption('badge');
+  await expect.poll(calls).toContainEqual({ method: 'updateSettings', args: [{ notify: { delivery: { 'turn-finished': 'badge' } } }] });
+  await v.getByRole('checkbox', { name: 'Quiet hours on' }).check();
   await expect.poll(calls).toContainEqual({ method: 'updateSettings', args: [{ notify: { quiet: { on: true } } }] });
+});
 });

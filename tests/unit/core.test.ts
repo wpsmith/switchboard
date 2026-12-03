@@ -907,10 +907,10 @@ describe('Core', () => {
     });
   });
 
-  test('NotifyRequest has exactly the brief fields', async () => {
+  test('NotifyRequest has exactly the brief fields, and the rules title (notification rules spec 2)', async () => {
     w.say(MAILPIT);
     const n = await until(() => w.notes[0]);
-    expect(Object.keys(n).sort()).toEqual(['askId', 'body', 'event', 'options', 'sessionId', 'title']);
+    expect(Object.keys(n).sort()).toEqual(['askId', 'body', 'event', 'heading', 'options', 'sessionId', 'title']);
   });
 
   test('a session that leaves claude agents --json is kept as ended', async () => {
