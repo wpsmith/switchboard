@@ -1,6 +1,6 @@
 # Notification types, dynamic titles and notification rules (2026-12-03)
 
-Status: proposed, waiting on the user's review in Lavish (`docs/designs/notification-types-and-rules.html`).
+Status: built on branch notify-classify with the recommended answers to the three questions below (the user has not answered them in Lavish yet). Mockups: `docs/designs/notification-types-and-rules.html`.
 
 The ask: panel titles are often misleading ("api-refactor is blocked on you" when it only asked in passing,
 "api-refactor finished its turn" with "Finished its turn" underneath). Classify each notification with the local
