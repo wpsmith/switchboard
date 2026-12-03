@@ -2,7 +2,7 @@
 // Focus; the other three filter the feed, and pressing the pressed tile again (or Show everything) clears it.
 import type { Ask, Session } from '../../shared/types';
 import { clockStyle } from '../../shared/clock';
-import { clock, esc, minsSince } from '../format';
+import { clock, esc, minsSince, plural } from '../format';
 import { stripMarkdown } from '../markdown';
 import { refresh, snapshot, STATE_WORD } from '../router';
 import { paint, showHome } from '../views/home';
@@ -48,7 +48,7 @@ function runningTile(): string {
     `<li><span class="dot busy"></span><b>${esc(s.name)}</b><span class="t">${esc(s.activity ? line(s.activity.text) : '')}</span>${askIcon(s, 'mini', 'tile')}</li>`;
   return `<div class="tile run${on ? ' on' : ''}" role="group" aria-label="Running now">
     <span class="tl">Running now${filter}</span>
-    ${big(String(b.length), `<small>agent${b.length === 1 ? '' : 's'} busy</small>`)}
+    ${big(String(b.length), `<small>${b.length === 1 ? 'agent' : 'agents'} busy</small>`)}
     <ul class="ls">${b.slice(0, 3).map(row).join('')}</ul>
     <span class="foot"><button type="button" class="lnk t" data-askall>${ASKI(13)}<span data-tip="Ask all running for status…" data-tip-trunc data-tipid="askall">Ask all running for status…</span></button>${more > 0 ? `<span class="more">+${more} more</span>` : ''}</span></div>`;
 }
@@ -69,7 +69,7 @@ function finishedTile(fresh: FeedRow[], title: string): string {
   const newest = [...fresh].sort((x, y) => ts(y) - ts(x)); // the latest first, whatever the sort toggle says
   return `<button type="button" class="tile" data-tile="finished" aria-pressed="${home.filter === 'finished'}">
     <span class="tl">${title}${go('finished', title)}</span>
-    ${big(String(count(fresh)), `<small>${updates} updates you asked for</small>`)}
+    ${big(String(count(fresh)), `<small>${plural(updates, 'update')} you asked for</small>`)}
     <ul class="ls">${newest.slice(0, 3).map(finishedRow).join('')}</ul></button>`;
 }
 
@@ -77,7 +77,7 @@ function machinesTile(): string {
   const snap = snapshot(), ok = snap.machines.filter((m) => m.state === 'connected').length;
   const rows = snap.machines.map((m) => {
     const n = snap.sessions.filter((s) => s.machine === m.id && !s.trashedAt).length, up = m.state === 'connected', word = STATE_WORD[m.state];
-    return li(`<span class="dot ${up ? 'busy' : 'off'}"></span>`, m.label, up ? `${n} agent${n === 1 ? '' : 's'}` : word[0]!.toUpperCase() + word.slice(1), up ? '' : 'bad');
+    return li(`<span class="dot ${up ? 'busy' : 'off'}"></span>`, m.label, up ? plural(n, 'agent') : word[0]!.toUpperCase() + word.slice(1), up ? '' : 'bad');
   });
   return `<button type="button" class="tile ${ok < snap.machines.length ? 'hot' : ''}" data-tile="machines" aria-pressed="${home.filter === 'machines'}">
     <span class="tl">Machines${go('machines', 'Machines')}</span>

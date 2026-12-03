@@ -4,6 +4,9 @@ import { clockStyle } from '../shared/clock';
 export const ago = (m: number): string =>
   m < 1 ? 'now' : m < 60 ? `${Math.floor(m)}m` : m < 1440 ? `${Math.floor(m / 60)}h ${Math.floor(m % 60)}m` : `${Math.floor(m / 1440)}d`;
 
+/** A count and its noun, singular for 1: "1 update", "2 updates", "0 agents". */
+export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 export const agoShort = (m: number): string => (m >= 60 && m < 1440 ? `${Math.floor(m / 60)}h` : ago(m));
 
 /** The clock time of an epoch-ms timestamp, 24-hour, as in receipts ("09:18"). */
