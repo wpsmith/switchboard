@@ -90,7 +90,7 @@ function section(key: string, head: string, body: string, n: number | null = (bo
 
 export const LAPTOP = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="3.5" width="10" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M1.5 12.5h13" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
 export const GLOBE = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M2.4 8h11.2M8 2.2c-2 2.2-2 9.4 0 11.6M8 2.2c2 2.2 2 9.4 0 11.6" fill="none" stroke="currentColor" stroke-width="1.1"/></svg>';
-const CLOUD = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.6-.9A3 3 0 0 1 12 12.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+const CLOUD = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M5.5 13.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.6-.9A3 3 0 0 1 13 13.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const CLOUD_NAME: Record<Cloud, string> = { aws: 'AWS', gcp: 'Google Cloud', azure: 'Azure' };
 
 /** A cloud by a machine's name when its SSH goes through a cloud provider, e.g. "AWS · profile dev · us-east-1". */
