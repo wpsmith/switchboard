@@ -508,6 +508,10 @@ export interface HookMessage {
     __CFBundleIdentifier?: string;
   };
   tty: string | null;
+  /** Stop: the turn's last assistant message (`last_assistant_message`), when Claude Code sends it. */
+  lastMessage?: string;
+  /** Notification: `notification_type`, such as permission_prompt or idle_prompt, when Claude Code sends it. */
+  kind?: string;
 }
 
 /** A hook in a Claude settings file that looks like a notification script (spec 6.9, hooks/notify-hooks.ts). */

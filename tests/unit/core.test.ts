@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { Core, type CoreDeps, type NotifyRequest } from '../../src/main/core';
+import { Core, TITLE_WAIT_MS, type CoreDeps, type NotifyRequest, type Retitle } from '../../src/main/core';
+import type { TitleInput, TitleResult } from '../../src/main/notify/titles';
 import { Repo } from '../../src/main/store/repo';
 import { openDb } from '../../src/main/store/db';
 import { AskDetector } from '../../src/main/asks/detector';
@@ -107,7 +108,7 @@ interface World {
 let w: World;
 let tmp: string;
 
-function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb>; screenMs?: number; auto?: AutoPick; setup?: CoreDeps['setup'] } = {}): World {
+function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb>; screenMs?: number; auto?: AutoPick; setup?: CoreDeps['setup']; titles?: CoreDeps['titles'] } = {}): World {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-'));
   const projectsDir = path.join(tmp, 'projects');
   const transcriptOf = (sid: string) => path.join(projectsDir, '-private-tmp-pa-fx', `${sid}.jsonl`);
@@ -178,6 +179,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb>; s
     // MOCK: base64 stands in for safeStorage (the Keychain), which only runs inside Electron.
     ...(opts.auto && { classifierAuto: () => opts.auto }),
     ...(opts.setup && { setup: opts.setup }),
+    ...(opts.titles && { titles: opts.titles }),
     secrets: new Secrets(path.join(tmp, 'secrets.json'), { available: () => true, encrypt: (v) => Buffer.from(Buffer.from(v).toString('base64')), decrypt: (b) => Buffer.from(b.toString(), 'base64').toString() })
   });
   const notes: NotifyRequest[] = [];
@@ -365,6 +367,75 @@ describe('Core', () => {
     expect(w.notes.find((n) => n.event === 'turn-finished')).toMatchObject({ sessionId: SID, askId: null });
     expect(w.core.lastHookEnv(SID)).toEqual({ TMUX_PANE: '%0' });
     expect(w.core.lastHookEnv('nobody')).toBeNull();
+  });
+
+  // Notification rules spec 2 and 3.
+  describe('titles', () => {
+    const stop = (lastMessage?: string) => w.core.hookEvent({ event: 'stop', sessionId: SID, message: '', cwd: '', env: {}, tty: null, ...(lastMessage && { lastMessage }) });
+    async function restart(titles: CoreDeps['titles']) {
+      await w.core.stop();
+      fs.rmSync(tmp, { recursive: true, force: true });
+      w = makeWorld({ titles });
+      await w.core.start();
+      await until(() => session()?.status === 'busy');
+    }
+
+    test("without a model, a Stop shows the rules' title and the hook's last message as its body", async () => {
+      await until(() => session()?.status === 'busy');
+      stop('All 214 tests pass.');
+      const n = await until(() => w.notes.find((x) => x.event === 'turn-finished'));
+      expect(n).toMatchObject({ title: 'pa-fx-tmux', heading: 'pa-fx-tmux finished', body: 'All 214 tests pass.' });
+      expect(n.ref).toBeUndefined();
+    });
+
+    test("the model's title, subtitle and type, when it answers within a second", async () => {
+      const asked: TitleInput[] = [];
+      await restart(async (i) => (asked.push(i), { title: 'pa-fx-tmux: typecheck is clean', subtitle: 'tests pass', event: 'info' }));
+      stop('Typecheck is clean and the tests pass. Still working on the docs.');
+      const n = await until(() => w.notes.find((x) => x.sessionId === SID && x.heading?.includes('typecheck')));
+      expect(n).toMatchObject({ event: 'info', heading: 'pa-fx-tmux: typecheck is clean', subtitle: 'tests pass' });
+      expect(asked).toEqual([{ name: 'pa-fx-tmux', event: 'turn-finished', text: 'Typecheck is clean and the tests pass. Still working on the docs.' }]);
+    });
+
+    test("a slow model: the rules' title after a second, then a retitle under its ref; the type stays", async () => {
+      let answer!: (t: TitleResult) => void;
+      await restart(() => new Promise<TitleResult>((r) => (answer = r)));
+      const retitles: Retitle[] = [];
+      w.core.on('retitle', (r) => retitles.push(r));
+      const t0 = Date.now();
+      stop('All 214 tests pass.');
+      const n = await until(() => w.notes.find((x) => x.event === 'turn-finished'), 3000);
+      expect(Date.now() - t0).toBeGreaterThanOrEqual(TITLE_WAIT_MS - 50);
+      expect(n).toMatchObject({ heading: 'pa-fx-tmux finished' });
+      expect(n.ref).toBeTruthy();
+      answer({ title: 'pa-fx-tmux finished: all 214 tests pass', event: 'failed' });
+      await until(() => retitles.length);
+      expect(retitles).toEqual([{ ref: n.ref, heading: 'pa-fx-tmux finished: all 214 tests pass' }]);
+      expect(w.notes.filter((x) => x.sessionId === SID && x.event !== 'went-ahead')).toHaveLength(1);
+    });
+
+    test("a model that answers null or throws leaves the rules' title, at once", async () => {
+      await restart(async () => { throw new Error('down'); });
+      stop('Done.');
+      const n = await until(() => w.notes.find((x) => x.event === 'turn-finished'), 900);
+      expect(n).toMatchObject({ heading: 'pa-fx-tmux finished' });
+    });
+
+    test('an ask is titled by the model too', async () => {
+      await restart(async (i) => ({ title: i.event === 'blocked' ? 'pa-fx-tmux asks which port' : 'pa-fx-tmux asks about the port' }));
+      w.say(MAILPIT);
+      const n = await until(() => w.notes.find((x) => x.askId));
+      expect(n).toMatchObject({ event: 'went-ahead', heading: 'pa-fx-tmux asks about the port' });
+    });
+
+    test('a Notification that is not about permission is information; the idle reminder is not told', async () => {
+      w.core.hookEvent({ event: 'notification', sessionId: SID, message: 'Claude is waiting for your input', cwd: '', env: {}, tty: null });
+      w.core.hookEvent({ event: 'notification', sessionId: SID, message: 'Anything', kind: 'idle_prompt', cwd: '', env: {}, tty: null });
+      w.core.hookEvent({ event: 'notification', sessionId: SID, message: 'MCP server docs wants input', kind: 'elicitation_dialog', cwd: '', env: {}, tty: null });
+      const n = await until(() => w.notes.find((x) => x.event === 'info'));
+      expect(n).toMatchObject({ heading: 'pa-fx-tmux: MCP server docs wants input', body: 'MCP server docs wants input' });
+      expect(w.notes.filter((x) => x.event === 'info')).toHaveLength(1);
+    });
   });
 
   test('a detector flip never reopens a closed ask (Ruling 16)', async () => {

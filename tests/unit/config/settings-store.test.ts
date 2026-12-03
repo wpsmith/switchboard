@@ -64,6 +64,14 @@ describe('SettingsStore', () => {
     expect(parseJsonc(read()).value).toEqual({ hosts: { a: true, b: false } });
   });
 
+  test('in a map, null removes its entry, at any depth (notify.agents)', () => {
+    const s = store();
+    s.update({ notify: { agents: { a: { update: 'off', info: 'panel' }, b: { blocked: 'badge' } } } });
+    s.update({ notify: { agents: { a: { update: null }, b: null } } } as never);
+    expect(s.get().notify.agents).toEqual({ a: { info: 'panel' } });
+    expect(parseJsonc(read()).value).toEqual({ 'notify.agents': { a: { info: 'panel' } } });
+  });
+
   test('Review Focus 1: a hand edit between load and update survives the update', () => {
     write('{\n  "retentionDays": 30\n}\n');
     const s = store();

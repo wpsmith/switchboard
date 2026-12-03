@@ -334,13 +334,17 @@ test('the dismiss button closes the panel', async () => {
   await expect.poll(() => p.isClosed()).toBe(true);
 });
 
-test('the session header bell mutes the session', async () => {
+test('the session header bell opens its notifications menu, and shows a snooze with until when', async () => {
   await f.window.locator('.side .item.compact[data-go]', { hasText: 'claymore-b8' }).click();
   const bell = f.window.locator('.head .bell');
-  await expect(bell).toHaveAttribute('aria-pressed', 'false');
-  await expect(bell).toHaveAccessibleName('Mute notifications for this session');
+  await expect(bell).toHaveAccessibleName('Notifications for this session');
   await bell.click();
-  await expect.poll(calls).toContainEqual({ method: 'setMuted', args: [CLAYMORE, true] });
+  await expect.poll(calls).toContainEqual({ method: 'showAgentMenu', args: [CLAYMORE, 'notify'] });
+  const until = new Date(Date.now() + 3_600_000);
+  await f.window.evaluate((u) => (window as unknown as { inbox: { updateSettings(p: object): Promise<void> } }).inbox.updateSettings({ notify: { snoozes: [{ agent: 'claymore-b8', until: u }] } }), until.toISOString());
+  const hm = `${String(until.getHours()).padStart(2, '0')}:${String(until.getMinutes()).padStart(2, '0')}`;
+  await expect(bell).toHaveText(`until ${hm}`);
+  await expect(bell).toHaveAccessibleName(`Notifications for this session. Snoozed until ${hm}`);
 });
 
 test('the renderer tells Core which session is on screen, and null when the window loses focus', async () => {

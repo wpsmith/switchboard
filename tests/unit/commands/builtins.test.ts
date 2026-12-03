@@ -13,7 +13,8 @@ const IDS = [
   'asks.listWaiting', 'asks.answerOption', 'asks.markHandled', 'asks.reopen', 'asks.next', 'asks.previous',
   'agents.openFolder', 'agents.askStatusAll',
   'app.focus', 'app.showCommands', 'app.quickOpen', 'app.checkForUpdates', 'app.installUpdate', 'app.toggleSounds',
-  'settings.open', 'settings.openAll', 'settings.openModels', 'keybindings.open'
+  'settings.open', 'settings.openAll', 'settings.openModels', 'keybindings.open',
+  'notify.snooze', 'notify.resume'
 ];
 
 const session = (id: string, cwd: string, extra: Partial<Session> = {}): Session => ({
@@ -115,6 +116,24 @@ describe('registerBuiltins', () => {
     expect(api.setMuted).toHaveBeenCalledWith('s1', false);
     await run('app.toggleSounds');
     expect(api.updateSettings).toHaveBeenCalledWith({ notify: { soundsOn: !DEFAULT_SETTINGS.notify.soundsOn } });
+  });
+
+  // Notification rules spec 6.
+  it('notify.snooze adds a snooze for a session, an agent (its name) or a type; notify.resume drops it', async () => {
+    const s1 = session('S1', '/x', { name: 'api-refactor' });
+    const soon = new Date(Date.now() + 3_600_000).toISOString();
+    const settings = { ...DEFAULT_SETTINGS, notify: { ...DEFAULT_SETTINGS.notify, snoozes: [{ until: soon, agent: 'api-refactor' }, { until: '2020-01-01T00:00:00Z' }] } };
+    const { api, run } = setup({ sessions: [s1], settings });
+    const wrote = () => (api.updateSettings.mock.lastCall as unknown as [{ notify: { snoozes: object[] } }])[0].notify.snoozes;
+    await run('notify.snooze', { id: 'S1', scope: 'session', for: '1h' });
+    expect(wrote()).toEqual([{ until: soon, agent: 'api-refactor' }, { session: 'S1', until: expect.any(String) }]);
+    expect(Date.parse((wrote()[1] as { until: string }).until) - Date.now()).toBeGreaterThan(3_500_000);
+    await run('notify.snooze', { type: 'info', for: 'off' });
+    expect(wrote()).toEqual([{ until: soon, agent: 'api-refactor' }, { types: ['info'], until: '9999-12-31T00:00:00Z' }]);
+    await run('notify.resume', { id: 'S1', scope: 'agent' });
+    expect(wrote()).toEqual([]);
+    await expect(run('notify.snooze', { for: 'soon' })).rejects.toThrow(/1h, tomorrow or off/);
+    await expect(run('notify.snooze', { id: 'nobody', scope: 'agent', for: '1h' })).rejects.toThrow(/no agent nobody/);
   });
 
   it('agent.askStatus asks through Core and returns its result; a held ask is an error (ask-for-status spec 5.9)', async () => {

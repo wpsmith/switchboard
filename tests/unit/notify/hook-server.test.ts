@@ -38,6 +38,7 @@ describe('startHookServer', { timeout: 60_000 }, () => {
       session_id: 'test-session-123',
       hook_event_name: 'Notification',
       message: 'Claude needs your permission to use Bash',
+      notification_type: 'permission_prompt',
       cwd: '/tmp/test'
     });
 
@@ -69,6 +70,7 @@ describe('startHookServer', { timeout: 60_000 }, () => {
       event: 'notification',
       sessionId: 'test-session-123',
       message: 'Claude needs your permission to use Bash',
+      kind: 'permission_prompt', // notification rules spec 3
       cwd: '/tmp/test',
       env: {
         TMUX_PANE: '%42'

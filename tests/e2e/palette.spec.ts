@@ -262,7 +262,7 @@ test('Review Focus 3: ⌘Z in the JSON editor is its own undo, not a restore; �
 test('the default keys run their commands: ⌘N, ⌘, and ⌘⇧M', async () => {
   await sessionRow('claymore-b8').click();
   await f.window.keyboard.press('Meta+Shift+M');
-  await expect(f.window.locator('.head [data-mute]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(f.window.locator('.head [data-bell]')).toHaveAttribute('data-muted', 'true');
   await f.window.keyboard.press('Meta+N');
   await expect(f.window.locator('#nsf')).toBeVisible();
   await f.window.keyboard.press('Meta+,');

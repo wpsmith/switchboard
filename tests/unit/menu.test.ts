@@ -2,7 +2,8 @@
 // ⌘, is shown on one of them only, so the two never both answer it. The agent menu: right-click on a sidebar row (ask-for-status spec 5.5, Task 5).
 // Both build plain templates (no Electron Menu, nothing mocked); Core pops the agent menu (core.status.test.ts).
 import { describe, expect, it, vi } from 'vitest';
-import { appMenu, agentMenu } from '../../src/main/menu';
+import type { MenuItemConstructorOptions } from 'electron';
+import { appMenu, agentMenu, notifyMenu, panelMenu } from '../../src/main/menu';
 import type { Machine, Resend, Session } from '../../src/shared/types';
 import type { StatusFacts } from '../../src/shared/status';
 
@@ -35,7 +36,7 @@ describe('agentMenu', () => {
     muted: false, lastActivity: Date.now(), ...o
   });
 
-  it('has five items: Open, Ask for status, Show in terminal, Mute, Remove', () => {
+  it('has five items: Open, Ask for status, Show in terminal, Notifications, Remove', () => {
     const run = vi.fn();
     const s = session();
     const menu = agentMenu(s, machine, [], undefined, undefined, Date.now(), 5, run, vi.fn());
@@ -45,7 +46,7 @@ describe('agentMenu', () => {
     expect(menu[1]?.label).toBe('Ask for status');
     expect(menu[2]?.label).toBe('Show in terminal');
     expect(menu[3]?.type).toBe('separator');
-    expect(menu[4]?.label).toBe('Mute notifications');
+    expect(menu[4]?.label).toBe('Notifications');
     expect(menu[5]?.label).toBe('Remove from Switchboard');
   });
 
@@ -55,8 +56,9 @@ describe('agentMenu', () => {
 
     expect(menu[1]?.accelerator).toBe('Shift+Cmd+U');
     expect(menu[1]?.registerAccelerator).toBe(false);
-    expect(menu[4]?.accelerator).toBe('Shift+Cmd+M');
-    expect(menu[4]?.registerAccelerator).toBe(false);
+    const mute = (menu[4]?.submenu as MenuItemConstructorOptions[])[0];
+    expect(mute?.accelerator).toBe('Shift+Cmd+M');
+    expect(mute?.registerAccelerator).toBe(false);
     expect(menu[5]?.accelerator).toBe('Backspace');
     expect(menu[5]?.registerAccelerator).toBe(false);
   });
@@ -110,17 +112,17 @@ describe('agentMenu', () => {
     (menu[2]?.click as () => void)?.(); // Show in terminal
     expect(run).toHaveBeenLastCalledWith('agent.showInTerminal', { id: 'test-agent' });
 
-    (menu[4]?.click as () => void)?.(); // Mute
+    ((menu[4]?.submenu as MenuItemConstructorOptions[])[0]?.click as () => void)?.(); // Mute
     expect(run).toHaveBeenLastCalledWith('agent.toggleMute', { id: 'test-agent' });
 
     (menu[5]?.click as () => void)?.(); // Remove, with the confirm ⌫ shows
     expect(run).toHaveBeenLastCalledWith('agent.remove', { id: 'test-agent', confirm: true });
   });
 
-  it('Mute notifications is a checkbox, ticked while the agent is muted', () => {
+  it('Mute this session is a checkbox in Notifications, ticked while the agent is muted', () => {
     for (const muted of [false, true]) {
-      const mute = agentMenu(session({ muted }), machine, [], undefined, undefined, Date.now(), 5, vi.fn(), vi.fn())[4]!;
-      expect(mute).toMatchObject({ type: 'checkbox', checked: muted, label: 'Mute notifications' });
+      const mute = (agentMenu(session({ muted }), machine, [], undefined, undefined, Date.now(), 5, vi.fn(), vi.fn())[4]!.submenu as MenuItemConstructorOptions[])[0];
+      expect(mute).toMatchObject({ type: 'checkbox', checked: muted, label: 'Mute this session' });
     }
   });
 
@@ -137,5 +139,52 @@ describe('agentMenu', () => {
     const ask = agentMenu(session(), machine, [], undefined, resends, Date.now(), 5, vi.fn(), vi.fn())[1]!;
     expect(ask.enabled).toBe(true);
     expect(ask.sublabel).toBe("Waiting to ask — Claude's input box isn't showing (resend 2 of 3)");
+  });
+});
+
+// Notification rules spec 6: the snooze menus (the agent menu's Notifications, the thread bell, the panel).
+describe('notifyMenu and panelMenu', () => {
+  const s = { id: 'S1', name: 'api-refactor', muted: false } as Session;
+  const now = new Date('2026-12-03T12:00:00');
+  const items = (m: MenuItemConstructorOptions[]) => m.filter((x) => x.type !== 'separator');
+  const click = (m: MenuItemConstructorOptions[], label: string) => (m.find((x) => x.label === label)?.click as () => void)();
+
+  it('mutes, snoozes the session or every session of its name, and opens its rules', () => {
+    const run = vi.fn();
+    const m = notifyMenu(s, [], now, run);
+    expect(items(m).map((x) => x.label)).toEqual(['Mute this session', 'Snooze this session for 1 hour', 'Snooze this session until tomorrow', 'Snooze api-refactor', 'Notification rules for api-refactor…']);
+    click(m, 'Snooze this session for 1 hour');
+    expect(run).toHaveBeenLastCalledWith('notify.snooze', { id: 'S1', scope: 'session', for: '1h' });
+    const agent = m.find((x) => x.label === 'Snooze api-refactor')!.submenu as MenuItemConstructorOptions[];
+    expect(agent.map((x) => x.label)).toEqual(['For 1 hour', 'Until tomorrow', 'Until I turn it back on']);
+    (agent[2]!.click as () => void)();
+    expect(run).toHaveBeenLastCalledWith('notify.snooze', { id: 'S1', scope: 'agent', for: 'off' });
+    click(m, 'Notification rules for api-refactor…');
+    expect(run).toHaveBeenLastCalledWith('settings.open', { screen: 'notifications', agent: 'api-refactor' });
+  });
+
+  it('while the session or its agent is snoozed, Resume comes first, saying until when', () => {
+    const run = vi.fn();
+    const m = notifyMenu(s, [{ agent: 'api-refactor', until: '2026-12-03T16:05:00' }, { types: ['info'], until: '2026-12-04T00:00:00' }], now, run);
+    expect(m[0]).toMatchObject({ label: 'Resume notifications', sublabel: 'Snoozed until 16:05' });
+    (m[0]!.click as () => void)();
+    expect(run).toHaveBeenLastCalledWith('notify.resume', { id: 'S1', scope: 'agent' });
+    expect(notifyMenu(s, [{ agent: 'api-refactor', until: '2026-12-03T11:00:00' }], now, run)[0]?.label).toBe('Mute this session');
+  });
+
+  it("the panel's menu snoozes its type, its agent, or mutes its session", () => {
+    const run = vi.fn();
+    const m = panelMenu({ event: 'turn-finished', sessionId: 'S1' }, s, run);
+    expect(m.map((x) => x.label ?? x.type)).toEqual([
+      'Finished', 'Snooze for 1 hour', 'Snooze until tomorrow', 'Until I turn it back on', 'separator',
+      'api-refactor', 'Snooze for 1 hour', 'Snooze until tomorrow', 'Mute this session', 'separator', 'Notification settings…'
+    ]);
+    (m[1]!.click as () => void)();
+    expect(run).toHaveBeenLastCalledWith('notify.snooze', { type: 'turn-finished', for: '1h' });
+    (m[7]!.click as () => void)();
+    expect(run).toHaveBeenLastCalledWith('notify.snooze', { id: 'S1', scope: 'agent', for: 'tomorrow' });
+    (m[8]!.click as () => void)();
+    expect(run).toHaveBeenLastCalledWith('agent.toggleMute', { id: 'S1' });
+    expect(panelMenu({ event: 'machine', sessionId: null }, undefined, run).map((x) => x.label ?? x.type)).toEqual(['Machine', 'Snooze for 1 hour', 'Snooze until tomorrow', 'Until I turn it back on', 'separator', 'Notification settings…']);
   });
 });

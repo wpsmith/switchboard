@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Delivery, Snapshot } from '../../shared/types';
-import type { NotifyRequest } from '../core';
+import type { NotifyRequest, Retitle } from '../core';
 import type { DeckView, PanelState } from '../../shared/ipc';
-import { autoCloseMs, decide, soundFor } from './policy';
+import { autoCloseMs, decision, soundFor, type Decision } from './policy';
 
 type Rect = { x: number; y: number; width: number; height: number };
 
@@ -65,12 +65,17 @@ export function arrange(
 
 const inside = (c: { x: number; y: number }, r: Rect): boolean => c.x >= r.x && c.x < r.x + r.width && c.y >= r.y && c.y < r.y + r.height;
 
-/** decide() for a request, with the session's mute from the Snapshot; sounds off keeps the panel, silently. */
-export function deliveryFor(n: NotifyRequest, snap: Snapshot, now: Date): Delivery {
-  const muted = snap.sessions.find((s) => s.id === n.sessionId)?.muted ?? false;
-  const d = decide(n.event, { muted, settings: snap.settings, now });
-  return d === 'panel+sound' && !snap.settings.notify.soundsOn ? 'panel' : d;
+/**
+ * The rules' decision for a request (notification rules spec 4), with the session's mute and name (its agent) from
+ * the Snapshot; sounds off keeps the panel, silently.
+ */
+export function decisionFor(n: NotifyRequest, snap: Snapshot, now: Date): Decision {
+  const s = snap.sessions.find((x) => x.id === n.sessionId);
+  const d = decision(n.event, { muted: s?.muted ?? false, settings: snap.settings, now, agent: s?.name, sessionId: n.sessionId });
+  return d.delivery === 'panel+sound' && !snap.settings.notify.soundsOn ? { ...d, delivery: 'panel' } : d;
 }
+
+export const deliveryFor = (n: NotifyRequest, snap: Snapshot, now: Date): Delivery => decisionFor(n, snap, now).delivery;
 
 export interface PanelWindow {
   setBounds(b: Rect): void;
@@ -109,6 +114,8 @@ interface Panel {
   ready: boolean;
   /** What its page was last told about the deck (or would be, once it's ready). */
   view: DeckView;
+  /** A late title that came before its page listened. */
+  retitled?: { heading: string; subtitle?: string };
 }
 
 const NO_DECK: DeckView = { behind: 0, less: false, hidden: false };
@@ -157,6 +164,16 @@ export class PanelManager {
     this.watch();
   }
 
+  /** The model's title, late (notification rules spec 2): the panel under its ref, if it's still up, shows it in place. */
+  retitle(r: Retitle): void {
+    const p = this.panels.find((x) => x.n.ref === r.ref);
+    if (!p) return;
+    p.n = { ...p.n, heading: r.heading, ...(r.subtitle && { subtitle: r.subtitle }) };
+    const msg = { heading: r.heading, ...(r.subtitle && { subtitle: r.subtitle }) };
+    if (p.ready) p.win.send(msg);
+    else p.retitled = msg;
+  }
+
   get(id: string): NotifyRequest | undefined {
     return this.panels.find((p) => p.id === id)?.n;
   }
@@ -182,6 +199,7 @@ export class PanelManager {
     if (!p.ready) {
       p.ready = true;
       if (!same(p.view, NO_DECK)) p.win.send({ deck: p.view }); // told before its page listened
+      if (p.retitled) p.win.send(p.retitled);
     }
     if (p.height === height) return;
     p.height = height;
