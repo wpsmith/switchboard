@@ -5,5 +5,12 @@
     "sha256": "ec926bbf28ddf55d0dc7c9791d43e03e251ddab392d763f7fbb38d4b8408d051",
     "size": 725788,
     "minMacos": 15
+  },
+  "tmux-x64": {
+    "version": "3.8",
+    "url": "https://github.com/tmux/tmux-builds/releases/download/v3.8/tmux-3.8-macos-x86_64.tar.gz",
+    "sha256": "e7b92e51d9e9610ce80d1c477da1e6ff6a6398ea6b6b4d4ff7b19cf60f594555",
+    "size": 760682,
+    "minMacos": 15
   }
 }

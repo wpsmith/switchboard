@@ -34,7 +34,11 @@ export interface SourceOptions {
   /** Tests point these at a fixture server, and pass its origin in `allow`. */
   base?: Partial<typeof BASE>;
   allow?: string[];
+  /** Whose build to fetch: process.arch by default (x64 is Intel; anything else, Apple silicon). */
+  arch?: string;
 }
+
+const intel = (o: SourceOptions) => (o.arch ?? process.arch) === 'x64';
 
 const GET_MS = 15_000;
 const VERSION = /^\d+\.\d+\.\d+$/; // before it goes in a URL
@@ -66,8 +70,9 @@ export async function herdrSource(o: SourceOptions = {}): Promise<Source> {
   const m = await getJson(`${base(o).herdr}/latest.json`, o);
   const version = m?.version;
   if (typeof version !== 'string' || !VERSION.test(version)) throw new Error("herdr.dev's latest.json names no herdr version.");
-  const url = m.assets?.['macos-aarch64'], sha256 = m.sha256?.['macos-aarch64'];
-  const a = asset(await getJson(`${base(o).github}/repos/herdrdev/herdr/releases/tags/v${version}`, o), 'herdr-macos-aarch64');
+  const key = intel(o) ? 'macos-x86_64' : 'macos-aarch64';
+  const url = m.assets?.[key], sha256 = m.sha256?.[key];
+  const a = asset(await getJson(`${base(o).github}/repos/herdrdev/herdr/releases/tags/v${version}`, o), `herdr-${key}`);
   if (!a || typeof sha256 !== 'string' || !HEX.test(sha256) || a.digest !== `sha256:${sha256}` || a.url !== url)
     throw new Error(`herdr.dev and GitHub disagree about herdr ${version}. Nothing was downloaded.`);
   return { version, url, sha256, size: a.size, verify: {} };
@@ -91,8 +96,10 @@ async function checksummed(o: SourceOptions, repo: string, tool: string, files: 
   return { version, url: zip.url, sha256, size: zip.size, verify };
 }
 
-export const ghSource = (o: SourceOptions = {}): Promise<Source> =>
-  checksummed(o, 'cli/cli', 'gh', (v) => ({ zip: `gh_${v}_macOS_arm64.zip`, sums: `gh_${v}_checksums.txt`, listed: `gh_${v}_macOS_arm64.zip` }), { teamId: 'VEKTX9H2N7', notarized: true });
+export const ghSource = (o: SourceOptions = {}): Promise<Source> => {
+  const zip = (v: string) => `gh_${v}_macOS_${intel(o) ? 'amd64' : 'arm64'}.zip`;
+  return checksummed(o, 'cli/cli', 'gh', (v) => ({ zip: zip(v), sums: `gh_${v}_checksums.txt`, listed: zip(v) }), { teamId: 'VEKTX9H2N7', notarized: true });
+};
 
 export const ollamaSource = (o: SourceOptions = {}): Promise<Source> =>
   checksummed(o, 'ollama/ollama', 'Ollama', () => ({ zip: 'Ollama-darwin.zip', sums: 'sha256sum.txt', listed: './Ollama-darwin.zip' }), { teamId: '3MU9H2V9Y9', notarized: true, deep: true });

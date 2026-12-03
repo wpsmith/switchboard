@@ -25,4 +25,10 @@ export function checkPin(p: unknown): Pin {
   return { version: v.version, url: v.url, sha256: v.sha256, size: v.size, minMacos: v.minMacos } as Pin;
 }
 
-export const PINS: { tmux: Pin } = { tmux: checkPin(raw.tmux) };
+/**
+ * The tmux pin for a Mac running as `arch` (process.arch): `tmux` is Apple silicon's, `tmux-x64` Intel's. An Intel
+ * Switchboard under Rosetta gets Intel's, which runs there too, until its first update moves it to arm64.
+ */
+export const pinFor = (arch: string): Pin => checkPin(arch === 'x64' ? raw['tmux-x64'] : raw.tmux);
+
+export const PINS: { tmux: Pin } = { tmux: pinFor(process.arch) };

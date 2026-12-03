@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { claudeLatest, ghSource, herdrSource, modelLatest, ollamaSource, tmuxSource } from '../../../src/main/setup/sources';
-import { PINS } from '../../../src/main/setup/pins';
+import { pinFor, PINS } from '../../../src/main/setup/pins';
 
 const fixture = (f: string) => fs.readFileSync(path.resolve(__dirname, '../../fixtures/setup', f), 'utf8');
 const json = (f: string) => JSON.parse(fixture(f));
@@ -38,7 +38,8 @@ const edited = (f: string, edit: (v: any) => void) => () => {
 };
 
 test('tmux: the pin', () => {
-  expect(tmuxSource()).toEqual({ version: '3.8', url: PINS.tmux.url, sha256: PINS.tmux.sha256, size: 725788, verify: {} });
+  expect(tmuxSource()).toEqual({ version: '3.8', url: PINS.tmux.url, sha256: PINS.tmux.sha256, size: PINS.tmux.size, verify: {} });
+  expect(tmuxSource(pinFor('x64')).url).toMatch(/tmux-3\.8-macos-x86_64\.tar\.gz$/);
 });
 
 describe('herdr', () => {
@@ -62,6 +63,20 @@ describe('herdr', () => {
     await expect(herdrSource({ fetch: stub({ 'https://herdr.dev/latest.json': edited('herdr-latest.json', (v) => (v.sha256['macos-aarch64'] = 'abc')) }) })).rejects.toThrow(DISAGREE);
   });
 
+  test('an Intel Mac gets the macos-x86_64 build, and Apple silicon the aarch64 one, whatever this Mac is', async () => {
+    expect(await herdrSource({ fetch: stub(), arch: 'x64' })).toEqual({
+      version: '0.9.5',
+      url: 'https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-x86_64',
+      sha256: '5fb0a908ec7f6745e3e245738b06bfad56c46391c391ab3c0955fbead01f1369',
+      size: 24367600,
+      verify: {}
+    });
+    expect(await herdrSource({ fetch: stub(), arch: 'arm64' })).toEqual(HERDR);
+    const x64 = (v: any) => v.assets.find((a: any) => a.name === 'herdr-macos-x86_64');
+    const release = 'https://api.github.com/repos/herdrdev/herdr/releases/tags/v0.9.5';
+    await expect(herdrSource({ arch: 'x64', fetch: stub({ [release]: edited('herdr-release.json', (v) => (x64(v).digest = `sha256:${'0'.repeat(64)}`)) }) })).rejects.toThrow('disagree');
+  });
+
   test('a version that isn\'t one is never put in a URL', async () => {
     const calls: Call[] = [];
     await expect(herdrSource({ fetch: stub({ 'https://herdr.dev/latest.json': edited('herdr-latest.json', (v) => (v.version = '../../x')) }, calls) })).rejects.toThrow('herdr.dev');
@@ -78,6 +93,19 @@ describe('gh', () => {
       size: 14183624,
       verify: { teamId: 'VEKTX9H2N7', notarized: true }
     });
+  });
+
+  test('an Intel Mac gets the macOS_amd64 zip, with its own line in checksums.txt; Apple silicon the arm64 one', async () => {
+    expect(await ghSource({ fetch: stub(), arch: 'x64' })).toEqual({
+      version: '2.106.0',
+      url: 'https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_macOS_amd64.zip',
+      sha256: 'f43a04a5ffe0717e2e39d7591cbc50db24c6c38d09d0ea4998be27cd197758e3',
+      size: 15785124,
+      verify: { teamId: 'VEKTX9H2N7', notarized: true }
+    });
+    expect((await ghSource({ fetch: stub(), arch: 'arm64' })).url).toMatch(/gh_2\.106\.0_macOS_arm64\.zip$/);
+    const sums = 'https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_checksums.txt';
+    await expect(ghSource({ arch: 'x64', fetch: stub({ [sums]: () => fixture('gh-checksums.txt').replace(/.*macOS_amd64\.zip\n/, '') }) })).rejects.toThrow('gh');
   });
 
   test('the API\'s digest must agree with checksums.txt; with no digest, checksums.txt alone', async () => {
