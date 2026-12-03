@@ -129,7 +129,7 @@
     },
     {
       "files": ["src/main/aws/**"],
-      "unit": ["tests/unit/aws/*.test.ts", "tests/unit/core.machines.test.ts", "tests/unit/asks/classifier.test.ts", "tests/unit/exec/runner.test.ts", "tests/unit/setup/checklist.test.ts"],
+      "int": ["tests/integration/aws-cli.int.test.ts"], "unit": ["tests/unit/aws/*.test.ts", "tests/unit/core.machines.test.ts", "tests/unit/asks/classifier.test.ts", "tests/unit/exec/runner.test.ts", "tests/unit/setup/checklist.test.ts"],
       "e2e": ["tests/e2e/aws-signin.spec.ts", "tests/e2e/machines.spec.ts"]
     },
     {
