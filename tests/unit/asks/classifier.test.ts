@@ -711,3 +711,46 @@ describe('ollama warm-up and keep_alive', () => {
     expect(fake.messages.create.mock.calls[0][0]).not.toHaveProperty('keep_alive');
   });
 });
+
+// aws spec 3.4: an expired AWS sign-in is named, told once, and cleared by reset() or by an answer.
+describe('Bedrock sign-in expiry', () => {
+  const ok = { content: [{ type: 'text', text: '{"is_ask":true,"blocked":false,"options":[]}' }], stop_reason: 'end_turn' };
+  const expired = new Error("The SSO session associated with this profile has expired. To refresh this SSO session run 'aws sso login' with the corresponding profile.");
+  const cfg: Settings['classifier'] = { provider: 'bedrock', region: 'us-west-2', profile: 'bedrock' };
+  beforeEach(() => vi.stubEnv('SWITCHBOARD_CLAUDE_SETTINGS', path.join(os.tmpdir(), 'sb-no-such-settings.json')));
+  afterAll(() => vi.unstubAllEnvs());
+
+  it('marks the profile expired and calls onSignInNeeded once', async () => {
+    const client = makeFakeClient(), told: string[] = [];
+    client.messages.create.mockRejectedValue(expired);
+    const c = createClassifier(cfg, { client: client as any, onSignInNeeded: (p) => told.push(p) });
+    await c.classify('one');
+    await c.classify('two');
+    expect(c.auth()).toEqual({ using: 'profile', profile: 'bedrock', fromClaude: false, expired: true });
+    expect(told).toEqual(['bedrock']);
+  });
+
+  it('another error is not a sign-in', async () => {
+    const client = makeFakeClient();
+    client.messages.create.mockRejectedValue(new Error('Throttling'));
+    const c = createClassifier(cfg, { client: client as any, onSignInNeeded: () => { throw new Error('not this'); } });
+    await c.classify('one');
+    expect(c.auth()).toEqual({ using: 'profile', profile: 'bedrock', fromClaude: false });
+  });
+
+  it('reset() clears it and the failure, and an answer clears it too', async () => {
+    const client = makeFakeClient(), told: string[] = [];
+    client.messages.create.mockRejectedValueOnce(expired).mockResolvedValue(ok);
+    const c = createClassifier(cfg, { client: client as any, onSignInNeeded: (p) => told.push(p) });
+    await c.classify('one');
+    expect(c.status()).toBe('rules-only');
+    c.reset();
+    expect(c.status()).toBe('model');
+    expect(c.auth()).not.toHaveProperty('expired');
+    client.messages.create.mockRejectedValueOnce(expired);
+    await c.classify('two'); // a new outage: told again
+    await c.classify('three');
+    expect(c.auth()).not.toHaveProperty('expired');
+    expect(told).toEqual(['bedrock', 'bedrock']);
+  });
+});

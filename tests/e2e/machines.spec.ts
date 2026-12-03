@@ -1,5 +1,5 @@
 // Remote machines in the UI (spec 6.4 machine ask, 6.8, 6.10; prototype markers 3, 7, 8, 20) on a FakeCore (see ./app.ts).
-// MOCK: FakeCore stands in for the real Core; its `checks` say what checkMachine finds, and signIn runs nothing.
+// MOCK: FakeCore stands in for the real Core; its `checks` say what checkMachine finds, and signIn runs no AWS CLI.
 import { test, expect, type Locator } from '@playwright/test';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -80,24 +80,24 @@ test('a signed-out machine waits on you with Sign in to AWS, and a remote ask ca
   await expect(remote.locator('.mlabel')).toHaveText('cutlass');
 });
 
-test('clicking the ask opens the sign-in confirmation; nothing runs until Run it', async () => {
+test('clicking the ask opens the sign-in confirmation; nothing runs until Sign in to AWS', async () => {
   await launch();
   await machineAsk().locator('.snip').first().click();
   await expect(dialog().getByText('aws sso login --profile dev-profile')).toBeVisible();
   expect((await calls()).some((c) => c.method === 'signIn'), 'opening the confirmation runs nothing').toBe(false);
-  await dialog().getByRole('button', { name: 'Run it', exact: true }).click();
-  await expect.poll(calls).toContainEqual({ method: 'signIn', args: ['stretch-dev', 'run'] });
-  await dialog().getByRole('button', { name: "I'll run it myself" }).click();
+  await dialog().getByRole('button', { name: 'Copy the command' }).click();
   await expect.poll(calls).toContainEqual({ method: 'signIn', args: ['stretch-dev', 'copy'] });
+  await dialog().getByRole('button', { name: 'Sign in to AWS', exact: true }).click();
+  await expect.poll(calls).toContainEqual({ method: 'signIn', args: ['stretch-dev', 'run'] });
 });
 
 test('the Sign in to AWS buttons open the confirmation too', async () => {
   await launch();
   await machineAsk().getByRole('button', { name: 'Sign in to AWS' }).click();
-  await expect(dialog().getByRole('button', { name: 'Run it', exact: true })).toBeVisible();
+  await expect(dialog().getByRole('button', { name: 'Sign in to AWS', exact: true })).toBeVisible();
   await f.window.getByRole('button', { name: 'New session' }).click();
   await f.window.locator('.side .mprob').getByRole('button', { name: 'Sign in to AWS' }).click();
-  await expect(dialog().getByRole('button', { name: 'Run it', exact: true })).toBeVisible();
+  await expect(dialog().getByRole('button', { name: 'Sign in to AWS', exact: true })).toBeVisible();
 });
 
 test('picking the signed-out machine in the menu bar opens Sign in to AWS for it', async () => {
@@ -110,7 +110,7 @@ test('picking the signed-out machine in the menu bar opens Sign in to AWS for it
     (globalThis as unknown as { __trayMenu: { items: Item[] } }).__trayMenu.items.find((i) => i.label.startsWith('stretch-dev:'))!.click();
   });
   await expect(dialog().getByText('AWS sign-in for stretch-dev has expired')).toBeVisible();
-  await expect(dialog().getByRole('button', { name: 'Run it', exact: true })).toBeVisible();
+  await expect(dialog().getByRole('button', { name: 'Sign in to AWS', exact: true })).toBeVisible();
   expect((await calls()).some((c) => c.method === 'signIn'), 'opening the dialog runs nothing').toBe(false);
   fs.rmSync(path.dirname(hook), { recursive: true, force: true });
 });
@@ -171,7 +171,7 @@ test('Open on a machine-problem panel opens Sign in to AWS for that machine (spe
   const panel = f.app.windows().find((w) => w !== f.window)!;
   await panel.getByRole('button', { name: 'Open' }).click();
   await expect(dialog().getByText('AWS sign-in for stretch-dev has expired')).toBeVisible();
-  await expect(dialog().getByRole('button', { name: 'Run it', exact: true })).toBeVisible();
+  await expect(dialog().getByRole('button', { name: 'Sign in to AWS', exact: true })).toBeVisible();
   expect((await calls()).some((c) => c.method === 'signIn'), 'opening the dialog runs nothing').toBe(false);
 });
 

@@ -9,7 +9,7 @@ import { appPaths } from './app-paths';
 import { bedrockAuth, createClassifier } from './asks/classifier';
 import { pickProvider, withProvider, type AutoPick } from './asks/auto-provider';
 import { AskDetector } from './asks/detector';
-import { Core, type NotifyRequest } from './core';
+import { BEDROCK_SIGNIN_TITLE, Core, type NotifyRequest } from './core';
 import { LocalRunner } from './exec/runner';
 import { ensureControlDir, SshRunner } from './exec/ssh';
 import { installWakeHandler } from './machines/machine';
@@ -315,6 +315,7 @@ function registerPanelIpc(api: CoreApi): void {
         // is the Sign in to AWS confirmation (spec 6.8).
         const m = n.event === 'machine' ? (await api.getSnapshot()).machines.find((x) => x.label === n.title) : undefined;
         if (m?.state === 'signed-out') navigateTo(main, { signin: m.id });
+        else if (n.event === 'machine' && n.title === BEDROCK_SIGNIN_TITLE) navigateTo(main, { view: 'asks' }); // Model settings: Sign in to AWS
         return;
       }
       case 'terminal':
@@ -381,7 +382,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     encrypt: (v) => safeStorage.encryptString(v),
     decrypt: (b) => safeStorage.decryptString(b)
   });
-  const classifier = createClassifier(cfg, { secrets });
+  const classifier = createClassifier(cfg, { secrets, onSignInNeeded: (p) => core.bedrockSignInNeeded(p) });
   const local = new LocalRunner({ tmuxPrefix: paths.tmuxArgs });
   const runners = new Map<MachineId, CommandRunner>([['local', local]]);
   const models: LocalModels = new LocalModels({ cfg, probeAlways: () => !testOff && !settings.get().classifier.provider, save: (model) => settings.update({ classifier: { model } }), run: (argv) => local.run(argv) });
@@ -389,6 +390,12 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
   const setup = paths.test ? undefined : new Setup({
     runner: new LocalRunner(), dataDir: paths.dataDir, cacheDir: paths.cacheDir, binDirs: paths.cliBinDirs, home: app.getPath('home'), shell: paths.shell,
     slug, macos: Number(process.getSystemVersion().split('.')[0]), settings: () => settings.get(), models, hook: settingsHooks,
+    // aws spec 4: the profiles each enabled machine and Bedrock sign in with, names only.
+    awsProfiles: () => {
+      const s = core.snapshot(), b = s.bedrockAuth;
+      const used = s.machines.filter((m) => m.enabled && m.awsProfile).map((m) => ({ profile: m.awsProfile as string, who: m.label }));
+      return b?.using === 'profile' ? [...used, { profile: b.profile, who: 'Bedrock' }] : used;
+    },
     cli: {
       bundle: app.isPackaged ? bundlePath(app.getPath('exe')) : null,
       install: async () => {
@@ -459,6 +466,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
       },
       reveal: (file) => shell.showItemInFolder(file)
     },
+    openUrl: (url) => void (isWeb(url) && shell.openExternal(url)),
     menu: { window: () => mainWindow, build: (t) => Menu.buildFromTemplate(t) }, // the sidebar's right-click (ask-for-status 5.5)
     updates: updater ?? undefined,
     models,

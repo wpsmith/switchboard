@@ -1,0 +1,3 @@
+AWSCLIV2.pkg: accepted
+source=Notarized Developer ID
+origin=Developer ID Installer: AMZN Mobile LLC (94KV3E626L)

@@ -7,6 +7,7 @@ import { httpUrl } from '../../shared/defaults';
 import { appPaths } from '../app-paths';
 import { OLLAMA_URL } from '../models/ollama';
 import { openAiCompatible } from './openai-compatible';
+import { signInNeeded } from '../aws/cli';
 
 export const CLASSIFIER_SYSTEM =
   'You classify agent messages to determine if they contain a question or request that needs human input. Return is_ask=true if the message asks for something, blocked=true if it says waiting, and list options only when the question itself offers a choice ("X or Y?"). A yes/no question has no options, and a list of things elsewhere in the message is not a choice.';
@@ -62,6 +63,8 @@ interface ClassifierResult {
   auth(): BedrockAuth | undefined;
   /** Loads the local model in the background, once per setup; a no-op for any other provider. */
   warm(): void;
+  /** After an AWS sign-in (aws spec 3.4): a new client, and no failure or expiry held against the setup. */
+  reset(): void;
 }
 
 const RETRY_MS = 86_400_000; // after a fallback, Haiku 5.5 is tried again once a day
@@ -108,6 +111,8 @@ export function createClassifier(
     /** Ollama's own API, for the warm-up. */
     ollamaUrl?: string;
     warmMs?: number;
+    /** Bedrock's AWS sign-in expired, once per outage (aws spec 3.4). */
+    onSignInNeeded?: (profile: string) => void;
   }
 ): ClassifierResult {
   const now = deps?.now ?? Date.now;
@@ -122,6 +127,7 @@ export function createClassifier(
   const clientKey = (c: Settings['classifier']) => JSON.stringify([c.provider, c.baseUrl, c.region, c.profile, keyHash(c)]);
   const keyOf = (c: Settings['classifier']) => JSON.stringify([clientKey(c), ownModel(c)]);
   let failedFor: string | null = null;
+  let expiredFor: string | null = null; // clientKey of the Bedrock setup whose AWS sign-in ran out
   let made: { key: string; client: MessagesClient } | undefined;
   // In memory only: a new run, or a new setup, starts on Haiku 5.5 again.
   let fellBack: { key: string; at: number } | null = null; // when 5.5 last proved unavailable for this setup
@@ -199,11 +205,17 @@ export function createClassifier(
       const textBlock = response.stop_reason === 'refusal' ? undefined : response.content.find((b: any) => b.type === 'text');
       const verdict = textBlock ? parseVerdict(textBlock.text) : null;
       if (failedFor === key && verdict) failedFor = null;
+      if (expiredFor === clientKey(c)) expiredFor = null;
       if (!verdict) failedFor = key;
       return verdict;
     } catch (e) {
       failedFor = key;
       if (e instanceof Timeout && c.provider === 'ollama') warmUp(c, key); // the model unloaded, or is still loading
+      const auth = c.provider === 'bedrock' ? bedrockAuth(c, !!secret(c)) : undefined;
+      if (auth?.using === 'profile' && expiredFor !== clientKey(c) && signInNeeded(String((e as Error)?.message ?? e))) {
+        expiredFor = clientKey(c);
+        deps?.onSignInNeeded?.(auth.profile);
+      }
       return null;
     }
   };
@@ -217,7 +229,14 @@ export function createClassifier(
     model: () => (answered?.key === keyOf(current()) ? answered.model : null),
     auth: () => {
       const c = current();
-      return c.provider === 'bedrock' ? bedrockAuth(c, !!secret(c)) : undefined;
+      if (c.provider !== 'bedrock') return undefined;
+      const a = bedrockAuth(c, !!secret(c));
+      return a.using === 'profile' && expiredFor === clientKey(c) ? { ...a, expired: true } : a;
+    },
+    reset: () => {
+      made = undefined;
+      failedFor = null;
+      expiredFor = null;
     },
     warm: () => {
       const c = current();

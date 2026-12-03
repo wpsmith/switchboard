@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switchboard: Set up and sign in to AWS</title>
+<style>
+  /* ---- The app's palette (src/renderer/styles.css): .lt is light, .dk is dark ---- */
+  *, *::before, *::after { box-sizing: border-box; }
+  .lt, :root {
+    color-scheme: light;
+    --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #646C76;
+    --win: #FFFFFF; --side: #EEEFF2; --line: #E3E5E8;
+    --teal: #0E7C74; --teal-soft: #E6F7F5; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
+    --wait: #996102; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
+    --late: #AB2C39; --late-soft: #FFE7DA; --late-line: #F6C9C2;
+    --mark-jack: #E9ECEF; --off-ring: #A3AAB3; --focus: #7CC4BD; --divider: #C9CED4;
+    --light-red: #FF5F57; --light-yellow: #FEBC2E; --light-green: #28C840;
+    --edge: rgba(0,0,0,.2); --shadow: rgba(20,30,45,.45); --backdrop: rgba(20,30,45,.25);
+    --track: rgba(0,0,0,.12); --hover: rgba(0,0,0,.035); --tint: rgba(0,0,0,.05); --tint-2: rgba(0,0,0,.06);
+    --idle: #B6BCC4; --field: #FFFFFF; --field-line: #D5D8DD; --chip-line: rgba(0,0,0,.14);
+    --card: #FCFCFD; --fill: #EEF0F2; --fill-2: #D9DDE2;
+    --code-bg: #1D2228; --code-ink: #E6E8EB;
+    --ui: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  .dk {
+    color-scheme: dark;
+    --page: #0D1014; --ink: #E4E7EB; --ink-2: #A3ACB7; --ink-3: #959EA9;
+    --win: #181B20; --side: #1F2329; --line: #2E333B;
+    --teal: #3DBDB0; --teal-soft: #16302E; --on-teal: #0A1A18; --on-ink: #181B20;
+    --wait: #F2B84B; --wait-soft: #33270D; --wait-line: #574215;
+    --late: #FF8F66; --late-soft: #3A1E12; --late-line: #66331C;
+    --mark-jack: #0A0D10; --off-ring: #6B737D; --focus: #5CC2B8; --divider: #3A4048;
+    --edge: rgba(255,255,255,.14); --shadow: rgba(0,0,0,.6); --backdrop: rgba(0,0,0,.5);
+    --track: rgba(255,255,255,.18); --hover: rgba(255,255,255,.04); --tint: rgba(255,255,255,.07); --tint-2: rgba(255,255,255,.08);
+    --idle: #5C646E; --field: #23272D; --field-line: #3A4048; --chip-line: rgba(255,255,255,.16);
+    --card: #1E2227; --fill: #2A2F36; --fill-2: #363C44;
+    --code-bg: #0E1115; --code-ink: #E4E7EB;
+  }
+  html { background: #E7EBEF; color: #1D2228; }
+  body { margin: 0; font: 15px/1.55 var(--ui); -webkit-font-smoothing: antialiased; }
+  button { cursor: pointer; }
+  button:focus-visible, summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+  code, .mono { font-family: var(--mono); font-size: .9em; }
+
+  /* ---- the review page around the mockups ---- */
+  .doc { max-width: 1180px; margin: 0 auto; padding: 32px 28px 64px; }
+  .doc h1 { font-size: 26px; margin: 0 0 4px; }
+  .doc h2 { font-size: 19px; margin: 40px 0 10px; }
+  .doc p.lede { color: #5B6470; margin: 0 0 18px; max-width: 760px; }
+  .decide { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+  .dcard { background: #fff; border: 1px solid #D5D8DD; border-radius: 12px; padding: 14px 16px; font-size: 13.5px; min-width: 0; }
+  .dcard b.q { display: block; font-size: 14.5px; margin-bottom: 4px; }
+  .dcard .rec { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 700; color: #0E7C74; background: #E6F7F5; border-radius: 5px; padding: 1px 7px; }
+  .pair { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 18px; align-items: start; }
+  .cap { font-size: 12.5px; color: #5B6470; margin: 0 0 6px; font-weight: 600; }
+  table.t { border-collapse: collapse; width: 100%; font-size: 13px; background: #fff; border-radius: 10px; overflow: hidden; border: 1px solid #D5D8DD; }
+  table.t th, table.t td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #E3E5E8; }
+  table.t th { background: #EEEFF2; font-size: 12px; color: #5B6470; }
+  table.t td:first-child { font-weight: 600; white-space: nowrap; }
+  .opt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+  .ocard { background: #fff; border: 1px solid #D5D8DD; border-radius: 12px; padding: 14px 16px; font-size: 13px; min-width: 0; }
+  .ocard.pick { border: 2px solid #0E7C74; }
+  .ocard h3 { margin: 0 0 6px; font-size: 14.5px; }
+  .ocard ul { margin: 6px 0 0; padding-left: 18px; }
+  .ocard .plus { color: #0E7C74; } .ocard .minus { color: #AB2C39; }
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+
+  /* ---- the app's window and Settings modal ---- */
+  .frame { background: var(--page); border-radius: 14px; padding: 18px; color: var(--ink); }
+  .win { position: relative; background: var(--win); border-radius: 12px; overflow: hidden; font: 13px/1.42 var(--ui);
+    box-shadow: 0 0 0 .5px var(--edge), 0 24px 60px -18px var(--shadow); }
+  .bar { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--side); border-bottom: 1px solid var(--line); font-weight: 600; color: var(--ink-2); }
+  .lights { display: flex; gap: 8px; margin-right: 10px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1){background:var(--light-red)}.lights i:nth-child(2){background:var(--light-yellow)}.lights i:nth-child(3){background:var(--light-green)}
+  .smodal { display: grid; grid-template-columns: 150px minmax(0,1fr); min-height: 720px; }
+  .sm-side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 8px; }
+  .sm-side h2 { margin: 2px 8px 12px; font-size: 15px; }
+  .sm-side nav { display: grid; gap: 2px; }
+  .sm-side nav button { font: inherit; text-align: left; border: 0; border-radius: 6px; background: none; color: var(--ink-2); padding: 6px 9px; }
+  .sm-side nav button[aria-current="page"] { background: var(--teal-soft); color: var(--ink); font-weight: 600; }
+  .pane { min-width: 0; display: grid; grid-template-rows: auto minmax(0,1fr); }
+  .head { padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .head .ttl { display: grid; min-width: 0; line-height: 1.3; }
+  .head .name { font-weight: 700; font-size: 14px; }
+  .head .path { color: var(--ink-3); }
+  .head .acts { margin-left: auto; display: flex; gap: 6px; flex: none; }
+  .chip { font: inherit; font-size: 12px; border: 1px solid var(--chip-line); background: var(--field); border-radius: 6px; padding: 3px 9px; color: var(--ink); white-space: nowrap; }
+  .chip.pri { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
+  .chip.ghost { background: transparent; color: var(--ink-2); }
+  .chip:disabled { opacity: .45; cursor: not-allowed; }
+  .nset { padding: 14px 18px 18px; display: grid; gap: 14px; align-content: start; }
+
+  /* ---- the checklist (new) ---- */
+  .sum { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .sum .meter { flex: 1; max-width: 220px; height: 6px; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+  .sum .meter i { display: block; height: 100%; background: var(--teal); }
+  .sum .ok { color: var(--teal); font-weight: 600; }
+  .sg h4 { margin: 0 0 4px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); text-transform: none; letter-spacing: .01em; }
+  .sg h4 span { font-weight: 400; }
+  .chk { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .chk > li { display: grid; grid-template-columns: 22px minmax(0,1fr) auto; gap: 4px 10px; align-items: start; padding: 9px 12px; }
+  .chk > li + li { border-top: 1px solid var(--line); }
+  .st { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; margin-top: 1px; }
+  .st.done { background: var(--teal-soft); color: var(--teal); }
+  .st.miss { box-shadow: inset 0 0 0 1.5px var(--off-ring); }
+  .st.busy { box-shadow: inset 0 0 0 2px var(--fill-2); border-top: 2px solid var(--teal); animation: spin 1s linear infinite; }
+  .st.fail { background: var(--late-soft); color: var(--late); }
+  .st.you { background: var(--wait-soft); color: var(--wait); }
+  .st.wait { background: var(--fill); color: var(--ink-3); }
+  .st.upd { background: var(--teal); color: var(--on-teal); }
+  .navdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); margin-left: 6px; vertical-align: 1px; }
+  .st.chk-ing { background: var(--fill); }
+  .st.chk-ing::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--idle); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .st.busy { animation: none; } }
+  .rb { min-width: 0; display: grid; gap: 2px; }
+  .rb b { font-weight: 600; font-size: 13px; }
+  .rb .why { font-size: 12px; color: var(--ink-2); }
+  .rb .plan { font-size: 12px; color: var(--ink-2); margin-top: 3px; }
+  .rend { display: flex; gap: 6px; align-items: center; justify-content: flex-end; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+  .rend .ver { color: var(--ink-2); }
+  li.blocked { opacity: .62; }
+  .prog { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; align-items: center; font-size: 12px; color: var(--ink-2); }
+  .prog progress { grid-column: 1; width: 100%; height: 6px; appearance: none; border: 0; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+  .prog progress::-webkit-progress-bar { background: var(--fill-2); }
+  .prog progress::-webkit-progress-value { background: var(--teal); }
+  .prog .chip { grid-column: 2; grid-row: 1 / span 2; }
+  .steps3 { display: flex; gap: 10px; font-size: 11.5px; }
+  .steps3 span { color: var(--ink-3); } .steps3 span.on { color: var(--ink); font-weight: 600; } .steps3 span.did { color: var(--teal); }
+  .err { grid-column: 2 / -1; font-size: 12px; color: var(--late); background: var(--late-soft); border: 1px solid var(--late-line); border-radius: 7px; padding: 6px 9px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .err .chip { font-size: 11.5px; padding: 2px 8px; }
+  .you-box { grid-column: 2 / -1; font-size: 12px; color: var(--ink); background: var(--wait-soft); border: 1px solid var(--wait-line); border-radius: 7px; padding: 6px 9px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .code { font: 600 14px var(--mono); letter-spacing: .08em; background: var(--field); border: 1px solid var(--field-line); border-radius: 5px; padding: 1px 8px; }
+  details.dt { grid-column: 2 / -1; font-size: 12px; }
+  details.dt summary { cursor: pointer; color: var(--teal); width: max-content; }
+  details.dt dl { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 3px 10px; margin: 6px 0 2px; color: var(--ink-2); }
+  details.dt dt { color: var(--ink-3); }
+  details.dt dd { margin: 0; overflow-wrap: anywhere; }
+  pre.diff { grid-column: 2 / -1; margin: 4px 0 0; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 8px 10px; font: 11px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; }
+  .foot { font-size: 12px; color: var(--ink-3); }
+
+  /* states strip */
+  .states { display: grid; gap: 8px; }
+  .states .chk > li { grid-template-columns: 22px minmax(0,1fr) auto; }
+  .tag { font-size: 10.5px; font-weight: 700; border-radius: 4px; padding: 0 5px; color: var(--ink-2); background: var(--tint-2); margin-left: 6px; }
+
+  /* ---- sidebar, dialog and Model settings (src/renderer/styles.css) ---- */
+  .app { display: grid; grid-template-columns: 300px minmax(0,1fr); min-height: 430px; }
+  .side { background: var(--side); border-right: 1px solid var(--line); min-width: 0; }
+  .grp { font: 600 11px var(--ui); color: var(--ink-3); padding: 14px 14px 6px; display: flex; justify-content: space-between; width: 100%; text-align: left; background: none; border: 0; }
+  .grp > span:first-child::before { content: "▾"; display: inline-block; width: 12px; }
+  .side .grp ~ .grp { border-top: 1px solid var(--divider); margin-top: 6px; }
+  .item { display: grid; gap: 3px; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+  .item.compact { border-bottom: 0; padding: 7px 14px; }
+  .item .top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .item .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item .end { margin-left: auto; color: var(--ink-3); font-size: 11.5px; }
+  .item .snip { color: var(--ink-2); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--idle); flex: none; }
+  .dot.busy { background: var(--teal); }
+  .mlabel { font-size: 10.5px; font-weight: 500; color: var(--ink-2); background: var(--tint-2); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  .mst { font-weight: 500; } .mst.ok { color: var(--teal); } .mst.bad { color: var(--late); }
+  .mprob { margin: 0 14px 6px; padding: 8px 10px; border-radius: 8px; background: var(--late-soft); font-size: 12px; display: grid; gap: 6px; justify-items: start; }
+  .mprob.ok { background: var(--teal-soft); }
+  .macts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .main { min-width: 0; display: grid; grid-template-rows: auto minmax(0,1fr); }
+  .body { padding: 18px; display: grid; gap: 12px; align-content: start; max-width: 560px; }
+  .send { font: inherit; font-weight: 600; font-size: 12.5px; background: var(--teal); color: var(--on-teal); border: 0; border-radius: 7px; padding: 6px 14px; }
+  .btn { font: inherit; font-size: 12.5px; border: 1px solid var(--chip-line); background: var(--field); color: var(--ink); border-radius: 7px; padding: 5px 12px; }
+  pre.cmd { background: var(--tint); padding: 10px; border-radius: 6px; margin: 0; font: 12px var(--mono); }
+  .covers { font-size: 12px; color: var(--ink-2); }
+  .covers b { color: var(--ink); font-weight: 600; }
+  .ok-box { font-size: 12.5px; background: var(--teal-soft); border: 1px solid var(--teal); border-radius: 8px; padding: 8px 10px; color: var(--ink); }
+  .nset .line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; margin: 4px 0; }
+  .nset h4 { margin: 0 0 6px; font-size: 13.5px; }
+  .nset .hint { display: block; font-size: 12px; color: var(--ink-2); }
+  .nset select, .nset input { font: inherit; font-size: 12.5px; border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 6px; background: var(--field); color: var(--ink); }
+  .line.need { color: var(--late); }
+  .expired { display: grid; gap: 6px; justify-items: start; padding: 8px 10px; border-radius: 8px; background: var(--late-soft); border: 1px solid var(--late-line); font-size: 12.5px; }
+  .note { font-size: 12.5px; color: #5B6470; max-width: 900px; }
+  .flow { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+  .flow .step { background: #fff; border: 1px solid #D5D8DD; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; min-width: 0; }
+  .flow .step b { display: block; font-size: 13px; }
+</style>
+</head>
+<body>
+<main class="doc">
+  <h1>Set up and sign in to AWS</h1>
+  <p class="lede">Remote machines (through SSM) and Bedrock both stop when an AWS SSO session expires. This adds the AWS CLI to Setup,
+    a way to create a missing profile, and one <b>Sign in to AWS</b> that shows its progress and then reconnects everything that shares the session.
+    Design doc: <code>docs/designs/2026-12-02-aws-login.md</code>.</p>
+
+  <h2>Decided, and one question for you</h2>
+  <div class="decide">
+    <div class="dcard"><b class="q">Install with AWS's pkg, for this user only</b>
+      <code>installer -target CurrentUserHomeDirectory</code> into <code>~/.local/share/aws-cli</code>, linked into <code>~/.local/bin</code>. AWS's own install script uses the same layout, so <code>aws update</code> works on it later.
+      It's checked by the pkg's signature (Team ID 94KV3E626L) and Apple's notarization, because AWS publishes no checksum. No sudo, no Homebrew.
+      <span class="rec">Decided</span></div>
+    <div class="dcard"><b class="q">Missing profile: Terminal, not a form</b>
+      <code>aws configure sso</code> lists your accounts and roles only after the browser sign-in, so a form couldn't offer that choice. It would also have to write <code>~/.aws/config</code>, which Switchboard never does.
+      <span class="rec">Decided</span></div>
+    <div class="dcard"><b class="q">"Expires in N min": not built. Your call.</b>
+      The CLI only exposes the role credentials' expiry, about an hour, and those renew themselves. The real SSO end is only in <code>~/.aws/sso/cache</code>, next to the token.
+      Should Switchboard read just <code>expiresAt</code> from that file? The token itself would never be kept or shown.
+      <span class="rec" style="color:#996102;background:#FFF3D4">Needs you</span></div>
+  </div>
+
+  <h2>1. Setup: the AWS rows</h2>
+  <p class="note">A new optional group. The sign-in row shows only when a machine or Bedrock names an AWS profile. The profiles come from <code>aws configure list-profiles</code>, never from reading <code>~/.aws</code>.</p>
+  <div class="pair">
+    <div><p class="cap">First run: CLI missing, one profile not set up yet (light)</p><div class="frame lt"><div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div>Settings · Setup</div><div class="nset" data-setup="first"></div></div></div></div>
+    <div><p class="cap">Installing, then done with an update on your own copy (dark)</p><div class="frame dk"><div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div>Settings · Setup</div><div class="nset" data-setup="later"></div></div></div></div>
+  </div>
+
+  <h2>2. A signed-out machine, with Sign in</h2>
+  <p class="note">This is what's there today, unchanged: the ask under Waiting on you, the notice under the machine, and the notification. Each one opens the sign-in dialog.</p>
+  <div class="frame lt"><div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div>Switchboard</div>
+    <div class="app"><div class="side" data-side="out"></div><div class="main" data-dialog="ask"></div></div></div></div>
+
+  <h2>3. Model settings with Bedrock expired</h2>
+  <p class="note">New. The classifier already catches the error. Now an expired SSO session is named, with the button right there, and one notification is sent per outage.</p>
+  <div class="pair">
+    <div><p class="cap">Light</p><div class="frame lt"><div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div>Settings · Model settings</div><div class="nset" data-model="out"></div></div></div></div>
+    <div><p class="cap">Dark</p><div class="frame dk"><div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div>Settings · Model settings</div><div class="nset" data-model="out"></div></div></div></div>
+  </div>
+
+  <h2>4. Signing in</h2>
+  <p class="note">The browser opens. If the CLI prints a one-time code (device-code sign-in, or an older CLI), it's shown with Copy. The dialog lists everything that shares the SSO session.</p>
+  <div class="pair">
+    <div><p class="cap">The machine dialog (light)</p><div class="frame lt"><div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div>Switchboard</div><div class="main" data-dialog="run"></div></div></div></div>
+    <div><p class="cap">Model settings, inline (dark)</p><div class="frame dk"><div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div>Settings · Model settings</div><div class="nset" data-model="run"></div></div></div></div>
+  </div>
+
+  <h2>5. Signed in</h2>
+  <p class="note">Every signed-out machine is checked again at once, and ask detection drops its failed client. One sign-in fixes everything on that session.</p>
+  <div class="frame dk"><div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div>Switchboard</div>
+    <div class="app"><div class="side" data-side="ok"></div><div class="main" data-dialog="ok"></div></div></div></div>
+
+  <h2>When it can't run</h2>
+  <div class="flow">
+    <div class="step"><b>No AWS CLI</b>The dialog says "The AWS CLI isn't installed" and offers <b>Install the AWS CLI</b>, which opens Setup.</div>
+    <div class="step"><b>Profile doesn't exist</b><b style="display:inline">Set up AWS sign-in</b> opens Terminal running <code>aws configure sso --profile stretch</code>.</div>
+    <div class="step"><b>Sign-in failed or timed out</b>The CLI's last line appears in red, with Try again. Nothing changes.</div>
+    <div class="step"><b>Cancel</b>Stops <code>aws sso login</code>. The machine stays signed out.</div>
+  </div>
+<script>
+const tick = { done: '✓', fail: '!', you: '•', wait: '–', miss: '', busy: '', upd: '↑' };
+const st = (s) => `<span class="st ${s}" role="img" aria-label="${{ done: 'Ready', miss: 'Missing', busy: 'Installing', fail: 'Failed', you: 'Needs you', wait: 'Blocked', upd: 'Update available' }[s]}">${tick[s]}</span>`;
+const row = (s, name, why, end = '', extra = '') => `<li class="${s === 'wait' ? 'blocked' : ''}">${st(s)}<div class="rb"><b>${name}</b><span class="why">${why}</span></div><div class="rend">${end}</div>${extra}</li>`;
+const plan = (t) => `<div class="rb" style="grid-column:2/-1"><span class="plan">${t}</span></div>`;
+const details = (pairs) => `<details class="dt" open><summary>Details</summary><dl>${pairs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></details>`;
+const group = (rows) => `<div class="sg"><h4>AWS <span>· for remote machines and Bedrock, optional</span></h4><ul class="chk">${rows.join('')}</ul></div>`;
+const CLI_WHY = 'Remote machines connect through AWS SSM, and Bedrock signs in with an AWS profile.';
+const AUTH_WHY = 'The AWS profiles your machines and Bedrock use.';
+const R = {
+  cliMiss: row('miss', 'AWS CLI', CLI_WHY, '<button class="chip pri">Install</button>',
+    plan('Downloads AWS CLI 2.43.2, 66 MB, from awscli.amazonaws.com. Checks AWS\'s signature and Apple\'s notarization. Installs it for you only in <span class="mono">~/.local/share/aws-cli</span>, with <span class="mono">aws</span> in <span class="mono">~/.local/bin</span>.') +
+    details([
+      ['Latest', '<span class="mono">https://raw.githubusercontent.com/aws/aws-cli/v2/CHANGELOG.rst</span>'],
+      ['File', '<span class="mono">https://awscli.amazonaws.com/AWSCLIV2-2.43.2.pkg</span>'],
+      ['Checked by', '<span class="mono">pkgutil --check-signature</span>: Developer ID Installer, Team ID 94KV3E626L, notarized; then <span class="mono">spctl -t install</span>. AWS publishes no checksum for the pkg.'],
+      ['Runs', '<span class="mono">installer -pkg … -target CurrentUserHomeDirectory</span>. No sudo.'],
+      ['Goes to', '<span class="mono">~/.local/share/aws-cli</span>, the same place AWS\'s install script uses, so <span class="mono">aws update</span> works later.']
+    ])),
+  cliBusy: row('busy', 'AWS CLI', CLI_WHY, '',
+    `<div class="prog" role="status"><span>Checking AWS CLI 2.43.2</span><progress max="66" value="66" aria-label="AWS CLI download"></progress>
+      <div class="steps3"><span class="did">Download</span><span class="on">Check signature</span><span>Install</span></div><button class="chip ghost">Cancel</button></div>`),
+  cliOwn: row('upd', 'AWS CLI', CLI_WHY, '<span class="ver">2.31.4 → 2.43.2</span>', plan('Update available. This copy is Homebrew\'s, so Switchboard leaves it: run <span class="mono">brew upgrade awscli</span>.')),
+  authBlocked: row('wait', 'AWS sign-in', AUTH_WHY, 'Needs the AWS CLI first'),
+  authMiss: row('miss', 'AWS sign-in', AUTH_WHY, '<button class="chip pri">Set up</button>',
+    plan('stretch-gpu uses the profile <span class="mono">stretch</span>, which doesn\'t exist yet. Set up opens Terminal running <span class="mono">aws configure sso --profile stretch</span>.')),
+  authDone: row('done', 'AWS sign-in', AUTH_WHY, '<span class="ver">stretch, bedrock</span>')
+};
+document.querySelector('[data-setup="first"]').innerHTML = group([R.cliMiss, R.authBlocked]);
+document.querySelector('[data-setup="later"]').innerHTML = group([R.cliBusy, R.authMiss]) + group([R.cliOwn, R.authDone]);
+
+const machineRow = (name, mins) => `<div class="item compact"><span class="top"><span class="dot"></span><span class="name">${name}</span><span class="end">${mins}</span></span></div>`;
+const side = (out) => `<button class="grp"><span>Waiting on you (${out ? 1 : 0})</span></button>
+  ${out ? `<div class="item"><span class="top"><span class="name">stretch-dev</span><span class="mlabel">machine</span><span class="end">9:41</span></span><span class="snip">AWS sign-in expired. Sign in so the app can read and reply to sessions there again.</span>
+    <span class="macts"><button class="chip">Sign in to AWS</button><button class="chip ghost">I've signed in</button></span></div>` : '<div class="item" style="color:var(--ink-3);border:0">Nothing is waiting on you.</div>'}
+  <button class="grp"><span>stretch-dev <span class="mst ${out ? 'bad' : 'ok'}">${out ? 'signed out' : 'connected'}</span></span></button>
+  ${out ? `<div class="mprob">AWS sign-in for profile stretch expired 3 min ago.<span class="macts"><button class="chip">Sign in to AWS</button><button class="chip ghost">I've signed in</button></span></div>` : ''}
+  ${machineRow('api-refactor', '12m')}${machineRow('infra-plan', '1h')}
+  <button class="grp"><span>stretch-gpu <span class="mst ${out ? 'bad' : 'ok'}">${out ? 'signed out' : 'connected'}</span></span></button>
+  ${out ? `<div class="mprob">AWS sign-in for profile stretch expired 3 min ago.<span class="macts"><button class="chip">Sign in to AWS</button><button class="chip ghost">I've signed in</button></span></div>` : ''}
+  ${machineRow('train-eval', '4m')}`;
+document.querySelector('[data-side="out"]').innerHTML = side(true);
+document.querySelector('[data-side="ok"]').innerHTML = side(false);
+
+const head = (sub) => `<div class="head"><div class="ttl"><span class="name">Sign in to AWS</span><span class="path">${sub}</span></div></div>`;
+const covers = '<div class="covers">Profile <b>stretch</b>, SSO session <b>acme</b>. This sign-in also covers <b>stretch-gpu</b> and <b>ask detection</b>.</div>';
+document.querySelector('[data-dialog="ask"]').innerHTML = head('AWS sign-in for stretch-dev has expired') + `<div class="body">
+  <p style="margin:0">Switchboard runs this on this Mac. Your browser opens to sign in.</p><pre class="cmd">aws sso login --profile stretch</pre>${covers}
+  <div style="display:flex;gap:10px"><button class="send">Sign in to AWS</button><button class="btn">Copy the command</button></div></div>`;
+const running = `<div class="you-box" role="status" style="display:grid;gap:6px;justify-items:start">Finish signing in in your browser.
+  <span>If it asks for a code: <span class="code">KQWP-RTZD</span> <button class="chip">Copy code</button></span>
+  <span style="display:flex;gap:6px"><button class="chip">Open the page again</button><button class="chip ghost">Cancel</button></span></div>`;
+document.querySelector('[data-dialog="run"]').innerHTML = head('AWS sign-in for stretch-dev has expired') + `<div class="body"><pre class="cmd">aws sso login --profile stretch</pre>${covers}${running}</div>`;
+document.querySelector('[data-dialog="ok"]').innerHTML = head('Signed in') + `<div class="body"><div class="ok-box" role="status">Signed in to AWS as profile stretch. stretch-dev and stretch-gpu reconnected, and ask detection is using Claude Haiku again.</div>
+  <div><button class="btn">Done</button></div></div>`;
+
+const model = (run) => `<div class="provs"><label class="line">Model <select><option>Amazon Bedrock</option></select></label><span class="hint">Claude Haiku, with a Bedrock API key or an AWS profile.</span></div>
+  <div class="line need" role="status">Right now ask detection is rules only.</div>
+  <div><h4>Amazon Bedrock</h4>
+  <div class="expired" role="alert">AWS sign-in for profile bedrock expired. Ask detection is rules only until you sign in.
+    ${run ? '' : '<button class="chip pri">Sign in to AWS</button>'}<span class="covers">SSO session <b>acme</b>, shared with stretch-dev and stretch-gpu.</span></div>
+  ${run ? running : ''}
+  <div class="line" style="margin-top:10px">Bedrock API key <button class="chip">Add</button></div><span class="hint">Used before any AWS profile.</span>
+  <label class="line">AWS profile <input value="bedrock"></label>
+  <label class="line">Region <input value="us-west-2"></label></div>`;
+for (const el of document.querySelectorAll('[data-model="out"]')) el.innerHTML = model(false);
+document.querySelector('[data-model="run"]').innerHTML = model(true);
+</script>
+</main>
+</body>
+</html>

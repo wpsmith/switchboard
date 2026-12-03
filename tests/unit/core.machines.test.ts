@@ -67,7 +67,7 @@ afterEach(async () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-function world(opts: { hosts?: { host: string; defaultEnabled: boolean; awsProfile?: string }[]; remote?: MachineId[]; setting?: Record<MachineId, boolean> } = {}) {
+function world(opts: { hosts?: { host: string; defaultEnabled: boolean; awsProfile?: string }[]; remote?: MachineId[]; setting?: Record<MachineId, boolean>; deps?: Partial<ConstructorParameters<typeof Core>[0]> } = {}) {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-m-'));
   const local = fakeRunner('local');
   const made = new Map<MachineId, Fake>();
@@ -95,7 +95,8 @@ function world(opts: { hosts?: { host: string; defaultEnabled: boolean; awsProfi
     pageTitle: async () => null,
     hosts: opts.hosts,
     connect,
-    copy: (t) => copied.push(t)
+    copy: (t) => copied.push(t),
+    ...opts.deps
   });
   const c = core;
   return {
@@ -205,16 +206,18 @@ describe('a machine whose sessions cannot be listed (final review Minor)', () =>
 });
 
 describe('signIn (spec 6.8)', () => {
-  test("'run' runs aws sso login with the machine's profile on this Mac, then checks the machine", async () => {
-    const w = world({ remote: ['cutlass'], hosts: [{ host: 'cutlass', defaultEnabled: true, awsProfile: 'dev-profile' }] });
+  test("'run' signs in with the machine's profile on this Mac, then checks the machine", async () => {
+    const logins: string[] = [];
+    const w = world({ remote: ['cutlass'], hosts: [{ host: 'cutlass', defaultEnabled: true, awsProfile: 'dev-profile' }], deps: { ssoLogin: async (p) => void logins.push(p) } });
     const r = w.made.get('cutlass')!;
     r.probe = { code: 255, stdout: '', stderr: EXPIRED };
     await w.core.start();
     await until(() => w.machineAsk('cutlass'));
     r.probe = ok();
     await w.core.api.signIn('cutlass', 'run');
-    expect(w.local.calls).toContainEqual(['aws', 'sso', 'login', '--profile', 'dev-profile']);
+    expect(logins).toEqual(['dev-profile']);
     expect(w.machineAsk('cutlass')?.state).not.toBe('open');
+    expect(w.core.snapshot().awsSignIn).toEqual({ profile: 'dev-profile', state: 'done', reconnected: ['cutlass'], classifier: false });
     expect(w.copied).toEqual([]);
   });
 
@@ -224,6 +227,125 @@ describe('signIn (spec 6.8)', () => {
     await w.core.api.signIn('cutlass', 'copy');
     expect(w.copied).toEqual(['aws sso login --profile dev-profile']);
     expect(w.local.calls.some((c) => c[0] === 'aws')).toBe(false);
+  });
+});
+
+// aws spec 3: one sign-in, its progress, what it fixes, and Bedrock's expiry.
+describe('AWS sign-in (aws spec 3)', () => {
+  const HOSTS = [
+    { host: 'cutlass', defaultEnabled: true, awsProfile: 'stretch' },
+    { host: 'gpu', defaultEnabled: true, awsProfile: 'stretch-gpu' },
+    { host: 'other', defaultEnabled: true, awsProfile: 'elsewhere' }
+  ];
+  const expiredBedrock = () => {
+    let expired = true;
+    const resets: number[] = [];
+    return {
+      resets,
+      classifier: {
+        status: () => 'rules-only' as const,
+        auth: () => ({ using: 'profile' as const, profile: 'bedrock', fromClaude: false, ...(expired && { expired: true }) }),
+        reset: () => { resets.push(1); expired = false; }
+      }
+    };
+  };
+
+  test('shows the code and page while it runs; afterwards every signed-out machine is checked and Bedrock reset', async () => {
+    let finish!: () => void;
+    const b = expiredBedrock(), opened: string[] = [];
+    const w = world({
+      remote: ['cutlass', 'gpu', 'other'], hosts: HOSTS,
+      deps: {
+        classifier: b.classifier, openUrl: (u) => void opened.push(u),
+        ssoLogin: (_p, o) => new Promise<void>((res) => { o.onOutput({ code: 'KQWP-RTZD', url: 'https://device.sso.us-west-2.amazonaws.com/' }); finish = res; })
+      }
+    });
+    for (const h of ['cutlass', 'gpu', 'other']) w.made.get(h)!.probe = { code: 255, stdout: '', stderr: EXPIRED };
+    await w.core.start();
+    await until(() => ['cutlass', 'gpu', 'other'].every((h) => w.machine(h)?.state === 'signed-out'));
+    const done = w.core.api.signIn('cutlass', 'run');
+    await until(() => w.core.snapshot().awsSignIn?.code);
+    expect(w.core.snapshot().awsSignIn).toEqual({ profile: 'stretch', state: 'running', code: 'KQWP-RTZD', page: true });
+    expect(JSON.stringify(w.core.snapshot())).not.toContain('device.sso'); // the page stays in main
+    await w.core.api.signInPage('open');
+    expect(opened).toEqual(['https://device.sso.us-west-2.amazonaws.com/']);
+    w.made.get('cutlass')!.probe = ok();
+    w.made.get('gpu')!.probe = ok(); // the same SSO session: fixed by the same sign-in
+    finish();
+    await done;
+    expect(w.core.snapshot().awsSignIn).toEqual({ profile: 'stretch', state: 'done', reconnected: ['cutlass', 'gpu'], classifier: true });
+    expect(w.machine('other')?.state).toBe('signed-out');
+    expect(b.resets).toEqual([1]);
+  });
+
+  test('a failure is shown and rejects; Cancel aborts it', async () => {
+    const w = world({
+      remote: ['cutlass'], hosts: HOSTS.slice(0, 1),
+      deps: { ssoLogin: (_p, o) => new Promise<void>((_, rej) => o.signal.addEventListener('abort', () => rej(new Error('Cancelled.')))) }
+    });
+    await w.core.start();
+    const run = w.core.api.signIn('cutlass', 'run');
+    await until(() => w.core.snapshot().awsSignIn?.state === 'running');
+    await expect(w.core.api.signIn('gpu-is-not-here', 'run')).rejects.toThrow();
+    await w.core.api.signInPage('cancel');
+    await expect(run).rejects.toThrow('Cancelled.');
+    expect(w.core.snapshot().awsSignIn).toEqual({ profile: 'stretch', state: 'failed', error: 'Cancelled.' });
+  });
+
+  test('one at a time: the same profile waits on the running one, another is refused', async () => {
+    let finish!: () => void, n = 0;
+    const w = world({
+      remote: ['cutlass', 'other'], hosts: [HOSTS[0], HOSTS[2]],
+      deps: { ssoLogin: () => new Promise<void>((res) => { n++; finish = res; }) }
+    });
+    await w.core.start();
+    const a = w.core.api.signIn('cutlass', 'run');
+    await until(() => n === 1);
+    const again = w.core.api.signIn('cutlass', 'run');
+    await expect(w.core.api.signIn('other', 'run')).rejects.toThrow('Another AWS sign-in is running.');
+    finish();
+    await Promise.all([a, again]);
+    expect(n).toBe(1);
+  });
+
+  test("'setup' opens the terminal running aws configure sso for the profile", async () => {
+    const w = world({ remote: ['cutlass'], hosts: HOSTS.slice(0, 1), deps: { appInstalled: () => false } });
+    await w.core.start();
+    await w.core.api.signIn('cutlass', 'setup');
+    const call = w.local.calls.find((c) => c[0] === 'osascript');
+    expect(call?.at(-1)).toBe("aws 'configure' 'sso' '--profile' 'stretch'");
+  });
+
+  test('bedrockSignIn signs in with Bedrock\'s profile; Bedrock expiring notifies', async () => {
+    const b = expiredBedrock(), logins: string[] = [], notes: string[] = [];
+    const w = world({ deps: { classifier: b.classifier, ssoLogin: async (p) => void logins.push(p) } });
+    w.core.on('notify', (n) => notes.push(`${n.title}: ${n.body}`));
+    await w.core.start();
+    w.core.bedrockSignInNeeded('bedrock');
+    expect(notes).toEqual(['Ask detection: AWS sign-in for profile bedrock expired. Asks are found by rules only until you sign in.']);
+    await w.core.api.bedrockSignIn('run');
+    expect(logins).toEqual(['bedrock']);
+    expect(b.resets).toEqual([1]);
+  });
+
+  test('awsPlan: the CLI, the profile, its session, and what else the sign-in covers', async () => {
+    const b = expiredBedrock();
+    const w = world({ remote: ['cutlass', 'gpu', 'other'], hosts: HOSTS, deps: { classifier: b.classifier } });
+    const sessions: Record<string, string> = { stretch: 'acme', 'stretch-gpu': 'acme', bedrock: 'acme', elsewhere: 'beta' };
+    w.local.run = async (argv) => {
+      w.local.calls.push(argv);
+      if (argv.join(' ') === 'aws configure list-profiles') return ok('stretch\nstretch-gpu\nbedrock\nelsewhere\n');
+      if (argv.slice(0, 4).join(' ') === 'aws configure get sso_session') return sessions[argv[5]] ? ok(`${sessions[argv[5]]}\n`) : { code: 1, stdout: '', stderr: '' };
+      return { code: 1, stdout: '', stderr: '' };
+    };
+    for (const h of ['cutlass', 'gpu', 'other']) w.made.get(h)!.probe = { code: 255, stdout: '', stderr: EXPIRED };
+    await w.core.start();
+    await until(() => ['cutlass', 'gpu', 'other'].every((h) => w.machine(h)?.state === 'signed-out'));
+    expect(await w.core.api.awsPlan({ machine: 'cutlass' })).toEqual({ profile: 'stretch', cli: true, exists: true, session: 'acme', covers: ['gpu', 'ask detection'] });
+    expect(await w.core.api.awsPlan({ bedrock: true })).toEqual({ profile: 'bedrock', cli: true, exists: true, session: 'acme', covers: ['cutlass', 'gpu'] });
+    sessions.stretch = '';
+    w.local.run = async () => ({ code: 127, stdout: '', stderr: 'aws: command not found' });
+    expect(await w.core.api.awsPlan({ machine: 'cutlass' })).toEqual({ profile: 'stretch', cli: false, exists: false, session: null, covers: [] });
   });
 });
 

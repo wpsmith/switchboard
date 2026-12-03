@@ -223,7 +223,7 @@ test('a session on a signed-out machine has no composer; Sign in to AWS opens th
   // "Check again" needs CoreApi.checkMachine (Task 29a); without it the button is hidden.
   await expect(f.window.locator('.compose').getByRole('button', { name: 'Check again' })).toHaveCount((await hasCheckMachine()) ? 1 : 0);
   await f.window.locator('.compose').getByRole('button', { name: 'Sign in to AWS' }).click();
-  await expect(f.window.getByRole('button', { name: 'Run it', exact: true })).toBeVisible();
+  await expect(f.window.locator('#main').getByRole('button', { name: 'Sign in to AWS', exact: true })).toBeVisible();
 });
 
 test('a session on an unreachable machine says so, with no sign-in button', async () => {

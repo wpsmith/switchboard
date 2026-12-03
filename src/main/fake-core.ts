@@ -8,7 +8,7 @@ import { DEFAULT_KEYBINDINGS } from './config/keybindings';
 import { isDeepStrictEqual } from 'node:util';
 import { parseJsonc } from './config/jsonc';
 import { BUILTIN_SETTINGS, configTextError, fromFlat, keybindingsJsonSchema, settingsJsonSchema, toFlat } from './config/schema';
-import type { CommandRunner, FeedEntry, Resend, RunResult, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, SetupId, SetupRow, SetupState, Snapshot, ThreadItem, Todo } from '../shared/types';
+import type { AwsPlan, CommandRunner, FeedEntry, Resend, RunResult, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, SetupId, SetupRow, SetupState, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
@@ -109,6 +109,9 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * (Snapshot.setup is absent until the first), and after the last keeps what's shown. `updates` is counted, as Setup
  * does. setupAct(id) takes the row through busy (progress 0, 50, 100 of 100, 200 ms apart), then done (`latest`
  * becomes its version), or failed with its `failWith`, which the call rejects with; setupCancel puts it back.
+ * AWS (aws spec 3): awsPlan serves the fixture's `awsPlans` (machine id, or 'bedrock'), else the CLI and profile there. A sign-in ('run') shows running
+ * with `awsCode` and a page for `awsSignInMs` (default 800), then every signed-out machine is checked (`checks`, else
+ * connected), Bedrock's `expired` goes, and it's done; signInPage('cancel') fails it with "Cancelled.".
  */
 export class FakeCore {
   readonly api: CoreApi;
@@ -134,7 +137,8 @@ export class FakeCore {
     home: { feed?: FeedEntry[]; closeOnAnswer?: boolean; now?: number; askHeld?: Record<string, SendResult>; askDelayMs?: number } = {},
     cliConflicts: Record<string, string> = {},
     transcripts?: Record<MachineId, TranscriptLines>,
-    setupFixture: FakeSetup[] = []
+    setupFixture: FakeSetup[] = [],
+    aws: { plans?: Record<string, AwsPlan>; code?: string; ms?: number } = {}
   ) {
     this.snap = { ...snap, statusFacts: snap.statusFacts ?? {} };
     const started = Date.now();
@@ -159,6 +163,35 @@ export class FakeCore {
     const authBefore = snap.bedrockAuth; // what clearing the Bedrock key goes back to
     const sent = async (): Promise<SendResult> => sendResult;
     const nothing = async (): Promise<void> => {};
+    /** What checkMachine finds, as Core does: connected closes the machine's ask. */
+    const setMachine = (id: MachineId, state: MachineState): MachineState => {
+      const machines = this.snap.machines.map((m) => (m.id === id ? { ...m, state } : m));
+      const closed = (a: Snapshot['asks'][number]) => state === 'connected' && a.kind === 'machine' && a.machine === id && a.state === 'open';
+      const asks = this.snap.asks.map((a) => (closed(a) ? { ...a, state: 'handled' as const, closedAt: now() } : a));
+      this.snap = { ...this.snap, machines, asks };
+      this.emitter.emit('snapshot', this.snap);
+      return state;
+    };
+    let cancelSignIn: (() => void) | undefined;
+    const awsSignIn = async (profile: string): Promise<void> => {
+      this.patch({ awsSignIn: { profile, state: 'running', ...(aws.code && { code: aws.code }), page: true } });
+      const ok = await new Promise<boolean>((res) => {
+        const t = setTimeout(() => res(true), aws.ms ?? 800);
+        cancelSignIn = () => (clearTimeout(t), res(false));
+      });
+      cancelSignIn = undefined;
+      if (!ok) {
+        this.patch({ awsSignIn: { profile, state: 'failed', error: 'Cancelled.' } });
+        throw new Error('Cancelled.');
+      }
+      const out = this.snap.machines.filter((m) => m.state === 'signed-out');
+      const states = out.map((m) => setMachine(m.id, checks[m.id] ?? 'connected'));
+      const a = this.snap.bedrockAuth, classifier = a?.using === 'profile' && !!a.expired;
+      this.patch({
+        ...(classifier && { bedrockAuth: { using: 'profile' as const, profile: a.profile, fromClaude: a.fromClaude } }),
+        awsSignIn: { profile, state: 'done', reconnected: out.filter((_, i) => states[i] === 'connected').map((m) => m.label), classifier }
+      });
+    };
     const close = (askId: string | undefined, state: 'answered' | 'handled'): void => {
       if (!askId || !home.closeOnAnswer) return;
       this.patch({ asks: this.snap.asks.map((a) => (a.id === askId && a.state === 'open' ? { ...a, state, closedAt: now() } : a)) });
@@ -282,16 +315,22 @@ export class FakeCore {
       installUpdate: nothing,
       ...hooks,
       endReview: nothing,
-      signIn: nothing,
-      checkMachine: async (id) => {
-        const state = checks[id] ?? this.snap.machines.find((m) => m.id === id)?.state ?? 'unreachable';
-        const machines = this.snap.machines.map((m) => (m.id === id ? { ...m, state } : m));
-        const closed = (a: Snapshot['asks'][number]) => state === 'connected' && a.kind === 'machine' && a.machine === id && a.state === 'open';
-        const asks = this.snap.asks.map((a) => (closed(a) ? { ...a, state: 'handled' as const, closedAt: now() } : a));
-        this.snap = { ...this.snap, machines, asks };
-        this.emitter.emit('snapshot', this.snap);
-        return state;
+      signIn: async (id, mode) => {
+        if (mode === 'run') await awsSignIn(this.snap.machines.find((m) => m.id === id)?.awsProfile ?? 'default');
       },
+      bedrockSignIn: async (mode) => {
+        const a = this.snap.bedrockAuth;
+        if (mode === 'run' && a?.using === 'profile') await awsSignIn(a.profile);
+      },
+      signInPage: async (what) => {
+        if (what === 'cancel') cancelSignIn?.();
+      },
+      awsPlan: async (target) => {
+        const own = 'machine' in target ? (this.snap.machines.find((m) => m.id === target.machine)?.awsProfile ?? 'default') : null;
+        const b = this.snap.bedrockAuth, profile = own ?? (b?.using === 'profile' ? b.profile : null);
+        return aws.plans?.['machine' in target ? target.machine : 'bedrock'] ?? { profile, cli: true, exists: true, session: null, covers: [] }; // all set up, unless the fixture says
+      },
+      checkMachine: async (id) => setMachine(id, checks[id] ?? this.snap.machines.find((m) => m.id === id)?.state ?? 'unreachable'),
       focusTerminal: nothing,
       checkModels: async () => {
         const next = setups.shift();
@@ -446,8 +485,11 @@ export class FakeCore {
       askDelayMs?: number;
       cliConflicts?: Record<string, string>;
       search?: { transcripts?: Record<MachineId, TranscriptLines> };
+      awsPlans?: Record<string, AwsPlan>;
+      awsCode?: string;
+      awsSignInMs?: number;
     };
-    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, now, askHeld, askDelayMs, cliConflicts, search, setup, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now, askHeld, askDelayMs }, cliConflicts, search?.transcripts, setup);
+    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, now, askHeld, askDelayMs, cliConflicts, search, setup, awsPlans, awsCode, awsSignInMs, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now, askHeld, askDelayMs }, cliConflicts, search?.transcripts, setup, { plans: awsPlans, code: awsCode, ms: awsSignInMs });
   }
 }

@@ -53,11 +53,11 @@ export async function isManaged(dataDir: string, tool: string, p: string): Promi
   return (await hashOf(p).catch(() => null)) === m.sha256;
 }
 
-const BREW = new Set(['gh', 'tmux', 'herdr', 'ollama']); // their Homebrew formulas have the same names
+const BREW: Record<string, string> = { gh: 'gh', tmux: 'tmux', herdr: 'herdr', ollama: 'ollama', aws: 'awscli' }; // their Homebrew formulas
 
 /** How to update a copy Setup didn't install, for the row's note. */
 export function howTo(tool: string, p: string): string {
-  if (p.startsWith('/opt/homebrew/') && BREW.has(tool)) return `Run \`brew upgrade ${tool}\`.`;
+  if (p.startsWith('/opt/homebrew/') && BREW[tool]) return `Run \`brew upgrade ${BREW[tool]}\`.`;
   if (tool === 'herdr') return 'Run `herdr update`.';
   return 'Update it the way you installed it.';
 }

@@ -1,5 +1,6 @@
 import type { CommandRunner, MachineId, RunResult } from '../../shared/types';
 import { shellLine } from './quote';
+import { signInNeeded } from '../aws/cli';
 import { LocalRunner } from './runner';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -58,11 +59,10 @@ export function sshBaseArgs(o: SshOpts): string[] {
   ];
 }
 
-const SIGNED_OUT = ['ExpiredToken', 'The SSO session associated with this profile has expired', 'Token has expired'];
 const UNREACHABLE = ['TargetNotConnected', 'Connection timed out', 'Operation timed out', 'Could not resolve hostname'];
 
 export function classifySshError(stderr: string, _code: number): 'signed-out' | 'unreachable' | 'other' {
-  if (SIGNED_OUT.some((s) => stderr.includes(s))) return 'signed-out';
+  if (signInNeeded(stderr)) return 'signed-out';
   if (UNREACHABLE.some((s) => stderr.includes(s))) return 'unreachable';
   return 'other';
 }

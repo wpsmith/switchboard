@@ -11,6 +11,8 @@ export interface Verify {
   notarized?: boolean;
   /** Check every nested piece of code (an app). */
   deep?: boolean;
+  /** A pkg: the Developer ID Installer Team ID its signature must carry, notarized too (verifyPkg). */
+  pkgTeamId?: string;
 }
 
 export interface Source {
@@ -21,7 +23,11 @@ export interface Source {
   verify: Verify;
 }
 
-export const BASE = { herdr: 'https://herdr.dev', github: 'https://api.github.com', claude: 'https://downloads.claude.ai', registry: 'https://registry.ollama.ai' };
+export const BASE = {
+  herdr: 'https://herdr.dev', github: 'https://api.github.com', claude: 'https://downloads.claude.ai', registry: 'https://registry.ollama.ai',
+  awsChangelog: 'https://raw.githubusercontent.com', aws: 'https://awscli.amazonaws.com'
+};
+export const AWS_TEAM = '94KV3E626L'; // AMZN Mobile LLC, who sign the AWS CLI's pkg
 
 export interface SourceOptions {
   fetch?: typeof fetch;
@@ -90,6 +96,22 @@ export const ghSource = (o: SourceOptions = {}): Promise<Source> =>
 
 export const ollamaSource = (o: SourceOptions = {}): Promise<Source> =>
   checksummed(o, 'ollama/ollama', 'Ollama', () => ({ zip: 'Ollama-darwin.zip', sums: 'sha256sum.txt', listed: './Ollama-darwin.zip' }), { teamId: '3MU9H2V9Y9', notarized: true, deep: true });
+
+/**
+ * The AWS CLI's latest pkg (aws spec 4.1): the version heading CHANGELOG.rst starts with, and the versioned pkg's size.
+ * AWS publishes no checksum for it, so `sha256` is empty and the pkg's signature is the check.
+ */
+export async function awsSource(o: SourceOptions = {}): Promise<Source> {
+  const head = await (await get(`${base(o).awsChangelog}/aws/aws-cli/v2/CHANGELOG.rst`, o, { range: 'bytes=0-2047' })).text();
+  const version = head.split('\n').map((l) => l.trim()).find((l) => VERSION.test(l));
+  if (!version) throw new Error("The AWS CLI's CHANGELOG names no version.");
+  const url = `${base(o).aws}/AWSCLIV2-${version}.pkg`;
+  const res = await get(url, o, { range: 'bytes=0-0' });
+  await res.body?.cancel();
+  const size = Number(/\/(\d+)$/.exec(res.headers.get('content-range') ?? '')?.[1]);
+  if (!Number.isSafeInteger(size) || size <= 0) throw new Error(`awscli.amazonaws.com gave no size for AWS CLI ${version}.`);
+  return { version, url, size, sha256: '', verify: { pkgTeamId: AWS_TEAM } };
+}
 
 /** The latest Claude Code version; it updates itself, so this is only compared, never downloaded. */
 export async function claudeLatest(o: SourceOptions = {}): Promise<string> {

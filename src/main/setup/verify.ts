@@ -44,3 +44,17 @@ export async function extractZip(runner: CommandRunner, zip: string, dir: string
   const x = await runner.run(['ditto', '-x', '-k', zip, dir], { timeoutMs: UNPACK_MS });
   if (x.code !== 0) throw new Error(`Couldn't unpack the download: ${first(x.stderr, `ditto exited with ${x.code}`)}`);
 }
+
+/**
+ * A pkg (aws spec 4.1): pkgutil finds it notarized and its leaf certificate a Developer ID Installer of `team`, then
+ * spctl's install check accepts it as notarized, of the same team. Output from either stream counts.
+ */
+export async function verifyPkg(runner: CommandRunner, name: string, pkg: string, team: string): Promise<void> {
+  const fail = (out: string, code: number) => new Error(`${name}'s signature didn't check out: ${first(out, `exit ${code}`)}`);
+  const ps = await runner.run(['pkgutil', '--check-signature', pkg], { timeoutMs: CODE_MS });
+  const out = `${ps.stdout}\n${ps.stderr}`, leaf = /^\s*1\. Developer ID Installer: .* \(([A-Z0-9]+)\)\s*$/m.exec(out)?.[1];
+  if (ps.code !== 0 || !out.includes('Notarization: trusted by the Apple notary service') || leaf !== team) throw fail(ps.code === 0 ? `not notarized by Apple, or not signed by Team ID ${team}` : out, ps.code);
+  const sp = await runner.run(['spctl', '-a', '-vv', '-t', 'install', pkg], { timeoutMs: CODE_MS });
+  const said = `${sp.stderr}\n${sp.stdout}`;
+  if (sp.code !== 0 || !said.includes(NOTARIZED) || !said.includes(`(${team})`)) throw fail(said, sp.code);
+}
