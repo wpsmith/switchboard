@@ -1,6 +1,6 @@
 # Notification types, dynamic titles and notification rules (2026-12-03)
 
-Status: built on branch notify-classify with the recommended answers to the three questions below (the user has not answered them in Lavish yet). Mockups: `docs/designs/notification-types-and-rules.html`.
+Status: approved by the user in Lavish on 2026-12-03, with the recommended answers to all three questions below. Built on branch notify-classify. Mockups: `docs/designs/notification-types-and-rules.html`.
 
 The ask: panel titles are often misleading ("api-refactor is blocked on you" when it only asked in passing,
 "api-refactor finished its turn" with "Finished its turn" underneath). Classify each notification with the local
@@ -220,10 +220,10 @@ editor's autocomplete know them; `notify.delivery.info` is a new enum like its n
 - e2e with FakeCore: Settings → Notifications Rules (add a schedule, snooze a type, an agent override, Resume), and
   a snoozed session getting no panel while its ask still lists.
 
-## Questions for the user
+## Decisions (the user's, 2026-12-03)
 
-1. **Finished: panel or badge by default?** Recommended: panel (closes itself after 15 s), since FYI turns go to
+1. **Finished: panel or badge by default?** Panel (closes itself after 15 s), since FYI turns go to
    Informational.
-2. **Blocked during a schedule or snooze: delay, or let through?** Recommended: delay to the end of the window,
+2. **Blocked during a schedule or snooze: delay, or let through?** Delay to the end of the window,
    with "Let blocked through" per schedule.
-3. **"Agent" = session name**, across machines and restarts. Recommended as above; the other choice is project folder.
+3. **"Agent" = session name**, across machines and restarts, not the project folder.
