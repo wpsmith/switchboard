@@ -18,8 +18,8 @@ Apple silicon, or `Switchboard-<version>-x64.dmg` for an Intel Mac.
 1. Go to the Switchboard repository on GitHub and click **Releases**.
 2. On the newest release, open **Assets**.
 3. Click the DMG for your Mac to download it:
-   - Apple silicon: `Switchboard-<version>-arm64.dmg` (for example `Switchboard-0.85.0-arm64.dmg`)
-   - Intel: `Switchboard-<version>-x64.dmg` (for example `Switchboard-0.85.0-x64.dmg`). Intel builds start at 0.85.0.
+   - Apple silicon: `Switchboard-<version>-arm64.dmg`
+   - Intel: `Switchboard-<version>-x64.dmg`. Releases from before Intel builds began don't have one.
 
    You don't need the `.zip` files; those are for the updater. If you pick the Intel one on Apple silicon, it still
    runs (through Rosetta), and its first update moves it to the Apple silicon build.

@@ -114,7 +114,7 @@ EOF
 }
 # Whether version $1's DMG and zip are in dist/. The arm64 pair is the one every copy from 0.1 on updates from.
 built() { [ -f "dist/Switchboard-$1-arm64.dmg" ] && [ -f "dist/Switchboard-$1-arm64.zip" ]; }
-# Whether version $1 has an Intel build: this ship builds one, and one built before is in dist/ (none before 0.85).
+# Whether version $1 has an Intel build: this ship builds one, and one built before is in dist/ (versions from before the Intel build have none).
 building=0
 intel() { [ "$building" = 1 ] || { [ -f "dist/Switchboard-$1-x64.dmg" ] && [ -f "dist/Switchboard-$1-x64.zip" ]; }; }
 # Version $1's release files: the arm64 DMG and zip, then the x64 ones when it has them.
@@ -130,7 +130,7 @@ rebuild_hint() {
   else
     echo "rebuild it from its tag, then run npm run ship -- --release-only $1:
   git worktree add /tmp/switchboard-v$1 v$1 && (cd /tmp/switchboard-v$1 && ln -s '$PWD/node_modules' node_modules && npm run build && npx electron-builder --mac dmg zip --arm64 -c.mac.notarize=false && npx electron-builder --mac dmg zip --x64 '-c.electronDist=$EZIP' -c.mac.notarize=false && cp dist/Switchboard-$1-*.dmg dist/Switchboard-$1-*.zip '$PWD/dist/')
-  (Versions before 0.85 shipped only arm64: leave out the --x64 build for those.)"
+  (Versions from before the Intel build shipped only arm64: leave out the --x64 build for those.)"
   fi
 }
 

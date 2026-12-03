@@ -17,7 +17,7 @@ New to this? [docs/INSTALL.md](docs/INSTALL.md) walks through it step by step, f
 What's coming, such as more coding agents and model providers, is in [ROADMAP.md](ROADMAP.md).
 
 1. Download the DMG for your Mac from the latest release in this repo: `Switchboard-<version>-arm64.dmg` for Apple
-   silicon (M1 or newer), `Switchboard-<version>-x64.dmg` for Intel (from 0.85.0).
+   silicon (M1 or newer), `Switchboard-<version>-x64.dmg` for Intel (releases before Intel builds began have only the arm64 one).
 2. Open the DMG and drag Switchboard onto the Applications link.
 
 ### The first open
