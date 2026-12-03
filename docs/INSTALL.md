@@ -11,7 +11,7 @@ There is no .pkg file. The file you download is the **.dmg**, for example `Switc
 
 ## 1. Download
 
-Anyone can download Switchboard. You don't need a GitHub account or the GitHub command-line tool for this.
+Anyone can download Switchboard. You don't need a GitHub account.
 
 1. Open the newest release: [https://github.com/wpsmith/switchboard/releases/latest](https://github.com/wpsmith/switchboard/releases/latest).
 2. Under **Assets**, click `Switchboard-<version>-arm64.dmg` (for example `Switchboard-0.78.0-arm64.dmg`) to download it.
@@ -62,18 +62,8 @@ Switchboard lives in the menu bar and in its own window. On the first run:
 ## Updates
 
 Switchboard checks for new versions by itself and offers **Restart now**, **Install when I quit** or **Later**.
-Updates install themselves.
-
-Until the next version, the updater still downloads through the GitHub command-line tool, so for automatic updates
-set it up once in Terminal:
-
-```sh
-brew install gh
-gh auth login
-```
-
-Without it, install each new version by downloading the new `.dmg` and repeating steps 1 and 2. You can check by
-hand from the menu bar icon: **Check for updates**.
+Updates install themselves: there's nothing to set up, and no GitHub account is needed. You can check by hand from
+the menu bar icon: **Check for updates**.
 
 ## Uninstall
 
@@ -100,6 +90,7 @@ or `~/bin`: the first one that's on your PATH and that you can write to. You can
   **Claude Code hook** and click **Install the hook**, then start a new Claude Code session.
 - **I can read a session but can't reply.** That session isn't running in tmux or herdr. Start Claude Code inside
   one of them.
-- **Updates fail.** Until the next version, automatic updates need `gh` installed and signed in: run
-  `gh auth status` in Terminal. The sidebar shows a line that says why the last check failed. You can always
-  download the newest `.dmg` instead.
+- **Updates fail.** The sidebar shows a line that says why the last check failed. "Can't reach GitHub" and
+  "GitHub's limit on update checks was reached" clear up by themselves; Switchboard checks again later.
+  "Couldn't download Switchboard X" gives the reason. You can always download the newest `.dmg` and repeat
+  steps 1 and 2.
