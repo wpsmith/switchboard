@@ -281,6 +281,8 @@ test("the panel's app icon sits inside the card, inset, on the app-name line, cl
   await notify(BLOCKED);
   const p = await panelWith('claymore-b8');
   await expect.poll(() => p.locator('.nic').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  // The card slides in (nin); measured mid-slide under load, the icon reads 31.99999 px wide, so wait for it to end.
+  await p.evaluate(() => Promise.all(document.getAnimations().filter((a) => (a as CSSAnimation).animationName === 'nin').map((a) => a.finished)));
   const r = await p.evaluate(() => {
     const box = (sel: string) => { const b = document.querySelector(sel)!.getBoundingClientRect(); return { x: b.x, y: b.y, right: b.right, bottom: b.bottom, w: b.width, h: b.height }; };
     const textBox = (sel: string) => {
