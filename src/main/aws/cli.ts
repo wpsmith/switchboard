@@ -85,6 +85,8 @@ export function ssoLogin(profile: string, o: { spawn?: Spawn; env?: NodeJS.Proce
       else resolve();
     };
     child.on('error', (e: NodeJS.ErrnoException) => done(new Error(e.code === 'ENOENT' ? NO_CLI : e.message)));
+    // Stopped by us: done at exit, not when its pipes close, which a helper process it started could hold open.
+    child.on('exit', () => void (why && done(new Error(why))));
     child.on('close', (code: number | null) => {
       if (why) return done(new Error(why));
       if (code === 0) return done(null);
