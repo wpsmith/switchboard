@@ -355,7 +355,7 @@ export interface SetupRow {
 
 export interface SetupState {
   rows: SetupRow[];
-  /** Rows in state 'update' whose action isn't absent (what the gear dot counts). */
+  /** Rows in state 'update' whose action isn't absent, SETUP_EXTRAS aside (what the gear dot counts). */
   updates: number;
   /** When latest versions were last looked up (ms), or null. */
   checkedAt: number | null;

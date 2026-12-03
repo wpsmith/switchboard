@@ -82,36 +82,20 @@ describe('herdr too old', () => {
 
 describe('ghAuth', () => {
   const STATUS = 'gh auth status --hostname github.com';
-  const API = 'gh api repos/owner/switchboard --silent';
 
-  test('signed in with access: done', async () => {
+  test('signed in: done, from the sign-in alone (updates no longer need gh, so no repo is asked about)', async () => {
     const calls: string[][] = [];
-    expect(await ghAuth(runner({}, calls), 'owner/switchboard')).toEqual({ state: 'done' });
-    expect(calls).toEqual([STATUS.split(' '), API.split(' ')]);
-  });
-
-  test('signed out: missing, with Sign in; the repo isn\'t asked about', async () => {
-    const calls: string[][] = [];
-    expect(await ghAuth(runner({ [STATUS]: { code: 1 } }, calls), 'owner/switchboard')).toEqual({ state: 'missing', action: 'login' });
-    expect(calls).toHaveLength(1);
-  });
-
-  test('signed in without access to the repo: you, with what to do', async () => {
-    expect(await ghAuth(runner({ [API]: { code: 1 } }), 'owner/switchboard')).toEqual({
-      state: 'you',
-      note: "Signed in, but this account can't see the Switchboard repo. Ask the owner to add you."
-    });
-  });
-
-  test('no slug (a dev run): only the sign-in is checked', async () => {
-    const calls: string[][] = [];
-    expect(await ghAuth(runner({}, calls), null)).toEqual({ state: 'done' });
+    expect(await ghAuth(runner({}, calls))).toEqual({ state: 'done' });
     expect(calls).toEqual([STATUS.split(' ')]);
+  });
+
+  test('signed out: missing, with Sign in', async () => {
+    expect(await ghAuth(runner({ [STATUS]: { code: 1 } }))).toEqual({ state: 'missing', action: 'login' });
   });
 
   test('a given gh path runs instead of gh', async () => {
     const calls: string[][] = [];
-    await ghAuth(runner({}, calls), null, '/x/bin/gh');
+    await ghAuth(runner({}, calls), '/x/bin/gh');
     expect(calls[0][0]).toBe('/x/bin/gh');
   });
 });

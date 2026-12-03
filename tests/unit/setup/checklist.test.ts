@@ -50,7 +50,7 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
   fs.mkdirSync(bin);
   const st = {
     versions: {} as Record<string, string>,
-    auth: { status: 0, api: 0 },
+    auth: { status: 0 },
     ollama: { up: true, installed: true, version: '0.40.19', tags: [{ name: 'qwen3:latest', digest: QWEN }] },
     remote: {} as Record<string, () => Response>,
     settings: { setup: { checkUpdates: true, autoUpdateClaude: false }, terminal: { app: 'terminal' as const }, classifier: { model: 'qwen3' as string | undefined } },
@@ -85,7 +85,6 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
       if (!cmd.startsWith(tmp)) return ok(); // osascript, open
       if (path.basename(cmd) === 'aws' && sub === 'configure') return st.awsProfiles ? ok(st.awsProfiles.join('\n')) : { code: 255, stdout: '', stderr: 'boom' };
       if (sub === 'auth') return { code: st.auth.status, stdout: '', stderr: '' };
-      if (sub === 'api') return { code: st.auth.api, stdout: '', stderr: '' };
       const out = st.versions[path.basename(cmd)];
       return out ? ok(out) : { code: 1, stdout: '', stderr: 'no' };
     },
@@ -130,7 +129,7 @@ function world(o: { binDirs?: (tmp: string) => string[]; bundle?: string | null;
     });
   const env: NodeJS.ProcessEnv = { PATH: bin };
   const setup = new Setup({
-    runner, dataDir, cacheDir: path.join(tmp, 'cache'), binDirs: o.binDirs?.(tmp) ?? [bin], home: tmp, shell: o.shell ?? '/bin/zsh', slug: 'owner/switchboard',
+    runner, dataDir, cacheDir: path.join(tmp, 'cache'), binDirs: o.binDirs?.(tmp) ?? [bin], home: tmp, shell: o.shell ?? '/bin/zsh',
     macos: o.macos ?? 15, env, settings: () => st.settings,
     memory: () => 16 * 2 ** 30,
     models: { onChange: (cb) => models.onChange(cb), view: () => models.view(), pull: (m) => models.pullModel(m), cancel: () => models.cancel(), open: (w) => models.open(w) },
@@ -201,9 +200,9 @@ describe('rows', () => {
     expect(w.row('ollama')).toMatchObject({ state: 'done', version: '0.40.19' });
     expect(w.row('model')).toMatchObject({ state: 'done', version: 'qwen3' });
     expect(w.row('cli')).toMatchObject({ state: 'done', path: path.join(w.bin, 'switchboard') });
-    // gh's checks run the copy found; ghAuth also checks the updater's repo.
+    // gh's checks run the copy found; updates don't need gh, so no repo is asked about.
     expect(w.calls).toContainEqual([path.join(w.bin, 'gh'), 'auth', 'status', '--hostname', 'github.com']);
-    expect(w.calls).toContainEqual([path.join(w.bin, 'gh'), 'api', 'repos/owner/switchboard', '--silent']);
+    expect(w.calls.some((c) => c[1] === 'api')).toBe(false);
   });
 
   test('missing: Install where Setup installs, Re-check for Claude Code, Sign in, and the chain of blocked rows', async () => {
@@ -218,9 +217,6 @@ describe('rows', () => {
     w.put('gh', 'gh version 2.106.0');
     await w.setup.check();
     expect(w.row('ghAuth')).toEqual({ id: 'ghAuth', state: 'missing', action: 'login' });
-    w.st.auth = { status: 0, api: 1 };
-    await w.setup.check();
-    expect(w.row('ghAuth')).toMatchObject({ state: 'you', note: expect.stringContaining("can't see the Switchboard repo") });
   });
 
   test('Ollama installed but not running: Open Ollama; running without the model: Download, of the recommended one when none is set', async () => {
@@ -370,7 +366,8 @@ describe('updates', () => {
     expect(w.row('claude')).toMatchObject({ state: 'update', action: 'terminal', version: '2.1.0', latest: '2.1.334', note: 'Runs `claude update` in a Terminal window.' });
     expect(w.row('ollama')).toMatchObject({ state: 'update', action: 'open', latest: '0.40.19', note: 'Ollama updates itself: choose Restart to Update in its menu bar icon.' });
     expect(w.row('model')).toMatchObject({ state: 'update', action: 'update', version: 'qwen3', note: "Ollama's registry has a newer qwen3.", details: [['Yours', '0'.repeat(64)], ['Latest', QWEN]] });
-    expect(w.setup.view()?.updates).toBe(4); // gh, claude, ollama, model: herdr and tmux have no button
+    // claude, ollama, model: herdr and tmux have no button, and gh is optional, so its update doesn't light the gear.
+    expect(w.setup.view()?.updates).toBe(3);
   });
 
   test('before the click, a download says what it is, how it is checked and where it goes; the exact file once looked up', async () => {

@@ -11,7 +11,7 @@ const FIRST: FakeSetup = { checkedAt: null, rows: [{ id: 'claude', state: 'check
 const SECOND: FakeSetup = {
   checkedAt: 1,
   rows: [
-    { id: 'gh', state: 'update', action: 'update', version: '2.96.0', latest: '2.106.0' },
+    { id: 'aws', state: 'update', action: 'update', version: '2.96.0', latest: '2.106.0' },
     { id: 'tmux', state: 'missing', action: 'install', failWith: "The download's SHA-256 doesn't match. Nothing was installed." },
     { id: 'herdr', state: 'update', note: 'Run `herdr update`.' }
   ]
@@ -35,12 +35,12 @@ test('Update: busy 0, 50, 100, then done at the new version; failWith: failed, a
   await f.api.setupCheck();
   const seen: SetupRow[] = [];
   f.api.onSnapshot((s: Snapshot) => {
-    const r = s.setup?.rows.find((x) => x.id === 'gh');
+    const r = s.setup?.rows.find((x) => x.id === 'aws');
     if (r) seen.push(r);
   });
-  await f.api.setupAct('gh');
+  await f.api.setupAct('aws');
   expect(seen.map((r) => r.progress?.done ?? r.state)).toEqual([0, 50, 100, 'done']);
-  expect(seen.at(-1)).toEqual({ id: 'gh', state: 'done', version: '2.106.0' });
+  expect(seen.at(-1)).toEqual({ id: 'aws', state: 'done', version: '2.106.0' });
   expect((await f.api.getSnapshot()).setup?.updates).toBe(0);
   await expect(f.api.setupAct('tmux')).rejects.toThrow("The download's SHA-256 doesn't match. Nothing was installed.");
   expect((await f.api.getSnapshot()).setup?.rows.find((r) => r.id === 'tmux')).toEqual({ id: 'tmux', state: 'failed', action: 'install', error: "The download's SHA-256 doesn't match. Nothing was installed." });
@@ -49,8 +49,8 @@ test('Update: busy 0, 50, 100, then done at the new version; failWith: failed, a
 test('cancel puts the row back', async () => {
   const f = fake([SECOND]);
   await f.api.setupCheck();
-  const act = f.api.setupAct('gh');
-  await f.api.setupCancel('gh');
+  const act = f.api.setupAct('aws');
+  await f.api.setupCancel('aws');
   await act;
   expect((await f.api.getSnapshot()).setup?.rows[0]).toEqual(SECOND.rows[0]);
 });

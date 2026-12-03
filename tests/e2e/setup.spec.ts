@@ -21,6 +21,7 @@ const ROWS: Row[] = [
   { id: 'ghAuth', state: 'missing', action: 'login' },
   { id: 'ollama', state: 'missing', action: 'install', failWith: BAD_SHA },
   { id: 'model', state: 'blocked', note: 'Needs Ollama running' },
+  { id: 'aws', state: 'update', version: '2.31.0', latest: '2.32.0', path: '/usr/local/bin/aws', managed: true, action: 'update' },
   { id: 'cli', state: 'done', path: '/Users/someone/.local/bin/switchboard' }
 ];
 
@@ -76,11 +77,14 @@ test('first run opens Setup in the main pane with Not now; every row says its st
   await expect.poll(async () => (await calls(f!, 'setupCheck')).length).toBeGreaterThan(0); // it checks on opening
 
   // The summary: ready of the rows, the updates, and the Required rows left, with a labelled progress bar.
-  await expect(screen(w).locator('.sum')).toContainText('1 of 9 ready');
-  await expect(screen(w).locator('.sum')).toContainText('1 update'); // gh: herdr's copy isn't Setup's, so no button
+  // gh and its sign-in are optional extras: not among the eight, and gh's update isn't counted.
+  await expect(screen(w).locator('.sum')).toContainText('1 of 8 ready');
+  await expect(screen(w).locator('.sum')).toContainText('1 update'); // the AWS CLI: herdr's copy isn't Setup's, so no button
   await expect(screen(w).locator('.sum')).toContainText('Required: 2 left');
-  await expect(screen(w).getByRole('progressbar', { name: 'Setup: 1 of 9 ready' })).toHaveAttribute('value', '1');
-  await expect(screen(w).locator('.sg h4')).toHaveText(['Required', 'Reply from Switchboard · one is enough', 'Updates', 'Asking questions · optional', 'Terminal · optional']);
+  await expect(screen(w).getByRole('progressbar', { name: 'Setup: 1 of 8 ready' })).toHaveAttribute('value', '1');
+  await expect(screen(w).locator('.sg h4')).toHaveText(['Required', 'Reply from Switchboard · one is enough', 'Asking questions · optional', 'AWS · for remote machines and Bedrock, optional', 'Terminal · optional', 'GitHub · optional']);
+  await expect(row(w, 'gh').locator('.why')).toHaveText("The GitHub CLI, if you use it. Switchboard doesn't need it.");
+  await expect(row(w, 'ghAuth').locator('.why')).toHaveText('Signs gh in to GitHub, if you use gh.');
 
   await expect(mark(w, 'claude')).toHaveAttribute('aria-label', 'Missing');
   await expect(mark(w, 'cli')).toHaveAttribute('aria-label', 'Ready');
@@ -120,7 +124,7 @@ test('Install shows its progress and steps, then the row is done; redraws keep f
     'Ready'
   ]);
   await expect(row(w, 'tmux').getByRole('progressbar')).toHaveCount(0);
-  await expect(screen(w).locator('.sum')).toContainText('2 of 9 ready');
+  await expect(screen(w).locator('.sum')).toContainText('2 of 8 ready');
   expect(await calls(f, 'setupAct')).toContainEqual({ method: 'setupAct', args: ['tmux'] });
 });
 
@@ -136,19 +140,24 @@ test('a failed install shows why as an alert, and Try again tries again', async 
   await expect(mark(w, 'ollama')).toHaveAttribute('aria-label', 'Failed');
 });
 
-test('Update: the gear has a dot and says how many; it goes once the update is done', async () => {
+test("Update: the gear has a dot and says how many, leaving out gh's; it goes once the update is done", async () => {
   f = await launchFake(fixture());
   const w = f.window;
   const gear = w.locator('.bar .gear');
   await expect(gear).toHaveAttribute('data-updates', '');
-  await expect(gear).toHaveAttribute('aria-label', 'Settings, 1 update available');
+  await expect(gear).toHaveAttribute('aria-label', 'Settings, 1 update available'); // the AWS CLI's, not gh's
+  await expect(row(w, 'aws')).toContainText('2.31.0 → 2.32.0');
+  await row(w, 'aws').getByRole('button', { name: 'Update, AWS CLI' }).click();
+  await expect(mark(w, 'aws')).toHaveAttribute('aria-label', 'Ready');
+  await expect(gear).not.toHaveAttribute('data-updates');
+  await expect(gear).toHaveAttribute('aria-label', 'Settings');
+  // gh's update still has its row and its button; it just doesn't light the gear.
+  await expect(mark(w, 'gh')).toHaveAttribute('aria-label', 'Update available');
   await expect(row(w, 'gh')).toContainText('2.96.0 → 2.106.0');
   await expect(row(w, 'gh')).toContainText('Installed by Switchboard');
   await row(w, 'gh').getByRole('button', { name: 'Update, GitHub CLI (gh)' }).click();
   await expect(mark(w, 'gh')).toHaveAttribute('aria-label', 'Ready');
   await expect(row(w, 'gh')).toContainText('2.106.0, from Switchboard');
-  await expect(gear).not.toHaveAttribute('data-updates');
-  await expect(gear).toHaveAttribute('aria-label', 'Settings');
 });
 
 test('Settings lists Setup first, with the dot, Check again and no Not now', async () => {
@@ -201,7 +210,7 @@ test('the path row comes first when PATH has no command folder', async () => {
   await expect(row(w, 'path')).toContainText('# added by Switchboard');
   await expect(row(w, 'path').getByRole('button', { name: /^Add ~\/\.local\/bin/ })).toBeVisible();
   await expect(row(w, 'gh')).toContainText('Needs the command folder first');
-  await expect(screen(w).locator('.sum')).toContainText('of 9 ready'); // the path row isn't one of the nine
+  await expect(screen(w).locator('.sum')).toContainText('of 8 ready'); // the path row isn't one of the eight
 });
 
 test('Not now sets setupOffered and goes on to the inbox; the Ollama card waits until then', async () => {

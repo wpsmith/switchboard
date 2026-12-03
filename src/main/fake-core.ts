@@ -18,7 +18,7 @@ import { openDb } from './store/db';
 import { Search } from './search';
 import { TranscriptSearch } from './search/transcripts';
 import { INSTALLED } from './cli/install';
-import { DEFAULT_SETTINGS } from '../shared/defaults';
+import { DEFAULT_SETTINGS, setupUpdates } from '../shared/defaults';
 import { ImageStore } from './transcript/images';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -155,7 +155,7 @@ export class FakeCore {
     const showSetup = (s: FakeSetup): void => {
       setupNow = s;
       const rows = s.rows.map(({ failWith: _, ...r }) => r);
-      this.patch({ setup: { ...s, rows, updates: rows.filter((r) => r.state === 'update' && r.action).length } });
+      this.patch({ setup: { ...s, rows, updates: setupUpdates(rows) } });
     };
     const putRow = (row: FakeSetup['rows'][number]): void => {
       if (setupNow) showSetup({ ...setupNow, rows: setupNow.rows.map((r) => (r.id === row.id ? row : r)) });

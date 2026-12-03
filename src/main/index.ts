@@ -355,7 +355,6 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
     return { api: f.api, started: Promise.resolve(), setup: true };
   }
   updater = startUpdater();
-  const slug = updater ? repoSlug(packageJson().repository) : null; // the repo ghAuth checks gh can see
   const repo = new Repo(openDb(paths.dbPath));
   // A change to settings.json on disk applies at once (spec 5.4); core exists by the time the watcher fires.
   const settings = new SettingsStore(paths.settingsFile, BUILTIN_SETTINGS, () => core.settingsChanged());
@@ -389,7 +388,7 @@ async function startCore(): Promise<{ api: CoreApi; started: Promise<void>; afte
   // Setup (setup spec 3.8). Not in a test run: its checks would read this Mac's real gh sign-in, and its rows install here.
   const setup = paths.test ? undefined : new Setup({
     runner: new LocalRunner(), dataDir: paths.dataDir, cacheDir: paths.cacheDir, binDirs: paths.cliBinDirs, home: app.getPath('home'), shell: paths.shell,
-    slug, macos: Number(process.getSystemVersion().split('.')[0]), settings: () => settings.get(), models, hook: settingsHooks,
+    macos: Number(process.getSystemVersion().split('.')[0]), settings: () => settings.get(), models, hook: settingsHooks,
     // aws spec 4: the profiles each enabled machine and Bedrock sign in with, names only.
     awsProfiles: () => {
       const s = core.snapshot(), b = s.bedrockAuth;
