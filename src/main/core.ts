@@ -256,6 +256,7 @@ export class Core {
   private viewing: string | null = null;
   private running = false;
   private dirty = false;
+  private sent = ''; // the last Snapshot pushed, as JSON: an unchanged one isn't pushed again
   private importing: Snapshot['importing'];
   private modelCheck: Promise<void> = Promise.resolve();
   /** The AWS sign-in running (aws spec 3.3), its page (never in a Snapshot), and the last one's state. */
@@ -1767,7 +1768,12 @@ export class Core {
     this.dirty = true;
     setImmediate(() => {
       this.dirty = false;
-      if (this.emitter.listenerCount('snapshot') > 0) this.emitter.emit('snapshot', this.snapshot());
+      if (this.emitter.listenerCount('snapshot') === 0) return;
+      // The polls ask for one every round, changed or not; the window redraws for each, so only a change goes out.
+      const s = this.snapshot(), json = JSON.stringify(s);
+      if (json === this.sent) return;
+      this.sent = json;
+      this.emitter.emit('snapshot', s);
     });
   }
 

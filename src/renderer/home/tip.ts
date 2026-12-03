@@ -53,6 +53,24 @@ export function syncTip(root: ParentNode, id: string | null): void {
   else hide();
 }
 
+const drawn = new WeakMap<HTMLElement, { html: string; first: ChildNode | null }>();
+
+/**
+ * redraw, unless `html` is what it last wrote into `root` and nothing has replaced it since. The sidebar redraws for
+ * every Snapshot and feed fetch; rewriting the same HTML parsed, styled and laid out the whole list each time.
+ */
+export function redrawChanged(root: HTMLElement, html: string): void {
+  const d = drawn.get(root);
+  if (d && d.html === html && d.first === root.firstChild && d.first) return;
+  redraw(root, html);
+  drawn.set(root, { html, first: root.firstChild });
+}
+
+/** Something changed the DOM under `root` in place (a row being dragged): the next redrawChanged writes it again. */
+export function stale(root: Element | null | undefined): void {
+  if (root) drawn.delete(root as HTMLElement);
+}
+
 /**
  * Writes `html` into `root`. Focus on a button with a tooltip id (or inside an element with one) comes back on its
  * replacement, and the shown tooltip follows its element (Home's paint and the sidebar, which redraw on every Snapshot).

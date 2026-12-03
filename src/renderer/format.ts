@@ -10,8 +10,9 @@ export const plural = (n: number, word: string): string => `${n} ${word}${n === 
 export const agoShort = (m: number): string => (m >= 60 && m < 1440 ? `${Math.floor(m / 60)}h` : ago(m));
 
 /** The clock time of an epoch-ms timestamp, 24-hour, as in receipts ("09:18"). */
-export const hhmm = (ts: number): string =>
-  new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// One formatter: toLocaleTimeString builds a new one per call, which was the costliest thing in a feed redraw.
+const HHMM = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+export const hhmm = (ts: number): string => HHMM.format(ts);
 
 /** Minutes from `ts` (epoch ms) to now. */
 export const minsSince = (ts: number): number => (Date.now() - ts) / 60_000;

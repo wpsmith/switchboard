@@ -5,6 +5,7 @@ import { esc } from '../format';
 import { currentView, navigate, refresh, snapshot } from '../router';
 import { syncView } from './review';
 import { execute } from '../commands';
+import { stale } from '../home/tip';
 
 const SLIDE = 56; // px the row slides to show the trash button
 const REVEAL = 40; // px of horizontal movement that reveals (or, swiping back, hides) it
@@ -129,6 +130,7 @@ function slide(off: number): void {
   const el = document.querySelector<HTMLElement>(`.side [data-swipe="${CSS.escape(drag.id)}"]`);
   el?.classList.add('drag');
   el?.style.setProperty('--off', `${-drag.off}px`);
+  stale(el?.closest('#side-list')); // settle's redraw must put the row back, even with nothing else changed
 }
 
 /** Ends a drag or swipe: slid past REVEAL px shows the trash button, otherwise the row slides back. */

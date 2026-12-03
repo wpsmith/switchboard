@@ -13,7 +13,7 @@ import { execute } from '../commands';
 import { cliNoteHtml } from './all-settings';
 import { sideResults } from '../search/sidebar-field';
 import { askedMark, askIcon } from './status';
-import { redraw } from '../home/tip';
+import { redrawChanged } from '../home/tip';
 
 let setupDismissed: string | null = null; // the same for Claude Code's automatic update note (setup spec 3.8)
 let cliDismissed: string | null = null; // the install note's text the user dismissed: hidden until a new note comes
@@ -260,7 +260,7 @@ export function renderSidebar(root: HTMLElement): void {
   if (snap.classifierStatus === 'rules-only') h += `<button class="none rules" data-asks="1">Model settings: rules only</button>`;
   // Ruling 33: the window opens while the first-launch import runs.
   if (snap.importing) h += `<div class="none importing">Importing history… ${Number(snap.importing.done)} of ${Number(snap.importing.total)} files</div>`;
-  redraw(root, h + undoNote()); // keyboard focus and the tooltip stay on the row icon across a Snapshot
+  redrawChanged(root, h + undoNote()); // the same HTML isn't written again; keyboard focus and the tooltip stay on the row icon across a Snapshot
   paintSideToggle(snap, asks);
   drawSetupCard(snap); // spec 6.4.1: the local model setup card, over the main pane
 }

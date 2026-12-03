@@ -1111,6 +1111,21 @@ describe('Core', () => {
     });
   });
 
+  // The machine, review and screen polls ask for a Snapshot each round. One that changed nothing sent the window
+  // the same Snapshot every few seconds, and each redrew the whole sidebar and home feed: the renderer sat at 100% CPU.
+  test('a Snapshot goes out only when something in it changed', async () => {
+    const snaps: Snapshot[] = [];
+    w.core.api.onSnapshot((s) => snaps.push(s));
+    await new Promise((r) => setTimeout(r, 300)); // anything the start left pending goes out
+    snaps.length = 0;
+    await new Promise((r) => setTimeout(r, 400)); // 16 poll rounds (pollMs 25), nothing changing
+    expect(snaps).toEqual([]);
+    await w.core.api.setMuted(SID, true);
+    await until(() => snaps.length);
+    expect(snaps).toHaveLength(1);
+    expect(snaps[0]!.sessions.find((s) => s.id === SID)?.muted).toBe(true);
+  });
+
   describe('bounded snapshot', () => {
     test('snapshot includes open asks and asks closed in last 24h, omits older closed asks', async () => {
       const t0 = Date.now();

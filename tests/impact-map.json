@@ -42,7 +42,11 @@
       "files": ["src/renderer/home/**", "src/renderer/views/home.ts"],
       "e2e": ["tests/e2e/home-*.spec.ts"], "accept": ["tests/acceptance/home-feed.accept.spec.ts"]
     },
-    { "files": ["tests/e2e/home-fixture.ts"], "e2e": ["tests/e2e/home-*.spec.ts", "tests/e2e/sidebar-collapse.spec.ts"] },
+    { "files": ["tests/e2e/home-fixture.ts"], "e2e": ["tests/e2e/home-*.spec.ts", "tests/e2e/sidebar-collapse.spec.ts", "tests/e2e/idle-redraw.spec.ts"] },
+    {
+      "files": ["src/renderer/views/sidebar.ts", "src/renderer/views/home.ts", "src/renderer/home/**", "src/renderer/views/trash.ts", "src/renderer/router.ts", "src/renderer/main.ts"],
+      "e2e": ["tests/e2e/idle-redraw.spec.ts"]
+    },
     { "files": ["tests/e2e/claude-fixture.ts"], "e2e": ["tests/e2e/claude-*.spec.ts"] },
     {
       "files": ["src/renderer/views/sidebar.ts"],

@@ -44,8 +44,8 @@ export const promptToSend = (setting: string | undefined): string => {
   return trimmed === '' ? DEFAULT_STATUS_PROMPT : trimmed;
 };
 
-export const hhmm = (ts: number): string =>
-  new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const HHMM = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); // one, not one per call
+export const hhmm = (ts: number): string => HHMM.format(ts);
 
 /** The tooltip's short form (spec 5.1): "1 min ago". */
 const agoShort = (m: number): string => (m < 1 ? 'just now' : Math.floor(m) + ' min ago');

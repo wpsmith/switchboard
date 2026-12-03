@@ -40,12 +40,16 @@ export function paint(root: HTMLElement, html: string): void {
   if (feed) feed.scrollTop = top;
 }
 
+let fetchedJson = '';
 /** Fetches today's and yesterday's feed, then redraws. A fetch for an older bound is dropped. */
 export function fetchFeed(): void {
   const since = dayStarts(Date.now()).yesterday;
   home.fetchedSince = since;
   window.inbox.getFeed(since).then((entries) => {
     if (since !== home.fetchedSince) return;
+    const json = JSON.stringify(entries);
+    if (json === fetchedJson) return; // the same feed: nothing to redraw
+    fetchedJson = json;
     home.entries = entries;
     refresh();
   }, console.error);
