@@ -2,6 +2,17 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.86.0] - 2026-12-02
+
+### Added
+
+- **asks:** Warm a local model ahead of the first ask, and keep it loaded for classifier.keepAlive
+
+### Fixed
+
+- **test-impact:** Route insights-ollama.int.test.ts to the int-model step, as vitest.int.config.ts does
+- **asks:** The warm-up's type, and the shipped settings schema with classifier.keepAlive
+
 ## [0.85.0] - 2026-12-02
 
 ### Added
