@@ -241,7 +241,9 @@ describe('movePreferences', () => {
       status: { prompt: 'Status, briefly?', reuseWithinMin: 10 },
       send: { autoResend: 3 },
       appearance: { palette: 'paper', mode: 'dark', markFollowsAccent: false, customPalettes: [{ id: 'custom:test', name: 'Test', basedOn: 'slate', light: {}, dark: {}, overrides: { light: [], dark: [] } }] },
+      setup: { checkUpdates: false, autoUpdateClaude: false },
       hooksOffered: true,
+      setupOffered: true,
       imported: true,
       homeSeenAt: 7_000
     };
@@ -260,10 +262,10 @@ describe('movePreferences', () => {
     movePreferences(repo, s, path.join(dir, 'settings-before-files.json'));
 
     const { setupDismissed, ...prefs } = changed.classifier;
-    const { hooksOffered, imported, homeSeenAt, ...rest } = changed;
+    const { hooksOffered, setupOffered, imported, homeSeenAt, ...rest } = changed;
     expect(s.get()).toEqual({ ...rest, classifier: prefs });
     expect(s.problems()).toEqual([]);
-    expect(repo.settings()).toEqual({ hooksOffered, imported, homeSeenAt, classifier: { setupDismissed }, preferencesMoved: true });
+    expect(repo.settings()).toEqual({ hooksOffered, setupOffered, imported, homeSeenAt, classifier: { setupDismissed }, preferencesMoved: true });
     // And a fresh start reads them all back from the file.
     expect(store().get()).toEqual({ ...rest, classifier: prefs });
   });

@@ -38,7 +38,8 @@ registerView('hook', (root) => {
 
 function install(): string {
   const { plan, backupPath, removed, confirmRemove, busy } = state;
-  if (backupPath) return `<div><h4>Switchboard's hook</h4><div class="line" role="status">Installed. Your old settings are saved at <span class="mono">${esc(backupPath)}</span>.</div></div>`;
+  // '' : there was no settings.json to back up, so it was created
+  if (backupPath !== undefined) return `<div><h4>Switchboard's hook</h4><div class="line" role="status">Installed.${backupPath ? ` Your old settings are saved at <span class="mono">${esc(backupPath)}</span>.` : ''}</div></div>`;
   const head = `<h4>Switchboard's hook</h4>${removed ? `<div class="line" role="status">Removed. Your old settings are saved at <span class="mono">${esc(removed)}</span>.</div>` : ''}`;
   if (!plan) return `<div>${head}<div class="line">Reading settings.json…</div></div>`;
   const file = `<span class="mono">${esc(plan.settingsPath)}</span>`;

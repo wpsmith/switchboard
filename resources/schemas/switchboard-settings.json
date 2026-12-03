@@ -425,6 +425,16 @@
           }
         }
       }
+    },
+    "setup.checkUpdates": {
+      "type": "boolean",
+      "description": "Look for newer versions of tmux, herdr, gh, Ollama, its model and Claude Code. Only Claude Code updates on its own (setup.autoUpdateClaude).",
+      "default": true
+    },
+    "setup.autoUpdateClaude": {
+      "type": "boolean",
+      "description": "Run Claude Code's own `claude update` in the background when a newer Claude Code is out. Needs setup.checkUpdates.",
+      "default": true
     }
   },
   "additionalProperties": true

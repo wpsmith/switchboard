@@ -185,16 +185,24 @@ function generateDiff(before: string[], after: string[]): string {
   return lines.join('\n');
 }
 
+/** settings.json's text, or null when it isn't there: a new Mac, before Claude Code has written it. */
+export const readSettings = (p: string): Promise<string | null> =>
+  readFile(p, 'utf-8').catch((e: NodeJS.ErrnoException) => {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  });
+
 /** Applies the plan through writeSettingsFile: a 0600 backup in the data folder first, then an atomic write (spec 5.5). */
 export async function applyHookEdit(settingsPath: string, hookCmd: string, o: { backupsDir: string; now: Date }): Promise<ApplyResult> {
-  const original = await readFile(settingsPath, 'utf-8');
-  const { after } = planHookEdit(original, hookCmd);
-  const r = await writeSettingsFile({ path: settingsPath, kind: 'claude-user', readOnly: false, format: 'json' }, after, hashText(original), {
+  const original = await readSettings(settingsPath);
+  const { after } = planHookEdit(original ?? '{}', hookCmd);
+  // A null base hash: writeSettingsFile creates the file (and ~/.claude), and calls it a conflict if one appeared meanwhile.
+  const r = await writeSettingsFile({ path: settingsPath, kind: 'claude-user', readOnly: false, format: 'json' }, after, original === null ? null : hashText(original), {
     saveAnyway: true,
     backupsDir: o.backupsDir,
     rulePattern: null,
     now: () => o.now
   });
   if (!r.ok) throw new Error(r.message);
-  return { backupPath: r.backup ?? '' }; // never null: the file was just read, and a missing one is a conflict
+  return { backupPath: r.backup ?? '' }; // '' only for a file just created: there was nothing to back up
 }

@@ -1,0 +1,9 @@
+{
+  "tmux": {
+    "version": "3.8",
+    "url": "https://github.com/tmux/tmux-builds/releases/download/v3.8/tmux-3.8-macos-arm64.tar.gz",
+    "sha256": "ec926bbf28ddf55d0dc7c9791d43e03e251ddab392d763f7fbb38d4b8408d051",
+    "size": 725788,
+    "minMacos": 15
+  }
+}

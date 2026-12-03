@@ -8,14 +8,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { Core, type NotifyRequest } from '../../src/main/core';
+import { Core, type CoreDeps, type NotifyRequest } from '../../src/main/core';
 import { Repo } from '../../src/main/store/repo';
 import { openDb } from '../../src/main/store/db';
 import { AskDetector } from '../../src/main/asks/detector';
 import { Sender } from '../../src/main/send/sender';
 import { decide } from '../../src/main/notify/policy';
 import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
-import type { ClassifyFn, CommandRunner, Delivery, RunResult, Session } from '../../src/shared/types';
+import type { ClassifyFn, CommandRunner, Delivery, RunResult, Session, SetupId, SetupState, Snapshot } from '../../src/shared/types';
 import { tempSettings } from '../helpers/settings';
 import { Secrets } from '../../src/main/config/secrets';
 import type { AutoPick } from '../../src/main/asks/auto-provider';
@@ -107,7 +107,7 @@ interface World {
 let w: World;
 let tmp: string;
 
-function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb>; screenMs?: number; auto?: AutoPick } = {}): World {
+function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb>; screenMs?: number; auto?: AutoPick; setup?: CoreDeps['setup'] } = {}): World {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-'));
   const projectsDir = path.join(tmp, 'projects');
   const transcriptOf = (sid: string) => path.join(projectsDir, '-private-tmp-pa-fx', `${sid}.jsonl`);
@@ -177,6 +177,7 @@ function makeWorld(opts: { modelOff?: boolean; db?: ReturnType<typeof openDb>; s
     appInstalled: (app) => (app === 'iterm' ? iterm.installed : !!iterm.ghostty),
     // MOCK: base64 stands in for safeStorage (the Keychain), which only runs inside Electron.
     ...(opts.auto && { classifierAuto: () => opts.auto }),
+    ...(opts.setup && { setup: opts.setup }),
     secrets: new Secrets(path.join(tmp, 'secrets.json'), { available: () => true, encrypt: (v) => Buffer.from(Buffer.from(v).toString('base64')), decrypt: (b) => Buffer.from(b.toString(), 'base64').toString() })
   });
   const notes: NotifyRequest[] = [];
@@ -1660,5 +1661,64 @@ describe('auto-resend of held messages (send.autoResend)', () => {
     expect(r).toMatchObject({ ok: false, held: 'read-only' });
     expect(r).not.toHaveProperty('resend');
     expect(resends()).toEqual([]);
+  });
+});
+
+describe('Core: setup (setup spec 3.9)', () => {
+  // MOCK: Setup itself is covered by tests/unit/setup/checklist.test.ts; here a fake one records what Core asks of it.
+  function fakeSetup() {
+    let state: SetupState | undefined;
+    const listeners: (() => void)[] = [], calls: unknown[][] = [];
+    return {
+      calls,
+      onChange: (cb: () => void) => void listeners.push(cb),
+      view: () => state,
+      check: async (o?: { latest?: boolean }) => void calls.push(['check', o]),
+      act: async (id: SetupId) => {
+        calls.push(['act', id]);
+        if (id === 'gh') throw new Error('The download\'s SHA-256 doesn\'t match. Nothing was installed.');
+      },
+      cancel: async (id: SetupId) => void calls.push(['cancel', id]),
+      put(s: SetupState) {
+        state = s;
+        for (const cb of listeners) cb();
+      }
+    };
+  }
+  const STATE: SetupState = { rows: [{ id: 'claude', state: 'done', version: '2.1.334' }, { id: 'hook', state: 'missing', action: 'install' }, { id: 'gh', state: 'update', action: 'update' }], updates: 1, checkedAt: 5 };
+
+  test('the snapshot has setup once checked, a change pushes one, and the window\'s calls go to Setup', async () => {
+    await w.core.stop();
+    const setup = fakeSetup();
+    w = makeWorld({ setup });
+    expect(w.core.snapshot()).not.toHaveProperty('setup');
+    const snaps: Snapshot[] = [];
+    w.core.api.onSnapshot((s) => snaps.push(s));
+    setup.put(STATE);
+    await until(() => snaps.length);
+    expect(snaps.at(-1)?.setup).toEqual(STATE);
+    await w.core.api.setupCheck(true);
+    await w.core.api.setupCheck();
+    await w.core.api.setupAct('hook');
+    await w.core.api.setupCancel('hook');
+    await expect(w.core.api.setupAct('gh')).rejects.toThrow("The download's SHA-256 doesn't match. Nothing was installed.");
+    expect(setup.calls).toEqual([['check', { latest: true }], ['check', { latest: false }], ['act', 'hook'], ['cancel', 'hook'], ['act', 'gh']]);
+  });
+
+  test('every Required row done: setupOffered is set, so first run stops opening Setup', async () => {
+    await w.core.stop();
+    const setup = fakeSetup();
+    w = makeWorld({ setup });
+    setup.put(STATE);
+    expect(w.repo.settings().setupOffered).toBeUndefined();
+    setup.put({ ...STATE, rows: STATE.rows.map((r) => (r.id === 'hook' ? { id: 'hook', state: 'done' } : r)) });
+    expect(w.repo.settings().setupOffered).toBe(true);
+    expect(w.core.snapshot().settings.setupOffered).toBe(true);
+  });
+
+  test('without Setup: no setup in the snapshot, and its calls do nothing', async () => {
+    expect(w.core.snapshot()).not.toHaveProperty('setup');
+    await w.core.api.setupCheck(true);
+    await w.core.api.setupAct('hook');
   });
 });

@@ -15,6 +15,7 @@ import { sideResults } from '../search/sidebar-field';
 import { askedMark, askIcon } from './status';
 import { redraw } from '../home/tip';
 
+let setupDismissed: string | null = null; // the same for Claude Code's automatic update note (setup spec 3.8)
 let cliDismissed: string | null = null; // the install note's text the user dismissed: hidden until a new note comes
 
 /** Open asks, oldest first. */
@@ -204,7 +205,9 @@ export function renderSidebar(root: HTMLElement): void {
       : `<div class="none">Nothing is waiting on you.</div>`;
   if (snap.cliNote?.text !== cliDismissed) cliDismissed = null; // a new note, or none: the next one shows
   const cli = cliDismissed === null ? cliNoteHtml(snap.cliNote, 'upd', true) : '';
-  let h = configNotices(snap.configProblems) + updateBanner(snap.update) + cli + `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w, null);
+  const notice = snap.setup?.notice;
+  const claude = notice && notice !== setupDismissed ? cliNoteHtml({ text: notice, undo: false }, 'upd setupnote', true).replace('data-clix="1"', 'data-setupx="1"') : '';
+  let h = configNotices(snap.configProblems) + updateBanner(snap.update) + cli + claude + `<button class="newbtn" data-new="1">New session</button>` + section('waiting', `<span>Waiting on you (${asks.length})</span>`, w, null);
   const todo = todoGroup(snap);
   if (todo) h += section('todo', todo[0], todo[1], null);
 
@@ -262,6 +265,10 @@ document.addEventListener('click', (e) => {
   if (b.dataset.sec) {
     if (!shut.delete(b.dataset.sec)) shut.add(b.dataset.sec);
     localStorage.setItem(SHUT_KEY, JSON.stringify([...shut]));
+    return refresh();
+  }
+  if (b.dataset.setupx) {
+    setupDismissed = snapshot().setup?.notice ?? null;
     return refresh();
   }
   if (b.dataset.clix) {

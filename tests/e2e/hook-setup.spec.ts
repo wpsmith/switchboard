@@ -1,4 +1,6 @@
-// Settings → Claude Code hook (spec 6.9): installing Switchboard as a Claude Code hook on first run, its backup, the way back to it, and the other notification hooks it offers to replace or remove.
+// Settings → Claude Code hook (spec 6.9): installing Switchboard as a Claude Code hook from the launch offer (#hook-setup,
+// which old links still open; first run opens Setup now, setup spec 3.10), its backup, the way back to it, and the other
+// notification hooks it offers to replace or remove.
 // MOCK: FakeCore stands in for the real Core (see ./app.ts); its hookPlan/hookApply are the real ones,
 // pointed by SWITCHBOARD_CLAUDE_SETTINGS at a temp copy of tests/fixtures/settings-hooks.json, so
 // The user's real ~/.claude/settings.json is never read or written.
@@ -13,11 +15,17 @@ type Call = { method: string; args: unknown[] };
 let f: FakeApp | undefined;
 let dir: string;
 let settings: string;
-let fixture: string; // the core fixture as a first run: no hooksOffered flag
+let fixture: string; // the core fixture with no hooksOffered flag
 
 const calls = (a: FakeApp) => a.window.evaluate(() => (window as unknown as { inbox: { __calls(): Promise<Call[]> } }).inbox.__calls());
 const launch = () => launchFake(fixture, [], { SWITCHBOARD_CLAUDE_SETTINGS: settings });
 const setup = (a: FakeApp) => a.window.locator('.hooks');
+/** The window as main opens it on #hook-setup: the hook offer in the main pane. */
+async function offer(a: FakeApp): Promise<void> {
+  await a.window.evaluate(() => void (location.hash = 'hook-setup'));
+  await a.window.reload();
+  await a.window.locator('html[data-keys-ready]').waitFor({ state: 'attached' });
+}
 /** Every .bak under <data>/backups/claude-user/<id>/. */
 const backupsOf = (a: FakeApp) => {
   const root = path.join(a.dataDir, 'backups', 'claude-user');
@@ -42,8 +50,9 @@ test.afterEach(async () => {
 });
 
 // The offer at launch is the main pane's, not the Settings modal's: the rest of the window stays usable.
-test('a launch that offers the hook leaves the app clickable', async () => {
+test('#hook-setup offers the hook in the main pane, and leaves the app clickable', async () => {
   f = await launch();
+  await offer(f);
   await expect(f.window.locator('.main .hooks pre').first()).toContainText('switchboard-hook');
   await expect(f.window.locator('.main .head')).toContainText('Install Switchboard as a Claude Code hook');
   await expect(f.window.locator('dialog.smodal[open]')).toHaveCount(0);
@@ -54,8 +63,9 @@ test('a launch that offers the hook leaves the app clickable', async () => {
   await expect(f.window.locator('dialog.smodal .hooks pre').first()).toContainText('switchboard-hook');
 });
 
-test('first run shows the planned change, and Install the hook makes it with a backup, leaving the other hooks', async () => {
+test('the offer shows the planned change, and Install the hook makes it with a backup, leaving the other hooks', async () => {
   f = await launch();
+  await offer(f);
   const install = setup(f).locator('div', { has: f.window.locator('h4', { hasText: "Switchboard's hook" }) }).first();
   await expect(install.locator('pre')).toContainText('switchboard-hook');
   await expect(install).toContainText(settings);
@@ -78,8 +88,7 @@ test('first run shows the planned change, and Install the hook makes it with a b
   await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ hooksOffered: true }] });
   await f.close();
 
-  f = await launch(); // a fresh FakeCore has no hooksOffered flag either, but nothing is needed now
-  await expect.poll(() => calls(f!)).toContainEqual({ method: 'updateSettings', args: [{ hooksOffered: true }] });
+  f = await launch(); // Setup was offered and the hook is in: nothing opens on its own
   await openAgent(f.window, 'claymore-b8'); // launch shows the home pane
   await expect(f.window.locator('.head .name')).toHaveText('claymore-b8'); // the inbox, as usual
   await expect(setup(f)).toHaveCount(0);
@@ -90,6 +99,7 @@ test('first run shows the planned change, and Install the hook makes it with a b
 // click, with a backup and a receipt.
 test('the other notification hooks: Replace with Switchboard, Remove and Keep, each with a backup and a receipt', async () => {
   f = await launch();
+  await offer(f);
   const cards = setup(f).locator('.nhook');
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toContainText('Stop');
@@ -123,6 +133,7 @@ test('the other notification hooks: Replace with Switchboard, Remove and Keep, e
 
 test('Not now sets the flag, leaves settings.json alone, and Settings → Claude Code hook can reopen it', async () => {
   f = await launch();
+  await offer(f);
   await expect(setup(f).locator('pre').first()).toContainText('switchboard-hook');
   await setup(f).getByRole('button', { name: 'Not now' }).click();
 
@@ -144,16 +155,18 @@ test('Not now sets the flag, leaves settings.json alone, and Settings → Claude
   }
 });
 
-test('at any start, a Switchboard hook from an older app path is offered as an update, and applying it repoints it', async () => {
+test('at any start, a Switchboard hook from an older app path opens Setup, and the hook screen repoints it', async () => {
   const OLD = 'ELECTRON_RUN_AS_NODE=1 "/Users/me/old/Switchboard" "/Users/me/old/out/hook/switchboard-hook.js"';
   fs.writeFileSync(settings, JSON.stringify({ hooks: {
     Stop: [{ hooks: [{ type: 'command', command: `${OLD} stop`, timeout: 5 }] }],
     Notification: [{ hooks: [{ type: 'command', command: `${OLD} notification`, timeout: 5 }] }]
   } }, null, 2));
-  fs.writeFileSync(fixture, fs.readFileSync(FIXTURE, 'utf8')); // hooksOffered is already set
+  fs.writeFileSync(fixture, fs.readFileSync(FIXTURE, 'utf8')); // setupOffered is already set
   f = await launch();
+  await expect(f.window.locator('.main .setupv')).toBeVisible(); // the plan says update: main opens on Setup (setup spec 3.10)
+  await openSettings(f.window, 'Claude Code hook');
   await expect(setup(f).locator('pre').first()).toContainText('/Users/me/old/');
-  await expect(f.window.locator('.main .hooks')).toContainText('runs a copy of the app from another place'); // in the main pane, as at first run
+  await expect(setup(f)).toContainText('runs a copy of the app from another place');
   await setup(f).getByRole('button', { name: 'Update the hook' }).click();
   await expect(setup(f).getByRole('status').first()).toContainText(path.join(f.dataDir, 'backups', 'claude-user'));
   expect(backupsOf(f)).toHaveLength(1);
@@ -168,6 +181,7 @@ test('at any start, a Switchboard hook from an older app path is offered as an u
 // and the next launch doesn't offer it.
 test('Remove the hook asks first, takes out only Switchboard\'s entries with a backup, and stays removed', async () => {
   f = await launch();
+  await offer(f);
   await setup(f).getByRole('button', { name: 'Install the hook' }).click();
   await expect(setup(f).getByRole('status').first()).toContainText('Installed.');
   const installed = fs.readFileSync(settings, 'utf8');

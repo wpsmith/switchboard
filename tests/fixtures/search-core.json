@@ -131,6 +131,7 @@
   "asks": [],
   "settings": {
     "hooksOffered": true,
+    "setupOffered": true,
     "notify": {
       "delivery": {
         "blocked": "panel+sound",

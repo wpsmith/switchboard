@@ -37,6 +37,8 @@ test('unset, it returns the real defaults', () => {
     backupsDir: path.join(data, 'backups'),
     schemasDir: path.join(data, 'schemas'),
     insightsDb: path.join(data, 'insights.db'),
+    cacheDir: path.join(home, 'Library/Caches/Switchboard'),
+    test: false,
     schemaUrl: 'https://json.schemastore.org/claude-code-settings.json',
     schemaCatalogUrl: 'https://www.schemastore.org/api/json/catalog.json'
   });
@@ -77,6 +79,8 @@ test('with each override set, it returns the override', () => {
     backupsDir: '/tmp/sb/data/backups',
     schemasDir: '/tmp/sb/data/schemas',
     insightsDb: '/tmp/sb/data/insights.db',
+    cacheDir: '/tmp/sb/data/cache',
+    test: true,
     schemaUrl: 'http://127.0.0.1:9/schema.json',
     schemaCatalogUrl: 'http://127.0.0.1:9/catalog.json'
   });
@@ -111,7 +115,8 @@ test('with the data folder set, no path resolves to the real home or the real ma
   for (const v of VARS) vi.stubEnv(v, undefined);
   vi.stubEnv('SWITCHBOARD_DATA_DIR', '/tmp/x');
   const home = os.homedir();
-  const { tmuxArgs: _t, cliBinDirs: _b, ...rest } = appPaths(); // cliBinDirs is [] here (test above)
+  const { tmuxArgs: _t, cliBinDirs: _b, test: t, ...rest } = appPaths(); // cliBinDirs is [] here (test above)
+  expect(t).toBe(true);
   for (const [k, v] of Object.entries(rest)) {
     if (v === '') continue;
     expect(v.startsWith(home + '/') || v === home, `${k}: ${v}`).toBe(false);

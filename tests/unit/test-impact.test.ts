@@ -56,6 +56,12 @@ describe('map rules', () => {
     }
   });
 
+  test('setup: its screen, the settings modal and the hook offer', () => {
+    for (const f of ['src/main/setup/checklist.ts', 'src/renderer/views/setup.ts']) {
+      expect(names(run(f).e2e)).toEqual(expect.arrayContaining(['hook-setup.spec.ts', 'settings-modal.spec.ts', 'setup.spec.ts']));
+    }
+  });
+
   test('claude settings: claude-* e2e', () => {
     for (const f of ['src/main/claude-settings/service.ts', 'src/renderer/claude/monaco.ts']) {
       expect(names(run(f).e2e)).toContain('claude-monaco.spec.ts');

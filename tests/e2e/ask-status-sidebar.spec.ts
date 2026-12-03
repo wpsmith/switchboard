@@ -48,7 +48,7 @@ function fixture(): Snapshot {
   const resends: Resend[] = [
     { id: 'rs-1', sessionId: 'stretch-3f', text: DEFAULT_STATUS_PROMPT, tries: 0, of: 3, state: 'waiting', detail: "Claude's input box isn't showing", status: true }
   ];
-  const settings = { ...DEFAULT_SETTINGS, hooksOffered: true } as Settings;
+  const settings = { ...DEFAULT_SETTINGS, hooksOffered: true, setupOffered: true } as Settings;
   return {
     version: '0.0.0-test', machines, sessions, asks, todos: [], reviews: [], settings, classifierStatus: 'model', configProblems: [],
     statusFacts, resends, threads, now: NOW

@@ -36,7 +36,8 @@ export const DEFAULT_SETTINGS: Settings = {
   send: { autoResend: 1 },
   terminal: { app: 'auto' },
   status: { prompt: DEFAULT_STATUS_PROMPT, reuseWithinMin: 5 },
-  appearance: { palette: 'switchboard', mode: 'system', markFollowsAccent: true, customPalettes: [] }
+  appearance: { palette: 'switchboard', mode: 'system', markFollowsAccent: true, customPalettes: [] },
+  setup: { checkUpdates: true, autoUpdateClaude: true }
 };
 
 /** Agent messages shorter than this aren't sent to the model (spec 6.4.1: the builder's cut-off). */

@@ -62,7 +62,7 @@ function fixture(o: Opts = {}) {
     ? [{ id: 'rs-1', sessionId: 'claymore-b8', text: DEFAULT_STATUS_PROMPT, tries: 0, of: 3, state: 'waiting', detail: "Claude's input box isn't showing", status: true }]
     : [];
   const settings = {
-    ...DEFAULT_SETTINGS, hooksOffered: true, homeSeenAt: ago(60), ...(o.reuse !== undefined && { status: { ...DEFAULT_SETTINGS.status, reuseWithinMin: o.reuse } })
+    ...DEFAULT_SETTINGS, hooksOffered: true, setupOffered: true, homeSeenAt: ago(60), ...(o.reuse !== undefined && { status: { ...DEFAULT_SETTINGS.status, reuseWithinMin: o.reuse } })
   } as Settings;
   const snap = {
     version: '0.0.0-test', machines, sessions, asks: [ask('a-text', 'legacy-81', 'text'), ask('a-perm', 'ingest-4c', 'permission')],

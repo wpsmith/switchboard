@@ -187,6 +187,14 @@ export interface Settings {
   };
   /** Set once the hook-setup view has been offered (or wasn't needed); unset means first run (spec 6.9). */
   hooksOffered?: boolean;
+  /** App state: set by Setup's Not now, or once every Required row is done; unset opens Setup at launch (setup spec 3.10). */
+  setupOffered?: boolean;
+  /** The Setup screen (setup spec 2): whether it looks up newer versions of the tools it lists. */
+  setup: {
+    checkUpdates: boolean;
+    /** Run Claude Code's own `claude update` by itself when a newer version is out (setup spec 3.8). */
+    autoUpdateClaude: boolean;
+  };
   /** Set once the first-launch import has read every transcript; unset means it hasn't finished (spec 6.2). */
   imported?: boolean;
   /** The New session form's last Settings choice (spec 6.10): a settings file's path, or '' for settings.json alone. */
@@ -254,6 +262,46 @@ export interface Snapshot {
   cliNote?: { text: string; undo: boolean };
   /** Ask for status (ask-for-status spec 5.3): each session's status facts, by session id; in memory in main. */
   statusFacts: Record<string, StatusFacts>;
+  /** The Setup screen (setup spec 2); absent until the first check finishes. */
+  setup?: SetupState;
+}
+
+/** A row of the Setup screen (setup spec 2). */
+export type SetupId = 'path' | 'claude' | 'hook' | 'tmux' | 'herdr' | 'gh' | 'ghAuth' | 'ollama' | 'model' | 'cli';
+
+export interface SetupRow {
+  id: SetupId;
+  /** checking: first check not back yet; missing: Install; busy: installing or updating; failed: `error`;
+   *  you: waiting on the user outside the app (`note` says what); blocked: needs another row first (`note`);
+   *  update: a newer version (`latest`); done. */
+  state: 'checking' | 'missing' | 'busy' | 'failed' | 'you' | 'blocked' | 'update' | 'done';
+  version?: string;
+  latest?: string;
+  /** Where the copy on PATH is. */
+  path?: string;
+  /** Setup installed this copy, so Install/Update may replace it. */
+  managed?: boolean;
+  /** One line under the name: the plan, why it's blocked, how to update a copy that isn't managed, what to do. */
+  note?: string;
+  /** The Details disclosure: label -> value (URLs, checksums, destination). */
+  details?: [string, string][];
+  /** What the button does; absent: no button. */
+  action?: 'install' | 'update' | 'repair' | 'open' | 'recheck' | 'login' | 'terminal';
+  /** busy: bytes done of total (total 0: unknown), and the step. */
+  progress?: { done: number; total: number; step: 'download' | 'verify' | 'install' };
+  error?: string;
+  /** ghAuth while signing in: the one-time code gh printed. */
+  code?: string;
+}
+
+export interface SetupState {
+  rows: SetupRow[];
+  /** Rows in state 'update' whose action isn't absent (what the gear dot counts). */
+  updates: number;
+  /** When latest versions were last looked up (ms), or null. */
+  checkedAt: number | null;
+  /** What Claude Code's last automatic update did, for a note in the sidebar; absent before one ran. */
+  notice?: string;
 }
 
 /** One entry of keybindings.json (spec 5.4). `command: "-id"` removes the earlier bindings of `id` (of `key` only, if given). */

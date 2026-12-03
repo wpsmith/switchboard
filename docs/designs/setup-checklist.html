@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switchboard: Setup checklist</title>
+<style>
+  /* ---- The app's palette (src/renderer/styles.css): .lt is light, .dk is dark ---- */
+  *, *::before, *::after { box-sizing: border-box; }
+  .lt, :root {
+    color-scheme: light;
+    --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #646C76;
+    --win: #FFFFFF; --side: #EEEFF2; --line: #E3E5E8;
+    --teal: #0E7C74; --teal-soft: #E6F7F5; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
+    --wait: #996102; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
+    --late: #AB2C39; --late-soft: #FFE7DA; --late-line: #F6C9C2;
+    --mark-jack: #E9ECEF; --off-ring: #A3AAB3; --focus: #7CC4BD; --divider: #C9CED4;
+    --light-red: #FF5F57; --light-yellow: #FEBC2E; --light-green: #28C840;
+    --edge: rgba(0,0,0,.2); --shadow: rgba(20,30,45,.45); --backdrop: rgba(20,30,45,.25);
+    --track: rgba(0,0,0,.12); --hover: rgba(0,0,0,.035); --tint: rgba(0,0,0,.05); --tint-2: rgba(0,0,0,.06);
+    --idle: #B6BCC4; --field: #FFFFFF; --field-line: #D5D8DD; --chip-line: rgba(0,0,0,.14);
+    --card: #FCFCFD; --fill: #EEF0F2; --fill-2: #D9DDE2;
+    --code-bg: #1D2228; --code-ink: #E6E8EB;
+    --ui: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  .dk {
+    color-scheme: dark;
+    --page: #0D1014; --ink: #E4E7EB; --ink-2: #A3ACB7; --ink-3: #959EA9;
+    --win: #181B20; --side: #1F2329; --line: #2E333B;
+    --teal: #3DBDB0; --teal-soft: #16302E; --on-teal: #0A1A18; --on-ink: #181B20;
+    --wait: #F2B84B; --wait-soft: #33270D; --wait-line: #574215;
+    --late: #FF8F66; --late-soft: #3A1E12; --late-line: #66331C;
+    --mark-jack: #0A0D10; --off-ring: #6B737D; --focus: #5CC2B8; --divider: #3A4048;
+    --edge: rgba(255,255,255,.14); --shadow: rgba(0,0,0,.6); --backdrop: rgba(0,0,0,.5);
+    --track: rgba(255,255,255,.18); --hover: rgba(255,255,255,.04); --tint: rgba(255,255,255,.07); --tint-2: rgba(255,255,255,.08);
+    --idle: #5C646E; --field: #23272D; --field-line: #3A4048; --chip-line: rgba(255,255,255,.16);
+    --card: #1E2227; --fill: #2A2F36; --fill-2: #363C44;
+    --code-bg: #0E1115; --code-ink: #E4E7EB;
+  }
+  html { background: #E7EBEF; color: #1D2228; }
+  body { margin: 0; font: 15px/1.55 var(--ui); -webkit-font-smoothing: antialiased; }
+  button { cursor: pointer; }
+  button:focus-visible, summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+  code, .mono { font-family: var(--mono); font-size: .9em; }
+
+  /* ---- the review page around the mockups ---- */
+  .doc { max-width: 1180px; margin: 0 auto; padding: 32px 28px 64px; }
+  .doc h1 { font-size: 26px; margin: 0 0 4px; }
+  .doc h2 { font-size: 19px; margin: 40px 0 10px; }
+  .doc p.lede { color: #5B6470; margin: 0 0 18px; max-width: 760px; }
+  .decide { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+  .dcard { background: #fff; border: 1px solid #D5D8DD; border-radius: 12px; padding: 14px 16px; font-size: 13.5px; min-width: 0; }
+  .dcard b.q { display: block; font-size: 14.5px; margin-bottom: 4px; }
+  .dcard .rec { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 700; color: #0E7C74; background: #E6F7F5; border-radius: 5px; padding: 1px 7px; }
+  .pair { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 18px; align-items: start; }
+  .cap { font-size: 12.5px; color: #5B6470; margin: 0 0 6px; font-weight: 600; }
+  table.t { border-collapse: collapse; width: 100%; font-size: 13px; background: #fff; border-radius: 10px; overflow: hidden; border: 1px solid #D5D8DD; }
+  table.t th, table.t td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid #E3E5E8; }
+  table.t th { background: #EEEFF2; font-size: 12px; color: #5B6470; }
+  table.t td:first-child { font-weight: 600; white-space: nowrap; }
+  .opt { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+  .ocard { background: #fff; border: 1px solid #D5D8DD; border-radius: 12px; padding: 14px 16px; font-size: 13px; min-width: 0; }
+  .ocard.pick { border: 2px solid #0E7C74; }
+  .ocard h3 { margin: 0 0 6px; font-size: 14.5px; }
+  .ocard ul { margin: 6px 0 0; padding-left: 18px; }
+  .ocard .plus { color: #0E7C74; } .ocard .minus { color: #AB2C39; }
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+
+  /* ---- the app's window and Settings modal ---- */
+  .frame { background: var(--page); border-radius: 14px; padding: 18px; color: var(--ink); }
+  .win { position: relative; background: var(--win); border-radius: 12px; overflow: hidden; font: 13px/1.42 var(--ui);
+    box-shadow: 0 0 0 .5px var(--edge), 0 24px 60px -18px var(--shadow); }
+  .bar { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--side); border-bottom: 1px solid var(--line); font-weight: 600; color: var(--ink-2); }
+  .lights { display: flex; gap: 8px; margin-right: 10px; }
+  .lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .lights i:nth-child(1){background:var(--light-red)}.lights i:nth-child(2){background:var(--light-yellow)}.lights i:nth-child(3){background:var(--light-green)}
+  .smodal { display: grid; grid-template-columns: 150px minmax(0,1fr); min-height: 720px; }
+  .sm-side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 8px; }
+  .sm-side h2 { margin: 2px 8px 12px; font-size: 15px; }
+  .sm-side nav { display: grid; gap: 2px; }
+  .sm-side nav button { font: inherit; text-align: left; border: 0; border-radius: 6px; background: none; color: var(--ink-2); padding: 6px 9px; }
+  .sm-side nav button[aria-current="page"] { background: var(--teal-soft); color: var(--ink); font-weight: 600; }
+  .pane { min-width: 0; display: grid; grid-template-rows: auto minmax(0,1fr); }
+  .head { padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .head .ttl { display: grid; min-width: 0; line-height: 1.3; }
+  .head .name { font-weight: 700; font-size: 14px; }
+  .head .path { color: var(--ink-3); }
+  .head .acts { margin-left: auto; display: flex; gap: 6px; flex: none; }
+  .chip { font: inherit; font-size: 12px; border: 1px solid var(--chip-line); background: var(--field); border-radius: 6px; padding: 3px 9px; color: var(--ink); white-space: nowrap; }
+  .chip.pri { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
+  .chip.ghost { background: transparent; color: var(--ink-2); }
+  .chip:disabled { opacity: .45; cursor: not-allowed; }
+  .nset { padding: 14px 18px 18px; display: grid; gap: 14px; align-content: start; }
+
+  /* ---- the checklist (new) ---- */
+  .sum { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .sum .meter { flex: 1; max-width: 220px; height: 6px; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+  .sum .meter i { display: block; height: 100%; background: var(--teal); }
+  .sum .ok { color: var(--teal); font-weight: 600; }
+  .sg h4 { margin: 0 0 4px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); text-transform: none; letter-spacing: .01em; }
+  .sg h4 span { font-weight: 400; }
+  .chk { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .chk > li { display: grid; grid-template-columns: 22px minmax(0,1fr) auto; gap: 4px 10px; align-items: start; padding: 9px 12px; }
+  .chk > li + li { border-top: 1px solid var(--line); }
+  .st { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; margin-top: 1px; }
+  .st.done { background: var(--teal-soft); color: var(--teal); }
+  .st.miss { box-shadow: inset 0 0 0 1.5px var(--off-ring); }
+  .st.busy { box-shadow: inset 0 0 0 2px var(--fill-2); border-top: 2px solid var(--teal); animation: spin 1s linear infinite; }
+  .st.fail { background: var(--late-soft); color: var(--late); }
+  .st.you { background: var(--wait-soft); color: var(--wait); }
+  .st.wait { background: var(--fill); color: var(--ink-3); }
+  .st.upd { background: var(--teal); color: var(--on-teal); }
+  .navdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); margin-left: 6px; vertical-align: 1px; }
+  .st.chk-ing { background: var(--fill); }
+  .st.chk-ing::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--idle); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .st.busy { animation: none; } }
+  .rb { min-width: 0; display: grid; gap: 2px; }
+  .rb b { font-weight: 600; font-size: 13px; }
+  .rb .why { font-size: 12px; color: var(--ink-2); }
+  .rb .plan { font-size: 12px; color: var(--ink-2); margin-top: 3px; }
+  .rend { display: flex; gap: 6px; align-items: center; justify-content: flex-end; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+  .rend .ver { color: var(--ink-2); }
+  li.blocked { opacity: .62; }
+  .prog { grid-column: 2 / -1; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; align-items: center; font-size: 12px; color: var(--ink-2); }
+  .prog progress { grid-column: 1; width: 100%; height: 6px; appearance: none; border: 0; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+  .prog progress::-webkit-progress-bar { background: var(--fill-2); }
+  .prog progress::-webkit-progress-value { background: var(--teal); }
+  .prog .chip { grid-column: 2; grid-row: 1 / span 2; }
+  .steps3 { display: flex; gap: 10px; font-size: 11.5px; }
+  .steps3 span { color: var(--ink-3); } .steps3 span.on { color: var(--ink); font-weight: 600; } .steps3 span.did { color: var(--teal); }
+  .err { grid-column: 2 / -1; font-size: 12px; color: var(--late); background: var(--late-soft); border: 1px solid var(--late-line); border-radius: 7px; padding: 6px 9px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .err .chip { font-size: 11.5px; padding: 2px 8px; }
+  .you-box { grid-column: 2 / -1; font-size: 12px; color: var(--ink); background: var(--wait-soft); border: 1px solid var(--wait-line); border-radius: 7px; padding: 6px 9px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .code { font: 600 14px var(--mono); letter-spacing: .08em; background: var(--field); border: 1px solid var(--field-line); border-radius: 5px; padding: 1px 8px; }
+  details.dt { grid-column: 2 / -1; font-size: 12px; }
+  details.dt summary { cursor: pointer; color: var(--teal); width: max-content; }
+  details.dt dl { display: grid; grid-template-columns: max-content minmax(0,1fr); gap: 3px 10px; margin: 6px 0 2px; color: var(--ink-2); }
+  details.dt dt { color: var(--ink-3); }
+  details.dt dd { margin: 0; overflow-wrap: anywhere; }
+  pre.diff { grid-column: 2 / -1; margin: 4px 0 0; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 8px 10px; font: 11px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; }
+  .foot { font-size: 12px; color: var(--ink-3); }
+
+  /* states strip */
+  .states { display: grid; gap: 8px; }
+  .states .chk > li { grid-template-columns: 22px minmax(0,1fr) auto; }
+  .tag { font-size: 10.5px; font-weight: 700; border-radius: 4px; padding: 0 5px; color: var(--ink-2); background: var(--tint-2); margin-left: 6px; }
+</style>
+</head>
+<body>
+<main class="doc">
+  <h1>Setup checklist</h1>
+  <p class="lede">One screen that checks everything Switchboard leans on, ticks what's ready, and has one Install or Update button per item it can act on.
+    No Homebrew, no sudo, nothing runs on its own, and each row says what it will download, how it's checked and where it goes before you click.
+    Design doc: <code>docs/designs/2026-12-01-setup-checklist.md</code>.</p>
+
+  <h2>Decided</h2>
+  <div class="decide">
+    <div class="dcard"><b class="q">tmux: a trusted prebuilt, pinned</b>
+      <code>tmux/tmux-builds</code> v3.8, the tmux org's own builds. Only the file whose SHA-256 the app carries is accepted. A new tmux comes with a Switchboard release that bumps the pin.</div>
+    <div class="dcard"><b class="q">Claude Code: never installed</b>
+      Its row shows the version, or a link to Anthropic's install page and Re-check. An update opens Terminal running Claude Code's own <code>claude update</code>.</div>
+    <div class="dcard"><b class="q">Updates: tracked, applied on a click</b>
+      Each row shows "Update available: X → Y". Update only replaces copies Setup installed; for your own copies it says how to update them. Nothing updates by itself.</div>
+  </div>
+
+  <h2>The checklist, light and dark</h2>
+  <div class="pair">
+    <div>
+      <p class="cap">First run: the main pane, where the Claude Code hook screen opens today. Light.</p>
+      <div class="frame lt"><div class="win"><div class="bar"><div class="lights"><i></i><i></i><i></i></div>Switchboard</div>
+        <div class="pane" data-screen="first"></div></div></div>
+    </div>
+    <div>
+      <p class="cap">Settings → Setup, the first screen in the modal, with updates waiting (the dot is also on the gear). Dark.</p>
+      <div class="frame dk"><div class="win"><div class="smodal">
+        <div class="sm-side"><h2>Settings</h2><nav>
+          <button aria-current="page">Setup<span class="navdot" role="img" aria-label="Updates available"></span></button><button>All settings</button><button>Model settings</button><button>Notifications</button>
+          <button>Appearance</button><button>Keyboard shortcuts</button><button>Claude settings</button><button>Claude Code hook</button></nav></div>
+        <div class="pane" data-screen="settings"></div></div></div></div>
+    </div>
+  </div>
+
+  <h2>Every state, side by side</h2>
+  <div class="pair">
+    <div class="frame lt states" data-states></div>
+    <div class="frame dk states" data-states></div>
+  </div>
+
+  <h2>Per dependency</h2>
+  <table class="t">
+    <tr><th>Row</th><th>Checked by (and updates)</th><th>Installed from</th><th>Verified by</th><th>Goes to</th></tr>
+    <tr><td>Claude Code</td><td><code>claude --version</code>; latest from downloads.claude.ai</td><td>not installed: a link to Anthropic's install page</td><td>–</td><td>update: <code>claude update</code> in Terminal</td></tr>
+    <tr><td>Switchboard hook</td><td><code>hookPlan().needed</code></td><td>(the existing plan and diff)</td><td>backup kept</td><td><code>~/.claude/settings.json</code></td></tr>
+    <tr><td>tmux</td><td><code>tmux -V</code>; newer when the app's pin is</td><td>pinned: <code>tmux/tmux-builds</code> v3.8 <code>tmux-3.8-macos-arm64.tar.gz</code> (726 KB)</td><td>SHA-256 baked into the app</td><td><code>~/.local/bin/tmux</code></td></tr>
+    <tr><td>herdr</td><td><code>herdr --version</code> ≥ 0.9.1</td><td><code>herdr.dev/latest.json</code> → GitHub release <code>herdr-macos-aarch64</code> (≈22 MB)</td><td>SHA-256 in <code>latest.json</code> and the GitHub asset digest must agree (ad-hoc signed only)</td><td><code>~/.local/bin/herdr</code>, as herdr's own installer does</td></tr>
+    <tr><td>gh</td><td><code>gh --version</code></td><td>GitHub release <code>gh_&lt;v&gt;_macOS_arm64.zip</code> (≈14 MB)</td><td><code>checksums.txt</code>; Team ID <code>VEKTX9H2N7</code> (GitHub); notarized</td><td><code>~/.local/bin/gh</code></td></tr>
+    <tr><td>GitHub sign-in</td><td><code>gh auth status</code>, then repo access</td><td><code>gh auth login --web</code>; the code shows in the row</td><td>gh's own browser sign-in</td><td>gh's keychain entry</td></tr>
+    <tr><td>Ollama</td><td>existing <code>ollamaSetup()</code></td><td><code>ollama.com/download/Ollama-darwin.zip</code> → GitHub release (≈230 MB)</td><td><code>sha256sum.txt</code>; <code>ditto</code> unzip; Team ID <code>3MU9H2V9Y9</code>; notarized</td><td><code>/Applications</code>, or <code>~/Applications</code> if that isn't writable</td></tr>
+    <tr><td>Ollama model</td><td>existing <code>ollamaSetup()</code></td><td>existing pull (qwen3, 5.2 GB)</td><td>Ollama's layer digests</td><td>Ollama</td></tr>
+    <tr><td><code>switchboard</code></td><td>existing <code>ensureInstalled</code></td><td>(inside the app)</td><td>–</td><td>a link on PATH</td></tr>
+  </table>
+  <p class="foot">Downloads go to a fresh folder under <code>~/Library/Caches/Switchboard/setup/</code>, are checked, then moved into place. Nothing is overwritten: if the destination holds something else, the row stops and says what. Local only in v1: remote machines aren't checked.</p>
+
+  <h2>The tmux pick</h2>
+  <div class="two">
+    <div class="ocard pick"><h3>tmux/tmux-builds v3.8 <span class="tag" style="color:#0E7C74;background:#E6F7F5">Chosen</span></h3>
+      <ul><li class="plus">Published by the <code>tmux</code> GitHub org, beside <code>tmux/tmux</code>; built by a public workflow on GitHub's <code>macos-15</code> runners from the official tarball.</li>
+        <li class="plus">libevent, ncurses and utf8proc linked in: <code>otool -L</code> shows only <code>libSystem</code> and <code>libresolv</code>. No Homebrew.</li>
+        <li class="plus">GitHub's asset SHA-256 matched our download; the app pins <code>ec926bbf…d051</code>.</li>
+        <li class="minus">Ad-hoc signed, no attestation; its build doesn't check its own source checksums. The pin is the trust.</li>
+        <li class="minus">Needs macOS 15 or later.</li></ul></div>
+    <div class="ocard"><h3>Rejected</h3>
+      <ul><li>tmux releases: source only.</li><li>Homebrew bottles: need brew's layout and dylibs.</li>
+        <li>MacPorts: an admin <code>.pkg</code>.</li><li>conda-forge: its own library stack.</li><li>Building on the Mac: needs Xcode tools.</li></ul></div>
+  </div>
+</main>
+
+<script>
+// The same rows, drawn into both mockups. Each state is one of: done, miss, busy, fail, you, wait, checking.
+const tick = { done: '✓', fail: '!', you: '•', wait: '–', miss: '', busy: '', checking: '', upd: '↑' };
+const st = (s) => `<span class="st ${s === 'checking' ? 'chk-ing' : s}" role="img" aria-label="${{ done: 'Ready', miss: 'Missing', busy: 'Installing', fail: 'Failed', you: 'Needs you', wait: 'Blocked', checking: 'Checking', upd: 'Update available' }[s]}">${tick[s]}</span>`;
+const row = (s, name, why, end = '', extra = '') =>
+  `<li class="${s === 'wait' ? 'blocked' : ''}">${st(s)}<div class="rb"><b>${name}</b><span class="why">${why}</span></div><div class="rend">${end}</div>${extra}</li>`;
+const plan = (t) => `<div class="rb" style="grid-column:2/-1"><span class="plan">${t}</span></div>`;
+const details = (pairs, open = false) =>
+  `<details class="dt"${open ? ' open' : ''}><summary>Details</summary><dl>${pairs.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></details>`;
+const group = (title, note, rows) => `<div class="sg"><h4>${title}${note ? ` <span>· ${note}</span>` : ''}</h4><ul class="chk">${rows.join('')}</ul></div>`;
+
+const R = {
+  claudeMiss: row('miss', 'Claude Code', 'Switchboard watches your Claude Code sessions.', '<button class="chip">Re-check</button>',
+    plan('Not found on this Mac. <a href="#" style="color:var(--teal)">Install Claude Code from Anthropic</a>, then Re-check.')),
+  claudeUpd: row('upd', 'Claude Code', 'Switchboard watches your Claude Code sessions.', '<span class="ver">2.1.330 → 2.1.334</span><button class="chip pri">Update</button>',
+    plan('Update available. Runs <span class="mono">claude update</span> in a Terminal window.')),
+  claudeDone: row('done', 'Claude Code', 'Switchboard watches your Claude Code sessions.', '<span class="ver">2.1.334</span>'),
+  tmuxBusy: row('busy', 'tmux', 'tmux lets you reply to sessions from Switchboard.', '',
+    `<div class="prog" role="status"><span>Downloading tmux 3.8: 410 KB of 726 KB</span><progress max="726" value="410" aria-label="tmux download"></progress>
+      <div class="steps3"><span class="on">Download</span><span>Check SHA-256</span><span>Install</span></div><button class="chip ghost">Cancel</button></div>`),
+  tmuxOwn: row('upd', 'tmux', 'tmux lets you reply to sessions from Switchboard.', '<span class="ver">3.5a → 3.8</span>',
+    plan('Update available. This copy is Homebrew\'s, so Switchboard leaves it: run <span class="mono">brew upgrade tmux</span>.')),
+  ghUpd: row('upd', 'GitHub CLI (gh)', 'Switchboard uses it to download its own updates.', '<span class="ver">2.105.0 → 2.106.0</span><button class="chip pri">Update</button>',
+    plan('Update available. Installed by Switchboard. Downloads 14 MB from github.com/cli/cli, checks its SHA-256 and GitHub\'s signature.')),
+  modelUpd: row('upd', 'Ollama model', 'qwen3 reads agent messages.', '<button class="chip pri">Update</button>',
+    plan('A newer qwen3 is available from Ollama.')),
+  ollamaOwnUpd: row('upd', 'Ollama', 'Runs a local model that spots when an agent asks you something. Nothing leaves this Mac.', '<span class="ver">0.40.18 → 0.40.19</span><button class="chip">Open Ollama</button>',
+    plan('Ollama updates itself: choose Restart to Update in its menu bar icon.')),
+  hookMiss: row('miss', 'Switchboard hook', 'Claude Code tells Switchboard when a session stops or needs you.', '<button class="chip pri">Install the hook</button>',
+    plan('Adds Switchboard to the Stop and Notification hooks in <span class="mono">~/.claude/settings.json</span>. Your other hooks stay. A backup is kept.') +
+    `<pre class="diff">  "hooks": {
++   "Stop": [{ "hooks": [{ "type": "command", "command": "…/switchboard-hook.js" }] }],
++   "Notification": [{ "hooks": [{ "type": "command", "command": "…/switchboard-hook.js" }] }]</pre>
+    <div class="rb" style="grid-column:2/-1"><span class="plan"><a href="#" style="color:var(--teal)">Review your other notification hooks</a></span></div>`),
+  hookDone: row('done', 'Switchboard hook', 'Claude Code tells Switchboard when a session stops or needs you.', '<span class="ver">Installed</span>'),
+  tmuxDone: row('done', 'tmux', 'tmux lets you reply to sessions from Switchboard.', '<span class="ver">3.8, from Switchboard</span>'),
+  herdrMiss: (open) => row('miss', 'herdr', 'herdr lets you reply to sessions from Switchboard, with agent status built in.', '<button class="chip pri">Install</button>',
+    plan('Downloads herdr 0.9.5, 22 MB, from herdr.dev. Checks its SHA-256 against herdr.dev and GitHub. Puts herdr in <span class="mono">~/.local/bin</span>.') +
+    details([
+      ['Manifest', '<span class="mono">https://herdr.dev/latest.json</span>'],
+      ['File', '<span class="mono">https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-macos-aarch64</span>'],
+      ['SHA-256', '<span class="mono">fb77c223…a7e2</span>, in latest.json and on the GitHub release. Both must match.'],
+      ['Signature', 'None from the publisher (ad-hoc), so the checksum is the whole check.'],
+      ['Goes to', '<span class="mono">~/.local/bin/herdr</span>, where herdr\'s own installer puts it, so <span class="mono">herdr update</span> works.'],
+      ['Or by hand', '<span class="mono">curl -fsSL https://herdr.dev/install.sh | sh</span> <button class="chip" style="font-size:11px;padding:1px 7px">Open in Terminal</button>']
+    ], open)),
+  ghFail: row('fail', 'GitHub CLI (gh)', 'Switchboard uses it to download its own updates.', '<button class="chip">Try again</button>',
+    `<div class="err" role="alert">The download's SHA-256 doesn't match <span class="mono">gh_2.106.0_checksums.txt</span>. Nothing was installed.</div>`),
+  ghDone: row('done', 'GitHub CLI (gh)', 'Switchboard uses it to download its own updates.', '<span class="ver">2.106.0</span>'),
+  signBlocked: row('wait', 'GitHub sign-in', 'Updates come from a private repo, so gh must be signed in with access to it.', 'Needs gh first'),
+  signYou: row('you', 'GitHub sign-in', 'Updates come from a private repo, so gh must be signed in with access to it.', '<button class="chip ghost">Cancel</button>',
+    `<div class="you-box" role="status">Enter this code on GitHub: <span class="code">8F3A-21C4</span><button class="chip">Copy code</button><button class="chip pri">Open GitHub</button></div>`),
+  ollamaYou: row('you', 'Ollama', 'Runs a local model that spots when an agent asks you something. Nothing leaves this Mac.', '<button class="chip pri">Open Ollama</button>',
+    plan('Installed, but not running.')),
+  ollamaMiss: row('miss', 'Ollama', 'Runs a local model that spots when an agent asks you something. Nothing leaves this Mac.', '<button class="chip pri">Install</button>',
+    plan('Downloads Ollama 0.40.19, 230 MB, from ollama.com. Checks its SHA-256, Ollama\'s signature and Apple\'s notarization. Puts Ollama.app in Applications.')),
+  modelBlocked: row('wait', 'Ollama model', 'qwen3 reads agent messages. A 5.2 GB download.', 'Needs Ollama running'),
+  cliChecking: row('checking', '<span class="mono">switchboard</span> command', 'Open and control Switchboard from Terminal.', 'Checking…'),
+  cliDone: row('done', '<span class="mono">switchboard</span> command', 'Open and control Switchboard from Terminal.', '<span class="ver">~/.local/bin</span>'),
+  folder: row('miss', 'Command folder', 'No folder on your PATH can take new commands yet. Needed by gh, herdr and tmux.', '<button class="chip pri">Add ~/.local/bin</button>',
+    plan('Creates <span class="mono">~/.local/bin</span> and adds this line to <span class="mono">~/.zshrc</span>. A backup is kept.') +
+    `<pre class="diff">+ export PATH="$HOME/.local/bin:$PATH"  # added by Switchboard</pre>`)
+};
+
+const screen = (first, groups, ready) => `<div class="head"><div class="ttl"><span class="name">Setup</span><span class="path">What Switchboard needs on this Mac. Nothing installs until you click.</span></div>
+  <div class="acts"><button class="chip">Check again</button>${first ? '<button class="chip ghost">Not now</button>' : ''}</div></div>
+  <div class="nset"><div class="sum" role="status"><span><b>${ready} of 9 ready</b>${first ? '' : ' · 4 updates'}</span><span class="meter"><i style="width:${(ready / 9) * 100}%"></i></span>${first ? '<span>Required: 2 left</span>' : '<span class="ok">Required: done</span>'}</div>
+  ${groups.join('')}
+  <div class="foot">Remote machines: install Claude Code and tmux or herdr on each one yourself. Switchboard reads them over SSH.</div></div>`;
+
+document.querySelector('[data-screen="first"]').innerHTML = screen(true, [
+  group('Required', '', [R.claudeMiss, R.hookMiss]),
+  group('Reply from Switchboard', 'one is enough', [R.tmuxBusy, R.herdrMiss(false)]),
+  group('Updates', '', [R.ghFail, R.signBlocked]),
+  group('Asking questions', 'optional', [R.ollamaMiss, R.modelBlocked]),
+  group('Terminal', 'optional', [R.cliChecking])
+], 1);
+document.querySelector('[data-screen="settings"]').innerHTML = screen(false, [
+  group('Required', '', [R.claudeUpd, R.hookDone]),
+  group('Reply from Switchboard', 'one is enough', [R.tmuxOwn, R.herdrMiss(true)]),
+  group('Updates', '', [R.ghUpd, R.signYou]),
+  group('Asking questions', 'optional', [R.ollamaOwnUpd, R.modelUpd]),
+  group('Terminal', 'optional', [R.cliDone])
+], 5);
+const strip = [
+  ['Checking', R.cliChecking], ['Missing', R.ollamaMiss], ['Claude Code missing (no installer)', R.claudeMiss], ['Installing', R.tmuxBusy], ['Failed', R.ghFail],
+  ['Needs you', R.signYou], ['Blocked', R.signBlocked], ['Update available (installed by Switchboard)', R.ghUpd], ['Update available (your own copy)', R.tmuxOwn], ['Done', R.ghDone], ['Command folder (only when PATH has none)', R.folder]
+].map(([k, r]) => `<div class="sg"><h4>${k}</h4><ul class="chk">${r}</ul></div>`).join('');
+for (const el of document.querySelectorAll('[data-states]')) el.innerHTML = strip;
+</script>
+</body>
+</html>

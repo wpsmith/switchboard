@@ -9,7 +9,8 @@ There is no .pkg file. The file you download is the **.dmg**, for example `Switc
 - Access to the Switchboard repository on GitHub. It is private, so ask the owner to add you as a collaborator,
   then accept the email invitation.
 - Optional: tmux or herdr. To reply to a session from Switchboard, that Claude Code session must be running inside
-  tmux or herdr. Sessions started anywhere else still show up, but you can only read them.
+  tmux or herdr. Sessions started anywhere else still show up, but you can only read them. Setup can install
+  either one for you (step 4).
 
 ## 1. Download
 
@@ -45,17 +46,31 @@ Then open Switchboard again.
 
 Switchboard lives in the menu bar and in its own window. On the first run:
 
-- **Claude Code hook.** The window opens on **Claude Code hook**. It shows the change it will make to your
-  `~/.claude/settings.json` and keeps a backup of the file. Click **Install the hook**. Without it, Switchboard
-  can't tell when a session stops or needs you. If you click **Not now**, you can do it later in
-  **Settings** (Command-comma) > **Claude Code hook**. The same screen lists other notification hooks you may have,
-  so you aren't told twice. Each has **Replace with Switchboard**, **Remove** and **Keep**. Once the hook is in,
-  the screen also has **Remove the hook**.
+- **Setup.** The window opens on **Setup**, a list of what Switchboard needs on this Mac. Each item has a tick
+  when it's ready, and at most one button. Nothing installs until you click it, and each item says what it will
+  download, how it's checked, and where it goes. Work down the list:
+  1. **Claude Code.** Switchboard never installs Claude Code. If it's missing, click the link to Anthropic's
+     install page, install it, then click **Re-check**.
+  2. **Switchboard hook.** Click **Install the hook**. It shows the change it will make to your
+     `~/.claude/settings.json` and keeps a backup of the file. Without it, Switchboard can't tell when a session
+     stops or needs you. **Review your other notification hooks** opens **Claude Code hook**, which lists other
+     notification hooks you may have, so you aren't told twice. Each has **Replace with Switchboard**, **Remove**
+     and **Keep**. Once the hook is in, that screen also has **Remove the hook**.
+  3. **tmux** or **herdr**: one is enough. Click **Install**.
+  4. **GitHub CLI (gh)** and **GitHub sign-in**: these are for updates (see Updates below).
+  5. **Ollama** and **Ollama model** (optional): see Asking questions below.
+
+  If no folder on your PATH can take new commands, a **Command folder** item comes first. Click
+  **Add ~/.local/bin**: it adds one line to your shell's startup file (`~/.zshrc` for zsh, `~/.bash_profile` or the
+  one you already have for bash, a file of its own for fish), shows you the line and the file first, and keeps a
+  backup. Open a new Terminal window afterwards.
+  Click **Not now** to close Setup. It's always in **Settings** (Command-comma) > **Setup**.
 - **The `switchboard` command.** Switchboard adds a `switchboard` command for Terminal and tells you where it put
   it, with an **Undo** button. It never replaces a command you already have.
-- **Asking questions (optional).** A card offers to set up a local model with Ollama. Switchboard uses it to spot
-  when an agent is asking you something. It runs on your Mac, and nothing leaves it. You can set it up, choose
-  another provider, or click **Not now**. It's in **Settings** > **Model settings** any time.
+- **Asking questions (optional).** Switchboard can use a local model with Ollama to spot when an agent is asking
+  you something. It runs on your Mac, and nothing leaves it. Setup's **Ollama** and **Ollama model** items install
+  both. After Setup, a card offers the same, or another provider; click **Not now** to hide it. It's in
+  **Settings** > **Model settings** any time.
 - **Remote machines (optional).** Switchboard also watches Claude Code on the machines in your `~/.ssh/config`
   (it leaves out git hosts like GitHub). To stop it connecting to one, untick it under
   **Settings** > **Notifications** > **Machines**.
@@ -63,17 +78,22 @@ Switchboard lives in the menu bar and in its own window. On the first run:
 ## Updates
 
 Switchboard checks for new versions by itself and offers **Restart now**, **Install when I quit** or **Later**.
-Because the repository is private, it uses the GitHub command-line tool to download them. Set this up once in
-Terminal:
+Because the repository is private, it uses the GitHub command-line tool, gh, to download them. Setup installs gh
+for you. Do this once:
 
-```sh
-brew install gh
-gh auth login
-```
+1. Open **Settings** (Command-comma) > **Setup**.
+2. Next to **GitHub CLI (gh)**, click **Install**.
+3. Next to **GitHub sign-in**, click **Sign in**. A code shows in the row. Click **Copy code**, then
+   **Open GitHub**, paste the code on the page that opens, and approve.
 
+If you'd rather use your own gh, install it and run `gh auth login` in Terminal; Setup sees it either way.
 You also need your collaborator access to the repository. Without these, updates don't install by themselves, and
 you install each new version by downloading the new `.dmg` and repeating steps 1 and 2. You can check by hand from
 the menu bar icon: **Check for updates**.
+
+Setup also looks for newer versions of the tools on its list. A dot on the **Settings** gear means some are waiting:
+open **Setup** and click **Update** on each. Nothing updates by itself, and Setup only updates copies it
+installed. For your own copies, it says how to update them.
 
 ## Uninstall
 
@@ -90,6 +110,11 @@ If you skipped step 1, remove the hook by hand: open `~/.claude/settings.json` i
 `"Stop"` and in `"Notification"`, delete each entry whose `"command"` contains `switchboard-hook.js`. Leave your
 other hooks as they are.
 
+The tools Setup installed stay where it put them: `tmux`, `herdr` and `gh` in `~/.local/bin`, and `Ollama.app` in
+Applications. Delete them if you don't need them. If Setup added a line to your shell's startup file
+(`~/.zshrc`, `~/.bash_profile`, `~/.bash_login` or `~/.profile`), it ends with `# added by Switchboard`; you can
+delete that line too. For fish, delete `~/.config/fish/conf.d/switchboard.fish`.
+
 If you skipped step 2, the command is a link named `switchboard` in one of `/opt/homebrew/bin`, `~/.local/bin`
 or `~/bin`: the first one that's on your PATH and that you can write to. You can delete that link. If you gave it a short name, delete that link too.
 
@@ -98,9 +123,11 @@ or `~/bin`: the first one that's on your PATH and that you can write to. You can
 - **The release page says "404" or I can't see Assets.** You don't have access yet. Ask the owner to add you as a
   collaborator, and accept the invitation email.
 - **macOS says Switchboard "is damaged".** Run the `xattr` command from step 3, then open it again.
-- **Nothing shows up when my sessions stop or need me.** The hook isn't installed. Open **Settings** >
-  **Claude Code hook** and click **Install the hook**, then start a new Claude Code session.
+- **Nothing shows up when my sessions stop or need me.** The hook isn't installed. Open **Settings** > **Setup**
+  and click **Install the hook**, then start a new Claude Code session.
 - **I can read a session but can't reply.** That session isn't running in tmux or herdr. Start Claude Code inside
   one of them.
-- **Updates fail.** Check that `gh` is installed and signed in: run `gh auth status` in Terminal. The sidebar
-  shows a line that says why the last check failed.
+- **Updates fail.** Open **Settings** > **Setup**: the **GitHub CLI (gh)** and **GitHub sign-in** items say what's
+  missing. The sidebar also shows a line that says why the last check failed.
+- **A Setup item shows an error.** It says what went wrong, and nothing was installed. Click **Try again**. If it
+  says a file is in the way, Setup didn't put that file there and won't replace it.

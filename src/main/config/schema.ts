@@ -1,5 +1,5 @@
 // The settings in settings.json (spec 5.4): flat dotted ids that mirror the Settings tree. App state
-// (hooksOffered, imported, classifier.setupDismissed, homeSeenAt) isn't here: the database keeps it (store/repo.ts).
+// (hooksOffered, setupOffered, imported, classifier.setupDismissed, homeSeenAt) isn't here: the database keeps it (store/repo.ts).
 
 import type { DeepPartial, Settings } from '../../shared/types';
 import type { CommandInfo } from '../../shared/commands';
@@ -111,7 +111,9 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('appearance.markFollowsAccent', 'boolean', 'Appearance', 'The logo mark in the title bar, the Dock and notification panels takes the palette\'s accent.'),
   spec('appearance.customPalettes', 'list', 'Appearance', 'Palettes made in Settings → Appearance.', undefined, {
     items: { type: 'object', required: ['id', 'name', 'basedOn'], properties: { id: { type: 'string' }, name: { type: 'string' }, basedOn: { type: 'string' } } }
-  })
+  }),
+  spec('setup.checkUpdates', 'boolean', 'Setup', 'Look for newer versions of tmux, herdr, gh, Ollama, its model and Claude Code. Only Claude Code updates on its own (setup.autoUpdateClaude).'),
+  spec('setup.autoUpdateClaude', 'boolean', 'Setup', "Run Claude Code's own `claude update` in the background when a newer Claude Code is out. Needs setup.checkUpdates.")
 ];
 
 /** Each setting's value in `s`, by id; unset ones are left out. */

@@ -140,7 +140,7 @@ export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>;
   }];
 
   const s = o.settings ?? {};
-  const settings = { ...DEFAULT_SETTINGS, hooksOffered: true, ...s, home: { ...DEFAULT_SETTINGS.home, ...s.home }, homeSeenAt: s.homeSeenAt ?? seen } as Settings;
+  const settings = { ...DEFAULT_SETTINGS, hooksOffered: true, setupOffered: true, ...s, home: { ...DEFAULT_SETTINGS.home, ...s.home }, homeSeenAt: s.homeSeenAt ?? seen } as Settings;
   const snap: Snapshot & { threads: typeof threads; feed: FeedEntry[]; sendResult: SendResult; closeOnAnswer: boolean; now: number } = {
     version: '0.0.0-test',
     machines,

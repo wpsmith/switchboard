@@ -7,7 +7,7 @@ import { expect, test } from 'vitest';
 import { BUILTIN_SETTINGS } from '../../../src/main/config/schema';
 
 /** What the database keeps (store/repo.ts AppState), not settings.json. */
-const APP_STATE = ['hooksOffered', 'imported', 'homeSeenAt', 'classifier.setupDismissed'];
+const APP_STATE = ['hooksOffered', 'setupOffered', 'imported', 'homeSeenAt', 'classifier.setupDismissed'];
 
 function settingsLeaves(): string[] {
   const file = path.resolve(import.meta.dirname, '../../../src/shared/types.ts');
