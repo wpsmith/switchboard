@@ -66,6 +66,11 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('notify.quiet.from', 'string', 'Notifications', 'When quiet hours start, as HH:MM.'),
   spec('notify.quiet.to', 'string', 'Notifications', 'When quiet hours end, as HH:MM.'),
   spec('notify.soundsOn', 'boolean', 'Notifications', 'Play sounds.'),
+  {
+    ...spec('notify.stackAfterSec', 'number', 'Notifications',
+      'Seconds a notification that stays keeps its place before it moves into the deck at the bottom-right of the screen: the newest card on top, the others stacked behind it. 0 stacks it at once.'),
+    min: 0, max: 3600
+  },
   spec('retentionDays', 'number', 'Storage', 'Days to keep the threads of inactive sessions. Checked at launch and once a day.'),
   // 'anthropic' (the Anthropic API) is coming soon: it stays valid so a file naming it reads cleanly, and means rules only.
   // Unset by default: chosen by what's available (asks/auto-provider.ts), and any choice is written to the file.

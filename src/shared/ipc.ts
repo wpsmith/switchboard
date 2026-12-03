@@ -324,13 +324,29 @@ export type PanelAction =
   | { kind: 'open' }
   | { kind: 'terminal' }
   | { kind: 'dismiss' }
-  | { kind: 'height'; px: number };
+  | { kind: 'height'; px: number }
+  /** Opens the deck into a column (its edges or "+N"), or shuts it (Show less). */
+  | { kind: 'deck'; open: boolean };
 
 export const PANEL_CHANNEL = 'panel:act';
+/**
+ * A stacked panel's part in the deck (spec 6.9): `behind` is how many cards are behind it while it's the shut
+ * deck's top card (its page draws up to DECK_EDGES of their edges under its card, and a "+N"); `less`, it's the
+ * open deck's newest card, with Show less above it; `hidden`, it's behind the top card, off screen.
+ */
+export interface DeckView {
+  behind: number;
+  less: boolean;
+  hidden: boolean;
+}
+/** How many cards behind the deck's top card peek out under it. */
+export const DECK_EDGES = 2;
+/** main -> panel, on PANEL_STATE_CHANNEL: its countdown bar stops or restarts; its part in the deck. */
+export type PanelState = 'paused' | 'resumed' | { deck: DeckView };
 /** main -> panel: the pointer is over the panel ('paused') or has left it ('resumed'). */
 export const PANEL_STATE_CHANNEL = 'panel:state';
 
 export interface PanelApi {
   act(a: PanelAction): Promise<SendResult | void>;
-  onState(cb: (s: 'paused' | 'resumed') => void): void;
+  onState(cb: (s: PanelState) => void): void;
 }

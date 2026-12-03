@@ -20,7 +20,8 @@ export const DEFAULT_SETTINGS: Settings = {
     reminderEveryMin: 30,
     reminderMax: 3,
     quiet: { on: false, from: '19:00', to: '08:00' },
-    soundsOn: true
+    soundsOn: true,
+    stackAfterSec: 60
   },
   retentionDays: 365,
   // Spec 6.4.1: no provider by default. Until the user picks one it's chosen by what's available: Ollama, then an

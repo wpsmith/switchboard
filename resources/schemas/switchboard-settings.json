@@ -194,6 +194,13 @@
       "description": "Play sounds.",
       "default": true
     },
+    "notify.stackAfterSec": {
+      "type": "number",
+      "description": "Seconds a notification that stays keeps its place before it moves into the deck at the bottom-right of the screen: the newest card on top, the others stacked behind it. 0 stacks it at once.",
+      "default": 60,
+      "minimum": 0,
+      "maximum": 3600
+    },
     "retentionDays": {
       "type": "number",
       "description": "Days to keep the threads of inactive sessions. Checked at launch and once a day.",

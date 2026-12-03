@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Delivery, Snapshot } from '../../shared/types';
 import type { NotifyRequest } from '../core';
+import type { DeckView, PanelState } from '../../shared/ipc';
 import { autoCloseMs, decide, soundFor } from './policy';
 
 type Rect = { x: number; y: number; width: number; height: number };
@@ -11,6 +12,7 @@ export const PANEL_INSET = 8;
 const CARD_GAP = 8; // between the visible cards, as in macOS notification stacks
 const START_HEIGHT = 140; // until the panel reports its own height
 const POLL_MS = 100; // how often the cursor is checked while an auto-closing panel is up
+const RETRY_MS = 1000; // a panel due to stack, or a reminder's card due on top, while the pointer is on the deck tries again this often
 
 /**
  * Where each panel goes, bottom-right of the work area, in screen coordinates measured from the top.
@@ -33,6 +35,36 @@ export function stackPositions(
   });
 }
 
+/**
+ * Where each panel goes (spec 6.9, the deck), and what each stacked one's page shows around its card. Bottom to
+ * top: the stacked panels, then the others in arrival order, newest on top. Two or more stacked make a deck: shut,
+ * only the newest shows (its page draws the edges of the cards behind it, under its card), the rest are hidden
+ * (a rect of null); open, they all show in a column, oldest lowest, and the newest has Show less above its card.
+ */
+export function arrange(
+  panels: { stacked: boolean; height: number }[],
+  workArea: Rect,
+  open: boolean
+): { rects: (Rect | null)[]; deck: DeckView[] } {
+  const idx = (stacked: boolean) => panels.flatMap((p, i) => (p.stacked === stacked ? [i] : []));
+  const stacked = idx(true);
+  const deck = stacked.length >= 2;
+  const top = stacked[stacked.length - 1];
+  const shown = deck && !open ? [top] : stacked;
+  const order = [...shown, ...idx(false)];
+  const pos = stackPositions(order.map((i) => panels[i].height), workArea);
+  const rects: (Rect | null)[] = panels.map(() => null);
+  order.forEach((i, k) => (rects[i] = { ...pos[k], width: PANEL_WIDTH, height: panels[i].height }));
+  const views = panels.map((p, i): DeckView => ({
+    behind: deck && !open && i === top ? stacked.length - 1 : 0,
+    less: deck && open && i === top,
+    hidden: !rects[i]
+  }));
+  return { rects, deck: views };
+}
+
+const inside = (c: { x: number; y: number }, r: Rect): boolean => c.x >= r.x && c.x < r.x + r.width && c.y >= r.y && c.y < r.y + r.height;
+
 /** decide() for a request, with the session's mute from the Snapshot; sounds off keeps the panel, silently. */
 export function deliveryFor(n: NotifyRequest, snap: Snapshot, now: Date): Delivery {
   const muted = snap.sessions.find((s) => s.id === n.sessionId)?.muted ?? false;
@@ -43,8 +75,9 @@ export function deliveryFor(n: NotifyRequest, snap: Snapshot, now: Date): Delive
 export interface PanelWindow {
   setBounds(b: Rect): void;
   close(): void;
-  /** Tells the panel's page to stop or restart its countdown bar. */
-  send(msg: 'paused' | 'resumed'): void;
+  send(msg: PanelState): void;
+  /** Hides a card behind the deck's top card, or shows it again; never takes focus. */
+  setVisible(on: boolean): void;
 }
 
 export interface PanelDeps {
@@ -69,27 +102,47 @@ interface Panel {
   since: number;
   paused: boolean;
   rect?: Rect;
+  /** In the deck at the bottom (spec 6.9): moved there notify.stackAfterSec after it opened. */
+  stacked: boolean;
+  stackTimer?: NodeJS.Timeout;
+  /** Its page has reported its height, so it hears what's sent to it. */
+  ready: boolean;
+  /** What its page was last told about the deck (or would be, once it's ready). */
+  view: DeckView;
 }
+
+const NO_DECK: DeckView = { behind: 0, less: false, hidden: false };
+const same = (a: DeckView, b: DeckView): boolean => a.behind === b.behind && a.less === b.less && a.hidden === b.hidden;
 
 /** The floating panels (spec 6.9). Oldest first, so the newest sits on top of the stack, as with notify.sh. */
 export class PanelManager {
   private panels: Panel[] = [];
   private poll?: NodeJS.Timeout;
+  /** The deck is open: every stacked card shows, in a column. */
+  private open = false;
 
   constructor(private readonly deps: PanelDeps) {}
 
-  show(n: NotifyRequest, delivery: Delivery): void {
+  /** stackAfterSec: notify.stackAfterSec, how long a panel that stays keeps its place before it moves into the stack. */
+  show(n: NotifyRequest, delivery: Delivery, stackAfterSec = 60): void {
     if (delivery !== 'panel' && delivery !== 'panel+sound') return;
     const closeMs = autoCloseMs(n.event);
     const same = n.askId ? this.panels.filter((x) => x.n.askId === n.askId) : [];
-    if (closeMs !== null && same.some((x) => x.closeMs === null)) return; // its panel that stays is still up
+    const stays = same.find((x) => x.closeMs === null);
+    // Its panel that stays is still up; a reminder brings it to the top of the deck.
+    if (closeMs !== null && stays && !(n.event === 'reminder' && stays.stacked)) return;
     // Glass for events without a sound of their own that the user set to "panel and sound".
     if (delivery === 'panel+sound') this.deps.play(soundFor(n.event) ?? 'Glass');
+    if (closeMs !== null && stays) return this.toTop(stays);
     for (const x of same) this.dismiss(x.id); // one panel per ask: the newest replaces it
     const id = randomUUID();
-    const p: Panel = { id, n, closeMs, win: this.deps.open(id, n, closeMs), height: START_HEIGHT, held: false, left: closeMs ?? 0, since: 0, paused: false };
+    const p: Panel = {
+      id, n, closeMs, win: this.deps.open(id, n, closeMs), height: START_HEIGHT, held: false, left: closeMs ?? 0, since: 0, paused: false,
+      stacked: false, ready: false, view: NO_DECK
+    };
     this.panels.push(p);
     if (closeMs !== null) this.start(p);
+    else this.stackIn(p, stackAfterSec);
     this.layout();
   }
 
@@ -98,6 +151,7 @@ export class PanelManager {
     if (i < 0) return;
     const [p] = this.panels.splice(i, 1);
     clearTimeout(p.timer);
+    clearTimeout(p.stackTimer);
     p.win.close();
     this.layout();
     this.watch();
@@ -124,14 +178,82 @@ export class PanelManager {
   /** The panel's content height, as its page measured it. */
   resize(id: string, height: number): void {
     const p = this.panels.find((x) => x.id === id);
-    if (!p || p.height === height) return;
+    if (!p) return;
+    if (!p.ready) {
+      p.ready = true;
+      if (!same(p.view, NO_DECK)) p.win.send({ deck: p.view }); // told before its page listened
+    }
+    if (p.height === height) return;
     p.height = height;
     this.layout();
   }
 
-  private layout(): void {
-    const pos = stackPositions(this.panels.map((p) => p.height), this.deps.workArea());
-    this.panels.forEach((p, i) => p.win.setBounds((p.rect = { ...pos[i], width: PANEL_WIDTH, height: p.height })));
+  /**
+   * Opens the deck into a column (a click on its top card, its edges or its "+N"), or shuts it (Show less). Shut,
+   * a card in it that's being answered goes on top, so it never hides with a reply under way.
+   */
+  openDeck(open: boolean): void {
+    if (this.open === open || this.panels.filter((p) => p.stacked).length < 2) return;
+    if (!open) {
+      const held = this.panels.filter((p) => p.stacked && p.held);
+      this.panels = [...this.panels.filter((p) => !held.includes(p)), ...held];
+    }
+    this.open = open;
+    this.layout();
+  }
+
+  /** Puts every panel in its place, on the work area in force now: also after a display change or a Dock move. */
+  layout(): void {
+    if (this.panels.filter((p) => p.stacked).length < 2) this.open = false; // a deck of one is just its card
+    const { rects, deck } = arrange(this.panels, this.deps.workArea(), this.open);
+    this.panels.forEach((p, i) => {
+      const r = rects[i];
+      if (r) p.win.setBounds(r); // before it shows again, so it never flashes at its old place
+      p.rect = r ?? undefined;
+      if (!same(p.view, deck[i])) {
+        if (p.view.hidden !== deck[i].hidden) p.win.setVisible(!deck[i].hidden);
+        p.view = deck[i];
+        if (p.ready) p.win.send({ deck: p.view });
+      }
+    });
+  }
+
+  private stackIn(p: Panel, sec: number): void {
+    clearTimeout(p.stackTimer);
+    p.stackTimer = setTimeout(() => this.stack(p), sec * 1000);
+  }
+
+  /**
+   * The deck is in use: the pointer is over it (a card there would change under a click) or one of its cards is
+   * being answered. Nothing joins or reorders it until it isn't.
+   */
+  private deckBusy(): boolean {
+    const c = this.deps.cursor();
+    return this.panels.some((p) => p.stacked && (p.held || (p.rect && inside(c, p.rect))));
+  }
+
+  /** Into the deck, unless it's being answered, or the pointer is over it or the deck (it would move from under a click). */
+  private stack(p: Panel): void {
+    if (!this.panels.includes(p) || p.held || p.stacked) return;
+    if ((p.rect && inside(this.deps.cursor(), p.rect)) || this.deckBusy()) {
+      p.stackTimer = setTimeout(() => this.stack(p), RETRY_MS);
+      return;
+    }
+    p.stacked = true;
+    this.layout();
+  }
+
+  /** A reminder for a stacked ask: its card becomes the deck's top card, once the deck isn't in use. */
+  private toTop(p: Panel): void {
+    if (!this.panels.includes(p)) return;
+    clearTimeout(p.stackTimer);
+    if (this.deckBusy()) {
+      p.stackTimer = setTimeout(() => this.toTop(p), RETRY_MS);
+      return;
+    }
+    this.panels.splice(this.panels.indexOf(p), 1);
+    this.panels.push(p);
+    this.layout();
   }
 
   private start(p: Panel): void {
@@ -155,8 +277,7 @@ export class PanelManager {
     const c = this.deps.cursor();
     for (const p of this.panels) {
       if (p.closeMs === null || p.held || !p.rect) continue;
-      const r = p.rect;
-      const over = c.x >= r.x && c.x < r.x + r.width && c.y >= r.y && c.y < r.y + r.height;
+      const over = inside(c, p.rect);
       if (over && !p.paused) {
         clearTimeout(p.timer);
         p.left -= Date.now() - p.since;

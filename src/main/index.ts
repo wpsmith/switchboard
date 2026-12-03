@@ -265,7 +265,9 @@ function openPanel(id: string, n: NotifyRequest, closeMs: number | null): PanelW
   return {
     setBounds: (b) => win.isDestroyed() || win.setBounds(b),
     close: () => win.isDestroyed() || win.close(),
-    send: (msg) => win.isDestroyed() || win.webContents.send(PANEL_STATE_CHANNEL, msg)
+    send: (msg) => win.isDestroyed() || win.webContents.send(PANEL_STATE_CHANNEL, msg),
+    // Behind the deck's top card, or back in front; showInactive, as when it opened, so it never takes focus.
+    setVisible: (on) => win.isDestroyed() || (on ? BACKGROUND || win.showInactive() : win.hide()) // test runs put none on screen
   };
 }
 
@@ -279,7 +281,7 @@ function onNotify(api: CoreApi, n: NotifyRequest): void {
     .then((s) => {
       const d = deliveryFor(n, s, new Date());
       if (d === 'badge' && !mainWindow?.isFocused()) setBadge(badged + 1);
-      panels.show(n, d);
+      panels.show(n, d, s.settings.notify.stackAfterSec);
     })
     .catch(report);
 }
@@ -324,6 +326,8 @@ function registerPanelIpc(api: CoreApi): void {
       case 'height':
         if (Number.isFinite(a.px) && a.px > 0) panels.resize(id, Math.ceil(a.px));
         return;
+      case 'deck':
+        return panels.openDeck(a.open === true);
     }
   });
 }
@@ -574,6 +578,9 @@ if (!app.requestSingleInstanceLock()) {
       registerReviewIpc(api);
       await startAppearance(api, () => mainWindow); // before the window, so it opens in the palette (spec 5.4)
       api.onSnapshot((s) => panels.sync(new Set(s.asks.filter((a) => a.state === 'open').map((a) => a.id))));
+      // The stack keeps to the primary display's work area: a display removed or added, or the Dock moved.
+      const relayout = () => panels.layout();
+      screen.on('display-added', relayout).on('display-removed', relayout).on('display-metrics-changed', relayout);
       startTray(api);
       // A test run's real Core has no Setup (acceptance): no screen of empty rows to open on.
       showWindow(setup && (await offerSetup(api)) ? 'setup' : undefined);

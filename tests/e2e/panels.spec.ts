@@ -209,6 +209,101 @@ test('a blocked panel minimizes to one line and stays up; the line and Expand re
   expect(await calls()).not.toContainEqual(expect.objectContaining({ method: 'markHandled' }));
 });
 
+// notify.stackAfterSec (spec 6.9, the deck, 2026-12-02): set to 1 s here, so the test needn't wait a minute.
+test('after notify.stackAfterSec, panels that stay go into one deck at the bottom-right that opens into a column and shuts again', async () => {
+  const settings = (p: object) => f.window.evaluate((p) => (window as unknown as { inbox: { updateSettings(p: object): Promise<void> } }).inbox.updateSettings(p), p);
+  const bounds = (i: number) =>
+    f.app.evaluate(({ BrowserWindow, screen }, key) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('panel.html') && x.webContents.getURL().includes(key));
+      const a = screen.getPrimaryDisplay().workArea;
+      return w && { ...w.getBounds(), bottom: a.y + a.height - 16, right: a.x + a.width - 16 };
+    }, encodeURIComponent(`agent-${i}`));
+  const hidden = (p: Page) => p.evaluate(() => document.documentElement.hasAttribute('data-hidden'));
+  const rect = (p: Page, sel: string) => p.locator(sel).evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, right: r.right, bottom: r.bottom }; }));
+  await settings({ notify: { stackAfterSec: 1, delivery: { reminder: 'panel+sound' } } });
+  const pages: Page[] = [];
+  for (let i = 0; i < 4; i++) {
+    await notify({ ...BLOCKED, askId: `s${i}`, title: `agent-${i}` });
+    pages.push(await panelWith(`agent-${i}`));
+  }
+  const [, , two, top] = pages;
+
+  // Shut: agent-3 on top, in full, its card at the bottom-right; the others behind it.
+  await expect(top.getByRole('button', { name: 'Show 3 more notifications' })).toHaveText('+3', { timeout: 10_000 });
+  await expect(top.getByRole('button', { name: 'Reply' })).toBeVisible();
+  await expect(top.getByRole('button', { name: 'Show in terminal' })).toBeVisible();
+  for (const p of pages.slice(0, 3)) await expect.poll(() => hidden(p)).toBe(true);
+  expect(await hidden(top)).toBe(false);
+  // Two edges peek out under its card, 9 px each, inset 10 and 20 px on both sides, and dimmer.
+  const [card] = await rect(top, '.ntf');
+  const edges = await rect(top, '.edge');
+  expect(edges).toHaveLength(2);
+  expect(edges.map((e) => [e.x - card.x, card.right - e.right, Math.round(e.bottom - card.bottom)])).toEqual([[10, 10, 9], [20, 20, 18]]);
+  expect(await top.locator('.edge').evaluateAll((els) => els.map((e) => getComputedStyle(e).filter))).toEqual(['brightness(0.95)', 'brightness(0.9)']);
+  await expect.poll(async () => { const b = (await bounds(3))!; return b.y + b.height === b.bottom && b.x + b.width === b.right; }).toBe(true);
+  expect((await bounds(3))!.height).toBe(Math.round(edges[1].bottom) + 8); // the window ends 8 px under the last edge, room for its shadow
+
+  // Open (a click on the edges): every card in a column, newest on top with Show less above it, the cards 8 px apart.
+  await top.locator('.edge').first().click({ position: { x: 200, y: 19 } }); // its 9 px strip below the card; the rest is tucked under it
+  await expect(top.getByRole('button', { name: 'Show less' })).toBeVisible();
+  for (const p of pages) await expect.poll(() => hidden(p)).toBe(false);
+  await expect(top.locator('.edge')).toHaveCount(0);
+  await expect(top.locator('.count')).toHaveCount(0);
+  await expect.poll(async () => { const b = (await bounds(0))!; return b.y + b.height === b.bottom; }).toBe(true);
+  for (const i of [1, 2, 3]) {
+    const below = (await bounds(i - 1))!, b = (await bounds(i))!;
+    expect(b.y + b.height).toBe(below.y + 8);
+    expect(b.x).toBe(below.x);
+  }
+
+  // Show less shuts it again.
+  await top.getByRole('button', { name: 'Show less' }).click();
+  for (const p of pages.slice(0, 3)) await expect.poll(() => hidden(p)).toBe(true);
+  await expect(top.locator('.edge')).toHaveCount(2);
+  await expect.poll(async () => { const b = (await bounds(3))!; return b.y + b.height === b.bottom; }).toBe(true);
+
+  // Dismissing the top card brings the next one forward.
+  await top.getByRole('button', { name: 'Dismiss notification' }).click();
+  await expect.poll(() => hidden(two)).toBe(false);
+  await expect(two.getByRole('button', { name: 'Show 2 more notifications' })).toHaveText('+2');
+  await expect(two.locator('.edge')).toHaveCount(2);
+  await expect.poll(async () => { const b = (await bounds(2))!; return b.y + b.height === b.bottom; }).toBe(true);
+
+  // A reminder for a stacked ask brings its card to the top, with its sound.
+  await notify({ ...BLOCKED, event: 'reminder', askId: 's0', title: 'agent-0' });
+  await expect.poll(() => hidden(pages[0])).toBe(false);
+  await expect.poll(() => hidden(two)).toBe(true);
+  await expect(pages[0].getByRole('button', { name: 'Show 2 more notifications' })).toBeVisible();
+  await expect.poll(() => sounds()).toContain('/System/Library/Sounds/Glass.aiff');
+});
+
+test("the panel's app icon sits inside the card, inset, on the app-name line, clear of the header text", async () => {
+  await notify(BLOCKED);
+  const p = await panelWith('claymore-b8');
+  await expect.poll(() => p.locator('.nic').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  const r = await p.evaluate(() => {
+    const box = (sel: string) => { const b = document.querySelector(sel)!.getBoundingClientRect(); return { x: b.x, y: b.y, right: b.right, bottom: b.bottom, w: b.width, h: b.height }; };
+    const textBox = (sel: string) => {
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector(sel)!);
+      const b = range.getBoundingClientRect();
+      return { x: b.x, y: b.y, right: b.right, bottom: b.bottom };
+    };
+    return { card: box('.ntf'), icon: box('.ntf .nic'), app: textBox('.ntf .top .app'), when: textBox('.ntf .top .when'), title: textBox('.ntf .tt'), src: (document.querySelector('.ntf .nic') as HTMLImageElement).src };
+  });
+  expect(r.src).not.toContain('<path d="M3 11'); // the real app icon, not the old tray glyph
+  expect([r.icon.w, r.icon.h]).toEqual([32, 32]);
+  // Inside the card, inset by its padding.
+  expect(r.icon.x - r.card.x).toBeGreaterThanOrEqual(10);
+  expect(r.icon.y - r.card.y).toBeGreaterThanOrEqual(8);
+  expect(r.icon.right).toBeLessThan(r.card.right);
+  expect(r.icon.bottom).toBeLessThan(r.card.bottom);
+  // The header text in its own column, with a gap; the icon's top on the app-name line.
+  for (const t of [r.app, r.when, r.title]) expect(t.x - r.icon.right).toBeGreaterThanOrEqual(8);
+  expect(r.app.y).toBeGreaterThanOrEqual(r.icon.y - 4);
+  expect(r.app.y).toBeLessThan(r.icon.y + 8);
+});
+
 test('an auto-closing panel has no minimize button', async () => {
   await notify(WENT_AHEAD);
   const p = await panelWith('stretch-3f');

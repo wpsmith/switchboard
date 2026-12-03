@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { ago, agoShort, hhmm, stamp } from '../../../src/renderer/format';
+import { ago, agoShort, hhmm, plural, stamp } from '../../../src/renderer/format';
 
 describe('format', () => {
+  test('plural: singular for one, plural otherwise (the Overview said "1 updates you asked for")', () => {
+    expect(plural(1, 'update')).toBe('1 update');
+    expect(plural(2, 'update')).toBe('2 updates');
+    expect(plural(0, 'agent')).toBe('0 agents');
+  });
+
   test('ago counts minutes, then hours and minutes, then days', () => {
     expect(ago(0.5)).toBe('now');
     expect(ago(42)).toBe('42m');
