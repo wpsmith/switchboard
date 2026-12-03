@@ -18,7 +18,7 @@ declare global {
 const MINIMIZE = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 const EXPAND = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 7.5l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // A bell with a "z": the snooze menu (notification rules spec 6).
-const SNOOZE = '<svg viewBox="0 0 14 14" width="13" height="13" aria-hidden="true"><path d="M7 1.8a3.4 3.4 0 0 0-3.4 3.4v2.3L2.5 9.6h9L10.4 7.5V5.2A3.4 3.4 0 0 0 7 1.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.6 11.3a1.5 1.5 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3"/><text x="10.2" y="5.4" font-size="5.6" font-weight="800" fill="currentColor" font-family="-apple-system,sans-serif">z</text></svg>';
+const SNOOZE = '<svg viewBox="0 0 14 14" width="13" height="13" aria-hidden="true"><path d="M7 1.8a3.4 3.4 0 0 0-3.4 3.4v2.3L2.5 9.6h9L10.4 7.5V5.2A3.4 3.4 0 0 0 7 1.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.6 11.3a1.5 1.5 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10 1.6h2.6L10 4.6h2.6" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>';
 const SENT_MS = 2500; // the confirmation stays this long, then the panel closes
 
 const WHAT: Record<NotifyEvent, (t: string) => string> = {

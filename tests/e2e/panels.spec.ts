@@ -372,4 +372,3 @@ test('notification settings list the 9 types with the defaults, and a change is 
   await v.getByRole('checkbox', { name: 'Quiet hours on' }).check();
   await expect.poll(calls).toContainEqual({ method: 'updateSettings', args: [{ notify: { quiet: { on: true } } }] });
 });
-});

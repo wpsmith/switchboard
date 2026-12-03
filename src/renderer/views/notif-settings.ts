@@ -73,7 +73,7 @@ registerView('notif', (root, v: View) => {
   const hosts = snap.machines.filter((m) => m.id !== 'local');
   const now = Date.now();
   const snoozes = (n.snoozes ?? []).map((s, i) => ({ s, i })).filter(({ s }) => Date.parse(s.until) > now);
-  const agents = [...new Set([...Object.keys(n.agents ?? {}), ...added])];
+  const agents = [...new Set([...Object.entries(n.agents ?? {}).filter(([, x]) => x).map(([a]) => a), ...added])]; // null: removed
   const names = new Map(snap.sessions.map((s) => [s.id, s.name]));
   const key = JSON.stringify([n, focus, agents, muted.map((s) => [s.id, s.name]), hosts.map((m) => [m.id, m.enabled]), snoozes.length]);
   if (key === drawn && root.querySelector('.nset')) return;
@@ -183,7 +183,7 @@ document.addEventListener('click', (e) => {
     added.delete(agentRemove);
     drawn = '';
     if (notify().agents?.[agentRemove]) save({ agents: { [agentRemove]: null } } as never);
-    else navigate({ kind: 'notif' });
+    navigate({ kind: 'notif' }); // no longer opened at it
   } else if (b.dataset.sadd !== undefined) {
     const list = notify().schedules ?? [];
     save({ schedules: [...list, { name: `Schedule ${list.length + 2}`, on: true, days: [], from: '18:00', to: '08:00', allow: [] }] });

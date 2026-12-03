@@ -140,17 +140,23 @@
         "reminder": "panel",
         "failed": "panel+sound",
         "machine": "panel",
-        "turn-finished": "badge",
-        "not-sent": "panel+sound"
+        "turn-finished": "panel",
+        "not-sent": "panel+sound",
+        "info": "badge"
       },
       "reminderEveryMin": 30,
       "reminderMax": 3,
       "quiet": {
         "on": false,
         "from": "19:00",
-        "to": "08:00"
+        "to": "08:00",
+        "days": [],
+        "allow": []
       },
-      "soundsOn": true
+      "soundsOn": true,
+      "schedules": [],
+      "snoozes": [],
+      "agents": {}
     },
     "retentionDays": 365,
     "classifier": {

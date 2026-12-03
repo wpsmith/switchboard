@@ -55,7 +55,7 @@ export const flashAt = (t: Target | null): void => {
 const BELL = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2.2a3.6 3.6 0 0 0-3.6 3.6v2.3l-1.2 2.3h9.6l-1.2-2.3V5.8A3.6 3.6 0 0 0 8 2.2zM6.6 12.2a1.4 1.4 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const BELL_OFF = BELL.replace('</svg>', '<path d="M2.6 2.6l10.8 10.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>');
 
-const BELL_Z = BELL.replace('</svg>', '<text x="11" y="6" font-size="6.5" font-weight="800" fill="currentColor" font-family="-apple-system,sans-serif">z</text></svg>');
+const BELL_Z = BELL.replace('</svg>', '<path d="M11.2 1.6h3L11.2 5h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>');
 
 /** When a snooze of this session, or of every session of its name, ends (notification rules spec 6); null if none. */
 function snoozedUntil(s: Session): number | null {
