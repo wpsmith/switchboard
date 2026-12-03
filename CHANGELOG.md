@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.90.0] - 2026-12-03
+
+### Added
+
+- **setup:** Intel Macs get x86_64 tmux, gh and herdr
+
 ## [0.89.0] - 2026-12-03
 
 ### Added
