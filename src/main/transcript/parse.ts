@@ -1,5 +1,5 @@
 import type { ThreadImage, ThreadItem } from '../../shared/types';
-import { messageImages, SOURCE } from './images';
+import { messageImages, SOURCE, sourcePaths } from './images';
 
 export interface ToolUse {
   name: string;
@@ -31,6 +31,8 @@ export interface TranscriptEntry {
   isApiError: boolean;
   /** A user message's images, as references (thread images). */
   images: ThreadImage[];
+  /** A meta line's "[Image: source: <path>]" files, for the typed message it follows (joinSources). */
+  sources?: string[];
 }
 
 /** Claude Code's tool_result text when the user rejects a tool use at its permission prompt. */
@@ -104,6 +106,7 @@ export function parseLine(line: string, at?: number): TranscriptEntry | null {
   let isCrossSession = false;
   let isSystemOrigin = false;
   let images: ThreadImage[] = [];
+  let sources: string[] = [];
 
   if (type === 'assistant') {
     // Assistant messages have message.content array
@@ -158,6 +161,7 @@ export function parseLine(line: string, at?: number): TranscriptEntry | null {
       }
       isSystemOrigin = !typedByUser(obj, text);
       if (!isSystemOrigin) images = messageImages(content, text, at);
+      else if (Array.isArray(content)) sources = sourcePaths(content);
     }
   } else if (type === 'system') {
     text = obj.content || '';
@@ -192,6 +196,7 @@ export function parseLine(line: string, at?: number): TranscriptEntry | null {
     isSystemOrigin,
     isApiError: obj.isApiErrorMessage === true,
     images,
+    ...(sources.length > 0 && { sources }),
   };
 }
 

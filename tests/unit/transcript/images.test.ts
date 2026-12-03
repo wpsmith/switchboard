@@ -5,12 +5,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { ImageStore, messageImages, NOT_SHOWN, PREVIEW_MAX, sniff, TOO_LARGE } from '../../../src/main/transcript/images';
+import { GONE, ImageStore, joinSources, messageImages, NOT_SHOWN, PREVIEW_MAX, sniff, TOO_LARGE } from '../../../src/main/transcript/images';
+import { importAll } from '../../../src/main/transcript/import';
+import { AskDetector } from '../../../src/main/asks/detector';
 import { parseLine, toThreadItems } from '../../../src/main/transcript/parse';
 import { LocalRunner } from '../../../src/main/exec/runner';
 import { Repo } from '../../../src/main/store/repo';
 import { openDb } from '../../../src/main/store/db';
-import { png, pastedLine } from '../../helpers/png';
+import { png, pastedLine, sourceLine } from '../../helpers/png';
 
 const RED = png(2, 2, [255, 0, 0]);
 const BLUE = png(3, 1, [0, 0, 255]);
@@ -170,5 +172,79 @@ describe('ImageStore', () => {
     for (const r of [red, blue]) await store.preview(r, { machine: 'local', transcriptPath: transcript });
     expect(store.prune(new Set([sha(RED)]))).toBe(1);
     expect(fs.readdirSync(path.join(dir, 'cache'))).toEqual([`${sha(RED)}.png`]);
+  });
+});
+
+describe('joinSources: a later "[Image: source:]" line names the files of a typed message\'s images', () => {
+  const T = '[Image #13] [Image #14] look';
+  it('numbers each file by its name when the message has that placeholder', () => {
+    expect(joinSources({ text: T }, ['/tmp/cc/images/14.png', '/tmp/cc/images/13.png'])).toEqual([{ n: 14, path: '/tmp/cc/images/14.png' }, { n: 13, path: '/tmp/cc/images/13.png' }]);
+  });
+  it('else by order, onto the placeholders, then on from the last', () => {
+    expect(joinSources({ text: T }, ['/tmp/a.png', '/tmp/b.png', '/tmp/c.png']).map((x) => [x.n, x.path])).toEqual([[13, '/tmp/a.png'], [14, '/tmp/b.png'], [15, '/tmp/c.png']]);
+  });
+  it('gives an image read from its block the file as a fallback, keeping the block', () => {
+    const img = { n: 13, sha: 'abc', mime: 'image/png', at: 0, block: 0 };
+    expect(joinSources({ text: T, images: [img] }, ['/tmp/cc/images/13.png'])).toEqual([{ ...img, path: '/tmp/cc/images/13.png' }]);
+  });
+  it('changes nothing for relative paths or files it already has (null)', () => {
+    expect(joinSources({ text: T }, ['images/13.png'])).toBeNull();
+    expect(joinSources({ text: T, images: [{ n: 13, path: '/x/13.png' }] }, ['/y/13.png'])).toBeNull();
+  });
+  it('parseLine keeps a meta line\'s files as its sources, and it is no user message', () => {
+    const e = parseLine(sourceLine('m1', 'u1', ['/tmp/cc/images/13.png', '/tmp/cc/images/14.png']))!;
+    expect(e.sources).toEqual(['/tmp/cc/images/13.png', '/tmp/cc/images/14.png']);
+    expect(toThreadItems([e], 's')).toEqual([]);
+  });
+});
+
+describe('both transcript shapes, through the importer and the store', () => {
+  let dir: string, repo: Repo, store: ImageStore;
+  const detector = () => new AskDetector({ classify: async () => null, minModelChars: 1, idGen: () => 'ask' });
+  const write = (lines: string[]): string => {
+    const f = path.join(dir, 'projects', '-Users-me-proj', 'sess-img.jsonl');
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, lines.join('\n') + '\n');
+    return f;
+  };
+  const files = (...bufs: Buffer[]) => bufs.map((b, i) => {
+    const f = path.join(dir, 'cc', 'images', `${13 + i}.png`);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, b);
+    return f;
+  });
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-shapes-'));
+    repo = new Repo(openDb(':memory:'));
+    store = new ImageStore(path.join(dir, 'cache'));
+  });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it('placeholders only, then a meta line with the files: the images come from the files', async () => {
+    const [f13, f14] = files(RED, BLUE);
+    const t = write([JSON.stringify({ type: 'user', uuid: 'u1', parentUuid: null, promptSource: 'typed', timestamp: '2026-12-01T10:00:00.000Z', cwd: '/Users/me/proj', message: { content: '[Image #13] [Image #14] look' } }), sourceLine('m1', 'u1', [f13, f14])]);
+    await importAll(path.join(dir, 'projects'), repo, detector(), Date.now());
+    const item = repo.item('u1')!;
+    expect(item.images).toEqual([{ n: 13, path: f13 }, { n: 14, path: f14 }]);
+    const src = { machine: 'local' as const, transcriptPath: t };
+    expect(await store.preview(item.images![1], src)).toMatchObject({ ok: true, url: `data:image/png;base64,${BLUE.toString('base64')}` });
+    fs.rmSync(f13); // /tmp wiped by a restart
+    expect(await store.preview(item.images![0], src)).toEqual({ ok: false, why: GONE });
+  });
+
+  it('image blocks and a meta line: the block is read first, the file only when the block is gone', async () => {
+    const [f13] = files(RED);
+    const t = write([pastedLine('u1', '[Image #13] look', [RED]), sourceLine('m1', 'u1', [f13])]);
+    await importAll(path.join(dir, 'projects'), repo, detector(), Date.now());
+    const [img] = repo.item('u1')!.images!;
+    expect(img).toMatchObject({ n: 13, sha: sha(RED), block: 0, path: f13 });
+    fs.rmSync(f13);
+    expect(await store.preview(img, { machine: 'local', transcriptPath: t })).toMatchObject({ ok: true }); // from the block
+    const other = new ImageStore(path.join(dir, 'cache2'));
+    fs.writeFileSync(f13, RED);
+    fs.writeFileSync(t, 'x\n'); // the transcript rewritten: the block is gone
+    expect(await other.preview(img, { machine: 'local', transcriptPath: t })).toMatchObject({ ok: true }); // from the file
+    fs.rmSync(f13);
+    expect(await new ImageStore(path.join(dir, 'cache3')).preview(img, { machine: 'local', transcriptPath: t })).toEqual({ ok: false, why: GONE });
   });
 });

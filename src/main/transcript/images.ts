@@ -2,7 +2,9 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CommandRunner, ImageResult, MachineId, ThreadImage } from '../../shared/types';
+import type { CommandRunner, ImageResult, MachineId, ThreadImage, ThreadItem } from '../../shared/types';
+import type { Repo } from '../store/repo';
+import type { TranscriptEntry } from './parse';
 
 /** The biggest image the preview shows; a bigger one says so, with Open in Finder for local sessions. */
 export const PREVIEW_MAX = 10 * 1024 * 1024;
@@ -43,7 +45,7 @@ export const SENT = /^Read this image: (\/.*\/\d{8}-\d{6}-\d+\.png)$/gm;
 export function messageImages(content: unknown, text: string, at?: number): ThreadImage[] {
   const list = Array.isArray(content) ? content : [];
   const blocks = list.filter((b) => b?.type === 'image');
-  const paths = list.flatMap((b) => (b?.type === 'text' && typeof b.text === 'string' ? (SOURCE.exec(b.text.trim())?.slice(1) ?? []) : []));
+  const paths = sourcePaths(list);
   const nums = [...text.matchAll(PLACEHOLDER)].map((m) => Number(m[1]));
   let next = Math.max(0, ...nums);
   const n = (i: number): number => nums[i] ?? ++next;
@@ -52,6 +54,48 @@ export function messageImages(content: unknown, text: string, at?: number): Thre
     ? paths.map((p, i) => ({ n: n(i), ...local(p) }))
     : blocks.map((b, i) => ({ n: n(i), ...(paths.length === blocks.length && path.isAbsolute(paths[i]) && { path: paths[i] }), ...blockRef(b, i, at) }));
   return [...pasted, ...[...text.matchAll(SENT)].map((m, i) => ({ n: n(pasted.length + i), path: m[1] }))];
+}
+
+/** The files of a line's "[Image: source: <path>]" text blocks, in order. */
+export const sourcePaths = (content: unknown[]): string[] =>
+  content.flatMap((b: any) => (b?.type === 'text' && typeof b.text === 'string' ? (SOURCE.exec(b.text.trim())?.slice(1) ?? []) : []));
+
+/**
+ * A typed message's images with the files a later meta line names ("[Image: source: <path>]", Claude Code writes it
+ * after the message). Each file goes to the image its name numbers ("…/images/13.png" is Image #13) when the message
+ * has that placeholder or image, else to the placeholders in order. An image already read from its block keeps that
+ * block first and gets the file as a fallback. Null when nothing changes.
+ */
+export function joinSources(item: Pick<ThreadItem, 'text' | 'images'>, paths: string[]): ThreadImage[] | null {
+  const images = (item.images ?? []).map((x) => ({ ...x }));
+  const nums = [...new Set([...[...item.text.matchAll(PLACEHOLDER)].map((m) => Number(m[1])), ...images.map((x) => x.n)])];
+  let changed = false, next = Math.max(0, ...nums);
+  paths.forEach((p, i) => {
+    if (!path.isAbsolute(p)) return;
+    const named = Number(/(\d+)\.\w+$/.exec(p)?.[1]);
+    const n = nums.includes(named) ? named : (nums[i] ?? ++next);
+    const img = images.find((x) => x.n === n);
+    if (img?.path) return;
+    if (img) delete img.problem; // a URL or SVG block: the file may still be one we can show
+    if (img) img.path = p;
+    else images.push({ n, path: p });
+    changed = true;
+  });
+  return changed ? images : null;
+}
+
+/**
+ * Joins a meta line's source files onto the typed message it belongs to: its parent, else (no parent stored) the
+ * session's newest item when that is a user message. True when that message's images changed.
+ */
+export function joinSourceLine(repo: Pick<Repo, 'item' | 'thread' | 'setImages'>, entry: Pick<TranscriptEntry, 'sources' | 'parentUuid'>, sessionId: string): boolean {
+  if (!entry.sources?.length) return false;
+  const parent = entry.parentUuid ? repo.item(entry.parentUuid) : null;
+  const item = parent?.kind === 'user' ? parent : parent ? null : repo.thread(sessionId, 1).find((i) => i.kind === 'user');
+  const images = item && joinSources(item, entry.sources);
+  if (!item || !images) return false;
+  repo.setImages(item.id, images);
+  return true;
 }
 
 function blockRef(b: { source?: { type?: string; data?: unknown } }, block: number, at?: number): Omit<ThreadImage, 'n'> {
@@ -84,29 +128,40 @@ export class ImageStore {
 
   /** Its bytes, up to `max`. */
   async get(ref: ThreadImage, src: ImageSource, max = PREVIEW_MAX): Promise<Got> {
-    if (ref.problem) return { why: ref.problem };
-    if (ref.bytes !== undefined && ref.bytes > max) return { why: TOO_LARGE, tooLarge: true };
+    const block = ref.at !== undefined && ref.block !== undefined && !ref.problem;
+    if (!block && !ref.path) return { why: ref.problem ?? 'This image was not saved' };
+    if (block && ref.bytes !== undefined && ref.bytes > max) return { why: TOO_LARGE, tooLarge: true };
     if (ref.sha && ref.mime && ref.mime in EXT) {
       const file = this.file(ref.sha, ref.mime as ImageMime);
       if (fs.existsSync(file)) return { buf: fs.readFileSync(file), mime: ref.mime as ImageMime, file };
     }
-    let buf: Buffer;
-    try {
-      const b = await read(ref, src, max);
-      if (typeof b === 'string') return { why: b, ...(b === TOO_LARGE && { tooLarge: true }) };
-      buf = b;
-    } catch (e) {
-      return { why: `Couldn't read this image: ${(e as Error).message}` };
+    // The transcript's own image block first; then the file Claude Code kept (often under /tmp, gone after a restart).
+    let why = '';
+    for (const from of [block && fromBlock, ref.path && fromFile]) {
+      if (!from) continue;
+      let buf: Buffer | string;
+      try {
+        buf = await from(ref, src, max);
+      } catch (e) {
+        buf = `Couldn't read this image: ${(e as Error).message}`;
+      }
+      if (typeof buf !== 'string' && buf.length > max) buf = TOO_LARGE;
+      if (buf === TOO_LARGE) return { why: TOO_LARGE, tooLarge: true };
+      if (typeof buf === 'string') {
+        why = buf;
+        continue;
+      }
+      const mime = sniff(buf);
+      if (!mime) {
+        why = NOT_SHOWN;
+        continue;
+      }
+      const file = this.file(sha256(buf), mime);
+      fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(file, buf, { mode: 0o600 });
+      return { buf, mime, file };
     }
-    if (buf.length > max) return { why: TOO_LARGE, tooLarge: true };
-    const sha = sha256(buf);
-    if (ref.sha && sha !== ref.sha) return { why: 'The transcript changed, and this image is no longer in it' };
-    const mime = sniff(buf);
-    if (!mime) return { why: NOT_SHOWN };
-    const file = this.file(sha, mime);
-    fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(file, buf, { mode: 0o600 });
-    return { buf, mime, file };
+    return { why };
   }
 
   /** A file to show in Finder: its source file if it's still there, else its cached copy, however big. Local sessions only. */
@@ -139,19 +194,33 @@ export class ImageStore {
   }
 }
 
-/** The image's bytes from its transcript line or file; a string says why not. */
-async function read(ref: ThreadImage, src: ImageSource, max: number): Promise<Buffer | string> {
-  if (ref.at !== undefined && ref.block !== undefined) {
-    const line = await readLine(src, ref.at, Math.ceil(max * 1.4) + 1024 * 1024);
-    const data = (JSON.parse(line)?.message?.content ?? []).filter((b: { type?: string }) => b?.type === 'image')[ref.block]?.source?.data;
-    return typeof data === 'string' ? Buffer.from(data, 'base64') : 'The transcript changed, and this image is no longer in it';
+const CHANGED = 'The transcript changed, and this image is no longer in it';
+export const GONE = 'This image is no longer on disk';
+
+/** The image's bytes from its block in its transcript line, checked against its hash; a string says why not. */
+async function fromBlock(ref: ThreadImage, src: ImageSource, max: number): Promise<Buffer | string> {
+  const line = await readLine(src, ref.at!, Math.ceil(max * 1.4) + 1024 * 1024);
+  let data: unknown;
+  try {
+    data = (JSON.parse(line)?.message?.content ?? []).filter((b: { type?: string }) => b?.type === 'image')[ref.block!]?.source?.data;
+  } catch {
+    return CHANGED;
   }
-  if (!ref.path) return 'This image was not saved';
+  if (typeof data !== 'string') return CHANGED;
+  const buf = Buffer.from(data, 'base64');
+  return ref.sha && sha256(buf) !== ref.sha ? CHANGED : buf;
+}
+
+/** The image's bytes from its file, on this Mac or over SSH; a string says why not. */
+async function fromFile(ref: ThreadImage, src: ImageSource, max: number): Promise<Buffer | string> {
+  const p = ref.path!;
   if (src.machine === 'local') {
-    if (fs.statSync(ref.path).size > max) return TOO_LARGE;
-    return fs.readFileSync(ref.path);
+    if (!fs.existsSync(p)) return GONE;
+    if (fs.statSync(p).size > max) return TOO_LARGE;
+    return fs.readFileSync(p);
   }
-  const r = await runner(src).run(['sh', '-c', 'head -c "$2" "$1" | base64', 'sh', ref.path, String(max + 1)], { timeoutMs: RUN_MS });
+  const r = await runner(src).run(['sh', '-c', '[ -f "$1" ] || exit 3; head -c "$2" "$1" | base64', 'sh', p, String(max + 1)], { timeoutMs: RUN_MS });
+  if (r.code === 3) return GONE;
   if (r.code !== 0) return fetchFailed(src, r.stderr);
   return Buffer.from(r.stdout, 'base64');
 }

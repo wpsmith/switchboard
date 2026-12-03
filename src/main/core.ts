@@ -64,7 +64,7 @@ import type { Secrets } from './config/secrets';
 import { withProvider, type AutoPick } from './asks/auto-provider';
 import { Search } from './search';
 import { TranscriptSearch } from './search/transcripts';
-import { EXT, ImageStore, READ_MAX, type ImageMime, type ImageSource } from './transcript/images';
+import { EXT, ImageStore, joinSourceLine, READ_MAX, type ImageMime, type ImageSource } from './transcript/images';
 import { StatusWatch } from './status/facts';
 import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, type AskStatusResult, type StatusFacts, type StatusUpdateRef } from '../shared/status';
 
@@ -1045,6 +1045,7 @@ export class Core {
       if (!entry) continue;
       if (!entry.isSidechain) for (const t of entry.toolUses) if (t.name === 'AskUserQuestion') this.prompts.set(t.id, entry.uuid);
       if (entry.toolResultIds.length > 0) this.later(sessionId, () => this.onToolResults(sessionId, entry.toolResultIds));
+      if (joinSourceLine(repo, entry, sessionId)) this.changed(); // its files, for the message it follows (thread images)
       const items = this.itemsFor(sessionId, entry);
       if (items.length > 0 && repo.addItems(items) === 0) continue; // already stored: read twice
       if (catchUp?.gap) this.countGap(sessionId, items);

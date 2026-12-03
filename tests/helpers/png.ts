@@ -26,3 +26,9 @@ export function pastedLine(uuid: string, text: string, images: Buffer[], mediaTy
   const content = [{ type: 'text', text }, ...images.map((b) => ({ type: 'image', source: { type: 'base64', media_type: mediaType, data: b.toString('base64') } }))];
   return JSON.stringify({ type: 'user', uuid, parentUuid: null, timestamp: '2026-12-01T10:00:00.000Z', sessionId: 'sess-img', cwd: '/Users/me/proj', promptSource: 'typed', message: { role: 'user', content } });
 }
+
+/** The meta line Claude Code writes after a pasted message: one "[Image: source: <path>]" text block per image. */
+export function sourceLine(uuid: string, parentUuid: string | null, paths: string[]): string {
+  const content = paths.map((p) => ({ type: 'text', text: `[Image: source: ${p}]` }));
+  return JSON.stringify({ type: 'user', uuid, parentUuid, isMeta: true, timestamp: '2026-12-01T10:00:01.000Z', sessionId: 'sess-img', cwd: '/Users/me/proj', message: { role: 'user', content } });
+}

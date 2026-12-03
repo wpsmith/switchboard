@@ -10,7 +10,8 @@ import type {
   Settings,
   DeepPartial,
   MachineId,
-  FeedEntry
+  FeedEntry,
+  ThreadImage
 } from '../../shared/types';
 import { THREAD_PAGE } from '../../shared/ipc';
 import type { StatusUpdateRef } from '../../shared/status';
@@ -410,6 +411,11 @@ export class Repo {
     const items = this.db.prepare(`DELETE FROM items WHERE session_id IN (${stale}) AND id NOT IN (SELECT item_id FROM todos)`).run(before);
     const asks = this.db.prepare(`DELETE FROM asks WHERE state != 'open' AND session_id IN (${stale})`).run(before);
     return Number(items.changes) + Number(asks.changes);
+  }
+
+  /** Replaces an item's image references (thread images: a later "[Image: source:]" line names their files). */
+  setImages(id: string, images: ThreadImage[]): void {
+    this.db.prepare('UPDATE items SET images = ? WHERE id = ?').run(images.length ? JSON.stringify(images) : null, id);
   }
 
   /** The hashes of every stored item's images: the image cache keeps these (thread images). */

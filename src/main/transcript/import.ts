@@ -7,6 +7,7 @@ import type { AskDetector } from '../asks/detector';
 import { closeOnToolResult, closeOnUserMessage, fromHistory } from '../asks/lifecycle';
 import { firstEntrypoint } from '../sessions/registry';
 import { nextItems, parseLine, type TranscriptEntry } from './parse';
+import { joinSourceLine } from './images';
 
 const MACHINE = 'local';
 
@@ -81,6 +82,7 @@ async function importFile(file: string, repo: Repo, detector: AskDetector, now: 
       const itemId = prompts.get(t);
       if (itemId !== undefined) close(closeOnToolResult(open, id, itemId, now));
     }
+    joinSourceLine(repo, entry, id); // its files, for the message it follows (thread images)
     const items = nextItems(run, entry, id);
     for (const it of items) if (it.kind === 'user' && !entry.isCrossSession) it.source = 'terminal';
     const n = items.length > 0 ? repo.addItems(items) : 0;
