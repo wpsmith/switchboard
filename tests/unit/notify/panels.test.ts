@@ -107,6 +107,14 @@ describe('PanelManager', () => {
     expect(open()).toHaveLength(1);
   });
 
+  test("a session's ask panel closes its Finished panel: the ask says the turn ended; another session's stays", () => {
+    const done = req({ event: 'turn-finished', askId: null, options: [], body: 'Waiting on your OK to drop the table.' });
+    pm.show(done, 'panel');
+    pm.show({ ...done, sessionId: 's2' }, 'panel');
+    pm.show(req({ event: 'blocked', askId: 'a9', body: 'Waiting on your OK to drop the table.' }), 'panel');
+    expect(open().map((w) => [w.n.event, w.n.sessionId])).toEqual([['turn-finished', 's2'], ['blocked', 's1']]);
+  });
+
   test('a held panel (Reply clicked) no longer closes by itself', () => {
     pm.show(req({ event: 'went-ahead' }), 'panel');
     pm.hold(opened[0].id);

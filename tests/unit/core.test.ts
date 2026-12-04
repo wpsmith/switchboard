@@ -364,7 +364,7 @@ describe('Core', () => {
     w.core.hookEvent({ event: 'stop', sessionId: SID, message: '', cwd: '/private/tmp/pa-fx', env: { TMUX_PANE: '%0' }, tty: '/dev/ttys004' });
     await until(() => w.repo.ask(ask.id)?.blocked);
     expect(w.notes.find((n) => n.event === 'blocked')).toMatchObject({ askId: ask.id, sessionId: SID });
-    expect(w.notes.find((n) => n.event === 'turn-finished')).toMatchObject({ sessionId: SID, askId: null });
+    expect(w.notes.find((n) => n.event === 'turn-finished'), 'the turn ended on the ask: its panel says so').toBeUndefined();
     expect(w.core.lastHookEnv(SID)).toEqual({ TMUX_PANE: '%0' });
     expect(w.core.lastHookEnv('nobody')).toBeNull();
   });
@@ -489,6 +489,23 @@ describe('Core', () => {
       await until(() => session()?.status === 'busy');
       stop('Still waiting on the smoke test.');
       await until(() => finished().length === 2);
+    });
+
+    // Notification noise (2026-12-03): the Needs you or Asked panel covers a turn that ends on an ask.
+    test('a turn that ends on an ask raises no Finished; the line is still marked turn-end for the feed', async () => {
+      const ask = 'The preview build is up. Waiting for you to confirm the cache size before I continue.';
+      await said(ask);
+      await until(() => openAsks().length === 1);
+      await until(() => session()?.status === 'busy');
+      stop(ask);
+      await until(() => thread().find((i) => i.text === ask)?.mark === 'turn-end');
+      await new Promise((r) => setTimeout(r, 50));
+      expect(finished()).toEqual([]);
+      expect(w.notes.filter((n) => n.event === 'blocked')).toHaveLength(1);
+      await said('The cache is set to 2 GB.');
+      await until(() => session()?.status === 'busy');
+      stop('The cache is set to 2 GB.');
+      await until(() => finished().length === 1);
     });
 
     test('a new turn that ends with other words gets its own Finished', async () => {

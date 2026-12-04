@@ -1781,7 +1781,12 @@ export class Core {
     const prev = this.finished.get(s.id), now = this.deps.now();
     if (prev && ((!said && (last?.id ?? null) === prev.item) || (text === prev.text && now - prev.at < FINISHED_REPEAT_MS))) return;
     this.finished.set(s.id, { text, item: last?.id ?? null, at: now });
-    this.notify({ event: 'turn-finished', sessionId: s.id, askId: null, title: s.name, body: text.slice(0, BODY_MAX) || 'Finished its turn', options: [] }, { text });
+    // A turn that ended on an ask: its Needs you or Asked panel says so (the line keeps its turn-end mark for the
+    // feed). Queued, so an ask already read from the line is stored first; one found later closes this panel instead.
+    this.later(s.id, () => {
+      if (last && this.deps.repo.openAsks().some((a) => a.sessionId === s.id && a.itemId === last.id)) return;
+      this.notify({ event: 'turn-finished', sessionId: s.id, askId: null, title: s.name, body: text.slice(0, BODY_MAX) || 'Finished its turn', options: [] }, { text });
+    });
   }
 
   /** The turn's last agent line so far gets turn-end, unless it is an update. */

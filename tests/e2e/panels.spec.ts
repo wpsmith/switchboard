@@ -375,6 +375,22 @@ test('Pause closing keeps a Finished panel up past its countdown; Resume closing
   expect(took).toBeLessThan(14_000);
 });
 
+// Notification noise (2026-12-03): a turn that ends on an ask shows its Needs you panel, not a Finished one too.
+test("a session's ask closes its Finished panel; another session's Finished stays", async () => {
+  const done = (sessionId: string, title: string): NotifyRequest => ({
+    event: 'turn-finished', sessionId, askId: null, title, heading: `${title} finished`, body: 'Waiting on your OK to drop the old table.', options: []
+  });
+  await notify(done(CLAYMORE, 'claymore-b8'));
+  await notify(done(STRETCH, 'stretch-3f'));
+  const mine = await panelWith('claymore-b8 finished');
+  const other = await panelWith('stretch-3f finished');
+  await notify(BLOCKED);
+  await panelWith('Which SMTP port');
+  await expect.poll(() => mine.isClosed()).toBe(true);
+  expect(other.isClosed()).toBe(false);
+  expect(panels()).toHaveLength(2);
+});
+
 test('a panel that stays has no pause button', async () => {
   await notify(BLOCKED);
   const p = await panelWith('claymore-b8');

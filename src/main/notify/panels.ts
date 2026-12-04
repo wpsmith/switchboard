@@ -137,6 +137,10 @@ export class PanelManager {
     if (delivery !== 'panel' && delivery !== 'panel+sound') return;
     // The same news again from the same session while its panel is up (a Finished raised twice): that panel is enough.
     if (!n.askId && n.sessionId && this.panels.some((x) => !x.n.askId && x.n.sessionId === n.sessionId && x.n.body === n.body)) return;
+    // An agent's new ask says its turn ended on it: its Finished panel goes (Needs you or Asked covers it).
+    // ponytail: by session, not by the ask's line, so a Finished of an earlier turn still up goes too; it's older news.
+    if ((n.event === 'blocked' || n.event === 'went-ahead') && n.sessionId)
+      for (const x of this.panels.filter((x) => x.n.event === 'turn-finished' && !x.n.askId && x.n.sessionId === n.sessionId)) this.dismiss(x.id);
     const closeMs = autoCloseMs(n.event);
     const same = n.askId ? this.panels.filter((x) => x.n.askId === n.askId) : [];
     const stays = same.find((x) => x.closeMs === null);
