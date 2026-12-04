@@ -501,6 +501,9 @@ html.panel body { padding: 8px; } /* room for the shadow: PANEL_INSET in main/no
 .ntf .tname { font-size: 11px; }
 .ntf .top .zz { margin-left: auto; }
 .ntf .top .zz + .mz, .ntf .top .zz + .x { margin-left: 0; }
+.ntf .top .pz { margin-left: auto; } /* the pause button, before the bell, on panels that close by themselves */
+.ntf .top .pz + .zz { margin-left: 0; }
+.ntf .top .pz[aria-pressed="true"] { color: var(--teal); }
 .ntf .sub { color: var(--ink); font-size: 12.5px; }
 .ntf .bd { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ntf .acts { grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }

@@ -344,6 +344,44 @@ test("the countdown bar pauses on main's 'paused' message and runs again on 'res
   await expect.poll(state).toBe('running');
 });
 
+// The pause button: a panel that closes by itself stays while paused, and closes after what was left once resumed.
+// The pointer is the real one (main polls the screen's), so this assumes it isn't over the bottom-right corner.
+test('Pause closing keeps a Finished panel up past its countdown; Resume closing closes it after the time left', async () => {
+  test.setTimeout(80_000);
+  await notify({
+    event: 'turn-finished', sessionId: STRETCH, askId: null, title: 'stretch-3f', heading: 'stretch-3f finished',
+    body: 'The export now skips cancelled works. Waiting on the nightly import and on your OK to drop the old table.', options: []
+  });
+  const p = await panelWith('stretch-3f finished');
+  const bar = p.locator('.countdown');
+  const state = () => bar.evaluate((el) => getComputedStyle(el).animationPlayState);
+  await expect.poll(state).toBe('running');
+  await p.waitForTimeout(3000);
+  await p.getByRole('button', { name: 'Pause closing' }).click();
+  const resume = p.getByRole('button', { name: 'Resume closing' });
+  await expect(resume).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(state).toBe('paused');
+  fs.mkdirSync('/tmp/panel-pause-shots', { recursive: true });
+  await p.locator('.ntf').screenshot({ path: '/tmp/panel-pause-shots/paused-finished.png' });
+  await p.waitForTimeout(15_000); // past its 15 s countdown
+  expect(p.isClosed()).toBe(false);
+  await resume.click();
+  await expect(p.getByRole('button', { name: 'Pause closing' })).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(state).toBe('running');
+  const t0 = Date.now();
+  await expect.poll(() => p.isClosed(), { timeout: 15_000 }).toBe(true);
+  const took = Date.now() - t0;
+  expect(took).toBeGreaterThan(8000); // about 12 s were left
+  expect(took).toBeLessThan(14_000);
+});
+
+test('a panel that stays has no pause button', async () => {
+  await notify(BLOCKED);
+  const p = await panelWith('claymore-b8');
+  await expect(p.getByRole('button', { name: 'Dismiss notification' })).toBeVisible();
+  await expect(p.getByRole('button', { name: 'Pause closing' })).toHaveCount(0);
+});
+
 test('the dismiss button closes the panel', async () => {
   await notify(BLOCKED);
   const p = await panelWith('claymore-b8');

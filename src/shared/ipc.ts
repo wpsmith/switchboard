@@ -352,6 +352,8 @@ export type PanelAction =
   | { kind: 'dismiss' }
   /** The snooze menu (notification rules spec 6): snooze its type or its agent, or mute its session. */
   | { kind: 'snooze' }
+  /** The pause button on a panel that closes by itself: on stops its countdown until it's pressed again. */
+  | { kind: 'pause'; on: boolean }
   | { kind: 'height'; px: number }
   /** Opens the deck into a column (its edges or "+N"), or shuts it (Show less). */
   | { kind: 'deck'; open: boolean };

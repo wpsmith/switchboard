@@ -106,6 +106,8 @@ interface Panel {
   left: number;
   since: number;
   paused: boolean;
+  /** The pause button is on: paused until it's pressed again, wherever the pointer is. */
+  pinned: boolean;
   rect?: Rect;
   /** In the deck at the bottom (spec 6.9): moved there notify.stackAfterSec after it opened. */
   stacked: boolean;
@@ -146,7 +148,7 @@ export class PanelManager {
     for (const x of same) this.dismiss(x.id); // one panel per ask: the newest replaces it
     const id = randomUUID();
     const p: Panel = {
-      id, n, closeMs, win: this.deps.open(id, n, closeMs), height: START_HEIGHT, held: false, left: closeMs ?? 0, since: 0, paused: false,
+      id, n, closeMs, win: this.deps.open(id, n, closeMs), height: START_HEIGHT, held: false, left: closeMs ?? 0, since: 0, paused: false, pinned: false,
       stacked: false, ready: false, view: NO_DECK
     };
     this.panels.push(p);
@@ -186,6 +188,19 @@ export class PanelManager {
     if (!p) return;
     clearTimeout(p.timer);
     p.held = true;
+    this.watch();
+  }
+
+  /**
+   * The pause button (on a panel that closes by itself): on, its countdown stops until it's pressed again, as a held
+   * panel's does; off, it runs on with what was left, once the pointer is off the panel (hover still pauses it).
+   */
+  pause(id: string, on: boolean): void {
+    const p = this.panels.find((x) => x.id === id);
+    if (!p || p.closeMs === null || p.held || p.pinned === on) return;
+    p.pinned = on;
+    if (on) this.stop(p);
+    else if (!(p.rect && inside(this.deps.cursor(), p.rect))) this.resume(p);
     this.watch();
   }
 
@@ -284,7 +299,7 @@ export class PanelManager {
 
   /** Polls the cursor only while a panel that closes by itself, and isn't held, is up. */
   private watch(): void {
-    const counting = this.panels.some((p) => p.closeMs !== null && !p.held);
+    const counting = this.panels.some((p) => p.closeMs !== null && !p.held && !p.pinned);
     if (counting && !this.poll) this.poll = setInterval(() => this.hover(), POLL_MS);
     if (!counting && this.poll) {
       clearInterval(this.poll);
@@ -296,18 +311,25 @@ export class PanelManager {
   private hover(): void {
     const c = this.deps.cursor();
     for (const p of this.panels) {
-      if (p.closeMs === null || p.held || !p.rect) continue;
+      if (p.closeMs === null || p.held || p.pinned || !p.rect) continue;
       const over = inside(c, p.rect);
-      if (over && !p.paused) {
-        clearTimeout(p.timer);
-        p.left -= Date.now() - p.since;
-        p.paused = true;
-        p.win.send('paused');
-      } else if (!over && p.paused) {
-        p.paused = false;
-        p.win.send('resumed');
-        this.start(p);
-      }
+      if (over) this.stop(p);
+      else this.resume(p);
     }
+  }
+
+  private stop(p: Panel): void {
+    if (p.paused) return;
+    clearTimeout(p.timer);
+    p.left -= Date.now() - p.since;
+    p.paused = true;
+    p.win.send('paused');
+  }
+
+  private resume(p: Panel): void {
+    if (!p.paused) return;
+    p.paused = false;
+    p.win.send('resumed');
+    this.start(p);
   }
 }

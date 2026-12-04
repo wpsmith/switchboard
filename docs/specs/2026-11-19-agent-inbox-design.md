@@ -252,6 +252,7 @@ A false alarm costs one click ("Mark handled"). A missed ask is the failure this
     - Moves aren't animated: macOS's animated window move blocks until it ends, one window at a time. The deck follows the work area when a display is added or removed or the Dock moves. Quiet hours open no panels, so nothing new joins it.
   - **The header (the user, 2026-12-02):** laid out as a macOS notification: the real app icon (build/icon-small.svg, drawn for small sizes) at a fixed 32 px, inset by the card's padding, its top on the app-name line; "Switchboard", the time and the title in their own column, 10 px to its right.
   - **Hover pauses (the user, 2026-11-21):** while the pointer is over a panel that closes by itself, its countdown pauses (the bar stops too). It resumes from where it stopped when the pointer leaves. This works without the panel having focus.
+  - **Pause closing (the user, 2026-12-03):** a panel that closes by itself has a pause button in its header, before the bell. Pressed, its countdown and bar stop until it's pressed again (Resume closing, a play icon), wherever the pointer is; it never closes or stacks meanwhile, as with a held panel. Resumed, it runs on with what was left once the pointer is off it.
 - **Event types and defaults** (from the prototype's settings screen):
 
   | Event | Default |

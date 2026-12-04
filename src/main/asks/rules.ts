@@ -8,6 +8,9 @@ export interface DetectResult {
   question: string;
 }
 
+/** Waits on the user's OK ("…and on your OK to stop the workers", "needs your approval before it runs"). */
+const YOUR_OK = /\b(?:on|for|needs?|wants?|get)\s+your\s+(?:OK|okay|go-ahead|approval|sign-off|say-so)\b/i;
+
 /** Request cues in prose (spec 6.4.1): each asks the user for something. An offer ("I can fix it if you want") has none. */
 const ASK_PATTERNS = [
   /\bshould\s+I\b/i,
@@ -20,6 +23,7 @@ const ASK_PATTERNS = [
   /\bI'll\s+wait\s+(?:for\s+you|until\s+you|on\s+you)\b/i,
   /\bplease\b/i,
   /\bsay\s+when\b/i,
+  YOUR_OK,
   // A choice of actions for the user, with no question: "Commit and push them there, or I can copy them over as a
   // patch." The corpus's optional offers ("I can fix them if you want") never put "or I can" after an alternative.
   /,\s*or\s+I\s+(?:can|could)\b/i
@@ -37,7 +41,8 @@ const WENT_AHEAD_CUES = [
 const BLOCKED_CUES = [
   /waiting\s+(?:for|on)\s+(?:you|your)\b/i,
   /before\s+I\s+continue\b/i,
-  /I'll\s+wait\b/i
+  /I'll\s+wait\b/i,
+  YOUR_OK
 ];
 
 /** A command for the user to run at Claude's prompt (`! aws sso login`): Claude Code's way of asking them to run it. */

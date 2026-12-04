@@ -61,6 +61,59 @@ describe('PanelManager hover and minimize', () => {
     expect(w.closed).toBe(true);
   });
 
+  // The pause button: the countdown stops until it's resumed, wherever the pointer is.
+  test('paused at 3 s of 9 s, it stays up for a minute and never stacks; resumed, it closes 6 s later', () => {
+    pm.show(req(), 'panel');
+    const [w] = wins;
+    vi.advanceTimersByTime(3000);
+    pm.pause(w.id, true);
+    expect(w.sent).toEqual(['paused']);
+    const y = w.bounds!.y;
+    vi.advanceTimersByTime(120_000);
+    expect(w.closed).toBe(false);
+    expect(w.bounds!.y).toBe(y);
+    pm.pause(w.id, false);
+    expect(w.sent).toEqual(['paused', 'resumed']);
+    vi.advanceTimersByTime(5999);
+    expect(w.closed).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(w.closed).toBe(true);
+  });
+
+  test('paused under the pointer: leaving does not resume it; resumed under the pointer, it waits for the pointer to leave', () => {
+    pm.show(req(), 'panel');
+    const [w] = wins;
+    vi.advanceTimersByTime(2000);
+    pointer = INSIDE;
+    vi.advanceTimersByTime(1000); // hover paused it at about 2 s
+    pm.pause(w.id, true);
+    pointer = OUTSIDE;
+    vi.advanceTimersByTime(30_000);
+    expect(w.closed).toBe(false);
+    expect(w.sent).toEqual(['paused']);
+    pointer = INSIDE;
+    pm.pause(w.id, false);
+    vi.advanceTimersByTime(30_000);
+    expect(w.closed).toBe(false);
+    pointer = OUTSIDE;
+    vi.advanceTimersByTime(6800);
+    expect(w.closed).toBe(false);
+    vi.advanceTimersByTime(300);
+    expect(w.closed).toBe(true);
+    expect(w.sent).toEqual(['paused', 'resumed']);
+  });
+
+  test('a paused panel is no longer polled, and a panel that stays cannot be paused', () => {
+    pm.show(req(), 'panel');
+    pm.pause(wins[0].id, true);
+    const n = polls;
+    vi.advanceTimersByTime(5000);
+    expect(polls).toBe(n);
+    pm.show(req({ event: 'blocked', askId: 'a2' }), 'panel');
+    pm.pause(wins[1].id, true);
+    expect(wins[1].sent).toEqual([]);
+  });
+
   test('polling stops when no auto-closing panel is left', () => {
     pm.show(req(), 'panel');
     vi.advanceTimersByTime(9000);

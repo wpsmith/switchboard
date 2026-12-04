@@ -19,6 +19,8 @@ const MINIMIZE = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="t
 const EXPAND = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 7.5l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // A bell with a "z": the snooze menu (notification rules spec 6).
 const SNOOZE = '<svg viewBox="0 0 14 14" width="13" height="13" aria-hidden="true"><path d="M7 1.8a3.4 3.4 0 0 0-3.4 3.4v2.3L2.5 9.6h9L10.4 7.5V5.2A3.4 3.4 0 0 0 7 1.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.6 11.3a1.5 1.5 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10 1.6h2.6L10 4.6h2.6" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>';
+const PAUSE = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4 2.5v7M8 2.5v7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const PLAY = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3.5 2.3v7.4L9.6 6z" fill="currentColor"/></svg>';
 const SENT_MS = 2500; // the confirmation stays this long, then the panel closes
 
 const WHAT: Record<NotifyEvent, (t: string) => string> = {
@@ -40,7 +42,8 @@ let held: string | null = null;
 let sent = '';
 let counting = v.closeMs !== null;
 let minimized = false; // only panels that stay can be (spec 6.9, Minimize)
-let paused = false; // main says so while the pointer is over the panel (spec 6.9, Hover pauses)
+let paused = false; // main says so while the pointer is over the panel (spec 6.9, Hover pauses), or it's pinned
+let pinned = false; // the pause button is on: main keeps it open until it's pressed again
 let draft: string | undefined; // a half-typed reply, kept across minimizing
 // ponytail: the panel opens as its ask arrives, so its clock counts from here; PanelView has no ask time.
 const opened = Date.now();
@@ -77,6 +80,18 @@ function chrome(): void {
   document.body.classList.toggle('decktop', deck.behind > 0);
 }
 
+/** The pause button, in the header of a panel that closes by itself; play while it's paused. */
+function pauseButton(): string {
+  const label = pinned ? 'Resume closing' : 'Pause closing';
+  return `<button type="button" class="icon-x pz" data-act="pause" aria-pressed="${pinned}" aria-label="${label}" title="${label}">${pinned ? PLAY : PAUSE}</button>`;
+}
+
+/** The countdown bar stops or runs. */
+function bar(stopped: boolean): void {
+  paused = stopped;
+  document.querySelector<HTMLElement>('.countdown')?.style.setProperty('animation-play-state', paused ? 'paused' : 'running');
+}
+
 function render(): void {
   const card = slot('card');
   const what = esc(v.heading ?? WHAT[v.event]?.(v.title) ?? v.title);
@@ -91,7 +106,7 @@ function render(): void {
   }
   const mz = v.closeMs === null ? `<button type="button" class="icon-x mz" data-act="minimize" aria-label="Minimize notification">${MINIMIZE}</button>` : '';
   card.innerHTML = `<div class="ntf" role="status"><img class="nic" src="${icon}" width="32" height="32" alt="">
-    <div class="top"><span class="app">Switchboard</span>${dot}<span class="tname">${esc(NOTIFY_LABEL[v.event] ?? '')}</span><span class="when">now</span><span class="deckn"></span>${zz}${mz}${x}</div>
+    <div class="top"><span class="app">Switchboard</span>${dot}<span class="tname">${esc(NOTIFY_LABEL[v.event] ?? '')}</span><span class="when">now</span><span class="deckn"></span>${counting ? pauseButton() : ''}${zz}${mz}${x}</div>
     <div class="tt">${what}</div>${v.subtitle ? `<div class="sub">${esc(v.subtitle)}</div>` : ''}<div class="bd">${renderInline(v.body)}</div>${acts()}
     ${counting ? `<div class="countdown" style="animation-duration:${v.closeMs}ms;animation-play-state:${paused ? 'paused' : 'running'}"></div>` : ''}</div>`;
   chrome();
@@ -166,6 +181,11 @@ document.addEventListener('click', (e) => {
     counting = false; // main holds the auto-close too
     render();
     void window.panel.act({ kind: 'reply' }).then(() => document.querySelector<HTMLTextAreaElement>('.nform textarea')?.focus());
+  } else if (b.dataset.act === 'pause') {
+    pinned = !pinned;
+    if (pinned) bar(true); // at once; main says so too. Resumed, the bar runs again when main says, once the pointer leaves.
+    b.outerHTML = pauseButton(); // in place: a redraw would restart the bar
+    void window.panel.act({ kind: 'pause', on: pinned });
   } else if (b.dataset.act === 'snooze') {
     void window.panel.act({ kind: 'snooze' });
   } else if (b.dataset.act === 'open' || b.dataset.act === 'terminal' || b.dataset.act === 'dismiss') {
@@ -195,8 +215,7 @@ window.panel.onState((s) => {
     chrome();
     return;
   }
-  paused = s === 'paused';
-  document.querySelector<HTMLElement>('.countdown')?.style.setProperty('animation-play-state', paused ? 'paused' : 'running');
+  bar(s === 'paused');
 });
 // The minimized line's clock keeps time.
 setInterval(() => {

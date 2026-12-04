@@ -24,6 +24,14 @@ describe('detectByRules', () => {
     });
   });
 
+  // A turn that ends asking for the user's OK was typed Finished: no "?" and "waiting on" isn't followed by "you".
+  it("asks for the user's OK or approval as a blocked ask", () => {
+    const text = "Two builds are left. I'm waiting on the CI run for the upload service, and on your OK to delete the stale preview branches.";
+    expect(detectByRules(text)).toMatchObject({ isAsk: true, blockedCue: true });
+    expect(detectByRules('The migration is staged. It needs your approval before it runs on prod.')).toMatchObject({ isAsk: true, blockedCue: true });
+    expect(detectByRules('Merged the docs fix; the migration ran on staging.').isAsk).toBe(false);
+  });
+
   it('extracts options from text after colon', () => {
     expect(detectByRules("Let me know which key to use: CUT or PCD.").options).toEqual(['CUT', 'PCD']);
   });

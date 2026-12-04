@@ -353,6 +353,8 @@ function registerPanelIpc(api: CoreApi): void {
         return;
       case 'dismiss':
         return panels.dismiss(id);
+      case 'pause':
+        return panels.pause(id, a.on === true);
       case 'snooze': {
         // Notification rules spec 6: snooze its type or agent, or mute its session; the panel closes after a pick.
         const s = (await api.getSnapshot()).sessions.find((x) => x.id === n.sessionId);
