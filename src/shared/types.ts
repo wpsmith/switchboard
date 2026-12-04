@@ -55,6 +55,11 @@ export interface Session {
   trashedAt?: number | null;
   /** Seen up to here: when the user last had its thread open, or Mark read's time. The store always fills it in. */
   seenAt?: number;
+  /**
+   * The poll says it's paused mid-turn on the user (`claude agents --json` status "waiting"): what for, such as
+   * "permission prompt". Its status is idle then; the ask comes from the screen. Never stored.
+   */
+  waitingFor?: string;
   /** Its latest agent message or tool-run summary, raw. In the Snapshot only, never stored. */
   activity?: { text: string; ts: number };
 }

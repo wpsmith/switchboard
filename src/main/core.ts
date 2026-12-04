@@ -101,6 +101,8 @@ export const TITLE_WAIT_MS = 1000;
 export const FINISHED_REPEAT_MS = 5 * 60_000;
 /** The most of a message a panel's body carries (it shows three lines). */
 const BODY_MAX = 600;
+/** Mid-turn: busy, or paused on the user (the poll's "waiting", which reads as idle). */
+const inTurn = (s: Session): boolean => s.status === 'busy' || s.waitingFor !== undefined;
 
 export interface CoreDeps {
   repo: Repo;
@@ -778,14 +780,14 @@ export class Core {
       return;
     }
     // Stop: the session went idle now, before `claude agents --json` says so.
-    if (s && s.status !== 'idle') this.store({ ...s, status: 'idle' });
+    if (s && (s.status !== 'idle' || s.waitingFor)) this.store({ ...s, status: 'idle', waitingFor: undefined });
     if (s) {
       this.statusWatch.status(s.id, 'idle', this.deps.now()); // the turn ended, whatever the poll said
       this.stoppedAt.set(s.id, this.deps.now());
       this.idleAfterReply.delete(s.id);
     }
     this.later(m.sessionId, () => this.detect({ type: 'status', sessionId: m.sessionId, status: 'idle', at: this.deps.now() }));
-    if (s?.status === 'busy') this.turnFinished(s, m.lastMessage);
+    if (s && inTurn(s)) this.turnFinished(s, m.lastMessage);
   }
 
   lastHookEnv(sessionId: string): HookMessage['env'] | null {
@@ -1147,11 +1149,18 @@ export class Core {
     // After a Stop, busy needs a transcript line newer than it: a new turn writes its user line first, so a busy poll
     // without one is the poll lagging, however long (`claude agents --json` has no activity time to tell by). A long
     // tool run with no Stop isn't held: only the Stop hook (or a start that loaded the turn as ended) sets stoppedAt.
-    if (s.status === 'busy' && this.stoppedAt.has(s.id)) s = { ...s, status: 'idle' };
+    if (inTurn(s) && this.stoppedAt.has(s.id)) s = { ...s, status: 'idle', waitingFor: undefined };
     if (s.status !== 'busy') this.notBusyAt.set(s.id, this.deps.now());
     if (old && JSON.stringify(old) === JSON.stringify(s)) return;
     this.store(s);
-    if (!old || old.status === s.status) return;
+    if (!old) return;
+    // Busy, or paused on the user (waiting), to plain idle: the turn finished. Into waiting it hasn't, though idle.
+    const finished = inTurn(old) && !inTurn(s) && s.status === 'idle';
+    if (old.status !== s.status) this.statusChanged(s);
+    if (finished) this.turnFinished(s);
+  }
+
+  private statusChanged(s: Session): void {
     this.statusWatch.status(s.id, s.status, this.deps.now());
     if (s.status === 'busy') this.idleAfterReply.delete(s.id); // a busy-to-idle will set idleAt
     if (s.status === 'busy') this.turnEnd.delete(s.id);
@@ -1159,7 +1168,6 @@ export class Core {
     const waited = this.notBusyAt.get(s.id);
     if (s.status === 'busy' && waited !== undefined) this.later(s.id, () => this.closeHookAsks(s.id, waited));
     this.later(s.id, () => this.detect({ type: 'status', sessionId: s.id, status: s.status, at: this.deps.now() }));
-    if (old.status === 'busy' && s.status === 'idle') this.turnFinished(s);
   }
 
   // --- Lavish reviews (spec 6.7) ---

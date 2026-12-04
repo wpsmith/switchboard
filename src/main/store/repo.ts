@@ -177,7 +177,8 @@ export class Repo {
       cwd: r.cwd,
       transcriptPath: r.transcript_path,
       pid: r.pid,
-      status: r.status as 'busy' | 'idle' | 'ended',
+      // A row stored before "waiting" was mapped (0.95.0 and earlier) reads as idle.
+      status: r.status === 'busy' || r.status === 'ended' ? r.status : 'idle',
       target:
         r.target_kind === 'none'
           ? { kind: 'none' }

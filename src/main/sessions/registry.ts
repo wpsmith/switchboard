@@ -86,7 +86,7 @@ export class Registry {
       const h = herdrAgents.find((a) => a.agent_session?.value === s.id && a.pane_id);
       let target: ReplyTarget = resolveTarget(s, machine, paneRows, tree, []);
       if (target.kind === 'none' && h) target = { kind: 'herdr', machine, pane: h.pane_id!, label: h.name ?? h.pane_id! };
-      live.push({ id: s.id, machine, name: s.name, cwd: s.cwd, transcriptPath: transcriptPath ?? '', pid: s.pid, status: s.status, target });
+      live.push({ id: s.id, machine, name: s.name, cwd: s.cwd, transcriptPath: transcriptPath ?? '', pid: s.pid, status: s.status, ...(s.waitingFor && { waitingFor: s.waitingFor }), target });
     }
     return live;
   }

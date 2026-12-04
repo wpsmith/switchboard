@@ -491,6 +491,63 @@ describe('Core', () => {
       expect(finished()).toEqual([]);
     });
 
+    // `claude agents --json` says "waiting" (with waitingFor) while a permission prompt is up: idle, mid-turn.
+    const waiting = { ...AGENT, status: 'waiting', waitingFor: 'permission prompt' };
+
+    test('busy, then the poll says waiting: idle in the Snapshot with what it waits for, and no Finished', async () => {
+      await until(() => session()?.status === 'busy');
+      w.agents[0] = waiting;
+      await until(() => session()?.status === 'idle');
+      expect(session()?.waitingFor).toBe('permission prompt');
+      await polls();
+      expect(finished()).toEqual([]);
+      expect(thread().some((i) => i.mark === 'turn-end')).toBe(false);
+    });
+
+    test('waiting, then busy again, then the Stop: one Finished, and waitingFor is gone', async () => {
+      await until(() => session()?.status === 'busy');
+      w.agents[0] = waiting;
+      await until(() => session()?.waitingFor);
+      w.agents[0] = AGENT;
+      await until(() => session()?.status === 'busy');
+      expect(session()?.waitingFor).toBeUndefined();
+      w.say('Ran the migration.', w.clock.t + 1);
+      await until(() => thread().some((i) => i.text === 'Ran the migration.'));
+      stop();
+      await until(() => finished().length === 1);
+      await polls();
+      expect(finished()).toHaveLength(1);
+    });
+
+    test('waiting, then the Stop with no busy poll between: the turn finished', async () => {
+      await until(() => session()?.status === 'busy');
+      w.agents[0] = waiting;
+      await until(() => session()?.waitingFor);
+      w.agents[0] = { ...AGENT, status: 'idle' };
+      stop();
+      await until(() => finished().length === 1);
+      expect(session()).toMatchObject({ status: 'idle' });
+      expect(session()?.waitingFor).toBeUndefined();
+    });
+
+    test('waiting, then the poll says idle with no Stop: one Finished', async () => {
+      await until(() => session()?.status === 'busy');
+      w.agents[0] = waiting;
+      await until(() => session()?.waitingFor);
+      w.agents[0] = { ...AGENT, status: 'idle' };
+      await until(() => finished().length === 1);
+      expect(session()?.waitingFor).toBeUndefined();
+    });
+
+    test('a Stop, then a stale waiting poll: plain idle, nothing waited for', async () => {
+      await until(() => session()?.status === 'busy');
+      stop();
+      w.agents[0] = waiting;
+      await polls();
+      expect(session()?.status).toBe('idle');
+      expect(session()?.waitingFor).toBeUndefined();
+    });
+
     test('at start, a session stored busy whose newest line is marked turn-end loads idle and a busy poll keeps it so', async () => {
       await w.core.stop();
       const done = { id: randomUUID(), sessionId: SID, kind: 'agent' as const, ts: w.clock.t - 60_000, text: 'Shipped 0.95.0.', mark: 'turn-end' as const };

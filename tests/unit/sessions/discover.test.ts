@@ -47,6 +47,17 @@ describe('parseAgentsJson', () => {
     expect(bgSession!.status).toBe('idle');
   });
 
+  // Claude Code 2.1+ reports a session paused on a permission prompt as "waiting" (captured shape, fake ids).
+  it('maps "waiting" to idle with what it waits for; one without waitingFor waits for input', () => {
+    const sessions = parseAgentsJson(readFileSync(join(fixturesDir, 'agents-waiting.json'), 'utf-8'));
+    expect(sessions.map((s) => [s.name, s.status, s.waitingFor])).toEqual([
+      ['pa-fx-tmux', 'idle', 'permission prompt'],
+      ['pa-fx-perm', 'idle', 'input']
+    ]);
+    const plain = parseAgentsJson(readFileSync(join(fixturesDir, 'agents.json'), 'utf-8'));
+    expect(plain.every((s) => s.waitingFor === undefined)).toBe(true);
+  });
+
   it('handles empty JSON array', () => {
     const sessions = parseAgentsJson('[]');
     expect(sessions).toHaveLength(0);

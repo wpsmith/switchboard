@@ -445,3 +445,16 @@ describe('Repo', () => {
     ]);
   });
 });
+
+describe('Repo: session status', () => {
+  test('a row stored as "waiting" (0.95.0 kept the poll\'s word) reads as idle; busy and ended read as stored', () => {
+    const db = openDb(':memory:');
+    const repo = new Repo(db);
+    const s = (id: string): Session => ({ id, machine: 'local', name: id, cwd: '/tmp', transcriptPath: '', pid: null, status: 'busy', target: { kind: 'none' }, muted: false, lastActivity: 1_000 });
+    for (const id of ['w', 'b', 'e']) repo.upsertSession(s(id));
+    db.prepare("UPDATE sessions SET status = 'waiting' WHERE id = 'w'").run();
+    db.prepare("UPDATE sessions SET status = 'ended' WHERE id = 'e'").run();
+    expect(Object.fromEntries(repo.listSessions().map((x) => [x.id, x.status]))).toEqual({ w: 'idle', b: 'busy', e: 'ended' });
+    db.close();
+  });
+});
