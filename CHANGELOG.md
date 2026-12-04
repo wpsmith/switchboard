@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.93.0] - 2026-12-03
+
+### Fixed
+
+- **core:** Push a Snapshot only when it changed; skip identical sidebar and feed redraws
+
 ## [0.92.0] - 2026-12-03
 
 ### Added
