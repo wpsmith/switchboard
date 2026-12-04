@@ -2,6 +2,16 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.95.0] - 2026-12-03
+
+### Added
+
+- **panels:** A pause button keeps an auto-closing panel up until resumed; asks for the user's OK count as blocked asks
+
+### Fixed
+
+- **notify:** No Finished panel when the turn ended on an ask
+
 ## [0.94.0] - 2026-12-03
 
 ### Fixed
