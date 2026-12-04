@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.94.0] - 2026-12-03
+
+### Fixed
+
+- **notify:** One Finished panel per turn
+
 ## [0.93.0] - 2026-12-03
 
 ### Fixed
