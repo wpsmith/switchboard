@@ -64,7 +64,7 @@ describe('Repo', () => {
     } finally {
       cleanup();
     }
-  });
+  }, 30_000); // 600 rows through SQLite and back: CPU-bound, slow when the whole unit suite shares the cores;
 
   test('equal timestamps keep insertion order, across a page boundary too', () => {
     const { repo, cleanup } = tempDb();

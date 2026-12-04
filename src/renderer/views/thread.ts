@@ -56,11 +56,28 @@ export const flashAt = (t: Target | null): void => {
 const BELL = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 2.2a3.6 3.6 0 0 0-3.6 3.6v2.3l-1.2 2.3h9.6l-1.2-2.3V5.8A3.6 3.6 0 0 0 8 2.2zM6.6 12.2a1.4 1.4 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const BELL_OFF = BELL.replace('</svg>', '<path d="M2.6 2.6l10.8 10.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>');
 
-/** The session mute (prototype marker 28): muted sessions' notifications are badge only. */
+const BELL_Z = BELL.replace('</svg>', '<path d="M11.2 1.6h3L11.2 5h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>');
+
+/** When a snooze of this session, or of every session of its name, ends (notification rules spec 6); null if none. */
+function snoozedUntil(s: Session): number | null {
+  const now = Date.now();
+  const ends = (snapshot().settings.notify.snoozes ?? [])
+    .filter((x) => !x.types?.length && (x.session === s.id || (!x.session && x.agent === s.name)))
+    .map((x) => Date.parse(x.until))
+    .filter((t) => t > now);
+  return ends.length ? Math.max(...ends) : null;
+}
+
+/**
+ * The session's notifications (prototype marker 28, notification rules spec 6): the bell opens its menu (mute, snooze,
+ * its rules). Muted, it's struck through; snoozed, it has a "z" and says until when.
+ */
 function bell(s: Session): string {
-  const label = s.muted ? 'Notifications muted for this session. Click to unmute' : 'Mute notifications for this session';
-  const tip = s.muted ? 'Muted: badge only. Click to unmute' : 'Mute notifications for this session';
-  return `<button class="bell ${s.muted ? 'muted' : ''}" data-mute="${esc(s.id)}" data-muted="${s.muted}" aria-pressed="${s.muted}" aria-label="${label}" title="${tip}">${s.muted ? BELL_OFF : BELL}</button>`;
+  const until = s.muted ? null : snoozedUntil(s);
+  const when = until === null ? '' : new Date(until).getFullYear() >= 9999 ? 'until you resume' : `until ${hhmm(until)}`;
+  const state = s.muted ? 'Muted: badge only' : until !== null ? `Snoozed ${when}` : '';
+  const label = `Notifications for this session${state ? `. ${state}` : ''}`;
+  return `<button class="bell ${s.muted ? 'muted' : until !== null ? 'snz' : ''}" data-bell="${esc(s.id)}" data-muted="${s.muted}" aria-haspopup="menu" aria-label="${label}" title="${state || 'Mute or snooze notifications'}">${s.muted ? BELL_OFF : until !== null ? `${BELL_Z}<span>${esc(when)}</span>` : BELL}</button>`;
 }
 
 /** Opens this agent's folder in the Claude settings editor (spec 5.2). Local agents only, until the remote phase. */
@@ -242,6 +259,6 @@ document.addEventListener('click', (e) => {
   } else if (b?.dataset.todo) void window.inbox.toggleTodo(b.dataset.todo).catch(console.error);
   else if (b?.dataset.save) void window.inbox.saveAnswer(b.dataset.save).catch(console.error);
   else if (b?.dataset.reopen) void execute('asks.reopen', { askId: b.dataset.reopen });
-  else if (b?.dataset.mute) void execute('agent.toggleMute', { id: b.dataset.mute });
+  else if (b?.dataset.bell) void window.inbox.showAgentMenu(b.dataset.bell, 'notify').catch(console.error);
   else if (b?.dataset.claude) void execute('claude.editProjectSettings', { id: b.dataset.claude });
 });

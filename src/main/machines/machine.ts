@@ -17,6 +17,8 @@ export class MachineMonitor {
   private readonly opts: MachineMonitorOpts;
   private backoffIndex = 0;
   private callback: (() => void) | null = null;
+  /** The first probe failed with an error ssh didn't name, so the state is still 'connecting'. */
+  private doubted = false;
 
   state: MachineState = 'connecting';
   since: number;
@@ -47,7 +49,12 @@ export class MachineMonitor {
         newState = 'unreachable';
       } else {
         // An error ssh didn't name (our own timeout, say, on a busy Mac) says nothing new about a sign-in that expired.
-        newState = this.state === 'signed-out' ? 'signed-out' : 'unreachable';
+        // Nor, as the very first answer, about the machine: one more probe decides, so a host whose sign-in expired
+        // isn't told as unreachable and then signed out (two notifications for one cause). A second one is unreachable.
+        if (this.state === 'connecting' && !this.doubted) {
+          this.doubted = true;
+          newState = 'connecting';
+        } else newState = this.state === 'signed-out' ? 'signed-out' : 'unreachable';
       }
     }
 

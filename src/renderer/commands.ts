@@ -132,7 +132,7 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
     case 'asks.previous':
       return stepAsk(-1);
     case 'settings.open': // the Settings modal, on All settings unless `screen` names another
-      return navigate({ kind: SCREEN_ARG[str(args.screen) ?? 'all'] ?? 'all' } as View);
+      return navigate({ kind: SCREEN_ARG[str(args.screen) ?? 'all'] ?? 'all', ...(str(args.agent) && { agent: str(args.agent) }) } as View);
     case 'settings.openAll':
       return navigate({ kind: 'all' });
     case 'settings.openJson':

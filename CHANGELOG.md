@@ -2,6 +2,18 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.92.0] - 2026-12-03
+
+### Added
+
+- **notify:** Notification types, rules engine with schedules and snoozes, grounded titles
+- **notify:** Titles from the classifier's model, sharing its client, warm-up and limits
+- **notify:** Titles in Core and panels, snooze menus and commands, the Rules section in Settings
+
+### Fixed
+
+- **machines:** A first probe that fails with an error ssh didn't name stays connecting, so an expired sign-in isn't told as unreachable too
+
 ## [0.91.0] - 2026-12-03
 
 ### Added

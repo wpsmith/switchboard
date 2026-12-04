@@ -2,7 +2,7 @@
 // MOCK: the panel window and the sound player are recording fakes; the real BrowserWindow and afplay are
 // exercised by tests/e2e/panels.spec.ts (with a stub afplay on PATH, so no test plays a real sound).
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { deliveryFor, PANEL_INSET, PanelManager, stackPositions, type PanelWindow } from '../../../src/main/notify/panels';
+import { decisionFor, deliveryFor, PANEL_INSET, PanelManager, stackPositions, type PanelWindow } from '../../../src/main/notify/panels';
 import { playSound } from '../../../src/main/notify/sounds';
 import type { NotifyRequest } from '../../../src/main/core';
 import { DEFAULT_SETTINGS } from '../../../src/shared/defaults';
@@ -130,6 +130,21 @@ describe('PanelManager', () => {
     expect(open().map((w) => w.n.askId)).toEqual(['a2', 'a3', null]);
   });
 
+  test("retitle gives the panel under that ref the model's title, and tells its page", () => {
+    const sent: unknown[] = [];
+    const sp = new PanelManager({
+      open: () => ({ setBounds: () => {}, close: () => {}, send: (m) => sent.push(m), setVisible: () => {} }),
+      workArea: () => AREA, play: () => {}, cursor: () => ({ x: -1, y: -1 })
+    });
+    sp.show(req({ ref: 'r1', heading: 'schema is waiting on you' }), 'panel');
+    const [id] = (sp as unknown as { panels: { id: string }[] }).panels.map((p) => p.id);
+    sp.resize(id, 120); // its page is ready
+    sp.retitle({ ref: 'r1', heading: 'schema asks you to confirm the schema', subtitle: 'before it continues' });
+    sp.retitle({ ref: 'nope', heading: 'x' });
+    expect(sp.get(id)).toMatchObject({ heading: 'schema asks you to confirm the schema', subtitle: 'before it continues' });
+    expect(sent).toEqual([{ heading: 'schema asks you to confirm the schema', subtitle: 'before it continues' }]);
+  });
+
   test('a reminder for an ask whose blocked panel is still up adds nothing, so that panel stays', () => {
     pm.show(req(), 'panel+sound');
     pm.show(req({ event: 'reminder' }), 'panel');
@@ -140,21 +155,26 @@ describe('PanelManager', () => {
 });
 
 describe('deliveryFor', () => {
-  const snap = (over: { muted?: boolean; soundsOn?: boolean } = {}): Snapshot =>
+  const snap = (over: { muted?: boolean; soundsOn?: boolean; notify?: Partial<Snapshot['settings']['notify']> } = {}): Snapshot =>
     ({
-      sessions: [{ id: 's1', muted: over.muted ?? false }],
-      settings: { ...DEFAULT_SETTINGS, notify: { ...DEFAULT_SETTINGS.notify, soundsOn: over.soundsOn ?? true } }
+      sessions: [{ id: 's1', name: 'schema', muted: over.muted ?? false }],
+      settings: { ...DEFAULT_SETTINGS, notify: { ...DEFAULT_SETTINGS.notify, soundsOn: over.soundsOn ?? true, ...over.notify } }
     }) as unknown as Snapshot;
   const noon = new Date('2026-11-19T12:00:00');
 
   test('follows decide(): defaults, and a muted session is badge only', () => {
     expect(deliveryFor(req(), snap(), noon)).toBe('panel+sound');
-    expect(deliveryFor(req({ event: 'turn-finished' }), snap(), noon)).toBe('badge');
+    expect(deliveryFor(req({ event: 'info' }), snap(), noon)).toBe('badge');
     expect(deliveryFor(req(), snap({ muted: true }), noon)).toBe('badge');
   });
 
   test('sounds off (the menu bar switch) keeps the panel and drops the sound', () => {
     expect(deliveryFor(req(), snap({ soundsOn: false }), noon)).toBe('panel');
+  });
+
+  test("the session's name is the agent its rules follow, and its id the session a snooze names", () => {
+    expect(deliveryFor(req({ event: 'update' }), snap({ notify: { agents: { schema: { update: 'off' } } } }), noon)).toBe('off');
+    expect(decisionFor(req(), snap({ notify: { snoozes: [{ until: '2026-11-19T13:00:00', session: 's1' }] } }), noon)).toMatchObject({ delivery: 'badge', holdUntil: new Date('2026-11-19T13:00:00').getTime() });
   });
 });
 

@@ -25,7 +25,8 @@ import type {
 } from '../shared/types';
 import { THREAD_PAGE, type CoreApi } from '../shared/ipc';
 import type { RunCommand } from '../shared/commands';
-import { agentMenu } from './menu';
+import { agentMenu, notifyMenu } from './menu';
+import { rulesTitle, type TitleInput, type TitleResult } from './notify/titles';
 import { argsOf, CommandRegistry } from './commands/registry';
 import { registerClaudeCommands } from './commands/claude';
 import { registerHomeCommands } from './commands/home';
@@ -76,10 +77,28 @@ export interface NotifyRequest {
   event: NotifyEvent;
   sessionId: string | null;
   askId: string | null;
+  /** The session's name (or the machine's label): what Reply and Open go by. */
   title: string;
+  /** The panel's title (notification rules spec 2): the model's, or the rules'. Unset, the panel builds one from the event. */
+  heading?: string;
+  subtitle?: string;
+  /** Set when the model's title may still come, as a `retitle` under this ref. */
+  ref?: string;
   body: string;
   options: string[];
 }
+
+/** A late title for a panel already up (notification rules spec 2). */
+export interface Retitle {
+  ref: string;
+  heading: string;
+  subtitle?: string;
+}
+
+/** How long a notification waits for the model's title before it shows the rules' one. */
+export const TITLE_WAIT_MS = 1000;
+/** The most of a message a panel's body carries (it shows three lines). */
+const BODY_MAX = 600;
 
 export interface CoreDeps {
   repo: Repo;
@@ -94,6 +113,8 @@ export interface CoreDeps {
   secrets?: Pick<Secrets, 'set' | 'clear' | 'list'>;
   /** The provider in force while settings.json names none (spec 6.4.1), and why; tests may leave it out. */
   classifierAuto?: () => AutoPick | undefined;
+  /** Notification titles from the model (notification rules spec 2); left out, the rules' titles. */
+  titles?: (i: TitleInput) => Promise<TitleResult | null>;
   pollMs: number;
   /** How often each session's screen is read (default 5 s); tests shorten it. */
   screenMs?: number;
@@ -355,7 +376,7 @@ export class Core {
       },
       answerOption: (askId, i) => this.answerOption(askId, i),
       askStatus: (id, opts) => this.askStatus(id, opts ?? {}),
-      showAgentMenu: async (id) => this.showAgentMenu(id),
+      showAgentMenu: async (id, part) => this.showAgentMenu(id, part),
       markHandled: async (id) => this.updateAsk(id, markHandled),
       reopen: async (id) => this.updateAsk(id, reopen),
       setMuted: async (id, muted) => {
@@ -717,6 +738,7 @@ export class Core {
   }
 
   on(ev: 'notify', cb: (n: NotifyRequest) => void): void;
+  on(ev: 'retitle', cb: (r: Retitle) => void): void;
   on(ev: 'navigate', cb: (n: { sessionId: string }) => void): void;
   on(ev: 'runCommand', cb: (c: RunCommand) => void): void;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -735,6 +757,10 @@ export class Core {
     this.hooks.set(m.sessionId, m);
     const s = this.sessions.get(m.sessionId);
     if (m.event === 'notification') {
+      // Not about permission, and not the idle reminder that follows a Stop: told as information (spec 3).
+      const idle = m.kind === 'idle_prompt' || m.kind === 'auth_success' || (!m.kind && /waiting for your input/i.test(m.message));
+      if (s && m.message && !idle && m.kind !== 'permission_prompt' && !/permission/i.test(m.message))
+        this.notify({ event: 'info', sessionId: s.id, askId: null, title: s.name, body: m.message.slice(0, BODY_MAX), options: [] }, { question: m.message, text: m.message });
       // The screen gives the prompt with its options; when it can't be read, the hook's message is the ask.
       if (s)
         void this.checkScreen(s)
@@ -752,7 +778,7 @@ export class Core {
       this.idleAfterReply.delete(s.id);
     }
     this.later(m.sessionId, () => this.detect({ type: 'status', sessionId: m.sessionId, status: 'idle', at: this.deps.now() }));
-    if (s?.status === 'busy') this.turnFinished(s);
+    if (s?.status === 'busy') this.turnFinished(s, m.lastMessage);
   }
 
   lastHookEnv(sessionId: string): HookMessage['env'] | null {
@@ -1266,7 +1292,7 @@ export class Core {
     if (this.sessions.get(s.id)?.status === 'idle') this.idleAfterReply.add(s.id);
     else this.idleAfterReply.delete(s.id);
     for (const done of [...(this.replies.get(s.id) ?? [])]) done(ref);
-    if (!quiet && this.viewing !== s.id) this.notify({ event: 'update', sessionId: s.id, askId: null, title: s.name, body: item.text, options: [] });
+    if (!quiet && this.viewing !== s.id) this.notify({ event: 'update', sessionId: s.id, askId: null, title: s.name, body: item.text.slice(0, BODY_MAX), options: [] }, { text: item.text });
     return true;
   }
 
@@ -1580,13 +1606,17 @@ export class Core {
   }
 
   /** The agent menu at the cursor (ask-for-status spec 5.5), built from the Snapshot as it is now. */
-  private showAgentMenu(id: string): void {
+  /** `part` 'notify': only its Notifications items, for the thread header's bell (notification rules spec 6). */
+  private showAgentMenu(id: string, part?: 'notify'): void {
     const win = this.deps.menu?.window(), snap = this.snapshot(), s = snap.sessions.find((x) => x.id === id);
     if (!win || !s) return;
     const run = (command: string, args?: Record<string, unknown>) => void this.api.executeCommand(command, args ?? {});
     const toWindow = (c: RunCommand) => this.emitter.emit('runCommand', c);
     const m = snap.machines.find((x) => x.id === s.machine);
-    const template = agentMenu(s, m, snap.asks, snap.statusFacts[id], snap.resends, this.deps.now(), snap.settings.status.reuseWithinMin, run, toWindow);
+    const snoozes = snap.settings.notify.snoozes ?? [];
+    const template = part === 'notify'
+      ? notifyMenu(s, snoozes, new Date(this.deps.now()), run)
+      : agentMenu(s, m, snap.asks, snap.statusFacts[id], snap.resends, this.deps.now(), snap.settings.status.reuseWithinMin, run, toWindow, snoozes);
     this.deps.menu!.build(template).popup({ window: win });
   }
 
@@ -1731,12 +1761,17 @@ export class Core {
     if (a.sessionId && a.state === 'open') this.untrash(a.sessionId); // any ask, a Lavish review's too, brings a removed agent back (spec 6.11)
     const s = a.sessionId ? this.sessions.get(a.sessionId) : undefined;
     const [shown] = noQuickAnswers([a], [...this.deps.repo.openAsks(), ...batch]);
-    this.notify({ event, sessionId: a.sessionId, askId: a.id, title: s?.name ?? a.machine, body: a.question, options: shown.options });
+    this.notify(
+      { event, sessionId: a.sessionId, askId: a.id, title: s?.name ?? a.machine, body: a.question, options: shown.options },
+      { kind: a.kind, question: a.question, text: [a.question, a.context].filter(Boolean).join('\n\n') }
+    );
   }
 
-  private turnFinished(s: Session): void {
+  /** `said`: the turn's last message, from the Stop hook; else the last agent line read so far. */
+  private turnFinished(s: Session, said?: string): void {
     this.later(s.id, () => this.markTurnEnd(s.id));
-    this.notify({ event: 'turn-finished', sessionId: s.id, askId: null, title: s.name, body: 'Finished its turn', options: [] });
+    const text = said?.trim() || this.deps.repo.lastAgentSinceUser(s.id)?.text.trim() || '';
+    this.notify({ event: 'turn-finished', sessionId: s.id, askId: null, title: s.name, body: text.slice(0, BODY_MAX) || 'Finished its turn', options: [] }, { text });
   }
 
   /** The turn's last agent line so far gets turn-end, unless it is an update. */
@@ -1746,9 +1781,35 @@ export class Core {
     this.setTurnEnd(sessionId, it && it.mark !== 'update' ? it : null);
   }
 
-  private notify(n: NotifyRequest): void {
+  /**
+   * Raises a notification. `about` gives a session's notification its title (notification rules spec 2): the
+   * rules' at once, or the model's if it answers within TITLE_WAIT_MS; a later answer comes as a `retitle`.
+   */
+  private notify(n: NotifyRequest, about?: { kind?: AskKind; question?: string; text?: string }): void {
     if (n.sessionId && this.sessions.get(n.sessionId)?.trashedAt != null) return; // removed: no panels (an ask brings it back first)
-    this.emitter.emit('notify', n);
+    const s = n.sessionId ? this.sessions.get(n.sessionId) : undefined;
+    if (!about || !s) return void this.emitter.emit('notify', n);
+    const ruled: NotifyRequest = { ...n, heading: rulesTitle({ event: n.event, name: s.name, kind: about.kind, question: about.question }) };
+    const text = about.text?.trim();
+    if (!this.deps.titles || !text || !this.modelReady()) return void this.emitter.emit('notify', ruled);
+    // A reminder is titled as its ask is, then marked as one.
+    const call = this.deps.titles({ name: s.name, event: n.event === 'reminder' ? 'blocked' : n.event, text }).catch(() => null);
+    const titled = (t: TitleResult): Pick<NotifyRequest, 'heading' | 'subtitle'> =>
+      ({ heading: n.event === 'reminder' ? `Still waiting: ${t.title}` : t.title, ...(t.subtitle && { subtitle: t.subtitle }) });
+    let shown = false;
+    const late = setTimeout(() => {
+      shown = true;
+      const ref = randomUUID();
+      this.emitter.emit('notify', { ...ruled, ref });
+      // A late type changes nothing: the panel, or its absence, stays as it is. Only the title does.
+      void call.then((t) => t && this.emitter.emit('retitle', { ref, ...titled(t) } as Retitle));
+    }, TITLE_WAIT_MS);
+    void call.then((t) => {
+      if (shown) return;
+      shown = true;
+      clearTimeout(late);
+      this.emitter.emit('notify', t ? { ...ruled, ...titled(t), ...(t.event && { event: t.event }) } : ruled);
+    });
   }
 
   // --- plumbing ---

@@ -36,7 +36,7 @@ test('every setting in the Settings type has a registry entry, so All settings s
   expect(leaves.length).toBeGreaterThan(30); // the walk found the tree, not one node
   const ids = new Set(BUILTIN_SETTINGS.map((s) => s.id));
   expect(leaves.filter((l) => !ids.has(l) && !APP_STATE.includes(l))).toEqual([]);
-});
+}, 30_000); // it builds a TypeScript program: seconds of CPU, more when the whole unit suite shares the cores
 
 test('every registry entry is a setting in the Settings type (no stale entries), and app state stays out', () => {
   const leaves = new Set(settingsLeaves());

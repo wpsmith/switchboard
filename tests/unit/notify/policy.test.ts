@@ -13,6 +13,7 @@ const defaultSettings: Settings = {
       machine: 'panel',
       'turn-finished': 'badge',
       'not-sent': 'panel+sound',
+      info: 'badge',
     },
     reminderEveryMin: 30,
     reminderMax: 3,
@@ -26,7 +27,7 @@ const defaultSettings: Settings = {
 };
 
 describe('decide', () => {
-  const EVENTS: NotifyEvent[] = ['blocked', 'went-ahead', 'update', 'reminder', 'failed', 'machine', 'turn-finished', 'not-sent'];
+  const EVENTS: NotifyEvent[] = ['blocked', 'went-ahead', 'update', 'reminder', 'failed', 'machine', 'turn-finished', 'not-sent', 'info'];
   it.each(EVENTS)('notify.delivery.%s decides how that event is delivered, whatever it is set to', (event) => {
     for (const d of ['panel+sound', 'panel', 'badge', 'off'] as const) {
       const settings = { ...defaultSettings, notify: { ...defaultSettings.notify, delivery: { ...defaultSettings.notify.delivery, [event]: d } } };

@@ -4,6 +4,7 @@ import './styles.css';
 import { DECK_EDGES, type DeckView, type PanelApi, type PanelView } from '../shared/ipc';
 import type { NotifyEvent, SendResult } from '../shared/types';
 import { clock, esc } from './format';
+import { NOTIFY_LABEL } from '../shared/notify';
 import { renderInline } from './markdown';
 // The app icon drawn for 16 and 32 px (build/icon-small.svg): crisp at any scale, Retina included.
 import icon from '../../build/icon-small.svg';
@@ -16,6 +17,8 @@ declare global {
 
 const MINIMIZE = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2.5 6h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 const EXPAND = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 7.5l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// A bell with a "z": the snooze menu (notification rules spec 6).
+const SNOOZE = '<svg viewBox="0 0 14 14" width="13" height="13" aria-hidden="true"><path d="M7 1.8a3.4 3.4 0 0 0-3.4 3.4v2.3L2.5 9.6h9L10.4 7.5V5.2A3.4 3.4 0 0 0 7 1.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M5.6 11.3a1.5 1.5 0 0 0 2.8 0" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M10 1.6h2.6L10 4.6h2.6" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>';
 const SENT_MS = 2500; // the confirmation stays this long, then the panel closes
 
 const WHAT: Record<NotifyEvent, (t: string) => string> = {
@@ -26,7 +29,8 @@ const WHAT: Record<NotifyEvent, (t: string) => string> = {
   failed: (t) => `${t}: an agent failed`,
   machine: (t) => `${t} needs attention`,
   'turn-finished': (t) => `${t} finished its turn`,
-  'not-sent': (t) => `A message to ${t} wasn't sent`
+  'not-sent': (t) => `A message to ${t} wasn't sent`,
+  info: (t) => t
 };
 
 const v = JSON.parse(new URLSearchParams(location.search).get('n') ?? '{}') as PanelView;
@@ -75,18 +79,20 @@ function chrome(): void {
 
 function render(): void {
   const card = slot('card');
-  const what = esc(WHAT[v.event]?.(v.title) ?? v.title);
+  const what = esc(v.heading ?? WHAT[v.event]?.(v.title) ?? v.title);
   const x = `<button type="button" class="icon-x x" data-act="dismiss" aria-label="Dismiss notification">×</button>`;
+  const zz = `<button type="button" class="icon-x zz" data-act="snooze" aria-label="Snooze notifications" title="Snooze…">${SNOOZE}</button>`;
+  const dot = `<span class="tdot t-${esc(v.event)}" aria-hidden="true"></span>`;
   if (minimized) {
-    card.innerHTML = `<div class="ntf min" role="status"><span class="tt">${what}</span>${clock(opened)}<span class="deckn"></span>
+    card.innerHTML = `<div class="ntf min" role="status">${dot}<span class="tt">${what}</span>${clock(opened)}<span class="deckn"></span>
       <button type="button" class="icon-x" data-act="expand" aria-label="Expand notification">${EXPAND}</button>${x}</div>`;
     chrome();
     return;
   }
   const mz = v.closeMs === null ? `<button type="button" class="icon-x mz" data-act="minimize" aria-label="Minimize notification">${MINIMIZE}</button>` : '';
   card.innerHTML = `<div class="ntf" role="status"><img class="nic" src="${icon}" width="32" height="32" alt="">
-    <div class="top"><span class="app">Switchboard</span><span class="when">now</span><span class="deckn"></span>${mz}${x}</div>
-    <div class="tt">${what}</div><div class="bd">${renderInline(v.body)}</div>${acts()}
+    <div class="top"><span class="app">Switchboard</span>${dot}<span class="tname">${esc(NOTIFY_LABEL[v.event] ?? '')}</span><span class="when">now</span><span class="deckn"></span>${zz}${mz}${x}</div>
+    <div class="tt">${what}</div>${v.subtitle ? `<div class="sub">${esc(v.subtitle)}</div>` : ''}<div class="bd">${renderInline(v.body)}</div>${acts()}
     ${counting ? `<div class="countdown" style="animation-duration:${v.closeMs}ms;animation-play-state:${paused ? 'paused' : 'running'}"></div>` : ''}</div>`;
   chrome();
   const form = document.querySelector<HTMLFormElement>('.nform');
@@ -160,6 +166,8 @@ document.addEventListener('click', (e) => {
     counting = false; // main holds the auto-close too
     render();
     void window.panel.act({ kind: 'reply' }).then(() => document.querySelector<HTMLTextAreaElement>('.nform textarea')?.focus());
+  } else if (b.dataset.act === 'snooze') {
+    void window.panel.act({ kind: 'snooze' });
   } else if (b.dataset.act === 'open' || b.dataset.act === 'terminal' || b.dataset.act === 'dismiss') {
     void window.panel.act({ kind: b.dataset.act });
   }
@@ -173,6 +181,15 @@ function expand(): void {
 }
 
 window.panel.onState((s) => {
+  if (typeof s === 'object' && 'heading' in s) {
+    // The model's title, late: in place, keeping a half-typed reply.
+    const typed = document.querySelector<HTMLTextAreaElement>('.nform textarea')?.value;
+    Object.assign(v, { heading: s.heading, subtitle: s.subtitle });
+    render();
+    const input = document.querySelector<HTMLTextAreaElement>('.nform textarea');
+    if (input && typed !== undefined) input.value = typed;
+    return;
+  }
   if (typeof s === 'object') {
     deck = s.deck;
     chrome();

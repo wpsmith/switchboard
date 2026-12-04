@@ -51,7 +51,8 @@ test.describe('stage 1', () => {
     await s.say('Waiting for you to confirm the schema before I continue.');
     await s.setStatus('idle');
     const [panel] = await panelsShowing(1);
-    await expect(panel.getByText('Waiting for you to confirm the schema before I continue.')).toBeVisible();
+    // The body, not the title: the rules' title also quotes the question.
+    await expect(panel.getByText('Waiting for you to confirm the schema before I continue.', { exact: true })).toBeVisible();
     await acc.window.waitForTimeout(10_000);
     expect(panel.isClosed(), 'the blocked panel is still open after 10 s').toBe(false);
     expect(await acc.panels()).toHaveLength(1);

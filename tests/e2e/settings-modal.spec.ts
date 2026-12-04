@@ -241,7 +241,7 @@ test('changing a setting keeps the screen where it was scrolled, and focus on th
   await w.setViewportSize({ width: 1100, height: 520 }); // short, so Notifications scrolls
   await openSettings(w, 'Notifications');
   const body = modal(w).locator('.spane .nset');
-  const host = modal(w).locator('.nset input[data-quiet="on"]'); // Quiet hours, below the event table
+  const host = modal(w).locator('.nset [data-sched="quiet"] input[data-son]'); // Quiet hours, below the event table
   await host.scrollIntoViewIfNeeded();
   const top = await body.evaluate((e) => e.scrollTop);
   expect(top).toBeGreaterThan(0);
@@ -250,7 +250,7 @@ test('changing a setting keeps the screen where it was scrolled, and focus on th
   await expect.poll(async () => (await fakeCalls(w)).length).toBeGreaterThan(before);
   await w.waitForTimeout(300); // the Snapshot back, and the redraw
   expect(await body.evaluate((e) => e.scrollTop)).toBe(top);
-  await expect(modal(w).locator('.nset input[data-quiet="on"]')).toBeFocused();
+  await expect(modal(w).locator('.nset [data-sched="quiet"] input[data-son]')).toBeFocused();
   const every = modal(w).getByRole('combobox', { name: 'Reminder interval' });
   await every.scrollIntoViewIfNeeded();
   const top2 = await body.evaluate((e) => e.scrollTop);

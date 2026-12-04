@@ -59,7 +59,8 @@ export interface InboxApi {
    * Shows the agent context menu at the cursor (ask-for-status spec 5.5): Open, Ask for status, Show in terminal,
    * Mute, Remove. Items run commands through the registry.
    */
-  showAgentMenu(sessionId: string): Promise<void>;
+  /** The agent menu at the cursor; `part` 'notify': its Notifications items alone (the thread header's bell). */
+  showAgentMenu(sessionId: string, part?: 'notify'): Promise<void>;
   markHandled(askId: string): Promise<void>;
   reopen(askId: string): Promise<void>;
   toggleTodo(itemId: string): Promise<void>;
@@ -333,6 +334,9 @@ export interface PanelView {
   sessionId: string | null;
   askId: string | null;
   title: string;
+  /** The title to show (notification rules spec 2); unset, one is made from the event. */
+  heading?: string;
+  subtitle?: string;
   body: string;
   options: string[];
   closeMs: number | null;
@@ -346,6 +350,8 @@ export type PanelAction =
   | { kind: 'open' }
   | { kind: 'terminal' }
   | { kind: 'dismiss' }
+  /** The snooze menu (notification rules spec 6): snooze its type or its agent, or mute its session. */
+  | { kind: 'snooze' }
   | { kind: 'height'; px: number }
   /** Opens the deck into a column (its edges or "+N"), or shuts it (Show less). */
   | { kind: 'deck'; open: boolean };
@@ -364,7 +370,7 @@ export interface DeckView {
 /** How many cards behind the deck's top card peek out under it. */
 export const DECK_EDGES = 2;
 /** main -> panel, on PANEL_STATE_CHANNEL: its countdown bar stops or restarts; its part in the deck. */
-export type PanelState = 'paused' | 'resumed' | { deck: DeckView };
+export type PanelState = 'paused' | 'resumed' | { deck: DeckView } | { heading: string; subtitle?: string };
 /** main -> panel: the pointer is over the panel ('paused') or has left it ('resumed'). */
 export const PANEL_STATE_CHANNEL = 'panel:state';
 

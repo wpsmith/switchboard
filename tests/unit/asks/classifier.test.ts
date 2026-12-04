@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, afterAll, afterEach, vi } from 'vites
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { TITLE_SYSTEM, titlePrompt } from '../../../src/main/notify/titles.js';
 import { createClassifier, CLASSIFIER_SYSTEM, bedrockAuth, bedrockAws, makeClient, parseVerdict } from '../../../src/main/asks/classifier.js';
 import type { Settings } from '../../../src/shared/types.js';
 import { APIError } from '@anthropic-ai/sdk';
@@ -383,6 +384,44 @@ describe('ollama provider', () => {
   it('makes an Anthropic client pointed at Ollama', () => {
     const c = makeClient({ provider: 'ollama', model: 'qwen3' }) as unknown as { baseURL: string };
     expect(c.baseURL).toBe('http://127.0.0.1:11434');
+  });
+});
+
+// Notification titles (notification rules spec 2): the same model, client and limits, with their own prompt.
+describe('title', () => {
+  const ok = (text: string) => ({ content: [{ type: 'text', text }], stop_reason: 'end_turn' });
+  const input = { name: 'api-refactor', event: 'turn-finished' as const, text: 'All 214 tests pass and typecheck is clean.' };
+
+  it('asks the local model with the title prompt, thinking off, and returns a grounded title', async () => {
+    const fake = makeFakeClient();
+    fake.messages.create.mockResolvedValue(ok('{"type":"finished","title":"api-refactor finished: all 214 tests pass","subtitle":""}'));
+    const { title } = createClassifier({ provider: 'ollama', model: 'qwen3' }, { client: fake as any });
+    expect(await title(input)).toEqual({ title: 'api-refactor finished: all 214 tests pass' });
+    const call = fake.messages.create.mock.calls[0][0];
+    expect(call.system).toBe(TITLE_SYSTEM);
+    expect(call.messages).toEqual([{ role: 'user', content: titlePrompt(input) }]);
+    expect(call.thinking).toEqual({ type: 'disabled' });
+    expect(call.keep_alive).toBe('30m');
+    expect(call.output_config.format.schema.properties.title).toEqual({ type: 'string' });
+  });
+
+  it("an unreadable or ungrounded title is null, and isn't held against ask detection; a failed call is", async () => {
+    const fake = makeFakeClient();
+    fake.messages.create.mockResolvedValueOnce(ok('It finished.')).mockResolvedValueOnce(ok('{"type":"finished","title":"api-refactor deployed it","subtitle":""}'));
+    const { title, status } = createClassifier({ provider: 'ollama', model: 'qwen3' }, { client: fake as any });
+    expect(await title(input)).toBeNull();
+    expect(await title(input)).toBeNull();
+    expect(status()).toBe('model');
+    fake.messages.create.mockRejectedValueOnce(new Error('connection refused'));
+    expect(await title(input)).toBeNull();
+    expect(status()).toBe('rules-only');
+  });
+
+  it('with no usable model it is null and never calls', async () => {
+    const fake = makeFakeClient();
+    const { title } = createClassifier({ provider: 'off' }, { client: fake as any });
+    expect(await title(input)).toBeNull();
+    expect(fake.messages.create).not.toHaveBeenCalled();
   });
 });
 
