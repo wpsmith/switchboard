@@ -303,12 +303,11 @@ describe('Core: ask for status', () => {
     await w.update('Pass 2 is done.');
     expect(w.facts()).toMatchObject({ since: 0 });
     expect(w.facts()?.idleAt).toBeUndefined();
-    w.stop(); // the poll still says busy, so it goes busy again
-    w.clock.t += 1000; // after the stale-poll window (2 × pollMs): a real busy
+    w.stop(); // the poll still says busy: stale, until a new turn's line is read
     await until(() => w.facts()?.idleAt !== undefined);
+    w.type('carry on');
     await until(() => w.facts()?.busyAfter !== undefined);
     w.say('Starting the import.');
-    w.type('carry on');
     await until(() => w.facts()?.since === 2);
     expect(w.facts()?.gap).toBeUndefined();
     w.agents[0] = { ...AGENT, pid: 99052 };
@@ -407,17 +406,16 @@ describe('Core: ask for status', () => {
     expect(w.pastes()).toBe(3);
   });
 
-  test('a busy poll just after the Stop hook is the stale poll: still unchanged once idle', async () => {
+  test('a busy poll after the Stop hook is the stale poll: the session stays idle, still unchanged', async () => {
     const w = local();
     await w.start();
     const reply = await w.update('Pass 2 is done.');
     w.stop(); // discovery still says busy
     await until(() => w.facts()?.idleAt !== undefined);
-    await until(() => w.session()?.status === 'busy'); // the stale poll
+    w.clock.t += 10 * 60_000; // ten minutes of busy polls
+    await settle();
+    expect(w.session()?.status).toBe('idle');
     expect(w.facts()?.busyAfter).toBeUndefined();
-    w.agents[0] = { ...AGENT, status: 'idle' };
-    await until(() => w.session()?.status === 'idle');
-    w.clock.t += 10 * 60_000;
     expect(await w.core.api.askStatus(SID)).toMatchObject({ asked: false, shown: 'unchanged', update: { itemId: reply.id } });
   });
 

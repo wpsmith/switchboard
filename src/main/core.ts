@@ -257,7 +257,7 @@ export class Core {
   private queuedAsks = new Map<string, { sessionId: string; at: number; before: StatusFacts['pending']; receipt: (r: string) => string; pending: boolean; typing?: boolean }>();
   /** askStatus calls waiting for the session's next update (`waitMs`). */
   private replies = new Map<string, Set<(r: StatusUpdateRef | null) => void>>();
-  /** When the Stop hook last said idle, until a transcript item is read: a busy poll soon after is stale. */
+  /** When the Stop hook said the turn ended, until a newer transcript item is read: a busy poll till then is stale (setStatus). */
   private stoppedAt = new Map<string, number>();
   /** Sessions whose update was read while they already looked idle: idleAt waits for the hook, a busy-to-idle, or an idle poll. */
   private idleAfterReply = new Set<string>();
@@ -550,8 +550,11 @@ export class Core {
       this.imported = repo.unaskedAgentItems(now() - STALE_MS, this.deps.detector.modelMinChars, RECHECK_MAX);
     this.checkImported();
     for (const s of repo.listSessions()) {
-      this.sessions.set(s.id, s);
       const a = repo.latestActivity(s.id);
+      // Its turn ended with nothing read since (stored idle, or its newest line marked turn-end): held idle as after a Stop.
+      const ended = s.status === 'idle' || (s.status === 'busy' && a?.mark === 'turn-end' && a.ts >= s.lastActivity);
+      if (ended) this.stoppedAt.set(s.id, s.lastActivity);
+      this.sessions.set(s.id, ended ? { ...s, status: 'idle' } : s);
       if (a) this.activity.set(s.id, { text: a.text, ts: a.ts });
     }
     // Each session's last update, unwatched since it came: only the 5-minute rule can reuse it (spec 5.3, 8.1).
@@ -1105,7 +1108,10 @@ export class Core {
     for (const old of ended) this.setStatus({ ...old, status: 'ended' }, old);
     for (const l of live) {
       const old = this.sessions.get(l.id);
-      if (old && (old.pid !== l.pid || old.status === 'ended')) this.statusWatch.restarted(l.id, this.deps.now()); // a new process, or back after ending
+      if (old && (old.pid !== l.pid || old.status === 'ended')) {
+        this.statusWatch.restarted(l.id, this.deps.now()); // a new process, or back after ending
+        this.stoppedAt.delete(l.id); // its poll is about the new process
+      }
       this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now(), trashedAt: old?.trashedAt ?? null, seenAt: old?.seenAt ?? this.deps.now() }, old);
       // No busy reported for the turn whose reply was read while idle: the first poll still saying idle counts as seen idle.
       if (this.idleAfterReply.delete(l.id) && l.status === 'idle') this.statusWatch.status(l.id, 'idle', this.deps.now());
@@ -1138,16 +1144,16 @@ export class Core {
   }
 
   private setStatus(s: Session, old: Session | undefined): void {
+    // After a Stop, busy needs a transcript line newer than it: a new turn writes its user line first, so a busy poll
+    // without one is the poll lagging, however long (`claude agents --json` has no activity time to tell by). A long
+    // tool run with no Stop isn't held: only the Stop hook (or a start that loaded the turn as ended) sets stoppedAt.
+    if (s.status === 'busy' && this.stoppedAt.has(s.id)) s = { ...s, status: 'idle' };
     if (s.status !== 'busy') this.notBusyAt.set(s.id, this.deps.now());
     if (old && JSON.stringify(old) === JSON.stringify(s)) return;
     this.store(s);
     if (!old || old.status === s.status) return;
-    // ponytail: a busy poll within 2 polls of the Stop hook, with no transcript line read since, is the poll catching up,
-    // not new work (any new turn writes a user line first, which counts in `since`); a real busy blip that short is missed.
-    const stopped = this.stoppedAt.get(s.id);
-    const stale = s.status === 'busy' && stopped !== undefined && this.deps.now() - stopped < 2 * this.deps.pollMs;
-    if (!stale) this.statusWatch.status(s.id, s.status, this.deps.now());
-    if (s.status === 'busy' && !stale) this.idleAfterReply.delete(s.id); // a busy-to-idle will set idleAt
+    this.statusWatch.status(s.id, s.status, this.deps.now());
+    if (s.status === 'busy') this.idleAfterReply.delete(s.id); // a busy-to-idle will set idleAt
     if (s.status === 'busy') this.turnEnd.delete(s.id);
     // Busy again after it was seen waiting on the hook's prompt; a busy that only catches up with the turn that asked doesn't count.
     const waited = this.notBusyAt.get(s.id);
@@ -1194,7 +1200,10 @@ export class Core {
       const items = this.itemsFor(sessionId, entry);
       if (items.length > 0 && repo.addItems(items) === 0) continue; // already stored: read twice
       if (catchUp?.gap) this.countGap(sessionId, items);
-      if (items.length) this.stoppedAt.delete(sessionId);
+      // ponytail: compares a transcript ts with the Stop's local clock; a remote clock ahead lets a late line of the
+      // finished turn end the hold early (the old flap), one behind holds idle until the turn's next line.
+      const stopped = this.stoppedAt.get(sessionId);
+      if (stopped !== undefined && items.some((i) => i.ts > stopped)) this.stoppedAt.delete(sessionId);
       if (entry.isApiError && !entry.isSidechain) apiError = true;
       for (const it of items) {
         last = Math.max(last, it.ts);

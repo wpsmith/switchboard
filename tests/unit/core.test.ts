@@ -439,12 +439,78 @@ describe('Core', () => {
   });
 
   // One Finished per turn (2026-12-03: four identical "tmux-build finished" panels seconds apart).
+  // Status after a Stop (2026-12-04): the poll can say busy long after the turn ended; only a newer transcript line makes it busy.
+  describe('status after a Stop', () => {
+    const stop = () => w.core.hookEvent({ event: 'stop', sessionId: SID, message: '', cwd: '', env: {}, tty: null });
+    const polls = () => new Promise((r) => setTimeout(r, 100)); // a few polls (pollMs 25)
+    const finished = () => w.notes.filter((n) => n.event === 'turn-finished');
+
+    test('a Stop, then busy polls for an hour with no new line, stays idle in the Snapshot, with one Finished', async () => {
+      await until(() => session()?.status === 'busy');
+      stop(); // the poll still says busy
+      await until(() => session()?.status === 'idle');
+      w.clock.t += 60 * 60_000;
+      await polls();
+      expect(session()?.status).toBe('idle');
+      expect(w.repo.listSessions().find((s) => s.id === SID)?.status).toBe('idle');
+      expect(finished()).toHaveLength(1);
+    });
+
+    test('a Stop, then a line from the finished turn read late, stays idle', async () => {
+      await until(() => session()?.status === 'busy');
+      stop();
+      w.say('All 214 tests pass.', w.clock.t - 1000);
+      await until(() => thread().some((i) => i.text === 'All 214 tests pass.'));
+      await polls();
+      expect(session()?.status).toBe('idle');
+    });
+
+    test('a Stop, then a new prompt in the transcript, then a busy poll, goes busy', async () => {
+      await until(() => session()?.status === 'busy');
+      stop();
+      await polls();
+      expect(session()?.status).toBe('idle');
+      w.clock.t += 60_000;
+      w.type('now the import', w.clock.t + 1);
+      await until(() => session()?.status === 'busy');
+      w.say('Imported 40 rows.', w.clock.t + 2);
+      await until(() => thread().some((i) => i.text === 'Imported 40 rows.'));
+      stop();
+      await until(() => session()?.status === 'idle');
+      await until(() => finished().length === 2);
+    });
+
+    test('a long tool run, busy polls and no Stop, stays busy', async () => {
+      await until(() => session()?.status === 'busy');
+      w.say('Running the full e2e suite.', w.clock.t);
+      for (let i = 0; i < 3; i++) {
+        w.clock.t += 20 * 60_000;
+        await polls();
+        expect(session()?.status).toBe('busy');
+      }
+      expect(finished()).toEqual([]);
+    });
+
+    test('at start, a session stored busy whose newest line is marked turn-end loads idle and a busy poll keeps it so', async () => {
+      await w.core.stop();
+      const done = { id: randomUUID(), sessionId: SID, kind: 'agent' as const, ts: w.clock.t - 60_000, text: 'Shipped 0.95.0.', mark: 'turn-end' as const };
+      w.repo.addItems([done]);
+      w.repo.upsertSession({ ...w.repo.listSessions().find((s) => s.id === SID)!, status: 'busy', lastActivity: done.ts });
+      await w.core.start();
+      await polls();
+      expect(session()?.status).toBe('idle');
+      expect(finished()).toEqual([]);
+      w.type('next, the changelog', w.clock.t + 1);
+      await until(() => session()?.status === 'busy');
+    });
+  });
+
   describe('one Finished per turn', () => {
     const stop = (lastMessage: string) => w.core.hookEvent({ event: 'stop', sessionId: SID, message: '', cwd: '', env: {}, tty: null, lastMessage });
     const finished = () => w.notes.filter((n) => n.event === 'turn-finished');
     const said = async (text: string) => {
       const before = thread().filter((i) => i.text === text).length;
-      w.say(text);
+      w.say(text, w.clock.t + 1); // a line written now, by the fake clock
       await until(() => thread().filter((i) => i.text === text).length > before);
     };
     const flap = async () => {
@@ -454,14 +520,16 @@ describe('Core', () => {
       await until(() => session()?.status === 'idle');
     };
 
-    test('a Stop, then the poll flapping busy and idle with nothing new said, raises one Finished', async () => {
+    test('a Stop, then the poll flapping busy and idle with nothing new said, stays idle and raises one Finished', async () => {
       await said('The mail watch is running again.');
       await until(() => session()?.status === 'busy');
       stop('The mail watch is running again.');
       await until(() => finished().length);
-      await flap();
-      await flap();
-      await new Promise((r) => setTimeout(r, 50));
+      for (const status of ['busy', 'idle', 'busy'] as const) {
+        w.agents[0] = { ...AGENT, status };
+        await new Promise((r) => setTimeout(r, 80)); // a few polls
+        expect(session()?.status).toBe('idle');
+      }
       expect(finished()).toHaveLength(1);
     });
 
