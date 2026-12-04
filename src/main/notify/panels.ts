@@ -133,6 +133,8 @@ export class PanelManager {
   /** stackAfterSec: notify.stackAfterSec, how long a panel that stays keeps its place before it moves into the stack. */
   show(n: NotifyRequest, delivery: Delivery, stackAfterSec = 60): void {
     if (delivery !== 'panel' && delivery !== 'panel+sound') return;
+    // The same news again from the same session while its panel is up (a Finished raised twice): that panel is enough.
+    if (!n.askId && n.sessionId && this.panels.some((x) => !x.n.askId && x.n.sessionId === n.sessionId && x.n.body === n.body)) return;
     const closeMs = autoCloseMs(n.event);
     const same = n.askId ? this.panels.filter((x) => x.n.askId === n.askId) : [];
     const stays = same.find((x) => x.closeMs === null);

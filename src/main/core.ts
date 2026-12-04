@@ -97,6 +97,8 @@ export interface Retitle {
 
 /** How long a notification waits for the model's title before it shows the rules' one. */
 export const TITLE_WAIT_MS = 1000;
+/** A turn that ends with the same words as the session's last Finished within this long gets no new one (a looping agent). */
+export const FINISHED_REPEAT_MS = 5 * 60_000;
 /** The most of a message a panel's body carries (it shows three lines). */
 const BODY_MAX = 600;
 
@@ -261,6 +263,8 @@ export class Core {
   private idleAfterReply = new Set<string>();
   /** Sessions whose turn ended, with the item marked turn-end (null: none); a late agent line takes the mark (Review Focus 2). */
   private turnEnd = new Map<string, string | null>();
+  /** Each session's last Finished: its words, the last agent item read then, and when. */
+  private finished = new Map<string, { text: string; item: string | null; at: number }>();
   /** Each session's latest agent or tools item, for the Snapshot. */
   private activity = new Map<string, { text: string; ts: number }>();
   private reminded = new Map<string, number[]>();
@@ -1770,7 +1774,13 @@ export class Core {
   /** `said`: the turn's last message, from the Stop hook; else the last agent line read so far. */
   private turnFinished(s: Session, said?: string): void {
     this.later(s.id, () => this.markTurnEnd(s.id));
-    const text = said?.trim() || this.deps.repo.lastAgentSinceUser(s.id)?.text.trim() || '';
+    const last = this.deps.repo.lastAgentSinceUser(s.id);
+    const text = said?.trim() || last?.text.trim() || '';
+    // One Finished per turn: a busy-to-idle with nothing new read (the poll catching up with a Stop, or flapping),
+    // or the same words again soon (a looping agent), raises none.
+    const prev = this.finished.get(s.id), now = this.deps.now();
+    if (prev && ((!said && (last?.id ?? null) === prev.item) || (text === prev.text && now - prev.at < FINISHED_REPEAT_MS))) return;
+    this.finished.set(s.id, { text, item: last?.id ?? null, at: now });
     this.notify({ event: 'turn-finished', sessionId: s.id, askId: null, title: s.name, body: text.slice(0, BODY_MAX) || 'Finished its turn', options: [] }, { text });
   }
 

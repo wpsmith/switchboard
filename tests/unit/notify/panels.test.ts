@@ -90,6 +90,23 @@ describe('PanelManager', () => {
     expect(open().map((w) => w.n.askId)).toEqual(['a1']);
   });
 
+  test('the same Finished again while its panel is up opens no second panel and plays nothing more; other words or another session do', () => {
+    const done = req({ event: 'turn-finished', askId: null, options: [], title: 'tmux-build', body: 'The mail watch is running again.' });
+    pm.show(done, 'panel+sound');
+    vi.advanceTimersByTime(3000);
+    pm.show(done, 'panel+sound');
+    pm.show({ ...done, event: 'info' }, 'panel+sound'); // the model typed it otherwise
+    expect(open()).toHaveLength(1);
+    expect(sounds).toEqual(['Glass']);
+    pm.show({ ...done, body: 'Something else.' }, 'panel');
+    pm.show({ ...done, sessionId: 's2' }, 'panel');
+    expect(open()).toHaveLength(3);
+    vi.advanceTimersByTime(15_000);
+    expect(open()).toHaveLength(0);
+    pm.show(done, 'panel'); // its panel closed: a later one shows
+    expect(open()).toHaveLength(1);
+  });
+
   test('a held panel (Reply clicked) no longer closes by itself', () => {
     pm.show(req({ event: 'went-ahead' }), 'panel');
     pm.hold(opened[0].id);

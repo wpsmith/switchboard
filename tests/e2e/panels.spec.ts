@@ -65,6 +65,21 @@ test('badge-only and muted deliveries open no panel', async () => {
   await expect.poll(() => sounds(), { timeout: 5000 }).toHaveLength(1);
 });
 
+// 2026-12-03: four identical "finished" panels stacked, seconds apart. The same turn's Finished twice, then the
+// same words again from a looping agent, show one panel.
+test('the same Finished raised again, and again with the same words, shows one panel', async () => {
+  const done: NotifyRequest = { event: 'turn-finished', sessionId: SONG, askId: null, title: 'song-7e', heading: 'song-7e finished', body: 'The mail watch is running again and nothing has changed.', options: [] };
+  await notify(done);
+  await panelWith('The mail watch is running again');
+  await notify(done);
+  await notify({ ...done, heading: 'song-7e: mail watch restarted' });
+  await new Promise((r) => setTimeout(r, 1000));
+  expect(panels()).toHaveLength(1);
+  await notify({ ...done, body: 'The smoke test passed.' });
+  await panelWith('The smoke test passed.');
+  expect(panels()).toHaveLength(2);
+});
+
 // "Badge only" is the Dock icon's count; Off adds nothing (spec 6.9). The menu bar count holds open asks either way.
 test('badge only counts on the Dock icon while the window is away, off adds nothing, and coming back clears it', async () => {
   const badge = () => f.app.evaluate(({ app }) => app.dock?.getBadge() ?? '');

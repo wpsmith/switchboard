@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { Core, TITLE_WAIT_MS, type CoreDeps, type NotifyRequest, type Retitle } from '../../src/main/core';
+import { Core, FINISHED_REPEAT_MS, TITLE_WAIT_MS, type CoreDeps, type NotifyRequest, type Retitle } from '../../src/main/core';
 import type { TitleInput, TitleResult } from '../../src/main/notify/titles';
 import { Repo } from '../../src/main/store/repo';
 import { openDb } from '../../src/main/store/db';
@@ -435,6 +435,72 @@ describe('Core', () => {
       const n = await until(() => w.notes.find((x) => x.event === 'info'));
       expect(n).toMatchObject({ heading: 'pa-fx-tmux: MCP server docs wants input', body: 'MCP server docs wants input' });
       expect(w.notes.filter((x) => x.event === 'info')).toHaveLength(1);
+    });
+  });
+
+  // One Finished per turn (2026-12-03: four identical "tmux-build finished" panels seconds apart).
+  describe('one Finished per turn', () => {
+    const stop = (lastMessage: string) => w.core.hookEvent({ event: 'stop', sessionId: SID, message: '', cwd: '', env: {}, tty: null, lastMessage });
+    const finished = () => w.notes.filter((n) => n.event === 'turn-finished');
+    const said = async (text: string) => {
+      const before = thread().filter((i) => i.text === text).length;
+      w.say(text);
+      await until(() => thread().filter((i) => i.text === text).length > before);
+    };
+    const flap = async () => {
+      w.agents[0] = { ...AGENT, status: 'busy' };
+      await until(() => session()?.status === 'busy');
+      w.agents[0] = { ...AGENT, status: 'idle' };
+      await until(() => session()?.status === 'idle');
+    };
+
+    test('a Stop, then the poll flapping busy and idle with nothing new said, raises one Finished', async () => {
+      await said('The mail watch is running again.');
+      await until(() => session()?.status === 'busy');
+      stop('The mail watch is running again.');
+      await until(() => finished().length);
+      await flap();
+      await flap();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(finished()).toHaveLength(1);
+    });
+
+    test('busy-to-idle polls alone, nothing new said in between, raise one Finished', async () => {
+      await said('Nothing has changed.');
+      await flap();
+      await until(() => finished().length);
+      await flap();
+      await flap();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(finished()).toHaveLength(1);
+    });
+
+    test('a looping agent that ends turn after turn with the same words gets one Finished within FINISHED_REPEAT_MS, another after', async () => {
+      for (let i = 0; i < 3; i++) {
+        await said('Still waiting on the smoke test.');
+        await until(() => session()?.status === 'busy');
+        stop('Still waiting on the smoke test.');
+        await new Promise((r) => setTimeout(r, 50));
+        w.clock.t += 60_000;
+      }
+      expect(finished()).toHaveLength(1);
+      w.clock.t += FINISHED_REPEAT_MS;
+      await said('Still waiting on the smoke test.');
+      await until(() => session()?.status === 'busy');
+      stop('Still waiting on the smoke test.');
+      await until(() => finished().length === 2);
+    });
+
+    test('a new turn that ends with other words gets its own Finished', async () => {
+      await said('First pass done.');
+      await until(() => session()?.status === 'busy');
+      stop('First pass done.');
+      await until(() => finished().length);
+      await said('Second pass done.');
+      await until(() => session()?.status === 'busy');
+      stop('Second pass done.');
+      await until(() => finished().length === 2);
+      expect(finished().map((n) => n.body)).toEqual(['First pass done.', 'Second pass done.']);
     });
   });
 
