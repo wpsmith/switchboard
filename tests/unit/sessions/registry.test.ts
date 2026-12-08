@@ -3,7 +3,7 @@
 // MOCK: the remote runner is a fake that answers the poll's one `sh -c` the way sh would: each command's output,
 // then a `--switchboard-exit <code>` line, with claude's stderr as the run's stderr. Its outputs are the
 // tests/fixtures files. The script itself runs on a real sshd in tests/integration/remote-channels.int.test.ts.
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -86,6 +86,25 @@ describe('Registry.poll on a remote machine', () => {
       registry.problem = 'sh: 1: claude: not found';
       expect(await registry.poll()).toBeNull();
       expect(registry.problem).toBe('sh: 1: claude: not found');
+    }
+  });
+
+  test('agents output that is not JSON lists nothing (null), keeps the problem, and is logged once per streak', async () => {
+    let out = 'Error: something broke';
+    const { registry } = remote(() => shell([[out, 0], ...OK.slice(1)]));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      registry.problem = 'earlier';
+      for (let i = 0; i < 3; i++) expect(await registry.poll()).toBeNull();
+      expect(registry.problem).toBe('earlier');
+      expect(warn).toHaveBeenCalledTimes(1);
+      out = fx('agents.json');
+      expect(await registry.poll()).toHaveLength(3);
+      out = '[{"sessionId": "s-1", "cw'; // a partial write: a new streak
+      expect(await registry.poll()).toBeNull();
+      expect(warn).toHaveBeenCalledTimes(2);
+    } finally {
+      warn.mockRestore();
     }
   });
 });

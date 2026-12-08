@@ -28,15 +28,18 @@ interface AgentJsonEntry {
 const BUSY_STATES = new Set(['busy', 'running', 'working']);
 const WAITING_STATES = new Set(['waiting', 'blocked', 'needs-input']);
 
-/** Each usable entry, normalised; one without a sessionId is dropped. Not a JSON list: none. */
-export function parseAgentsJson(stdout: string): DiscoveredSession[] {
+/**
+ * Each usable entry, normalised; one without a sessionId is dropped. Output that isn't a JSON list (an error,
+ * a partial write, a CLI change) is null: it says nothing about the sessions, so none should be marked ended.
+ */
+export function parseAgentsJson(stdout: string): DiscoveredSession[] | null {
   let entries: unknown;
   try {
     entries = JSON.parse(stdout);
   } catch {
-    return [];
+    return null;
   }
-  if (!Array.isArray(entries)) return [];
+  if (!Array.isArray(entries)) return null;
   const out: DiscoveredSession[] = [];
   for (const e of entries as AgentJsonEntry[]) {
     if (!e || typeof e !== 'object' || typeof e.sessionId !== 'string' || !e.sessionId) continue;

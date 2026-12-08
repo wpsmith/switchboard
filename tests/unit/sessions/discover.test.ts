@@ -87,7 +87,12 @@ describe('parseAgentsJson', () => {
       { id: 's-odd', name: 's-odd', cwd: '', pid: null, status: 'busy', tmuxPaneHint: null, entrypoint: null },
       { id: 's-good', name: 'good', cwd: '/tmp/x', pid: 1659, status: 'busy', tmuxPaneHint: null, entrypoint: null }
     ]);
-    expect(parseAgentsJson('{"not":"a list"}')).toEqual([]);
+  });
+
+  // Not JSON (an error, a partial write, a CLI change) says nothing about the sessions: null, not "none".
+  it('output that is not a JSON list is null; an empty list is no sessions', () => {
+    for (const out of ['', 'Error: something broke', '[{"sessionId": "s-1", "cwd": "/tm', '{"not":"a list"}', 'null', '7'])
+      expect([out, parseAgentsJson(out)]).toEqual([out, null]);
   });
 
   it('handles empty JSON array', () => {

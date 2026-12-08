@@ -48,6 +48,7 @@ export class Registry {
   private readonly remote: boolean;
   /** Why `claude agents --json` failed on the machine (its stderr), or null; shown in the machine row. */
   problem: string | null = null;
+  private unreadable = false; // the last poll's agents output wasn't JSON, so the streak is already logged
 
   constructor(
     private readonly d: {
@@ -72,6 +73,14 @@ export class Registry {
       if (!failed(agents)) this.problem = agents.stderr.trim().slice(-500) || `claude agents --json exited ${agents.code}`; // the end says what failed
       return null;
     }
+    // Not JSON is no news this round (issue #1): null, so every session keeps its state. Logged once per streak.
+    const found = parseAgentsJson(agents.stdout);
+    if (!found) {
+      if (!this.unreadable) console.warn(`switchboard: claude agents --json on ${machine} printed something that isn't a JSON list; keeping its sessions as they are`);
+      this.unreadable = true;
+      return null;
+    }
+    this.unreadable = false;
     this.problem = null;
     // A connection lost halfway would make every pane look gone; this poll says nothing instead.
     if ([panes, ps, herdr].some(failed)) return null;
@@ -80,7 +89,7 @@ export class Registry {
     const herdrAgents = herdr.code === 0 ? parseHerdr(herdr.stdout) : [];
 
     const live: LiveSession[] = [];
-    for (const s of parseAgentsJson(agents.stdout)) {
+    for (const s of found) {
       const transcriptPath = await this.transcript(s.id, s.cwd);
       if (transcriptPath && (await this.isHeadless(s.id, transcriptPath))) continue;
       const h = herdrAgents.find((a) => a.agent_session?.value === s.id && a.pane_id);

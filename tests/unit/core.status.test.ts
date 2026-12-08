@@ -3,7 +3,7 @@
 // captured fixtures (tests/fixtures), and the classifier is off. The remote world's Sender is a fake too: its herdr pane
 // can't be read. Everything else is real: an in-memory SQLite Repo, LocalFollower on a temp projects folder (the remote
 // follower reads a fake tail stream), AskDetector and, locally, the Sender. The real tmux path is Task 9's integration test.
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -72,6 +72,7 @@ function local(o: { screenMs?: number; menu?: CoreDeps['menu'] } = {}) {
   fs.mkdirSync(path.dirname(transcript), { recursive: true });
   fs.writeFileSync(transcript, line('user', 'set up the export'));
   const agents: object[] = [AGENT];
+  const raw = { agents: null as string | null }; // set: `claude agents --json` prints this instead
   const calls: string[][] = [];
   const inputs: string[] = [];
   const slow = { ms: 0 }; // how long the paste takes
@@ -83,7 +84,7 @@ function local(o: { screenMs?: number; menu?: CoreDeps['menu'] } = {}) {
     async run(argv, opts) {
       calls.push(argv);
       if (opts?.input !== undefined) inputs.push(String(opts.input));
-      if (argv[0] === 'claude' && argv[1] === 'agents') return ok(JSON.stringify(agents));
+      if (argv[0] === 'claude' && argv[1] === 'agents') return ok(raw.agents ?? JSON.stringify(agents));
       if (argv[0] === 'herdr') return ok('[]');
       if (argv[0] === 'ps') return ok(fx('ps.txt'));
       if (argv.includes('list-panes')) return ok(fx('tmux-list-panes.txt'));
@@ -125,7 +126,7 @@ function local(o: { screenMs?: number; menu?: CoreDeps['menu'] } = {}) {
   });
   const thread = () => repo.thread(SID);
   const w = {
-    core, repo, agents, calls, inputs, clock, transcript, slow, once,
+    core, repo, agents, raw, calls, inputs, clock, transcript, slow, once,
     thread,
     item: (text: string) => thread().find((i) => i.text === text),
     facts: () => core.snapshot().statusFacts[SID],
@@ -826,5 +827,25 @@ describe('Core: discovery survives entries it cannot use', () => {
     await settle();
     expect(w.core.snapshot().sessions.find((s) => s.id === bg.sessionId)?.status).toBe('idle');
     expect(w.session()?.status).not.toBe('ended');
+  });
+
+  test('agents output that is not JSON is no news: nothing is marked ended and each session keeps its state', async () => {
+    const w = local();
+    const ro = { ...AGENT, sessionId: randomUUID(), name: 'docs-91', pid: 4242, status: 'idle' };
+    w.agents.push(ro);
+    await w.start();
+    await until(() => w.core.snapshot().sessions.find((s) => s.id === ro.sessionId));
+    const before = w.core.snapshot().sessions.map((s) => [s.id, s.status]).sort();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      w.raw.agents = 'Error: something broke';
+      await settle();
+      await settle();
+      expect(w.core.snapshot().sessions.map((s) => [s.id, s.status]).sort()).toEqual(before);
+      expect(w.repo.listSessions().every((s) => s.status !== 'ended')).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
