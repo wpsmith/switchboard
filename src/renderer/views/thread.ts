@@ -84,6 +84,13 @@ function bell(s: Session): string {
 const gear = (s: Session): string =>
   s.machine !== 'local' ? '' : `<button class="hbtn gear" data-claude="${esc(s.id)}" aria-label="Claude settings for this project" title="Claude settings for this project">${GEAR}</button>`;
 
+/** Which machine a remote session runs on, by its name in the header, as the sidebar groups it; nothing on this Mac. */
+function onMachine(s: Session): string {
+  if (s.machine === 'local') return '';
+  const M = machineOf(s);
+  return `<span class="mlabel"><span class="sr">Runs on </span>${esc(M?.label ?? s.machine)}</span>${cloudMark(M)}`;
+}
+
 function via(s: Session): string {
   const M = machineOf(s);
   if (!online(s)) return `<span class="via off">${esc(M?.label ?? s.machine)} is ${M ? STATE_WORD[M.state] : 'unknown'}${cloudMark(M)}</span>`;
@@ -217,7 +224,7 @@ registerView('session', (root, v) => {
   }
   // A removed session (opened from search) says so, with Restore in place of Remove (search spec 5.6)
   const gone = `<span class="srch"><span class="tag rm">Removed</span> <button class="restore" data-restore="${esc(s.id)}">Restore</button></span>`;
-  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="name">${esc(s.name)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${askIcon(s, 'head')}${bell(s)}${removed(s) ? gone : headTrash(s)}${gear(s)}`;
+  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="nrow"><span class="name">${esc(s.name)}</span>${onMachine(s)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${askIcon(s, 'head')}${bell(s)}${removed(s) ? gone : headTrash(s)}${gear(s)}`;
   if (v.tab !== 'thread') {
     // A review tab (prototype marker 18); a review that's gone or moved off this session goes where it is now.
     const r = snap.reviews.find((x) => x.id === v.tab);

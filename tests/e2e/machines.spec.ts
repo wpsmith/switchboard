@@ -181,6 +181,20 @@ test('a machine whose SSH goes through AWS has a cloud by its name, naming its p
   await expect(row('ftp.example.com').locator('.cloud')).toHaveCount(0);
 });
 
+test('a remote session\'s header names its machine, with its cloud; a local session\'s names none', async () => {
+  await launch();
+  await f.window.locator('.side .item', { hasText: 'cutlass-api' }).last().click();
+  const nrow = f.window.locator('.main .head .nrow');
+  await expect(nrow.locator('.name')).toHaveText('cutlass-api');
+  await expect(nrow.locator('.mlabel')).toHaveText('Runs on cutlass');
+  await expect(nrow.locator('.mlabel')).toHaveCSS('position', 'static');
+  await expect(nrow.getByRole('img', { name: 'AWS · profile dev-profile' })).toHaveAttribute('title', 'AWS · profile dev-profile');
+  if (process.env.SB_SHOTS) await f.window.locator('.main .head').screenshot({ path: path.join(process.env.SB_SHOTS, 'thread-header-remote.png') });
+  await f.window.locator('.side .item', { hasText: BASE.sessions[0].name }).first().click();
+  await expect(nrow.locator('.name')).toHaveText(BASE.sessions[0].name);
+  await expect(nrow.locator('.mlabel, .cloud')).toHaveCount(0);
+});
+
 test('Open on a machine-problem panel opens Sign in to AWS for that machine (spec 6.8)', async () => {
   await launch();
   await expect(machineAsk()).toBeVisible();
