@@ -843,7 +843,8 @@ export class Core {
 
   /** Polls the machines that are always there; remote machines poll in their own loops (watch). */
   private async tick(): Promise<void> {
-    await Promise.all([...this.registries.keys()].filter((m) => !this.monitor(m)).map((m) => this.pollMachine(m)));
+    // A poll that throws is logged; it doesn't stop start() or the other machines (issue #1).
+    await Promise.all([...this.registries.keys()].filter((m) => !this.monitor(m)).map((m) => this.pollMachine(m).catch(report)));
     if (this.running) this.remind();
     this.checkImported(); // the model may have become available since
   }
@@ -1107,18 +1108,29 @@ export class Core {
   private applyLive(machine: MachineId, live: LiveSession[]): void {
     const ids = new Set(live.map((s) => s.id));
     const ended = [...this.sessions.values()].filter((s) => s.machine === machine && s.status !== 'ended' && !ids.has(s.id));
-    for (const old of ended) this.setStatus({ ...old, status: 'ended' }, old);
-    for (const l of live) {
-      const old = this.sessions.get(l.id);
-      if (old && (old.pid !== l.pid || old.status === 'ended')) {
-        this.statusWatch.restarted(l.id, this.deps.now()); // a new process, or back after ending
-        this.stoppedAt.delete(l.id); // its poll is about the new process
+    // One session that can't be stored or updated is logged and skipped; it never stops the poll (issue #1).
+    for (const old of ended) {
+      try {
+        this.setStatus({ ...old, status: 'ended' }, old);
+      } catch (e) {
+        report(e);
       }
-      this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now(), trashedAt: old?.trashedAt ?? null, seenAt: old?.seenAt ?? this.deps.now() }, old);
-      // No busy reported for the turn whose reply was read while idle: the first poll still saying idle counts as seen idle.
-      if (this.idleAfterReply.delete(l.id) && l.status === 'idle') this.statusWatch.status(l.id, 'idle', this.deps.now());
-      // Auto-open newly discovered sessions that match a recent launch (T21b)
-      if (!old) this.checkLaunchedMatch(l);
+    }
+    for (const l of live) {
+      try {
+        const old = this.sessions.get(l.id);
+        if (old && (old.pid !== l.pid || old.status === 'ended')) {
+          this.statusWatch.restarted(l.id, this.deps.now()); // a new process, or back after ending
+          this.stoppedAt.delete(l.id); // its poll is about the new process
+        }
+        this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now(), trashedAt: old?.trashedAt ?? null, seenAt: old?.seenAt ?? this.deps.now() }, old);
+        // No busy reported for the turn whose reply was read while idle: the first poll still saying idle counts as seen idle.
+        if (this.idleAfterReply.delete(l.id) && l.status === 'idle') this.statusWatch.status(l.id, 'idle', this.deps.now());
+        // Auto-open newly discovered sessions that match a recent launch (T21b)
+        if (!old) this.checkLaunchedMatch(l);
+      } catch (e) {
+        report(e);
+      }
     }
   }
 

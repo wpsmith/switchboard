@@ -801,3 +801,30 @@ describe('Core: ask for status on a remote machine', () => {
     expect(w.facts()?.gap?.reason).toBe(`its transcript wasn't followed from ${hhmm(w.clock.t)}`);
   });
 });
+
+// Issue #1: Claude Code 2.1.339 lists background agents with no pid and no status; one took the whole app down at start.
+describe('Core: discovery survives entries it cannot use', () => {
+  test('start lists the interactive session beside a background agent (read-only) and past malformed entries and a store error', async () => {
+    const w = local();
+    const [bg] = JSON.parse(fx('agents-background.json'));
+    const broken = { ...AGENT, sessionId: randomUUID(), name: 'broken-1', pid: 4243 };
+    w.agents.push(bg, { id: 'bg-x', kind: 'background', state: 'running' }, null as unknown as object, broken);
+    const upsert = w.repo.upsertSession.bind(w.repo);
+    w.repo.upsertSession = (s) => {
+      if (s.id === broken.sessionId) throw new Error('disk full');
+      upsert(s);
+    };
+    await w.start();
+    const bgSession = await until(() => w.core.snapshot().sessions.find((s) => s.id === bg.sessionId));
+    expect(bgSession).toMatchObject({ name: 'pa-fx-bg', pid: null, status: 'idle', waitingFor: 'input', target: { kind: 'none' } });
+    expect(w.session()).toMatchObject({ name: 'claymore-b8', pid: 99051, target: { kind: 'tmux' } });
+    expect(w.repo.listSessions().map((s) => s.id).sort()).toEqual([SID, bg.sessionId].sort());
+    expect(await w.core.api.askStatus(bg.sessionId)).toEqual({
+      asked: false, held: 'blocked', detail: "It isn't in tmux or herdr, so Switchboard can read it but can't type into it."
+    });
+    // Polls go on: still listed, not ended for lack of a pid.
+    await settle();
+    expect(w.core.snapshot().sessions.find((s) => s.id === bg.sessionId)?.status).toBe('idle');
+    expect(w.session()?.status).not.toBe('ended');
+  });
+});

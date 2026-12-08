@@ -110,6 +110,9 @@ export class Repo {
   }
 
   upsertSession(s: Session): void {
+    // node:sqlite can't bind undefined (issue #1): a missing pid is none; a missing required field is a bug, named here.
+    for (const k of ['id', 'machine', 'name', 'cwd', 'transcriptPath', 'status', 'lastActivity'] as const)
+      if (s[k] === undefined) throw new Error(`upsertSession ${s.id}: ${k} is undefined`);
     this.db
       .prepare(
         `INSERT INTO sessions (id, machine, name, cwd, transcript_path, pid, status,
@@ -138,7 +141,7 @@ export class Repo {
         s.name,
         s.cwd,
         s.transcriptPath,
-        s.pid,
+        s.pid ?? null,
         s.status,
         s.target.kind,
         s.target.kind !== 'none' ? s.target.machine : null,

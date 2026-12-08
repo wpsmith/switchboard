@@ -10,35 +10,49 @@ export interface DiscoveredSession {
   entrypoint: string | null;
 }
 
+/**
+ * One `claude agents --json` entry. Interactive ones have `pid` and `status`; background ones (2.1.339) have
+ * neither, only `id` and `state`. Untrusted: any field can be missing or of another type.
+ */
 interface AgentJsonEntry {
-  pid: number;
-  cwd: string;
-  kind: string;
-  startedAt: number;
-  sessionId: string;
-  name: string;
+  pid?: unknown;
+  cwd?: unknown;
+  sessionId?: unknown;
+  name?: unknown;
   /** "waiting": paused on the user (a permission prompt), with `waitingFor`. */
-  status: 'busy' | 'idle' | 'waiting';
-  waitingFor?: string;
-  state?: string;
-  id?: string;
+  status?: unknown;
+  waitingFor?: unknown;
+  state?: unknown;
 }
 
+const BUSY_STATES = new Set(['busy', 'running', 'working']);
+const WAITING_STATES = new Set(['waiting', 'blocked', 'needs-input']);
+
+/** Each usable entry, normalised; one without a sessionId is dropped. Not a JSON list: none. */
 export function parseAgentsJson(stdout: string): DiscoveredSession[] {
+  let entries: unknown;
   try {
-    const entries: AgentJsonEntry[] = JSON.parse(stdout);
-    return entries.map(entry => ({
-      id: entry.sessionId,
-      name: entry.name,
-      cwd: entry.cwd,
-      pid: entry.pid,
-      // Paused on the user is idle, as after a turn that asks; any status but busy is too.
-      status: entry.status === 'busy' ? 'busy' : 'idle',
-      ...(entry.status === 'waiting' && { waitingFor: entry.waitingFor || 'input' }),
-      tmuxPaneHint: null,
-      entrypoint: null,
-    }));
+    entries = JSON.parse(stdout);
   } catch {
     return [];
   }
+  if (!Array.isArray(entries)) return [];
+  const out: DiscoveredSession[] = [];
+  for (const e of entries as AgentJsonEntry[]) {
+    if (!e || typeof e !== 'object' || typeof e.sessionId !== 'string' || !e.sessionId) continue;
+    // Paused on the user is idle, as after a turn that asks; any status but busy is too (done, stopped, unknown).
+    const st = typeof e.status === 'string' ? e.status : typeof e.state === 'string' ? e.state : '';
+    const waiting = WAITING_STATES.has(st);
+    out.push({
+      id: e.sessionId,
+      name: typeof e.name === 'string' && e.name ? e.name : e.sessionId,
+      cwd: typeof e.cwd === 'string' ? e.cwd : '',
+      pid: typeof e.pid === 'number' && Number.isInteger(e.pid) ? e.pid : null,
+      status: BUSY_STATES.has(st) ? 'busy' : 'idle',
+      ...(waiting && { waitingFor: typeof e.waitingFor === 'string' && e.waitingFor ? e.waitingFor : 'input' }),
+      tmuxPaneHint: null,
+      entrypoint: null
+    });
+  }
+  return out;
 }

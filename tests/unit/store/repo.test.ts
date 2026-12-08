@@ -226,6 +226,23 @@ describe('Repo', () => {
     }
   });
 
+  // Issue #1: an undefined pid (a background agent) reached node:sqlite's bind and threw "cannot be bound to SQLite parameter 6".
+  test('upsertSession stores a null or missing pid as null, and names a missing required field', () => {
+    const { repo, cleanup } = tempDb();
+    try {
+      const s: Session = {
+        id: 'bg-1', machine: 'local', name: 'pa-fx-bg', cwd: '/tmp/bg', transcriptPath: '', pid: null,
+        status: 'idle', target: { kind: 'none' }, muted: false, lastActivity: 1_000
+      };
+      repo.upsertSession(s);
+      repo.upsertSession({ ...s, id: 'bg-2', pid: undefined as unknown as null });
+      expect(repo.listSessions().map((r) => [r.id, r.pid])).toEqual([['bg-1', null], ['bg-2', null]]);
+      expect(() => repo.upsertSession({ ...s, id: 'bg-3', cwd: undefined as unknown as string })).toThrow('upsertSession bg-3: cwd is undefined');
+    } finally {
+      cleanup();
+    }
+  });
+
   describe('home feed (T1)', () => {
     const session = (id: string, extra: Partial<Session> = {}): Session => ({
       id, machine: 'local', name: id, cwd: `/Users/me/Projects/demo/${id}`, transcriptPath: `/Users/me/.claude/projects/demo/${id}.jsonl`,
