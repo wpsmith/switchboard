@@ -30,7 +30,7 @@ import { rulesTitle, type TitleInput, type TitleResult } from './notify/titles';
 import { argsOf, CommandRegistry } from './commands/registry';
 import { registerClaudeCommands } from './commands/claude';
 import { registerHomeCommands } from './commands/home';
-import { ensureInstalled, INSTALLED, uninstall } from './cli/install';
+import { ensureInstalled, INSTALLED, ShellSlow, uninstall } from './cli/install';
 import { deepMerge, type Repo } from './store/repo';
 import type { SettingsStore } from './config/settings-store';
 import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from './config/keybindings';
@@ -156,7 +156,10 @@ export interface CoreDeps {
   /** ~/.claude, whose settings*.json names the New session form offers (spec 6.10); left out, it offers none. */
   claudeDir?: string;
   /** Installing the `switchboard` command (spec 5.5): the running bundle (null outside one), bin folders and shell. */
-  cli?: { bundle: string | null; binDirs: string[]; shell: string };
+  /** whatIs: tests pass a lookup in place of the login shell. */
+  cli?: { bundle: string | null; binDirs: string[]; shell: string; whatIs?: (name: string) => Promise<string | null> };
+  /** How long after a login shell too slow to answer the command is checked again, the last repeating; tests pass short ones. */
+  cliRetryMs?: number[];
   /** Whether iTerm or Ghostty is installed, for terminal.app auto; tests pass their own. */
   appInstalled?: (app: 'iterm' | 'ghostty') => boolean;
   /** The agent menu's native side (ask-for-status spec 5.5): the window it pops in, and Menu.buildFromTemplate; left out, none pops. */
@@ -185,6 +188,9 @@ const SCREEN_MS = 5_000;
 export const BEDROCK_SIGNIN_TITLE = 'Ask detection';
 const MODELS_MS = 30_000; // Ollama quitting shows within this; the setup card also checks every 5 s while it shows
 const CHECK_MS = 5_000;
+// A login shell too slow to answer the command check is asked again after these, the last repeating.
+const CLI_RETRY_MS = [60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000];
+const CLI_SLOW = 'Your shell was too slow to answer, so Switchboard will check the switchboard command again soon.';
 const SENT_MAX = 20;
 const QUIET_MS = 5 * 60_000; // a catch-up item older than this is shown but not announced (Ruling 21)
 const DAY_MS = 86_400_000;
@@ -296,6 +302,7 @@ export class Core {
   private gaps = new Map<string, { n: number; ts: number }>(); // session -> messages read so far in a catch-up after an outage
   private keys: ReturnType<typeof loadKeybindings> = { bindings: DEFAULT_KEYBINDINGS, problems: [] };
   private cliNote: Snapshot['cliNote'];
+  private cliSlow = 0; // checks in a row the login shell was too slow for
   private cliShort: string | undefined; // the short name the last install check saw
   private cliInstalled: boolean | undefined; // cli.installed as the last install check (or removal) saw it
   private applied: Settings; // the settings settingsChanged last applied
@@ -682,12 +689,20 @@ export class Core {
       const s = this.settings().cli, drop = this.cliShort;
       this.cliShort = s.shortName || undefined;
       this.cliInstalled = s.installed;
+      clearTimeout(this.timers.get('cli'));
       try {
         // ponytail: `drop` is only the short name this run saw; one cleared while the app was closed keeps its link until Uninstall.
-        const r = await ensureInstalled({ bundle: cli.bundle, binDirs: cli.binDirs, shell: cli.shell, settings: s, drop });
+        const r = await ensureInstalled({ bundle: cli.bundle, binDirs: cli.binDirs, shell: cli.shell, settings: s, drop, whatIs: cli.whatIs });
         if (r.installed && s.installed === undefined) this.deps.settings.update({ cli: { installed: true } });
         this.cliNote = r.note ? { text: r.note, undo: r.note.startsWith(INSTALLED) } : undefined;
+        this.cliSlow = 0;
       } catch (e) {
+        // A shell too slow to answer (a loaded Mac) isn't a problem with the command: no note, and the check runs again later.
+        if (e instanceof ShellSlow) {
+          const waits = this.deps.cliRetryMs ?? CLI_RETRY_MS;
+          if (this.running) this.timers.set('cli', setTimeout(() => void this.ensureCli(), waits[Math.min(this.cliSlow++, waits.length - 1)]));
+          return CLI_SLOW;
+        }
         this.cliNote = { text: `Couldn't install the switchboard command: ${e instanceof Error ? e.message : String(e)}`, undo: false };
       }
       this.changed();

@@ -10,25 +10,30 @@ export const INSTALLED = 'Installed the `switchboard` command.';
 const NO_DIR =
   'No folder on your PATH can take the `switchboard` command. Run `mkdir -p ~/.local/bin`, add `export PATH="$HOME/.local/bin:$PATH"` to ~/.zshrc, then Install again.';
 export const SCRIPT = 'Contents/Resources/bin/switchboard'; // the script's place in a bundle
-// A login zsh with pyenv, rbenv and the like can take 4 s idle, more while the app starts; the check runs in the background.
-const SHELL_MS = 15_000;
+// A login zsh with pyenv, rbenv and the like can take 4 s idle, 6 s at load 12, far more at load 100+ with swap full;
+// the check runs in the background, and one that still times out runs again later (ShellSlow).
+const SHELL_MS = 30_000;
 const MARK = '@@switchboard-whatis@@'; // what comes before it is an rc file's greeting
 const KIND: Record<string, string> = { alias: 'an alias', function: 'a shell function', builtin: 'a builtin', reserved: 'a reserved word', keyword: 'a reserved word' };
+
+/** The login shell didn't answer in time, as on a loaded Mac: worth checking again later, not a problem to show. */
+export class ShellSlow extends Error {}
 
 export const validShortName = (n: string): boolean => /^[a-z0-9_][a-z0-9_-]*$/.test(n) && n !== 'switchboard';
 
 /**
  * What `name` already is in the user's login shell: "an alias", "a shell function", "a builtin", "a reserved word",
  * a program's path, or null when it's free. zsh's `whence`, or bash's `type`; any other shell is checked with zsh.
- * Throws when the shell doesn't answer within 15 s, so a slow shell never counts as "free".
+ * Throws when the shell doesn't answer (ShellSlow, within 30 s) or dies first, so neither ever counts as "free".
  */
 export async function whatIs(name: string, shell: string, env: NodeJS.ProcessEnv): Promise<string | null> {
   const bash = path.basename(shell) === 'bash';
   const check = bash ? 'type -t -- "$1"; type -P -- "$1"' : 'whence -w -- "$1"; whence -p -- "$1"';
   const r = await loginShell(bash || path.basename(shell) === 'zsh' ? shell : '/bin/zsh', `printf '\\n%s\\n' ${MARK}; ${check}`, [name], env, SHELL_MS);
   const at = r ? r.out.lastIndexOf(MARK) : -1;
+  if (!r) throw new ShellSlow(`Couldn't check \`${name}\` in your shell: it didn't answer in time.`);
   // No mark: the shell died before the check ran, which must never count as "free".
-  if (!r || at < 0) throw new Error(`Couldn't check \`${name}\` in your shell.`);
+  if (at < 0) throw new Error(`Couldn't check \`${name}\` in your shell.`);
   const [kindLine = '', ...rest] = r.out.slice(at + MARK.length).split('\n').map((l) => l.trim()).filter(Boolean);
   const kind = bash ? kindLine : kindLine.slice(`${name}: `.length);
   if (!kind || kind === 'none') return null;
