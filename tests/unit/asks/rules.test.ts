@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { detectByRules, isStatusRequest, keepAsked } from '../../../src/main/asks/rules';
+import { splitQuestion } from '../../../src/main/asks/detector';
 
 describe('detectByRules', () => {
   it('detects ask with went-ahead cue and options', () => {
@@ -179,5 +182,24 @@ describe('keepAsked: a model\'s options must be in the question', () => {
 
   it('a list after a paragraph under the question is not its choice list', () => {
     expect(keepAsked(['Lid'], 'Should I start?\n\nThe build has two parts.\n- Lid\n- Tray')).toEqual([]);
+  });
+});
+
+// 2026-12-08: a table's header cell "Full pass?" was taken for the question, and cut out of the card's context,
+// leaving a lone "|" where the header row was, so the table didn't render.
+describe('detectByRules: a table row is not a question', () => {
+  const MSG = readFileSync(join(__dirname, '../../fixtures/messages/table-header-question.md'), 'utf-8');
+  const HEADER = '| Group | Sample wrong | Full pass? |\n|---|---|---|';
+
+  it('a "?" in a table cell asks nothing, and the message keeps its header row', () => {
+    expect(detectByRules(MSG)).toMatchObject({ isAsk: false, question: '' });
+    const { question, context } = splitQuestion(MSG);
+    expect(`${question}\n${context}`).toContain(HEADER);
+  });
+
+  it('the question after a table is the question, and the context keeps the whole table', () => {
+    const text = `${MSG}\n\nShould I start round 2 now?`;
+    expect(detectByRules(text).question).toBe('Should I start round 2 now?');
+    expect(splitQuestion(text).context).toContain(HEADER);
   });
 });

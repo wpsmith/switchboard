@@ -623,7 +623,7 @@ body.decktop .ntf { cursor: pointer; }
 .cs-ed:has(+ .cs-alt) { display: none; } /* a backup or the disk text shown instead (claude/monaco.ts) */
 .tb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); min-width: 0; }
 .tb:empty, .pb:empty, .bn:empty { display: none; }
-.tbl { display: grid; min-width: 0; line-height: 1.3; flex: 1 1 200px; }
+.tb .tbl { display: grid; min-width: 0; line-height: 1.3; flex: 1 1 200px; } /* the settings toolbar's title, not a Markdown table */
 .tpath { font: 12px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .tgrp { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tgrp .uns { color: var(--ink); font-weight: 600; }

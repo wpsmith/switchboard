@@ -51,13 +51,14 @@ const RUN_THIS = /(?:^|`)!\s[a-z]/m;
 /** Spaces as long as the text they stand for, so a match in the masked message is at the same place in the message. */
 const blank = (m: string): string => ' '.repeat(m.length);
 
-/** The message without code, URLs and quoted lines: those can hold a "?" or "which" that asks nothing. Same length. */
+/** The message without code, URLs, quoted lines and table rows: those can hold a "?" or "which" that asks nothing. Same length. */
 function withoutCode(text: string): string {
   return text
     .replace(/```[\s\S]*?(?:```|$)/g, blank)
     .replace(/`[^`\n]*`/g, blank)
     .replace(/\bhttps?:\/\/\S+/g, blank)
-    .replace(/^\s*>.*$/gm, blank);
+    .replace(/^\s*>.*$/gm, blank)
+    .replace(/^[ \t]*\|.*$/gm, blank); // ponytail: rows with a leading pipe only; a pipe-less table row still counts
 }
 
 /** The sentence that asks: the question, else the first sentence with a request cue ("Let me know which key: CUT or PCD."). */
