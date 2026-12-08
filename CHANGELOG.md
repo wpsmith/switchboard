@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.98.0] - 2026-12-08
+
+### Fixed
+
+- **sidebar:** Count pills say what they count on hover and to screen readers, e.g. "86 unread messages"
+
 ## [0.97.0] - 2026-12-08
 
 ### Added
