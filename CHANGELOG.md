@@ -2,6 +2,13 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.101.0] - 2026-12-08
+
+### Added
+
+- **thread:** Summarize in the thread header, the palette and the agent menu summarizes the thread with the ask-detection model, in a dismissable panel
+- **composer:** @ suggests agents and / suggests skills and commands, as in Claude Code, with their source and description
+
 ## [0.100.0] - 2026-12-08
 
 ### Added
