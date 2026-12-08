@@ -41,13 +41,14 @@ describe('agentMenu', () => {
     const s = session();
     const menu = agentMenu(s, machine, [], undefined, undefined, Date.now(), 5, run, vi.fn());
 
-    expect(menu).toHaveLength(6); // 5 items + 1 separator
+    expect(menu).toHaveLength(7); // 6 items + 1 separator
     expect(menu[0]?.label).toBe('Open');
     expect(menu[1]?.label).toBe('Ask for status');
     expect(menu[2]?.label).toBe('Show in terminal');
     expect(menu[3]?.type).toBe('separator');
     expect(menu[4]?.label).toBe('Notifications');
-    expect(menu[5]?.label).toBe('Remove from Switchboard');
+    expect(menu[5]?.label).toBe('Archive');
+    expect(menu[6]?.label).toBe('Remove from Switchboard');
   });
 
   it('shows accelerators for Ask (⇧⌘U), Mute (⇧⌘M) and Remove (⌫)', () => {
@@ -59,8 +60,8 @@ describe('agentMenu', () => {
     const mute = (menu[4]?.submenu as MenuItemConstructorOptions[])[0];
     expect(mute?.accelerator).toBe('Shift+Cmd+M');
     expect(mute?.registerAccelerator).toBe(false);
-    expect(menu[5]?.accelerator).toBe('Backspace');
-    expect(menu[5]?.registerAccelerator).toBe(false);
+    expect(menu[6]?.accelerator).toBe('Backspace');
+    expect(menu[6]?.registerAccelerator).toBe(false);
   });
 
   it('disabled Ask for status shows blockedWhy as sublabel', () => {
@@ -101,7 +102,7 @@ describe('agentMenu', () => {
     expect(askItem?.sublabel || askItem?.toolTip).toMatch(/Asked .* ago; no reply yet/);
   });
 
-  it('runs agent.open, agent.showInTerminal, agent.toggleMute, agent.remove through the registry', () => {
+  it('runs agent.open, agent.showInTerminal, agent.toggleMute, agent.archive, agent.remove through the registry', () => {
     const run = vi.fn();
     const s = session();
     const menu = agentMenu(s, machine, [], undefined, undefined, Date.now(), 5, run, vi.fn());
@@ -115,7 +116,10 @@ describe('agentMenu', () => {
     ((menu[4]?.submenu as MenuItemConstructorOptions[])[0]?.click as () => void)?.(); // Mute
     expect(run).toHaveBeenLastCalledWith('agent.toggleMute', { id: 'test-agent' });
 
-    (menu[5]?.click as () => void)?.(); // Remove, with the confirm ⌫ shows
+    (menu[5]?.click as () => void)?.(); // Archive, at once
+    expect(run).toHaveBeenLastCalledWith('agent.archive', { id: 'test-agent' });
+
+    (menu[6]?.click as () => void)?.(); // Remove, with the confirm ⌫ shows
     expect(run).toHaveBeenLastCalledWith('agent.remove', { id: 'test-agent', confirm: true });
   });
 

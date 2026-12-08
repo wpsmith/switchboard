@@ -75,6 +75,7 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
     }
   });
   cmd({ id: 'agent.open', title: 'Agent: Open Agent', category: 'Agent', args: [{ ...ID, required: true }] });
+  cmd({ id: 'agent.archive', title: 'Agent: Archive This Agent', category: 'Agent', when: 'agentOpen', args: [ID] });
   cmd({ id: 'agent.remove', title: 'Agent: Remove This Agent', category: 'Agent', when: 'agentOpen', args: [ID] });
   cmd({ id: 'agent.restore', title: 'Agent: Restore From Trash', category: 'Agent', when: 'trashNotEmpty', args: [ID] });
   cmd({ id: 'agent.undoRemove', title: 'Agent: Undo Remove', category: 'Agent', when: 'undoRemoveAvailable' });

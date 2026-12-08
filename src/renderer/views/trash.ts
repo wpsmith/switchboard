@@ -7,19 +7,24 @@ import { syncView } from './review';
 import { execute } from '../commands';
 import { stale } from '../home/tip';
 
-const SLIDE = 56; // px the row slides to show the trash button
+const SLIDE = 112; // px the row slides to show the archive and trash buttons
 const REVEAL = 40; // px of horizontal movement that reveals (or, swiping back, hides) it
 const GESTURE_GAP = 200; // ms without a wheel event that ends a trackpad gesture
 const UNDO_MS = 30_000;
 
 export const TRASH = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.8 4.3h10.4M6.3 4.3V2.9h3.4v1.4M4.2 4.3l.6 8.6c0 .5.4.9.9.9h4.6c.5 0 .9-.4.9-.9l.6-8.6M6.7 6.6v5M9.3 6.6v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+export const ARCHIVE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.4 3h11.2v2.8H2.4zM3.3 5.8v6.8c0 .5.4.9.9.9h7.6c.5 0 .9-.4.9-.9V5.8M6.4 8.4h3.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const ARCHIVE_TIP = "Archive — returns when it's active again";
+
 export const removed = (s: Session): boolean => s.trashedAt != null;
+/** Archived and not removed (Remove wins): in the Archived section until anything happens (spec 6.11). */
+export const archived = (s: Session): boolean => s.archivedAt != null && !removed(s);
 
 /** The agents in sidebar order: by machine, busy first, then the most recently active. */
 export const agentOrder = (snap: Snapshot): Session[] =>
   snap.machines.flatMap((M) => snap.sessions
-    .filter((s) => s.machine === M.id && !removed(s))
+    .filter((s) => s.machine === M.id && !removed(s) && !archived(s))
     .sort((x, y) => Number(y.status === 'busy') - Number(x.status === 'busy') || y.lastActivity - x.lastActivity));
 
 // The row whose trash button shows (one at a time); the row being dragged or swiped and its offset; the undo.
@@ -28,17 +33,17 @@ let drag: { id: string; x0: number; base: number; off: number; pointer: boolean;
 let swallowClick = false;
 let undo: { id: string; name: string; timer: ReturnType<typeof setTimeout> } | null = null;
 
-/** A machine-group row with its trash button behind it. */
+/** A machine-group row with its archive and trash buttons behind it. */
 export function swipeRow(s: Session, rowHtml: string): string {
   const d = drag?.id === s.id && drag.moved ? drag : null;
   const cls = `swipe${revealed === s.id ? ' open' : ''}${d ? ' drag' : ''}`;
-  return `<div class="${cls}" data-swipe="${esc(s.id)}"${d ? ` style="--off:${-d.off}px"` : ''}>${rowHtml}<button class="trashbtn" data-trash="${esc(s.id)}" aria-label="Remove ${esc(s.name)}" title="Remove from Switchboard">${TRASH}</button></div>`;
+  return `<div class="${cls}" data-swipe="${esc(s.id)}"${d ? ` style="--off:${-d.off}px"` : ''}>${rowHtml}<button class="archbtn" data-archive="${esc(s.id)}" aria-label="Archive ${esc(s.name)}" title="${ARCHIVE_TIP}">${ARCHIVE}</button><button class="trashbtn" data-trash="${esc(s.id)}" aria-label="Remove ${esc(s.name)}" title="Remove from Switchboard">${TRASH}</button></div>`;
 }
 
-/** The Trash section's rows: name, machine and Restore. */
-export function trashRows(snap: Snapshot, where: (s: Session, label: string) => string): string {
-  const label = (id: string) => snap.machines.find((m) => m.id === id)?.label ?? id;
-  return snap.sessions.filter(removed).sort((x, y) => y.trashedAt! - x.trashedAt!)
+/** The Trash (or, with `archived`, the Archived) section's rows: name, machine and Restore. */
+export function trashRows(snap: Snapshot, where: (s: Session, label: string) => string, keep = removed): string {
+  const label = (id: string) => snap.machines.find((m) => m.id === id)?.label ?? id, at = (s: Session) => s.trashedAt ?? s.archivedAt!;
+  return snap.sessions.filter(keep).sort((x, y) => at(y) - at(x))
     .map((s) => `<div class="item compact trashed"><span class="top">${where(s, label(s.machine))}<span class="name dim">${esc(s.name)}</span><span class="mlabel">${esc(label(s.machine))}</span><span class="end"><button class="chip" data-restore="${esc(s.id)}" aria-label="Restore ${esc(s.name)}">Restore</button></span></span></div>`)
     .join('');
 }
@@ -46,9 +51,9 @@ export function trashRows(snap: Snapshot, where: (s: Session, label: string) => 
 /** The "Removed <name> — ⌘Z to undo" note, for the 30 s the undo lasts. */
 export const undoNote = (): string => (undo ? `<div class="undo" role="status">Removed ${esc(undo.name)} — ⌘Z to undo</div>` : '');
 
-/** The header's trash button, beside the mute bell. */
+/** The header's archive and trash buttons, beside the mute bell. */
 export const headTrash = (s: Session): string =>
-  `<button class="htrash" data-remove="${esc(s.id)}" aria-label="Remove this agent from Switchboard" title="Remove from Switchboard">${TRASH}</button>`;
+  `<button class="harch" data-archive="${esc(s.id)}" aria-label="${ARCHIVE_TIP}" title="${ARCHIVE_TIP}">${ARCHIVE}</button><button class="htrash" data-remove="${esc(s.id)}" aria-label="Remove this agent from Switchboard" title="Remove from Switchboard">${TRASH}</button>`;
 
 function reveal(id: string | null): void {
   decided = null; // a swipe after Escape or a click starts afresh
@@ -57,23 +62,31 @@ function reveal(id: string | null): void {
   refresh();
 }
 
-/** agent.remove: removes the agent at once. If it's on screen, the next agent in the sidebar shows, or the home pane. */
-export async function removeAgent(id: string): Promise<void> {
-  const snap = snapshot(), s = snap.sessions.find((x) => x.id === id);
-  if (!s) return;
+/** Hides the agent with `hide`. If it's on screen, the next agent in the sidebar shows, or the home pane. */
+async function leave(id: string, hide: () => Promise<void>): Promise<void> {
   const v = currentView();
-  const order = agentOrder(snap), i = order.findIndex((x) => x.id === id);
+  const order = agentOrder(snapshot()), i = order.findIndex((x) => x.id === id);
   const next = order[i + 1] ?? order[i - 1];
   revealed = null;
+  await hide();
+  if (v?.kind === 'session' && v.id === id) navigate(next ? { kind: 'session', id: next.id, tab: 'thread' } : { kind: 'home' });
+  else refresh();
+}
+
+/** agent.archive: archives the agent at once, no confirm; it comes back by itself (spec 6.11). */
+export const archiveAgent = (id: string): Promise<void> => leave(id, () => window.inbox.archiveSession(id));
+
+/** agent.remove: removes the agent at once. */
+export async function removeAgent(id: string): Promise<void> {
+  const s = snapshot().sessions.find((x) => x.id === id);
+  if (!s) return;
   clearTimeout(undo?.timer);
   const timer = setTimeout(() => {
     undo = null;
     refresh();
   }, UNDO_MS);
   undo = { id, name: s.name, timer }; // a second removal replaces the first
-  await window.inbox.trashSession(id);
-  if (v?.kind === 'session' && v.id === id) navigate(next ? { kind: 'session', id: next.id, tab: 'thread' } : { kind: 'home' });
-  else refresh();
+  await leave(id, () => window.inbox.trashSession(id));
 }
 
 /** agent.restore */
@@ -167,7 +180,7 @@ document.addEventListener('wheel', (e) => {
 
 document.addEventListener('pointerdown', (e) => {
   const r = rowOf(e.target);
-  if (r && e.pointerType === 'mouse' && e.button === 0 && !(e.target as Element).closest('[data-trash]')) follow(r.dataset.swipe!, e.clientX, true);
+  if (r && e.pointerType === 'mouse' && e.button === 0 && !(e.target as Element).closest('[data-trash], [data-archive]')) follow(r.dataset.swipe!, e.clientX, true);
 });
 document.addEventListener('pointermove', (e) => {
   if (!drag?.pointer) return;
@@ -191,8 +204,9 @@ window.addEventListener('click', (e) => {
     return;
   }
   const t = e.target as Element;
-  const b = t.closest<HTMLButtonElement>('[data-trash], [data-restore], .main [data-remove]');
+  const b = t.closest<HTMLButtonElement>('[data-trash], [data-archive], [data-restore], .main [data-remove]');
   if (b?.dataset.trash) return void execute('agent.remove', { id: b.dataset.trash });
+  if (b?.dataset.archive) return void execute('agent.archive', { id: b.dataset.archive });
   if (revealed) setTimeout(() => reveal(null)); // a click anywhere else hides it, once the click has done its job
   if (b?.dataset.restore) return void execute('agent.restore', { id: b.dataset.restore });
   const s = b?.dataset.remove ? snapshot().sessions.find((x) => x.id === b.dataset.remove) : undefined;

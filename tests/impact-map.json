@@ -52,7 +52,7 @@
       "files": ["src/renderer/views/sidebar.ts"],
       "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/sidebar-*.spec.ts", "tests/e2e/trash.spec.ts", "tests/e2e/machines.spec.ts", "tests/e2e/keeping.spec.ts", "tests/e2e/update.spec.ts", "tests/e2e/home-parity.spec.ts", "tests/e2e/all-settings.spec.ts", "tests/e2e/all-settings-json.spec.ts", "tests/e2e/commands.spec.ts", "tests/e2e/search-sidebar.spec.ts"]
     },
-    { "files": ["src/renderer/views/trash.ts"], "e2e": ["tests/e2e/trash.spec.ts", "tests/e2e/core-ui.spec.ts"] },
+    { "files": ["src/renderer/views/trash.ts"], "e2e": ["tests/e2e/trash.spec.ts", "tests/e2e/archive.spec.ts", "tests/e2e/core-ui.spec.ts"] },
     {
       "files": ["src/renderer/views/composer.ts"],
       "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/resend.spec.ts", "tests/e2e/trash.spec.ts", "tests/e2e/sidebar-collapse.spec.ts", "tests/e2e/home-feed.spec.ts", "tests/e2e/home-focus.spec.ts"],

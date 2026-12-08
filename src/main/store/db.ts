@@ -180,4 +180,11 @@ function migrate(db: DatabaseSync) {
       PRAGMA user_version = 7;
     `);
   }
+
+  if (current < 8) {
+    db.exec(`
+      ALTER TABLE sessions ADD COLUMN archived_at INTEGER;
+      PRAGMA user_version = 8;
+    `);
+  }
 }

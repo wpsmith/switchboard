@@ -382,3 +382,10 @@ export const allResultHead = (n: number): string => `Status from ${n} running ag
 
 export const allResultLine = (asked: number, shown: number): string =>
   `Asked ${asked}; their replies show in Home as they arrive.${shown ? ` Didn't ask ${shown} again, so nothing was typed into ${shown === 1 ? 'it' : 'them'}.` : ''}`;
+
+/**
+ * An archived session comes back once anything happens (spec 6.11): a new message read (lastActivity moves), a new
+ * process or back after ending, or going busy. Core's store and FakeCore's patch both apply it; a new ask is the other way back.
+ */
+export const wokeUp = (old: Session, s: Session): boolean =>
+  s.lastActivity > old.lastActivity || s.pid !== old.pid || (old.status === 'ended' && s.status !== 'ended') || (s.status === 'busy' && old.status !== 'busy');

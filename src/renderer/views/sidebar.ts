@@ -8,7 +8,7 @@ import { savedAnswers } from './saved';
 import { flashAt } from './thread';
 import { todoGroup } from './todos';
 import { drawSetupCard } from './ask-detection';
-import { agentOrder, removed, swipeRow, trashRows, undoNote } from './trash';
+import { agentOrder, archived, removed, swipeRow, trashRows, undoNote } from './trash';
 import { execute } from '../commands';
 import { cliNoteHtml } from './all-settings';
 import { sideResults } from '../search/sidebar-field';
@@ -82,7 +82,7 @@ function machineNotice(M: Machine): string {
 // Sections toggled from how they start (open, or collapsed for these), remembered across launches.
 const SHUT_KEY = 'sidebar.collapsed';
 const shut = new Set<string>(JSON.parse(localStorage.getItem(SHUT_KEY) ?? '[]') as string[]);
-const START_SHUT = new Set(['trash']);
+const START_SHUT = new Set(['archived', 'trash']);
 
 /**
  * A sidebar section: a header that collapses or expands it, then its body unless collapsed. `n` is how many items it
@@ -259,7 +259,9 @@ export function renderSidebar(root: HTMLElement): void {
     `<button class="item compact ${v?.kind === 'saved' ? 'sel' : ''}" data-saved="1"><span class="top"><span class="name dim">${nSaved} saved answer${nSaved === 1 ? '' : 's'}</span></span></button>`, nSaved);
   // Settings has no links here: the gear, ⌘,, the File and app menus and the palette open it.
   if (snap.updateProblem) h += `<div class="none updprob">${esc(snap.updateProblem)}</div>`; // why the last update check failed (spec 6.12)
-  // Spec 6.11: removed agents, collapsed at first; Restore brings one back.
+  // Spec 6.11: archived, then removed agents, collapsed at first; Restore brings one back.
+  const nArch = snap.sessions.filter(archived).length;
+  if (nArch) h += section('archived', `<span>Archived (${nArch})</span>`, trashRows(snap, where, archived), null);
   const nTrash = snap.sessions.filter(removed).length;
   if (nTrash) h += section('trash', `<span>Trash (${nTrash})</span>`, trashRows(snap, where), null);
   // Spec 6.4.1: when the model can't be reached, the rules' answers stand and the app says so.

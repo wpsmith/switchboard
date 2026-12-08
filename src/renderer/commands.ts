@@ -5,7 +5,7 @@ import { currentView, navigate, snapshot, type View } from './router';
 import { SCREEN_ARG } from './views/settings-modal';
 import { openAsks, toggleSidebar } from './views/sidebar';
 import { flashAsk } from './views/pins';
-import { confirmRemove, removed, removeAgent, restoreAgent, undoAvailable, undoRemove } from './views/trash';
+import { archiveAgent, confirmRemove, removed, removeAgent, restoreAgent, undoAvailable, undoRemove } from './views/trash';
 import { openNewSession } from './views/new-session';
 import { jsonEditorFocus, runClaudeCommand } from './views/claude-settings';
 import { allJsonFocus, saveAllJson } from './views/all-settings';
@@ -50,7 +50,7 @@ export function context(): Record<string, boolean> {
 }
 
 /** The commands whose `id` arg is the open agent by default. */
-const ON_AGENT = new Set(['agent.remove', 'agent.restore', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send', 'agent.askStatus']);
+const ON_AGENT = new Set(['agent.archive', 'agent.remove', 'agent.restore', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send', 'agent.askStatus']);
 
 /**
  * Runs a command as the window's UI; ON_AGENT commands act on the open agent unless `args` name one.
@@ -122,6 +122,9 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
       else if (agent) void removeAgent(agent).catch(console.error);
       return;
     }
+    case 'agent.archive':
+      if (agent) void archiveAgent(agent).catch(console.error);
+      return;
     case 'agent.restore':
       if (agent) restoreAgent(agent);
       return;

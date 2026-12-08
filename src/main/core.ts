@@ -71,7 +71,7 @@ import { Search } from './search';
 import { TranscriptSearch } from './search/transcripts';
 import { EXT, ImageStore, joinSourceLine, READ_MAX, type ImageMime, type ImageSource } from './transcript/images';
 import { StatusWatch } from './status/facts';
-import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, type AskStatusResult, type StatusFacts, type StatusUpdateRef } from '../shared/status';
+import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, wokeUp, type AskStatusResult, type StatusFacts, type StatusUpdateRef } from '../shared/status';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -397,6 +397,7 @@ export class Core {
         if (s) this.store({ ...s, muted });
       },
       trashSession: async (id) => this.trash(id),
+      archiveSession: async (id) => this.archive(id),
       restoreSession: async (id) => this.untrash(id),
       updateSettings: async (patch) => {
         repo.updateSettings(patch); // its app state
@@ -1138,7 +1139,7 @@ export class Core {
           this.statusWatch.restarted(l.id, this.deps.now()); // a new process, or back after ending
           this.stoppedAt.delete(l.id); // its poll is about the new process
         }
-        this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now(), trashedAt: old?.trashedAt ?? null, seenAt: old?.seenAt ?? this.deps.now() }, old);
+        this.setStatus({ ...l, muted: old?.muted ?? false, lastActivity: old?.lastActivity ?? this.deps.now(), trashedAt: old?.trashedAt ?? null, archivedAt: old?.archivedAt ?? null, seenAt: old?.seenAt ?? this.deps.now() }, old);
         // No busy reported for the turn whose reply was read while idle: the first poll still saying idle counts as seen idle.
         if (this.idleAfterReply.delete(l.id) && l.status === 'idle') this.statusWatch.status(l.id, 'idle', this.deps.now());
         // Auto-open newly discovered sessions that match a recent launch (T21b)
@@ -1510,9 +1511,16 @@ export class Core {
     this.store({ ...s, trashedAt: now });
   }
 
+  /** Hidden until anything happens (wokeUp, in store) or an ask (untrash); unlike trash, its asks and panels go on as usual. */
+  private archive(id: string): void {
+    const s = this.sessions.get(id);
+    if (s) this.store({ ...s, archivedAt: this.deps.now() });
+  }
+
+  /** Back from the Trash or the Archived section: an ask, or Restore. */
   private untrash(id: string): void {
     const s = this.sessions.get(id);
-    if (s?.trashedAt != null) this.store({ ...s, trashedAt: null });
+    if (s && (s.trashedAt != null || s.archivedAt != null)) this.store({ ...s, trashedAt: null, archivedAt: null });
   }
 
   // --- to-dos and saved answers (spec 6.6) ---
@@ -1874,6 +1882,8 @@ export class Core {
   // --- plumbing ---
 
   private store(s: Session): void {
+    const old = this.sessions.get(s.id);
+    if (old?.archivedAt != null && s.archivedAt != null && wokeUp(old, s)) s = { ...s, archivedAt: null }; // spec 6.11: back once anything happens
     if (s.muted || s.trashedAt != null || s.status === 'ended') {
       this.resends.dropSession(s.id); // none of its held messages go
       for (const [id, q] of this.queuedAsks) if (q.sessionId === s.id) this.unqueueAsk(id);

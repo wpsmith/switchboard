@@ -307,6 +307,14 @@ Port the prototype, with the Switchboard logo in the title bar: the jack-and-cab
 - **It comes back by itself** if a new ask arrives from a removed agent. A missed ask is the failure this app exists to prevent, so the ask shows as usual. New messages without an ask leave it in Trash.
 - **Storage:** stored in the app's database (`sessions.trashed_at`), so it survives restarts.
 
+**Archiving agents (the user, 2026-12-08).** Archive hides an agent the way Remove does, until anything happens; then it comes back by itself.
+- **Where:** an archive-box button sits beside the header trash button ("Archive — returns when it's active again"). The agent menu has Archive next to Remove from Switchboard, and a swiped sidebar row shows an archive button beside its trash button. Archive acts at once, with no confirmation and no undo note. After archiving the open agent, the window shows the next agent, or the empty state.
+- **Archived:** archived agents leave their machine group (and the palette's agent list) for an Archived section above Trash. It's collapsed by default and shows a count. Each row there has Restore.
+- **It comes back** as soon as any of these happens: a new message is read (its last activity moves), its process restarts (a new pid, or it's back after ending), it goes busy, or a new ask arrives.
+- **Nothing is suppressed:** unlike Remove, archiving leaves its open asks open, and its notifications and panels show as for any live agent, while archived and after.
+- **Remove wins:** removing an archived agent puts it in Trash, and activity doesn't bring it out of there. Only an ask or Restore does, as for any removed agent. Restore clears both flags.
+- **Storage:** `sessions.archived_at` (migration 8), so it survives restarts.
+
 ### 6.12 Updates (the user, 2026-11-21)
 
 There's no Apple Developer ID, so Electron's built-in updater (Squirrel.Mac needs a signed app) can't be used. The app updates itself from the public repo's GitHub releases over plain HTTPS, with no login and no token (the user, 2026-12-02; until then the repo was private and updates went through the user's `gh` login).
@@ -380,7 +388,7 @@ There's no Apple Developer ID, so Electron's built-in updater (Squirrel.Mac need
 10. **Panels:** panels that stay can be minimized, and hovering pauses the countdown of panels that close by themselves (the user, 2026-11-21; 6.9).
 11. **Used by others:** no personal names, hosts, AWS profiles or paths in the code or fixtures. Machine settings (which hosts, which AWS profile) come from each user's own `~/.ssh/config` (the user, 2026-11-21; 6.8).
 12. **Sidebar:** sections collapse from their headers, a bar divides them, and an icon marks each agent as local (laptop) or remote (globe) (the user, 2026-11-21; 6.11).
-13. **Removing agents:** swipe left or use the header trash button to hide an agent in a Trash section; ⌘Z undoes it for 30 s; no files are touched (the user, 2026-11-21; 6.11).
+13. **Removing agents:** swipe left or use the header trash button to hide an agent in a Trash section; ⌘Z undoes it for 30 s; no files are touched (the user, 2026-11-21; 6.11). **Archive** hides it the same way until anything happens, with nothing suppressed (the user, 2026-12-08; 6.11).
 
 ## 10. Left to the builder
 

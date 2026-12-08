@@ -753,7 +753,7 @@ describe('Core: the agent menu (spec 5.5)', () => {
     expect(popups).toHaveLength(1);
     expect(popups[0]!.window).toBe(win);
     const labels = popups[0]!.template.map((i) => i.label);
-    expect(labels).toEqual(['Open', 'Ask for status', 'Show in terminal', undefined, 'Notifications', 'Remove from Switchboard']);
+    expect(labels).toEqual(['Open', 'Ask for status', 'Show in terminal', undefined, 'Notifications', 'Archive', 'Remove from Switchboard']);
     (popups[0]!.template[1]!.click as () => void)();
     expect(run).toEqual([{ id: 'agent.askStatus', args: { id: SID } }]);
 

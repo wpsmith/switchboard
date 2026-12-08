@@ -46,7 +46,7 @@ test('a trackpad swipe left reveals the trash button; clicking it moves the agen
   await expect(trashHead()).toHaveCount(0); // no Trash section while nothing is removed
   await wheelSwipe('claymore-b8', 80);
   await expect(trashBtn('claymore-b8')).toBeVisible();
-  await expect.poll(() => row('claymore-b8').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41)).toBe(-56);
+  await expect.poll(() => row('claymore-b8').evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).m41)).toBe(-112);
   await trashBtn('claymore-b8').click();
   await expect.poll(() => callsOf('trashSession')).toEqual([{ method: 'trashSession', args: [CLAYMORE] }]);
   await expect(row('claymore-b8')).toHaveCount(0);

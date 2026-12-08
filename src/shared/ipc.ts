@@ -70,7 +70,9 @@ export interface InboxApi {
   setMuted(sessionId: string, muted: boolean): Promise<void>;
   /** Removes the agent from Switchboard (spec 6.11): a database flag only; its open asks close as handled. */
   trashSession(sessionId: string): Promise<void>;
-  /** Brings a removed agent back. */
+  /** Hides the agent until anything happens (spec 6.11): its asks and panels are untouched. */
+  archiveSession(sessionId: string): Promise<void>;
+  /** Brings a removed or archived agent back. */
   restoreSession(sessionId: string): Promise<void>;
   updateSettings(patch: DeepPartial<Settings>): Promise<void>;
   previewLaunch(form: LaunchForm): Promise<string>;
@@ -214,6 +216,7 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   searchSaved: 'inbox:searchSaved',
   setMuted: 'inbox:setMuted',
   trashSession: 'inbox:trashSession',
+  archiveSession: 'inbox:archiveSession',
   restoreSession: 'inbox:restoreSession',
   updateSettings: 'inbox:updateSettings',
   previewLaunch: 'inbox:previewLaunch',

@@ -68,6 +68,7 @@ export function agentMenu(
     { label: 'Show in terminal', enabled: termEnabled, click: () => run('agent.showInTerminal', { id: s.id }) },
     { type: 'separator' },
     { label: 'Notifications', submenu: notifyMenu(s, snoozes, new Date(now), run) },
+    { label: 'Archive', toolTip: "Returns when it's active again", click: () => run('agent.archive', { id: s.id }) },
     { label: 'Remove from Switchboard', accelerator: 'Backspace', registerAccelerator: false, click: () => run('agent.remove', { id: s.id, confirm: true }) } // as ⌫
   ];
 }

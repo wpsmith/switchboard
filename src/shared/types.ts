@@ -53,6 +53,8 @@ export interface Session {
   lastActivity: number;
   /** When it was removed from Switchboard (spec 6.11); null or missing while it shows. Its ~/.claude files stay. */
   trashedAt?: number | null;
+  /** When it was archived (spec 6.11): hidden until anything happens (shared/status wokeUp) or an ask; null or missing while it shows. */
+  archivedAt?: number | null;
   /** Seen up to here: when the user last had its thread open, or Mark read's time. The store always fills it in. */
   seenAt?: number;
   /**

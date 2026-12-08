@@ -117,8 +117,8 @@ export class Repo {
       .prepare(
         `INSERT INTO sessions (id, machine, name, cwd, transcript_path, pid, status,
                                target_kind, target_machine, target_pane, target_label,
-                               muted, last_activity, trashed_at, seen_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                               muted, last_activity, trashed_at, seen_at, archived_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET
            machine = excluded.machine,
            name = excluded.name,
@@ -133,7 +133,8 @@ export class Repo {
            muted = excluded.muted,
            last_activity = excluded.last_activity,
            trashed_at = excluded.trashed_at,
-           seen_at = excluded.seen_at`
+           seen_at = excluded.seen_at,
+           archived_at = excluded.archived_at`
       )
       .run(
         s.id,
@@ -150,7 +151,8 @@ export class Repo {
         s.muted ? 1 : 0,
         s.lastActivity,
         s.trashedAt ?? null,
-        s.seenAt ?? s.lastActivity
+        s.seenAt ?? s.lastActivity,
+        s.archivedAt ?? null
       );
   }
 
@@ -171,6 +173,7 @@ export class Repo {
       last_activity: number;
       trashed_at: number | null;
       seen_at: number;
+      archived_at: number | null;
     }>;
 
     return rows.map(r => ({
@@ -194,6 +197,7 @@ export class Repo {
       muted: r.muted === 1,
       lastActivity: r.last_activity,
       trashedAt: r.trashed_at,
+      archivedAt: r.archived_at,
       seenAt: r.seen_at
     }));
   }

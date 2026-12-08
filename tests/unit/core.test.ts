@@ -1629,6 +1629,93 @@ describe('Core', () => {
       expect(w.repo.listSessions().find((s) => s.id === SID)?.trashedAt).toBe(w.clock.t);
     });
   });
+
+  // Spec 6.11 "Archiving agents": hidden like Remove, but back as soon as anything happens; asks and panels go on as usual.
+  describe('archiving agents', () => {
+    const polls = () => w.calls.filter((c) => c[0] === 'claude' && c[1] === 'agents').length;
+    const idle = async () => {
+      w.agents[0] = { ...AGENT, status: 'idle' };
+      await until(() => session()?.status === 'idle');
+    };
+    const archive = async () => {
+      w.clock.t += 1000;
+      await w.core.api.archiveSession(SID);
+      expect(session()?.archivedAt).toBe(w.clock.t);
+    };
+
+    test('archive hides it, survives a restart, and stays while nothing happens; a new message brings it back', async () => {
+      await idle();
+      await archive();
+      expect(w.repo.listSessions().find((s) => s.id === SID)?.archivedAt).toBe(w.clock.t);
+      const n = polls();
+      await until(() => polls() >= n + 3); // the same session, seen again
+      expect(session()?.archivedAt).toBe(w.clock.t);
+      w.say('All done. The tests pass.');
+      await until(() => session()?.archivedAt == null);
+      expect(w.repo.listSessions().find((s) => s.id === SID)?.archivedAt ?? null).toBeNull();
+    });
+
+    test('a new process (new pid) brings it back', async () => {
+      await idle();
+      await archive();
+      w.agents[0] = { ...AGENT, status: 'idle', pid: 4747 };
+      await until(() => session()?.archivedAt == null);
+    });
+
+    test('back after ending brings it back', async () => {
+      await idle();
+      w.agents.splice(0, 1);
+      await until(() => session()?.status === 'ended');
+      await archive();
+      w.agents.unshift({ ...AGENT, status: 'idle' });
+      await until(() => session()?.archivedAt == null);
+    });
+
+    test('going busy brings it back', async () => {
+      await idle();
+      await archive();
+      w.agents[0] = { ...AGENT, status: 'busy' };
+      await until(() => session()?.archivedAt == null);
+    });
+
+    test('a new ask brings it back, with its panel', async () => {
+      await idle();
+      await archive();
+      w.lavish.list = fx('lavish-list.txt').replace(',1,none', ',0,agent-listener'); // an ask with no transcript activity
+      const ask = await until(() => openAsks().find((a) => a.kind === 'review'));
+      expect(ask.sessionId).toBe(SID);
+      await until(() => w.notes.find((n) => n.askId === ask.id));
+      expect(session()?.archivedAt ?? null).toBeNull();
+    });
+
+    test('archiving leaves its open asks open and its panels showing', async () => {
+      w.say(MAILPIT);
+      const ask = await until(() => openAsks()[0]);
+      await archive();
+      expect(w.repo.ask(ask.id)?.state).toBe('open');
+      const n = w.notes.length;
+      w.say(MAILPIT.replace('1025', '1026'));
+      await until(() => w.notes.length > n);
+    });
+
+    test('Remove wins over Archive: an archived agent removed stays in Trash after new activity', async () => {
+      w.say(MAILPIT);
+      const ask = await until(() => openAsks()[0]);
+      await archive();
+      await w.core.api.trashSession(SID);
+      expect(session()).toMatchObject({ trashedAt: w.clock.t, archivedAt: w.clock.t });
+      expect(w.repo.ask(ask.id)?.state).toBe('handled');
+      w.say('All done. The tests pass.');
+      await until(() => session()?.archivedAt == null);
+      expect(session()?.trashedAt).toBe(w.clock.t);
+    });
+
+    test('restore brings an archived agent back', async () => {
+      await archive();
+      await w.core.api.restoreSession(SID);
+      expect(session()?.archivedAt ?? null).toBeNull();
+    });
+  });
 });
 
 describe('listClaudeSettingsFiles (spec 6.10)', () => {

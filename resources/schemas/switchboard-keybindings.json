@@ -20,6 +20,7 @@
         "enum": [
           "agent.newSession",
           "agent.open",
+          "agent.archive",
           "agent.remove",
           "agent.restore",
           "agent.undoRemove",
@@ -67,6 +68,7 @@
           "app.uninstallCommand",
           "-agent.newSession",
           "-agent.open",
+          "-agent.archive",
           "-agent.remove",
           "-agent.restore",
           "-agent.undoRemove",
@@ -116,6 +118,7 @@
         "enumDescriptions": [
           "Agent: New Session",
           "Agent: Open Agent",
+          "Agent: Archive This Agent",
           "Agent: Remove This Agent",
           "Agent: Restore From Trash",
           "Agent: Undo Remove",
@@ -163,6 +166,7 @@
           "App: Uninstall the switchboard Command",
           "Removes the default Agent: New Session binding",
           "Removes the default Agent: Open Agent binding",
+          "Removes the default Agent: Archive This Agent binding",
           "Removes the default Agent: Remove This Agent binding",
           "Removes the default Agent: Restore From Trash binding",
           "Removes the default Agent: Undo Remove binding",

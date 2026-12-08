@@ -1,5 +1,5 @@
 // Migrations 5 (home feed: items.mark, sessions.seen_at, the items_ts index), 6 (search: the items_fts index) and 7
-// (thread images: items.images), on databases older builds left behind.
+// (thread images: items.images) and 8 (archiving: sessions.archived_at), on databases older builds left behind.
 import { describe, expect, test } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { openDb } from '../../../src/main/store/db';
 
 /** The version a fresh or migrated database ends at. */
-const LATEST = 7;
+const LATEST = 8;
 
 const userVersion = (db: DatabaseSync) => (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 
@@ -167,6 +167,20 @@ describe('migration 7', () => {
       expect(userVersion(db)).toBe(LATEST);
       expect(columns(db, 'items')).toContain('images');
       expect(db.prepare("SELECT images FROM items WHERE id = 'i1'").get()).toEqual({ images: null });
+      db.close();
+    } finally {
+      cleanup();
+    }
+  });
+});
+
+describe('migration 8', () => {
+  test('a v7 database gets sessions.archived_at, null on old rows', () => {
+    const { path, cleanup } = oldDb(5);
+    try {
+      const db = openDb(path);
+      expect(userVersion(db)).toBe(LATEST);
+      expect(db.prepare("SELECT archived_at FROM sessions WHERE id = 'api-7a'").get()).toEqual({ archived_at: null });
       db.close();
     } finally {
       cleanup();

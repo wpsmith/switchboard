@@ -8,7 +8,7 @@ import { DEFAULT_KEYBINDINGS } from './config/keybindings';
 import { isDeepStrictEqual } from 'node:util';
 import { parseJsonc } from './config/jsonc';
 import { BUILTIN_SETTINGS, configTextError, fromFlat, keybindingsJsonSchema, settingsJsonSchema, toFlat } from './config/schema';
-import type { AwsPlan, CommandRunner, FeedEntry, Resend, RunResult, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, SetupId, SetupRow, SetupState, Snapshot, ThreadItem, Todo } from '../shared/types';
+import type { AwsPlan, CommandRunner, FeedEntry, Resend, RunResult, HfModel, Keybinding, MachineId, MachineState, ModelSetup, SavedAnswer, SendResult, Session, SetupId, SetupRow, SetupState, Snapshot, ThreadItem, Todo } from '../shared/types';
 import type { NotifyRequest, Retitle } from './core';
 import type { HookSetup } from './hooks/install-flow';
 import { launchPreview } from './launch/command';
@@ -22,7 +22,7 @@ import { DEFAULT_SETTINGS, setupUpdates } from '../shared/defaults';
 import { ImageStore } from './transcript/images';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, type AskStatusResult } from '../shared/status';
+import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, wokeUp, type AskStatusResult } from '../shared/status';
 
 /** One machine's transcript lines in a fixture: what its grep stream prints, `delayMs` after it starts; then it exits `exit` (0) with `stderr`. */
 export interface TranscriptLines {
@@ -82,6 +82,7 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * Optional `checks` (machine -> state) is what checkMachine finds; connected closes the machine's ask, as Core does.
  * A `hosts` settings change turns machines on or off, as Core does.
  * trashSession flags the session and closes its open asks as handled, as Core does; restoreSession clears the flag.
+ * archiveSession flags it only; a patch that wakes it up (wokeUp: newer lastActivity, a new pid, busy) clears it, as Core does.
  * Local models (Task G1): each checkModels call moves Snapshot.modelSetup to the next of the optional `setups`;
  * searchModels serves `hfModels`, modelQuants serves `quants` (model id -> quantizations), and pullModel shows
  * half its progress, then finishes: the model is set, and the state is ready.
@@ -307,7 +308,8 @@ export class FakeCore {
         const asks = this.snap.asks.map((a) => (a.sessionId === id && a.state === 'open' ? { ...a, state: 'handled' as const, closedAt: now() } : a));
         this.patch({ asks, sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, trashedAt: now() } : s)) });
       },
-      restoreSession: async (id) => this.patch({ sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, trashedAt: null } : s)) }),
+      archiveSession: async (id) => this.patch({ sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, archivedAt: now() } : s)) }),
+      restoreSession: async (id) => this.patch({ sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, trashedAt: null, archivedAt: null } : s)) }),
       setViewing: async (id) => {
         if (id) raiseSeen(id, now());
       },
@@ -451,7 +453,9 @@ export class FakeCore {
 
   /** Replaces parts of the Snapshot and pushes it (Core's changes, and the e2e channel inbox:__patch). */
   patch(p: Partial<Snapshot>): void {
-    this.snap = { ...this.snap, ...p };
+    const was = new Map(this.snap.sessions.map((s) => [s.id, s]));
+    const woke = (s: Session) => { const o = was.get(s.id); return o?.archivedAt != null && s.archivedAt != null && wokeUp(o, s) ? { ...s, archivedAt: null } : s; };
+    this.snap = { ...this.snap, ...p, ...(p.sessions && { sessions: p.sessions.map(woke) }) };
     this.emitter.emit('snapshot', this.snap);
   }
 
