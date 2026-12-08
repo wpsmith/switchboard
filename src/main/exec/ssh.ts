@@ -63,6 +63,9 @@ const UNREACHABLE = ['TargetNotConnected', 'Connection timed out', 'Operation ti
 
 export function classifySshError(stderr: string, _code: number): 'signed-out' | 'unreachable' | 'other' {
   if (signInNeeded(stderr)) return 'signed-out';
+  // ssh's own ConnectTimeout, before the ProxyCommand said anything: `aws ssm start-session` slow to print ExpiredToken
+  // on a busy Mac, say. Read as unreachable, a signed-out host was told unreachable and then signed out (remote.int).
+  if (stderr.includes('during banner exchange')) return 'other';
   if (UNREACHABLE.some((s) => stderr.includes(s))) return 'unreachable';
   return 'other';
 }

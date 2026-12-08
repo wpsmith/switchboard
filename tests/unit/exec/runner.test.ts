@@ -158,4 +158,8 @@ describe('classifySshError', () => {
   test('other otherwise', () => {
     expect(classifySshError('Permission denied (publickey).', 255)).toBe('other');
   });
+
+  test('other: a banner-exchange timeout, ssh giving up before the ProxyCommand said why', () => {
+    expect(classifySshError('Connection timed out during banner exchange\r\nConnection to UNKNOWN port 65535 timed out\r\n', 255)).toBe('other');
+  });
 });
