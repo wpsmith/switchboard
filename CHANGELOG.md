@@ -2,6 +2,15 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.96.0] - 2026-12-07
+
+### Fixed
+
+- **status:** A busy poll after the Stop hook stays idle until a newer transcript line
+- **status:** The poll's "waiting" reads as idle mid-turn, not a status of its own
+- **discover:** Background agents no longer crash startup; one bad session never stops a poll
+- **discover:** Agents output that isn't JSON is no news, not "no sessions"
+
 ## [0.95.0] - 2026-12-03
 
 ### Added
