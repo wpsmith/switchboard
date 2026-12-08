@@ -10,7 +10,7 @@ import { cloudMark, dotClass, GLOBE, where } from '../views/sidebar';
 import { todoBtn } from '../views/pins';
 import { paint } from '../views/home';
 import { ssoCommand } from '../views/signin-dialog';
-import { btn, busy, failParts, feedGroups, homeHead, how, I, tm, isLong, kindOf, machine, openBtn, quick, sessionOf, sinceWord } from './cards';
+import { btn, busy, failParts, feedGroups, homeHead, how, I, tm, isLong, kindOf, machine, nameBtn, openBtn, quick, sessionOf, sinceWord } from './cards';
 import { focusQueue, openNeeds } from './order';
 import { home, pending } from './state';
 
@@ -93,7 +93,7 @@ function focusCard(a: Ask): string {
   const s = sessionOf(a.sessionId), off = s ? cantReply(s) : null, p = pane(s), tn = tone(a);
   const [, words, why] = kindOf(a);
   const r1 = s
-    ? `<div class="r1"><span class="dot ${dotClass(s)}"></span>${where(s, label(s))}<b>${esc(s.name)}</b><span class="mlabel">${esc(label(s))}</span>${cloudMark(machineOf(s))}<span class="path" title="${esc(s.cwd)}">${esc(homePath(s.cwd))}</span><span class="end">${p ? `<span class="via">${esc(p)}</span>` : ''}${a.kind === 'failure' ? '' : clock(a.since)}</span></div>`
+    ? `<div class="r1"><span class="dot ${dotClass(s)}"></span>${where(s, label(s))}${nameBtn(s, { msg: a.itemId, ask: a.id })}<span class="mlabel">${esc(label(s))}</span>${cloudMark(machineOf(s))}<span class="path" title="${esc(s.cwd)}">${esc(homePath(s.cwd))}</span><span class="end">${p ? `<span class="via">${esc(p)}</span>` : ''}${a.kind === 'failure' ? '' : clock(a.since)}</span></div>`
     : `<div class="r1"><span class="where remote" role="img" aria-label="Remote machine">${GLOBE}</span><b>${esc(nameOf(a))}</b>${cloudMark(machine(a.machine))}<span class="mlabel">machine</span><span class="path">${esc(how(machine(a.machine)))}</span><span class="end">${clock(a.since)}</span></div>`;
   const wentAhead = a.kind === 'text' && !a.blocked;
   const st = `<div class="st">${words}<span>${why} · ${a.kind === 'failure' ? 'stopped' : 'asked'} at ${hhmm(a.since)}${wentAhead ? ' · still working' : ''}</span></div>`;
@@ -110,7 +110,7 @@ function focusCard(a: Ask): string {
   return `<article class="fcard${tn === 'l' ? ' lt' : ''}" data-card="${esc(a.id)}" aria-label="${esc(nameOf(a))}: ${words}"><div class="fh ${tn}">${r1}${st}</div>
     <div class="ctxs">${context(a, s)}</div>
     <div class="fans"><div class="big">${quick(a, !!off, true)}</div>${comp}${hint ? `<span class="chint">${esc(hint)}</span>` : ''}${held ? `<div class="held" role="status">Not sent: ${esc(held)}</div>` : ''}
-      <div class="row">${s ? openBtn(s.id) : ''}${btn('handled', 'Mark handled', { ask: a.id })}${btn('later', 'Later', { ask: a.id })}${a.itemId ? todoBtn(a.itemId) : ''}<span class="sp"></span>${wentAhead ? '<span class="chint">It went ahead with a guess; answering corrects it.</span>' : ''}</div></div></article>`;
+      <div class="row">${s ? openBtn(s.id, 'Open thread', { msg: a.itemId, ask: a.id }) : ''}${btn('handled', 'Mark handled', { ask: a.id })}${btn('later', 'Later', { ask: a.id })}${a.itemId ? todoBtn(a.itemId) : ''}<span class="sp"></span>${wentAhead ? '<span class="chint">It went ahead with a guess; answering corrects it.</span>' : ''}</div></div></article>`;
 }
 
 function strip(rest: Ask[]): string {

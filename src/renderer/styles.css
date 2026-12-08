@@ -817,6 +817,9 @@ dialog.dlg::backdrop { background: var(--backdrop); }
 .fc.t { border-left-color: var(--teal); }
 .hpane .who { display: flex; gap: 7px; align-items: center; min-width: 0; font-size: 12px; color: var(--ink-2); }
 .hpane .who b { color: var(--ink); font-size: 13px; white-space: nowrap; }
+.hpane .who .nm, .hpane .r1 .nm { all: unset; cursor: pointer; border-radius: 3px; }
+.hpane .who .nm:hover b, .hpane .r1 .nm:hover b { text-decoration: underline; }
+.hpane .who .nm:focus-visible, .hpane .r1 .nm:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
 .hpane .who .path { font: 11px var(--mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .hpane .who .end { margin-left: auto; display: flex; gap: 8px; align-items: center; flex: none; padding-left: 8px; }
 .hpane .tm { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }

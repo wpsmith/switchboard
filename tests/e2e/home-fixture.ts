@@ -39,7 +39,7 @@ const TABLE = `Here's where the export stands.
 
 The invoices table is about three quarters through. The audit log is next; at this rate it takes about forty minutes. Nothing has failed so far, and the row counts match the source for every finished table.`;
 
-export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>; sendResult?: SendResult; empty?: boolean } = {}): string {
+export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>; sendResult?: SendResult; empty?: boolean; longApi?: boolean } = {}): string {
   const now = o.now ?? Date.now();
   const midnight = new Date(now);
   midnight.setHours(0, 0, 0, 0);
@@ -74,6 +74,8 @@ export function homeFixture(o: { now?: number; settings?: DeepPartial<Settings>;
   item('api-7a', 'tools', ago(116), 'Ran 3 commands');
   item('api-7a', 'agent', ago(114), 'Some rows in `orders` have a null `customer_id`.');
   const apiAsk = item('api-7a', 'agent', ago(112), 'Should I exclude the rows with a null customer, or include them? I will exclude them for now and carry on.', { askId: 'k-api' });
+  // longApi: 800 messages after it, so the ask's message is past the thread's newest page (THREAD_PAGE)
+  for (let n = 0; o.longApi && n < 800; n++) item('api-7a', 'agent', ago(112) + (n + 1) * 10, `Progress note ${n}`);
   item('api-7a', 'tools', ago(100), 'Ran 5 commands');
   item('api-7a', 'agent', ago(60), 'Orders and customers are done.');
   item('api-7a', 'tools', now - 2 * step, 'Exporting invoices');

@@ -210,6 +210,17 @@ test('Open thread leaves the home pane for the agent, and ⌘1 comes back', asyn
   await expect(card(w, 'k-api')).toBeVisible();
 });
 
+test("the card's agent name opens the thread at the ask's message, paging back to it, and flashes it", async () => {
+  const w = await openHome({ longApi: true });
+  const name = card(w, 'k-api').locator('.who').getByRole('button', { name: 'api-7a' });
+  await expect(name).toHaveAccessibleDescription('Open this message in the thread');
+  await name.click();
+  await expect(w.locator('.main .head .name')).toHaveText('api-7a');
+  await expect(w.locator('.hpane')).toHaveCount(0);
+  await expect(w.locator('#msg-api-7a-6')).toHaveClass(/\bflash\b/); // the ask's message, 800 messages up
+  await expect(w.locator('#msg-api-7a-6')).toBeInViewport();
+});
+
 test('the calm line', async () => {
   const now = HOME_NOW;
   const w = await openHome({ settings: { homeSeenAt: now } });

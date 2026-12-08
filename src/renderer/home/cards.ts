@@ -7,7 +7,8 @@ import { agoShort, clock, esc, hhmm, home as homePath, minsSince, when } from '.
 import { renderInline, renderMarkdown, stripMarkdown } from '../markdown';
 import { cantReply, machineOf, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
 import { cloudMark, dotClass, GLOBE, LAPTOP, where } from '../views/sidebar';
-import { todoBtn } from '../views/pins';
+import { flashAsk, todoBtn } from '../views/pins';
+import { flashAt } from '../views/thread';
 import { ASKI, askIcon, pendingAsk, showsUpdate } from '../views/status';
 import { ANYWAY_SENDS, cardAge, pendingHeading, pendingRow, showsLine } from '../../shared/status';
 import { askMessage, askText, isLong } from './body';
@@ -48,7 +49,22 @@ export const how = (m: Machine | undefined): string => (m?.id === 'local' ? 'On 
 export const tm = (ts: number): string => `<span class="tm" title="${hhmm(ts)}">${when(ts)}</span>`;
 export const btn = (h: string, label: string, data: Record<string, string | number> = {}, cls = 'lnk', off = false): string =>
   `<button type="button" class="${cls}" data-h="${h}"${Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')}${off ? ' disabled' : ''}>${label}</button>`;
-export const openBtn = (sessionId: string, label = 'Open thread'): string => btn('open', label, { sid: sessionId });
+/** Where a card's agent name and Open thread go: its message (`msg`), else its pinned ask (`ask`), else the thread's bottom. */
+export type OpenAt = { msg?: string | null; ask?: string };
+const openData = (sid: string, to: OpenAt): Record<string, string> => ({ sid, ...(to.msg ? { msg: to.msg } : to.ask ? { ask: to.ask } : {}) });
+export const openBtn = (sessionId: string, label = 'Open thread', to: OpenAt = {}): string => btn('open', label, openData(sessionId, to));
+/** The agent's name as a button that opens its thread at the card's message, flashed (openAt); its title is its description. */
+export const nameBtn = (s: Session, to: OpenAt = {}): string => {
+  const tip = to.msg ? 'Open this message in the thread' : 'Open thread';
+  const data = Object.entries(openData(s.id, to)).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
+  return `<button type="button" class="nm" data-h="open"${data} title="${tip}"><b>${esc(s.name)}</b></button>`;
+};
+/** Opens the session's thread with `msg` scrolled into view and flashed, paging back to it (flashAt); else the pinned ask. */
+function openAt(sid: string, msg: string | undefined, askId: string): void {
+  if (msg) flashAt({ sessionId: sid, id: msg });
+  else if (askId) flashAsk(askId);
+  run('agent.open', { id: sid });
+}
 export const sinceWord = (seenAt: number | undefined): string => (seenAt ? hhmm(seenAt) : 'yesterday');
 /** The Ask for status icon for a card's agent (ask-for-status spec 5.5), or '' when it's gone; `key`: the card's item. */
 const askFor = (sessionId: string, key: string): string => {
@@ -60,14 +76,14 @@ const updateTime = (ts: number): string =>
   `<span class="tm" title="${hhmm(ts)}">${ts < new Date().setHours(0, 0, 0, 0) ? when(ts) : esc(cardAge(ts, Date.now()))}</span>`;
 
 /** The card's first line: dot, local or remote, name, machine tag, folder, then `end`. A machine ask's is the machine. */
-function who(sessionId: string | null, machineId: string, end: string): string {
+function who(sessionId: string | null, machineId: string, end: string, to: OpenAt = {}): string {
   const s = sessionOf(sessionId);
   if (!s) {
     const m = machine(machineId);
     return `<div class="who"><span class="where remote" role="img" aria-label="Remote machine">${GLOBE}</span><b>${esc(m?.label ?? machineId)}</b>${cloudMark(m)}<span class="mlabel">machine</span><span class="path">${esc(how(m))}</span><span class="end">${end}</span></div>`;
   }
   const label = machineOf(s)?.label ?? s.machine;
-  return `<div class="who"><span class="dot ${dotClass(s)}"></span>${where(s, label)}<b>${esc(s.name)}</b><span class="mlabel">${esc(label)}</span>${cloudMark(machineOf(s))}<span class="path" title="${esc(s.cwd)}">${esc(homePath(s.cwd))}</span><span class="end">${end}</span></div>`;
+  return `<div class="who"><span class="dot ${dotClass(s)}"></span>${where(s, label)}${nameBtn(s, to)}<span class="mlabel">${esc(label)}</span>${cloudMark(machineOf(s))}<span class="path" title="${esc(s.cwd)}">${esc(homePath(s.cwd))}</span><span class="end">${end}</span></div>`;
 }
 
 /** The current Snapshot and feed, grouped. Asks being answered stay cards until the answer comes back. */
@@ -162,9 +178,9 @@ export function needCard(a: Ask, big = false): string {
   const reply = home.openReply.has(a.id) && !off
     ? `<div class="reply"><textarea data-for="${esc(a.id)}" rows="1" aria-label="Reply to ${esc(s?.name)}" placeholder="Reply to ${esc(s?.name)}. Enter to send, Shift+Enter for a new line"></textarea>${btn('send', 'Send', { ask: a.id }, 'send')}</div>`
     : '';
-  return `<article class="fc ${tone}" data-card="${esc(a.id)}">${who(a.sessionId, a.machine, end)}
+  return `<article class="fc ${tone}" data-card="${esc(a.id)}">${who(a.sessionId, a.machine, end, { msg: a.itemId, ask: a.id })}
     <div class="kind">${icon}${words}<span class="why">· ${why}</span></div>${body}
-    <div class="acts">${quick(a, !!off, big)}<span class="sp"></span>${s ? openBtn(s.id) : ''}${btn('handled', 'Mark handled', { ask: a.id })}${a.itemId ? todoBtn(a.itemId) : ''}</div>
+    <div class="acts">${quick(a, !!off, big)}<span class="sp"></span>${s ? openBtn(s.id, 'Open thread', { msg: a.itemId, ask: a.id }) : ''}${btn('handled', 'Mark handled', { ask: a.id })}${a.itemId ? todoBtn(a.itemId) : ''}</div>
     ${off && a.kind !== 'review' ? `<div class="off">${esc(off)}</div>` : ''}${held ? `<div class="held" role="status">Not sent: ${esc(held)}</div>` : ''}${wait ? `<div class="held" role="status">${esc(wait.text)} ${btn('opt', 'Try again', { ask: a.id, i: wait.option }, 'chip ghost', !!off)}</div>` : ''}${reply}</article>`;
 }
 
@@ -172,8 +188,8 @@ export { isLong };
 
 function turnCard(e: FeedEntry): string {
   const { item } = e, text = stripMarkdown(item.text).split('\n')[0]!.trim();
-  return `<article class="fc mini">${who(item.sessionId, '', tm(item.ts))}
-    <div class="line">${I.done}<span class="lbl">Finished its turn${text ? ':' : ''}</span>${text ? `<span class="txt" title="${esc(text)}">${esc(text)}</span>` : '<span class="txt"></span>'}${openBtn(item.sessionId, 'Open')}${todoBtn(item.id)}${askFor(item.sessionId, item.id)}</div></article>`;
+  return `<article class="fc mini">${who(item.sessionId, '', tm(item.ts), { msg: item.id })}
+    <div class="line">${I.done}<span class="lbl">Finished its turn${text ? ':' : ''}</span>${text ? `<span class="txt" title="${esc(text)}">${esc(text)}</span>` : '<span class="txt"></span>'}${openBtn(item.sessionId, 'Open', { msg: item.id })}${todoBtn(item.id)}${askFor(item.sessionId, item.id)}</div></article>`;
 }
 
 const HISTORY: Record<'handled' | 'terminal', string> = { handled: 'You marked handled', terminal: 'Answered in the terminal' };
@@ -192,12 +208,12 @@ export function rowHtml(r: FeedRow): string {
       const s = sessionOf(item.sessionId), shows = s && !s.trashedAt ? showsUpdate(s, item.id) : null;
       const why = shows && s ? showsLine(s.name, shows, Date.now()) : '';
       const ask = shows ? `<button type="button" class="chip" data-ask-anyway="${esc(item.sessionId)}" data-tip="${esc(`${why} ${ANYWAY_SENDS}`)}" data-tipid="anyway-${esc(item.id)}">${ASKI(13)}Ask anyway</button>` : askFor(item.sessionId, item.id);
-      return `<article class="fc t">${who(item.sessionId, '', updateTime(item.ts))}
+      return `<article class="fc t">${who(item.sessionId, '', updateTime(item.ts), { msg: item.id })}
         <div class="kind">${I.update}Update you asked for${r.isNew ? '<span class="tag new">New</span>' : ''}</div>
         ${asked ? `<div class="asked">You asked “${esc(stripMarkdown(asked.text))}” at ${hhmm(asked.ts)}</div>` : ''}
         <div class="md ${long && !open ? 'long' : ''}">${renderMarkdown(item.text)}</div>
         ${why ? `<div class="rwhy small">${esc(why)}</div>` : ''}
-        <div class="acts">${long ? btn('long', open ? 'Show less' : 'Show all', { id: item.id }, 'chip ghost') : ''}<span class="sp"></span>${openBtn(item.sessionId)}${r.isNew ? btn('seen', 'Mark read', { sid: item.sessionId, ts: item.ts }) : ''}${todoBtn(item.id)}${ask}</div></article>`;
+        <div class="acts">${long ? btn('long', open ? 'Show less' : 'Show all', { id: item.id }, 'chip ghost') : ''}<span class="sp"></span>${openBtn(item.sessionId, 'Open thread', { msg: item.id })}${r.isNew ? btn('seen', 'Mark read', { sid: item.sessionId, ts: item.ts }) : ''}${todoBtn(item.id)}${ask}</div></article>`;
     }
     case 'turn': return turnCard(r.entry);
     case 'turns': {
@@ -301,7 +317,7 @@ document.addEventListener('click', (e) => {
       document.querySelector<HTMLTextAreaElement>(`.hpane textarea[data-for="${CSS.escape(askId)}"]`)?.focus();
       return;
     case 'handled': return void handle(askId);
-    case 'open': return run('agent.open', { id: sid });
+    case 'open': return openAt(sid, b.dataset.msg, askId);
     case 'term': return run('agent.showInTerminal', { id: sid });
     case 'review': {
       const r = snapshot().reviews.find((x) => x.sessionId === sid && x.listening);
