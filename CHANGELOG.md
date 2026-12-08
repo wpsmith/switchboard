@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.102.0] - 2026-12-08
+
+### Fixed
+
+- **machines:** A banner-exchange timeout isn't unreachable, so a slow sign-in error is one notification
+
 ## [0.101.0] - 2026-12-08
 
 ### Added
