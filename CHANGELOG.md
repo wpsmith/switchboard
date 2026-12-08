@@ -2,6 +2,18 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.100.0] - 2026-12-08
+
+### Added
+
+- **home:** A card's agent name and Open thread open the thread at the card's message, paging back to it and flashing it
+- **agents:** Archive beside Remove hides an agent until anything happens: a new message, a restart, busy or a new ask brings it back, with nothing suppressed
+
+### Fixed
+
+- **asks:** A "?" in a table row is no question, so an ask card no longer cuts the table's header row out of its context
+- **send:** A question prompt titled "Ask · <header>" takes the picked option, instead of "A different menu is showing"
+
 ## [0.99.0] - 2026-12-08
 
 ### Fixed
