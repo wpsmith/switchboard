@@ -1,7 +1,7 @@
 import type { Ask, AskKind, CommandRunner, HeldReason, MachineId, MachineState, SendResult, Session } from '../../shared/types';
 import { herdrPromptArgv, tmuxPasteSteps } from './commands';
 import { menuChoiceKeys, optionKeys } from './keys';
-import { canType, classifyScreen, inputDraft, menuOf, promptOptions, promptText, unnumbered, type ScreenState } from './screen';
+import { canType, classifyScreen, inputDraft, menuOf, promptOptions, promptText, QUESTION_TITLE, unnumbered, type ScreenState } from './screen';
 import { isDescendant, parsePs } from '../sessions/panes';
 import type { Outcome } from '../../shared/outcome';
 
@@ -213,7 +213,7 @@ function showsAsk(ask: Ask, screen: string, state: ScreenState): boolean {
   const shown = promptOptions(screen);
   if (ask.options.some((o, i) => norm(o) !== norm(shown[i] ?? ''))) return false;
   if (ask.kind === 'question-prompt') {
-    return norm(menuOf(screen, state).prompt.filter((l) => !/^\s*[☐☒✔←]/.test(l)).join(' ')) === norm(ask.question);
+    return norm(menuOf(screen, state).prompt.filter((l) => !QUESTION_TITLE.test(l)).join(' ')) === norm(ask.question);
   }
   const p = promptText(screen);
   const lines = [p.question, ...p.context.split('\n')].map(norm);

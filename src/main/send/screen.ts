@@ -5,6 +5,8 @@ const HELD = 'Held message from another session';
 const PERMISSION_CUE = /^\s*(Do you want to |Allow )/;
 const NUMBERED = /^\s*(❯\s*)?1\.\s/;
 const CURSOR = /^\s*❯\s/;
+/** A question prompt's title line above its question: a tab bar (☐ Color, ← ☒ Size ✔ Submit →) or a single question's "Ask · Season". */
+export const QUESTION_TITLE = /^\s*([☐☒✔←]|Ask · )/;
 
 /**
  * Classifies the current Claude screen state from tmux/herdr capture output.
@@ -32,11 +34,11 @@ export function classifyScreen(text: string): ScreenState {
   }
 
   // A numbered prompt is a permission prompt only when its own block (from the rule above it) asks for permission;
-  // a question prompt (its tab line starts with ☐, ☒ or ←, however far up), a held message or a picker the user
+  // a question prompt (its title line, `QUESTION_TITLE`, however far up), a held message or a picker the user
   // opened (/model, /resume) is a menu.
   if (lines.some((l) => /^\s*❯\s\d+\.\s/.test(l))) {
     const { prompt } = block(text.split('\n'), NUMBERED);
-    const question = prompt.some((l) => /^\s*[☐☒←]/.test(l)) || prompt.some((l) => l.includes(HELD));
+    const question = prompt.some((l) => QUESTION_TITLE.test(l) || l.includes(HELD));
     if (!question && prompt.some((l) => PERMISSION_CUE.test(l))) return 'permission';
   }
 

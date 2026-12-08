@@ -1,0 +1,15 @@
+────────────────────────────────────────
+ Ask · Season
+
+ If you had to live inside one season all year round, which would you pick?
+ ❯ 1. Spring
+     Mild temperatures, everything blooming, and occasional rain
+   2. Summer
+     Long days, heat, beaches, and late sunsets
+   3. Autumn
+     Crisp air, changing leaves, and sweater weather
+   4. Winter
+     Snow, cozy evenings, and hot drinks by the fire
+   5. Type something else
+
+ ↑/↓ to navigate · Enter to select · Esc to cancel

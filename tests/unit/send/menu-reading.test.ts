@@ -44,6 +44,11 @@ function run(shown: string) {
   return { sender, keys: () => calls.filter((c) => c[1] === 'send-keys') };
 }
 
+const ask0 = (): Ask => ({
+  id: 'ask-1', sessionId: 'sess-1', machine: 'local', kind: 'question-prompt', itemId: 'item-1', question: '', context: '',
+  options: [], blocked: true, since: 0, state: 'open', answerItemId: null, closedAt: null
+});
+
 async function detected(text: string): Promise<Ask[]> {
   const d = new AskDetector({ classify: null, minModelChars: 10, idGen: () => 'ask-1' });
   return d.handle({ type: 'screen', sessionId: 'sess-1', machine: 'local', state: classifyScreen(text), text, at: 9000 });
@@ -79,6 +84,37 @@ describe('one reading of the menu for the detector and the sender (F5 item 1)', 
     const color: Ask = { ...(await detected(withScrollback('permission')))[0], kind: 'question-prompt', question: 'Which color do you pick: red, green or blue?', context: '', options: ['Red', 'Green', 'Blue'] };
     expect(await r.sender.pickOption(session, color, 1)).toMatchObject({ ok: true });
     expect(r.keys()).toEqual([['tmux', 'send-keys', '-t', '%0', ...optionKeys(1)]]);
+  });
+
+  // The 2026-12-08 screen: a single-question form titled "Ask · <header>" (no ☐ tab bar), options with descriptions.
+  const season: Ask = {
+    ...ask0(),
+    kind: 'question-prompt',
+    question: 'If you had to live inside one season all year round, which would you pick?',
+    context: '',
+    options: ['Spring', 'Summer', 'Autumn', 'Winter']
+  };
+
+  test('a question prompt titled "Ask · Season" sends the chosen option', async () => {
+    for (const text of [screen('ask-header'), withScrollback('ask-header')]) {
+      const r = run(text);
+      expect(await r.sender.pickOption(session, season, 2)).toMatchObject({ ok: true });
+      expect(r.keys()).toEqual([['tmux', 'send-keys', '-t', '%0', ...optionKeys(2)]]);
+    }
+  });
+
+  test('a different question under an "Ask ·" title, same options: held', async () => {
+    const r = run(screen('ask-header').replace('which would you pick?', 'which would you hate most?'));
+    expect(await r.sender.pickOption(session, season, 0)).toEqual({ ok: false, held: 'menu-showing', detail: 'A different menu is showing' });
+    expect(r.keys()).toEqual([]);
+  });
+
+  test('an "Ask ·" question that starts "Do you want to" is a question prompt, not a permission prompt', async () => {
+    const text = screen('ask-header').replace('If you had to live inside one season all year round, which would you pick?', 'Do you want to live in one season all year?');
+    expect(classifyScreen(text)).toBe('menu');
+    expect(await detected(text)).toEqual([]);
+    const r = run(text);
+    expect(await r.sender.pickOption(session, { ...season, question: 'Do you want to live in one season all year?' }, 0)).toMatchObject({ ok: true });
   });
 
   test('a numbered list inside the prompt itself (a held message\'s body) is not options', async () => {
