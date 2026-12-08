@@ -26,6 +26,8 @@ while :; do
     fi
     p=$(cat "$L/pid" 2>/dev/null)
     if [ -n "$p" ] && ! ps -p "$p" >/dev/null 2>&1; then rm -f "$L/pid"; rmdir "$L" 2>/dev/null; continue 2; fi
+    # No pid file in a slot over a minute old: macOS's periodic /tmp cleanup deletes old files but leaves the folder.
+    if [ -z "$p" ] && [ -n "$(find "$L" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rmdir "$L" 2>/dev/null; continue 2; fi
     i=$((i + 1))
   done
   if [ -n "${SB_GATE_WAIT_MAX:-}" ] && [ $(($(date +%s) - START)) -ge "$SB_GATE_WAIT_MAX" ]; then

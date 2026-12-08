@@ -17,7 +17,8 @@ case "$cmd" in
     said=
     while :; do
       if mkdir "$L" 2>/dev/null; then echo "$who" >"$L/owner"; echo "$now" >"$L/since"; echo "acquired by $who"; exit 0; fi
-      since=$(cat "$L/since" 2>/dev/null || echo "$now")
+      # No since file (macOS's periodic /tmp cleanup deletes old files but leaves the folder): the folder's own age.
+      since=$(cat "$L/since" 2>/dev/null || stat -f %m "$L" 2>/dev/null || echo "$now")
       owner=$(cat "$L/owner" 2>/dev/null)
       [ "$owner" = "$who" ] && { echo "already held by $who"; exit 0; }
       if [ $((now - since)) -gt "$STALE" ]; then

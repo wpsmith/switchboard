@@ -81,6 +81,16 @@ describe('main-lock.sh', { timeout: 300_000 }, () => {
     expect(fs.readFileSync(path.join(lock, 'owner'), 'utf8')).toBe('b\n');
   });
 
+  test("a lock folder with no files, older than the stale age, is taken over (macOS's /tmp cleanup leaves the folder)", async () => {
+    const { lock, env } = lockDir();
+    fs.mkdirSync(lock);
+    const old = new Date(Date.now() - 10_801_000);
+    fs.utimesSync(lock, old, old);
+    const r = run(env, 'acquire', 'b');
+    expect(await r.done).toBe(0);
+    expect(r.out()).toBe('stale lock from ; taking it\nacquired by b\n');
+  });
+
   test('a bad command is a usage error', async () => {
     const { env } = lockDir();
     const r = run(env, 'grab', 'a');

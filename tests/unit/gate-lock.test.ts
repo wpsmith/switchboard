@@ -145,4 +145,14 @@ describe('gate-lock.sh', { timeout: 300_000 }, () => {
     expect(r.out()).toBe('ran\n');
     expect(fs.existsSync(`${prefix}.1`)).toBe(false);
   });
+
+  test('a slot with no pid file, older than a minute, is taken over (macOS cleans old /tmp files but leaves the folder)', async () => {
+    const { prefix, env } = slots(1);
+    fs.mkdirSync(`${prefix}.1`);
+    const old = new Date(Date.now() - 10 * 60_000);
+    fs.utimesSync(`${prefix}.1`, old, old);
+    const r = start(env, 'echo', 'ran');
+    expect(await r.done).toBe(0);
+    expect(r.out()).toBe('ran\n');
+  });
 });
