@@ -63,6 +63,10 @@
       "accept": ["tests/acceptance/stage1.accept.spec.ts"]
     },
     {
+      "files": ["src/renderer/views/composer.ts", "src/renderer/views/typeahead.ts", "src/renderer/mentions.ts", "src/renderer/fuzzy.ts", "src/renderer/keys.ts", "src/shared/mentions.ts", "src/main/mentions/**"],
+      "e2e": ["tests/e2e/composer-typeahead.spec.ts"]
+    },
+    {
       "files": ["src/renderer/views/thread.ts"],
       "e2e": ["tests/e2e/core-ui.spec.ts", "tests/e2e/thread-paging.spec.ts", "tests/e2e/markdown.spec.ts", "tests/e2e/keeping.spec.ts", "tests/e2e/reviews.spec.ts", "tests/e2e/search-open.spec.ts", "tests/e2e/search-transcripts.spec.ts"],
       "accept": ["tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage2.accept.spec.ts"]

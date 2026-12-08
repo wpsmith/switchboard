@@ -5,9 +5,10 @@ import type { ImageUpload, MachineId, MachineState, Resend, Session } from '../.
 import { esc } from '../format';
 import { machineOf, navigate, online, snapshot, STATE_WORD } from '../router';
 import { execute } from '../commands';
+import { attachTypeahead } from './typeahead';
 
 const CLIP = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13.2 7.4l-5 5a3.2 3.2 0 0 1-4.6-4.6l5.4-5.4a2.1 2.1 0 0 1 3 3L6.6 10.8a1 1 0 0 1-1.4-1.4l4.8-4.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const HINT = 'Enter to send, Shift+Enter for a new line';
+const HINT = 'Enter to send, Shift+Enter for a new line, @ for an agent, / for a skill or command';
 
 let el: HTMLElement | null = null;
 let state = { sessionId: '', replyTo: null as string | null, held: null as string | null, images: [] as ImageUpload[], draft: '' };
@@ -31,6 +32,7 @@ export function renderComposer(root: HTMLElement, s: Session): void {
       mode === 'ok'
         ? `<div class="replying" hidden></div><div class="resends" role="status" hidden></div><div class="held" role="status" hidden></div>
        <div class="thumbs" hidden></div>
+       <div class="mentions" id="cmentions" role="listbox" hidden></div><div class="sr" id="cment-live" role="status"></div>
        <form class="crow" id="cform"><button class="attach" type="button" aria-label="Attach image" title="Attach image">${CLIP}</button><input type="file" accept="image/*" multiple hidden>
        <textarea id="cin" autocomplete="off" aria-label="Message ${esc(s.name)}" aria-describedby="chint" rows="1"></textarea><button class="send" type="submit">Send</button></form>
        <div class="chint" id="chint">${HINT}</div>`
@@ -52,9 +54,11 @@ function wire(root: HTMLElement, sessionId: string): void {
     e.preventDefault();
     void submit(sessionId, root);
   });
+  // First: while its list is open, it takes ↑, ↓, Enter, Tab and Esc (marked handled).
+  attachTypeahead(input, root.querySelector<HTMLElement>('#cmentions')!, root.querySelector<HTMLElement>('#cment-live')!, sessionId);
   // Ruling 28: Enter sends, Shift+Enter adds a line.
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.defaultPrevented) {
       e.preventDefault();
       void submit(sessionId, root);
     }

@@ -26,6 +26,7 @@ import type { BackupInfo, Insights, SettingsFileRef, WriteResult } from './claud
 import type { SearchEvent, SearchFilters, SearchResults } from './search';
 import type { AskStatusResult } from './status';
 import type { SummaryResult } from './summary';
+import type { Mention } from './mentions';
 
 export type ImageAction = 'copy' | 'save' | 'reveal';
 
@@ -86,6 +87,12 @@ export interface InboxApi {
   listFolders(machine: MachineId, path: string): Promise<string[]>;
   /** This Mac's ~/.claude settings files besides settings.json, as absolute paths, sorted (spec 6.10). Names only; never read. */
   listClaudeSettingsFiles(): Promise<string[]>;
+  /**
+   * The composer's typeaheads (spec: composer typeahead): the agents, skills and commands in the session's ~/.claude, its
+   * project's .claude and its enabled plugins, on its machine. Frontmatter name and description only; cached per machine
+   * and folder. [] when its machine can't be reached.
+   */
+  listMentions(sessionId: string): Promise<Mention[]>;
   relayNotes(reviewId: string): Promise<SendResult>;
   relaunchForReview(reviewId: string): Promise<SendResult>;
   endReview(reviewId: string): Promise<void>;
@@ -230,6 +237,7 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   launch: 'inbox:launch',
   listFolders: 'inbox:listFolders',
   listClaudeSettingsFiles: 'inbox:listClaudeSettingsFiles',
+  listMentions: 'inbox:listMentions',
   relayNotes: 'inbox:relayNotes',
   relaunchForReview: 'inbox:relaunchForReview',
   endReview: 'inbox:endReview',

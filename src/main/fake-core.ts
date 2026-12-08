@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { THREAD_PAGE, type CoreApi } from '../shared/ipc';
+import type { Mention } from '../shared/mentions';
 import type { RunCommand } from '../shared/commands';
 import { argsOf, CommandRegistry } from './commands/registry';
 import { registerClaudeCommands } from './commands/claude';
@@ -60,6 +61,16 @@ function fakeRunner(machine: MachineId, t: TranscriptLines): CommandRunner {
   };
 }
 
+/** What the composer's typeaheads offer under FakeCore, whatever the session. */
+export const FAKE_MENTIONS: Mention[] = [
+  { kind: 'agent', name: 'agile-coach', source: 'user', description: 'Runs a retro and plans the sprint' },
+  { kind: 'agent', name: 'api-designer', source: 'project', description: 'Designs REST APIs and reviews OpenAPI specs' },
+  { kind: 'agent', name: 'toolkit:code-reviewer', source: 'plugin', plugin: 'toolkit', description: 'Reviews a diff for bugs' },
+  { kind: 'skill', name: 'skill-writer', source: 'user', description: 'Writes and checks a new skill' },
+  { kind: 'skill', name: 'toolkit:sketch', source: 'plugin', plugin: 'toolkit', description: 'Sketches a design before building' },
+  { kind: 'command', name: 'deploy', source: 'project', description: 'Ships the current branch' }
+];
+
 /** A Setup state in a fixture; a row's `failWith` is the reason setupAct fails it with. */
 export type FakeSetup = Omit<SetupState, 'rows' | 'updates'> & { rows: (SetupRow & { failWith?: string })[] };
 
@@ -87,6 +98,7 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * Local models (Task G1): each checkModels call moves Snapshot.modelSetup to the next of the optional `setups`;
  * searchModels serves `hfModels`, modelQuants serves `quants` (model id -> quantizations), and pullModel shows
  * half its progress, then finishes: the model is set, and the state is ready.
+ * listMentions serves FAKE_MENTIONS for every session: user, project and plugin agents, skills and commands.
  * Optional `claudeFiles` stand in for the names in ~/.claude; listClaudeSettingsFiles serves the settings ones under /fake/.claude.
  * The home feed (Task 5): getFeed serves the optional `feed`; markSeen and setViewing raise seenAt, as Core does.
  * With `closeOnAnswer`, send (with an ask) and answerOption mark the ask answered, and markHandled marks it handled.
@@ -425,6 +437,7 @@ export class FakeCore {
         this.saved.filter((x) => `${x.question} ${x.answer} ${x.sessionName}`.toLowerCase().includes(q.toLowerCase())),
       listFolders: async (_machine, path) => folders[path] ?? [],
       listClaudeSettingsFiles: async () => settingsFileNames(claudeFiles).map((n) => `/fake/.claude/${n}`),
+      listMentions: async () => FAKE_MENTIONS,
       reviewUrl: async (id) => this.snap.reviews.find((r) => r.id === id)?.url ?? '',
       previewLaunch: async (form) => launchPreview(form),
       updateSettings: async (patch) => {

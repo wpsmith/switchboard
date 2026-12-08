@@ -52,6 +52,7 @@ import { focusCommands } from './notify/focus';
 import { appInstalled, herdrAttachArgv, openWindowCommand, pickApp, tmuxAttachArgv } from './notify/terminal';
 import { launchPreview } from './launch/command';
 import { listFolders } from './launch/folders';
+import { MentionCache } from './mentions/scan';
 import { settingsFileNames } from './launch/settings-files';
 import { Launcher } from './launch/launcher';
 import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
@@ -370,6 +371,7 @@ export class Core {
       db: repo.db, repo, sessions, machines: () => [...this.machines.values()], runners: deps.runners, projectsDir: deps.projectsDir,
       transcripts: new TranscriptSearch({ repo, runners: deps.runners, projectsDir: deps.projectsDir, sessions })
     }));
+    const mentions = new MentionCache({ runner: (m) => deps.runners.get(m), claudeDir: deps.claudeDir, now: deps.now });
     this.api = {
       getSnapshot: async () => this.snapshot(),
       getThread: async (id, beforeId) => repo.thread(id, THREAD_PAGE, beforeId),
@@ -459,6 +461,10 @@ export class Core {
         if (!dir) return [];
         const names = await readdir(dir).catch(() => []);
         return settingsFileNames(names).map((n) => join(dir, n));
+      },
+      listMentions: async (id) => {
+        const s = this.sessions.get(id);
+        return s ? mentions.list(s.machine, s.cwd) : [];
       },
       relayNotes: (id) => this.onReview(id, (r) => r.relayNotes(id), held('Unknown review')),
       relaunchForReview: (id) => this.onReview(id, (r) => r.relaunch(id), held('Unknown review')),
