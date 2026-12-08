@@ -32,6 +32,7 @@ import { registerClaudeCommands } from './commands/claude';
 import { registerHomeCommands } from './commands/home';
 import { ensureInstalled, INSTALLED, ShellSlow, uninstall } from './cli/install';
 import { deepMerge, type Repo } from './store/repo';
+import { ITEMS_MAX, Summaries, type SummaryDeps } from './summary';
 import type { SettingsStore } from './config/settings-store';
 import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from './config/keybindings';
 import { configTextError, keybindingsJsonSchema, settingsJsonSchema } from './config/schema';
@@ -112,7 +113,8 @@ export interface CoreDeps {
   sender: Sender;
   detector: AskDetector;
   /** `warm`: loads a local model in the background (asks/classifier.ts); once per setup, so it's called freely. */
-  classifier: { status(): Snapshot['classifierStatus']; model?(): string | null; auth?(): Snapshot['bedrockAuth']; warm?(): void; reset?(): void };
+  /** `generate`: free text from the same model (a thread's summary); left out, Summarize says there's no model client. */
+  classifier: { status(): Snapshot['classifierStatus']; model?(): string | null; auth?(): Snapshot['bedrockAuth']; warm?(): void; reset?(): void; generate?: SummaryDeps['generate'] };
   /** API keys (spec 6.4.1), kept with safeStorage; main passes them, tests may leave them out (none can be saved). */
   secrets?: Pick<Secrets, 'set' | 'clear' | 'list'>;
   /** The provider in force while settings.json names none (spec 6.4.1), and why; tests may leave it out. */
@@ -335,6 +337,14 @@ export class Core {
     registerClaudeCommands(this.commands);
     this.loadKeys();
     const { repo } = deps;
+    // In memory only (main spec, "Summarize"): to the model in force for ask detection, and nowhere else.
+    const summaries = new Summaries({
+      thread: (id) => ({ items: repo.thread(id, ITEMS_MAX), total: repo.messageCount(id) }),
+      cfg: () => this.settings().classifier,
+      model: () => this.settings().summary?.model,
+      generate: (...a) => deps.classifier.generate?.(...a) ?? Promise.reject(new Error("There's no model client here")),
+      now: () => this.deps.now()
+    });
     registerHomeCommands(this.commands);
     this.commands.register({
       id: 'app.installCommand', title: 'App: Install the switchboard Command', category: 'App', runsIn: 'main',
@@ -389,6 +399,7 @@ export class Core {
       },
       answerOption: (askId, i) => this.answerOption(askId, i),
       askStatus: (id, opts) => this.askStatus(id, opts ?? {}),
+      summarize: (id, refresh) => summaries.summarize(String(id), refresh === true),
       showAgentMenu: async (id, part) => this.showAgentMenu(id, part),
       markHandled: async (id) => this.updateAsk(id, markHandled),
       reopen: async (id) => this.updateAsk(id, reopen),

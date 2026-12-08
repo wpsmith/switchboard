@@ -25,6 +25,7 @@ import type { CommandInfo, CommandResult, RunCommand } from './commands';
 import type { BackupInfo, Insights, SettingsFileRef, WriteResult } from './claude-settings';
 import type { SearchEvent, SearchFilters, SearchResults } from './search';
 import type { AskStatusResult } from './status';
+import type { SummaryResult } from './summary';
 
 export type ImageAction = 'copy' | 'save' | 'reveal';
 
@@ -51,6 +52,11 @@ export interface InboxApi {
    * types `status.prompt` and writes its receipt. `fresh` (Ask anyway) always types; `waitMs` waits that long for the reply.
    */
   askStatus(sessionId: string, opts?: { fresh?: boolean; waitMs?: number }): Promise<AskStatusResult>;
+  /**
+   * Summarize (main spec, "Summarize"): the session's last summary, kept in memory, or with `refresh` (or none yet) a
+   * new one from the model in force. A call while one runs gets that one. Never throws: a failure is its one-line reason.
+   */
+  summarize(sessionId: string, refresh?: boolean): Promise<SummaryResult>;
   /** Takes a held message off Snapshot.resends (Edit, Delete): its text, or null if it's gone or being typed right now. */
   cancelResend(id: string): Promise<string | null>;
   /** Send again: a given-up held message, sent now as a new send. */
@@ -205,6 +211,7 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   send: 'inbox:send',
   answerOption: 'inbox:answerOption',
   askStatus: 'inbox:askStatus',
+  summarize: 'inbox:summarize',
   cancelResend: 'inbox:cancelResend',
   sendAgain: 'inbox:sendAgain',
   showAgentMenu: 'inbox:showAgentMenu',

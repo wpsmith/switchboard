@@ -241,6 +241,11 @@ export interface Settings {
     /** The local Ollama model that groups permission insights; unset picks one (`pickInsightsModel`). */
     insights: { model?: string };
   };
+  /** Summarize a thread (main spec, "Summarize"). */
+  summary: {
+    /** The model asked in place of the ask-detection one (classifier.model, classifier.gatewayModel, or Haiku on Bedrock). */
+    model?: string;
+  };
   hosts: Record<MachineId, boolean>;
   launchAtLogin: boolean;
   /** The `switchboard` terminal command (spec 5.5, 5.6). */

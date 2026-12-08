@@ -242,6 +242,7 @@ describe('movePreferences', () => {
       retentionDays: 30,
       classifier: { provider: 'bedrock', region: 'eu-west-1', profile: 'work', baseUrl: 'http://localhost:9999', gatewayModel: 'gw-model', model: 'qwen3:8b', keepAlive: '2h', setupDismissed: true },
       claude: { insights: { model: 'gemma3:4b' } },
+      summary: { model: 'llama3.2' },
       hosts: { devbox: false, buildbox: true },
       launchAtLogin: false,
       cli: { installed: true, shortName: 'sb', aliases: { w: 'waiting' }, allowSend: true },

@@ -36,19 +36,20 @@ describe('agentMenu', () => {
     muted: false, lastActivity: Date.now(), ...o
   });
 
-  it('has five items: Open, Ask for status, Show in terminal, Notifications, Remove', () => {
+  it('has seven items: Open, Ask for status, Summarize thread, Show in terminal, Notifications, Archive, Remove', () => {
     const run = vi.fn();
     const s = session();
     const menu = agentMenu(s, machine, [], undefined, undefined, Date.now(), 5, run, vi.fn());
 
-    expect(menu).toHaveLength(7); // 6 items + 1 separator
+    expect(menu).toHaveLength(8); // 7 items + 1 separator
     expect(menu[0]?.label).toBe('Open');
     expect(menu[1]?.label).toBe('Ask for status');
-    expect(menu[2]?.label).toBe('Show in terminal');
-    expect(menu[3]?.type).toBe('separator');
-    expect(menu[4]?.label).toBe('Notifications');
-    expect(menu[5]?.label).toBe('Archive');
-    expect(menu[6]?.label).toBe('Remove from Switchboard');
+    expect(menu[2]?.label).toBe('Summarize thread');
+    expect(menu[3]?.label).toBe('Show in terminal');
+    expect(menu[4]?.type).toBe('separator');
+    expect(menu[5]?.label).toBe('Notifications');
+    expect(menu[6]?.label).toBe('Archive');
+    expect(menu[7]?.label).toBe('Remove from Switchboard');
   });
 
   it('shows accelerators for Ask (⇧⌘U), Mute (⇧⌘M) and Remove (⌫)', () => {
@@ -57,11 +58,11 @@ describe('agentMenu', () => {
 
     expect(menu[1]?.accelerator).toBe('Shift+Cmd+U');
     expect(menu[1]?.registerAccelerator).toBe(false);
-    const mute = (menu[4]?.submenu as MenuItemConstructorOptions[])[0];
+    const mute = (menu[5]?.submenu as MenuItemConstructorOptions[])[0];
     expect(mute?.accelerator).toBe('Shift+Cmd+M');
     expect(mute?.registerAccelerator).toBe(false);
-    expect(menu[6]?.accelerator).toBe('Backspace');
-    expect(menu[6]?.registerAccelerator).toBe(false);
+    expect(menu[7]?.accelerator).toBe('Backspace');
+    expect(menu[7]?.registerAccelerator).toBe(false);
   });
 
   it('disabled Ask for status shows blockedWhy as sublabel', () => {
@@ -110,22 +111,22 @@ describe('agentMenu', () => {
     (menu[0]?.click as () => void)?.(); // Open
     expect(run).toHaveBeenLastCalledWith('agent.open', { id: 'test-agent' });
 
-    (menu[2]?.click as () => void)?.(); // Show in terminal
+    (menu[3]?.click as () => void)?.(); // Show in terminal
     expect(run).toHaveBeenLastCalledWith('agent.showInTerminal', { id: 'test-agent' });
 
-    ((menu[4]?.submenu as MenuItemConstructorOptions[])[0]?.click as () => void)?.(); // Mute
+    ((menu[5]?.submenu as MenuItemConstructorOptions[])[0]?.click as () => void)?.(); // Mute
     expect(run).toHaveBeenLastCalledWith('agent.toggleMute', { id: 'test-agent' });
 
-    (menu[5]?.click as () => void)?.(); // Archive, at once
+    (menu[6]?.click as () => void)?.(); // Archive, at once
     expect(run).toHaveBeenLastCalledWith('agent.archive', { id: 'test-agent' });
 
-    (menu[6]?.click as () => void)?.(); // Remove, with the confirm ⌫ shows
+    (menu[7]?.click as () => void)?.(); // Remove, with the confirm ⌫ shows
     expect(run).toHaveBeenLastCalledWith('agent.remove', { id: 'test-agent', confirm: true });
   });
 
   it('Mute this session is a checkbox in Notifications, ticked while the agent is muted', () => {
     for (const muted of [false, true]) {
-      const mute = (agentMenu(session({ muted }), machine, [], undefined, undefined, Date.now(), 5, vi.fn(), vi.fn())[4]!.submenu as MenuItemConstructorOptions[])[0];
+      const mute = (agentMenu(session({ muted }), machine, [], undefined, undefined, Date.now(), 5, vi.fn(), vi.fn())[5]!.submenu as MenuItemConstructorOptions[])[0];
       expect(mute).toMatchObject({ type: 'checkbox', checked: muted, label: 'Mute this session' });
     }
   });
@@ -135,6 +136,14 @@ describe('agentMenu', () => {
     const menu = agentMenu(session(), machine, [], undefined, undefined, Date.now(), 5, run, toWindow);
     (menu[1]?.click as () => void)();
     expect(toWindow).toHaveBeenCalledWith({ id: 'agent.askStatus', args: { id: 'test-agent' } });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('Summarize thread runs in the window, which opens the thread with its summary panel', () => {
+    const run = vi.fn(), toWindow = vi.fn();
+    const menu = agentMenu(session(), machine, [], undefined, undefined, Date.now(), 5, run, toWindow);
+    (menu[2]?.click as () => void)();
+    expect(toWindow).toHaveBeenCalledWith({ id: 'agent.summarize', args: { id: 'test-agent' } });
     expect(run).not.toHaveBeenCalled();
   });
 

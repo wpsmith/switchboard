@@ -116,6 +116,12 @@ export function registerBuiltins(reg: CommandRegistry, api: CoreApi, deps: Built
     }
   });
 
+  // Main spec, "Summarize": in the window, which shows the panel and asks main (window.inbox.summarize) for the summary.
+  cmd({
+    id: 'agent.summarize', title: 'Agent: Summarize Thread', category: 'Agent', when: 'agentOpen',
+    args: [ID, { name: 'refresh', type: 'boolean', description: 'A new summary, even when there is one already' }]
+  });
+
   // Spec 5.7: a broadcast, so it always confirms in the window first, and has no default key.
   cmd({ id: 'agents.askStatusAll', title: 'Agents: Ask All Running for Status', category: 'Agents' });
 

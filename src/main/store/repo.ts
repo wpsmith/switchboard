@@ -245,6 +245,11 @@ export class Repo {
     );
   }
 
+  /** How many user and agent messages a session has. */
+  messageCount(sessionId: string): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM items WHERE session_id = ? AND kind IN ('user', 'agent')").get(sessionId) as { n: number }).n;
+  }
+
   setMark(itemId: string, mark: ThreadItem['mark'] | null): void {
     this.db.prepare('UPDATE items SET mark = ? WHERE id = ?').run(mark ?? null, itemId);
   }

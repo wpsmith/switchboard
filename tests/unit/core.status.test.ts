@@ -65,7 +65,7 @@ afterEach(async () => {
 });
 
 /** One local agent, claymore-b8, busy in tmux pane %0; nothing is started until `start()`. */
-function local(o: { screenMs?: number; menu?: CoreDeps['menu'] } = {}) {
+function local(o: { screenMs?: number; menu?: CoreDeps['menu']; generate?: CoreDeps['classifier']['generate'] } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-core-status-'));
   const projectsDir = path.join(tmp, 'projects');
   const transcript = path.join(projectsDir, '-private-tmp-pa-fx', `${SID}.jsonl`);
@@ -112,7 +112,7 @@ function local(o: { screenMs?: number; menu?: CoreDeps['menu'] } = {}) {
     runners: new Map([['local', runner]]),
     sender: new Sender({ runnerFor: () => runner, machineState: () => 'connected', outcomeMs: [0, 20] }),
     detector: new AskDetector({ classify: null, minModelChars: 40, idGen: () => `ask-${randomUUID()}` }),
-    classifier: { status: () => 'rules-only' },
+    classifier: { status: () => 'rules-only', ...(o.generate && { generate: o.generate }) },
     pollMs: 25,
     ...(o.screenMs && { screenMs: o.screenMs }),
     ...(o.menu && { menu: o.menu }),
@@ -753,12 +753,32 @@ describe('Core: the agent menu (spec 5.5)', () => {
     expect(popups).toHaveLength(1);
     expect(popups[0]!.window).toBe(win);
     const labels = popups[0]!.template.map((i) => i.label);
-    expect(labels).toEqual(['Open', 'Ask for status', 'Show in terminal', undefined, 'Notifications', 'Archive', 'Remove from Switchboard']);
+    expect(labels).toEqual(['Open', 'Ask for status', 'Summarize thread', 'Show in terminal', undefined, 'Notifications', 'Archive', 'Remove from Switchboard']);
     (popups[0]!.template[1]!.click as () => void)();
-    expect(run).toEqual([{ id: 'agent.askStatus', args: { id: SID } }]);
+    (popups[0]!.template[2]!.click as () => void)();
+    expect(run).toEqual([{ id: 'agent.askStatus', args: { id: SID } }, { id: 'agent.summarize', args: { id: SID } }]);
 
     await w.core.api.showAgentMenu('no-such-agent');
     expect(popups).toHaveLength(1);
+  });
+});
+
+describe('Core: Summarize (main spec 6.13)', () => {
+  // MOCK: the model's generate (the model boundary); the thread is the real transcript, read into the real store.
+  test("summarize sends the store's messages to the provider in force with summary.model, and keeps the result", async () => {
+    const generate = vi.fn(async () => '**Doing**\n- the export');
+    const w = local({ generate });
+    await w.start();
+    w.say('The export builds the CSV in three passes.');
+    await until(() => w.item('The export builds the CSV in three passes.'));
+    expect(await w.core.api.summarize(SID)).toEqual({ ok: false, reason: 'No model is set up: Settings > Model settings' });
+    expect(generate).not.toHaveBeenCalled();
+    await w.core.api.updateSettings({ classifier: { provider: 'bedrock' }, summary: { model: 'sum-model' } });
+    const r = await w.core.api.summarize(SID);
+    expect(r).toMatchObject({ ok: true, text: '**Doing**\n- the export', count: w.thread().filter((i) => i.kind === 'user' || i.kind === 'agent').length, omitted: 0 });
+    expect(generate).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('Agent: The export builds the CSV in three passes.'), expect.objectContaining({ model: 'sum-model' }));
+    expect(await w.core.api.summarize(SID)).toEqual(r);
+    expect(generate).toHaveBeenCalledTimes(1);
   });
 });
 

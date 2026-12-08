@@ -9,7 +9,7 @@ import { SEND_OFF } from '../../../src/main/commands/registry';
 
 // MOCK: a CoreApi stub holding a Snapshot; the builtins only call through CoreApi, so no real Core is needed.
 const IDS = [
-  'agent.newSession', 'agent.open', 'agent.archive', 'agent.remove', 'agent.restore', 'agent.undoRemove', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send', 'agent.askStatus',
+  'agent.newSession', 'agent.open', 'agent.archive', 'agent.remove', 'agent.restore', 'agent.undoRemove', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send', 'agent.askStatus', 'agent.summarize',
   'asks.listWaiting', 'asks.answerOption', 'asks.markHandled', 'asks.reopen', 'asks.next', 'asks.previous',
   'agents.openFolder', 'agents.askStatusAll',
   'app.focus', 'app.showCommands', 'app.quickOpen', 'app.checkForUpdates', 'app.installUpdate', 'app.toggleSounds',

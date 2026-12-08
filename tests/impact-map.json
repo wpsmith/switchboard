@@ -32,6 +32,10 @@
     { "files": ["src/shared/outcome.ts"], "e2e": ["tests/e2e/home-permission-outcome.spec.ts"] },
     { "files": ["src/shared/status.ts"], "unit": ["tests/unit/shared/status.test.ts"] },
     {
+      "files": ["src/main/summary.ts", "src/shared/summary.ts", "src/renderer/views/summary.ts", "src/renderer/views/thread.ts", "src/renderer/commands.ts", "src/renderer/styles.css", "src/main/commands/builtins.ts", "src/main/asks/classifier.ts", "src/main/menu.ts"],
+      "e2e": ["tests/e2e/summary.spec.ts"]
+    },
+    {
       "files": ["src/shared/status.ts", "src/renderer/views/status.ts", "src/renderer/views/thread.ts", "src/renderer/home/tip.ts", "src/renderer/commands.ts", "src/renderer/views/all-settings.ts", "src/renderer/styles.css", "src/main/commands/builtins.ts", "src/main/status/**", "tests/e2e/ask-status.spec.ts-snapshots/**"],
       "e2e": ["tests/e2e/ask-status.spec.ts"], "accept": ["tests/acceptance/ask-status.accept.spec.ts"]
     },

@@ -343,6 +343,19 @@ There's no Apple Developer ID, so Electron's built-in updater (Squirrel.Mac need
 
   If the copy fails, it puts the previous bundle back.
 
+### 6.13 Summarize (the user, 2026-12-08)
+
+The thread header has a **Summarize** button beside Ask for status, the bell and the trash. It is also in the palette (`agent.summarize`, "Agent: Summarize Thread") and the sidebar's agent menu ("Summarize thread"). All of them open the agent's thread with its summary panel.
+
+- **Model:** the one ask detection uses (`classifier.provider`, auto-picked when unset, with its model, region, profile, saved key and keepAlive), through the same clients (`asks/classifier.ts`'s `generate`). `summary.model`, when set, is asked in its place. Empty means the classifier's own model, or Haiku 5.5 on Bedrock (Haiku 4.5 when the account doesn't have 5.5).
+- **Input:** the user and agent messages and the tool-name lines (never tool output), oldest first. They are kept from the newest end until a per-provider budget runs out: about 10k characters for Ollama, 40k for a gateway and 120k for Bedrock. One message is cut at 2,000 characters. The prompt says how many older messages were left out.
+- **Output:** short plain-English markdown under **Doing**, **Done**, **Blocked or waiting on you** and **Next steps**. It shows in a dismissable panel above the pins, rendered through `markdown.ts`, with "Summarized HH:MM, N messages", "M older messages left out" when any were, "K new messages since" once more arrive, and **Copy** and **Refresh** buttons.
+- **Running:** the call runs in main (`summarize` IPC). While it runs, the button shows a spinner and a second click waits for the same run. The time limit is 120 s for Ollama, since a cold model has to load first, and 60 s for the others.
+- **Can't summarize:** with no provider, Ollama not installed or not running, no model chosen, or a gateway without a URL and model, the button stays dimmed and its tooltip says why. A click shows the reason in the panel with a **Model settings** button. A failed call shows one line in the panel: "Ollama isn't running", "The model took longer than 60 s…", "The model X isn't available…", or the error's first line.
+- **Cache:** main keeps the last summary per session in memory, never on disk. Clicking again shows it with its "new since" count, and Refresh makes a new one.
+- **Privacy:** the transcript goes to the configured provider and nowhere else. Nothing of the transcript or the summary is logged.
+- **Tests:** `tests/unit/summary.test.ts` covers the prompt, the trimming, provider selection and the cache, with a stub model. `tests/e2e/summary.spec.ts` runs FakeCore with a fake model. `tests/integration/summary-ollama.int.test.ts` runs a real Ollama in a container (qwen3:0.6b).
+
 ## 7. Testing
 
 - **Unit tests:**

@@ -33,7 +33,7 @@ const KEEP_ALIVE = '30m'; // not -1 (loaded for good): 24 GB held all day ran th
 const DURATION = /^\d+(?:\.\d+)?(?:ms|s|m|h)?$/;
 const keepAlive = (c: Settings['classifier']): string => (DURATION.test(c.keepAlive?.trim() ?? '') ? c.keepAlive!.trim() : KEEP_ALIVE);
 
-class Timeout extends Error {}
+export class Timeout extends Error {}
 
 /**
  * Ollama (checked live, 0.40.17) ignores `output_config.format`, so a local model is asked for JSON here, and
@@ -68,6 +68,11 @@ interface ClassifierResult {
   warm(): void;
   /** After an AWS sign-in (aws spec 3.4): a new client, and no failure or expiry held against the setup. */
   reset(): void;
+  /**
+   * Free text from the model in force (a thread's summary), or `model` in place of its own. Unlike classify it throws:
+   * the error (a Timeout, the SDK's) is what the caller tells the user. Nothing is held against ask detection's setup.
+   */
+  generate(system: string, prompt: string, o: { maxTokens: number; timeoutMs: number; model?: string }): Promise<string>;
 }
 
 const RETRY_MS = 86_400_000; // after a fallback, Haiku 5.5 is tried again once a day
@@ -240,9 +245,34 @@ export function createClassifier(
     return r?.text ? parseTitle(r.text, input, jsonObjects) : null;
   };
 
+  const generate: ClassifierResult['generate'] = async (system, prompt, o) => {
+    const c = current();
+    const own = o.model || ownModel(c), local = c.provider === 'ollama';
+    const ask = (model: string) =>
+      withTimeout((signal) => clientFor(c).messages.create({
+        model, max_tokens: o.maxTokens, system, messages: [{ role: 'user', content: prompt }],
+        ...(local && { thinking: { type: 'disabled' }, keep_alive: keepAlive(c) })
+      }, { signal }), o.timeoutMs);
+    let response: any;
+    if (own) response = await ask(own);
+    else {
+      try {
+        response = await ask(BEDROCK_MODELS[0]);
+      } catch (e) {
+        if (!modelUnavailable(e)) throw e;
+        response = await ask(BEDROCK_MODELS[1]);
+      }
+    }
+    if (response.stop_reason === 'refusal') throw new Error('The model declined to summarize this thread.');
+    const text = response.content.filter((b: any) => b.type === 'text').map((b: any) => b.text).join('').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    if (!text) throw new Error('The model sent back no text.');
+    return text;
+  };
+
   return {
     classify,
     title,
+    generate,
     status: () => {
       const c = current();
       return usable(c) && failedFor !== keyOf(c) && !warming(keyOf(c)) ? 'model' : 'rules-only';
@@ -319,7 +349,7 @@ async function withTimeout<T>(call: (signal: AbortSignal) => Promise<T>, ms = CL
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       ac.abort();
-      reject(new Timeout(`classifier request timed out after ${ms} ms`));
+      reject(new Timeout(`The model took longer than ${Math.round(ms / 1000)} s`));
     }, ms);
   });
   try {

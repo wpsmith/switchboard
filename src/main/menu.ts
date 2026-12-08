@@ -36,8 +36,8 @@ export function appMenu(appName: string, run: (command: string) => void): MenuIt
 }
 
 /**
- * The agent menu (ask-for-status spec 5.5): Open, Ask for status, Show in terminal, Mute, Remove. Items run commands
- * through the registry (`run`); Ask for status runs in the window (`toWindow`), so the icon's handler shows its card,
+ * The agent menu (ask-for-status spec 5.5): Open, Ask for status, Summarize thread, Show in terminal, Mute, Remove. Items run commands
+ * through the registry (`run`); Ask for status and Summarize run in the window (`toWindow`), so the icon's handler shows its card,
  * dialog or toast. A disabled item's reason, or what clicking shows, is its sublabel (macOS 14.4+) and toolTip (before).
  */
 export function agentMenu(
@@ -65,6 +65,7 @@ export function agentMenu(
   return [
     { label: 'Open', click: () => run('agent.open', { id: s.id }) },
     askItem,
+    { label: 'Summarize thread', click: () => toWindow({ id: 'agent.summarize', args: { id: s.id } }) },
     { label: 'Show in terminal', enabled: termEnabled, click: () => run('agent.showInTerminal', { id: s.id }) },
     { type: 'separator' },
     { label: 'Notifications', submenu: notifyMenu(s, snoozes, new Date(now), run) },

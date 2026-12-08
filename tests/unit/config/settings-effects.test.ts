@@ -51,6 +51,7 @@ const EFFECT_TESTS: Record<string, string[]> = {
     'tests/unit/asks/classifier.test.ts :: classifier.keepAlive goes with each call (30m unset); a value Ollama would refuse, or -1, is 30m',
     'tests/integration/classifier-ollama.int.test.ts :: warm() loads a cold model with keep_alive'
   ],
+  'summary.model': ['tests/unit/summary.test.ts :: asks summary.model when set', "tests/unit/summary.test.ts :: asks the gateway's model, or summary.model in its place"],
   'claude.insights.model': ['tests/unit/claude-settings/model.test.ts :: takes the setting, then the local ask-detection model, then qwen3, else none'],
   hosts: [
     'tests/unit/core.machines.test.ts :: turning hosts on and off applies without a restart',

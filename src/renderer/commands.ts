@@ -15,6 +15,7 @@ import { openSearchView } from './search/view';
 import { openSearchOverlay } from './search/overlay';
 import { closeFind, findState, step } from './search/find';
 import { askStatus, onAskStatusError, onAskStatusResult, openAskAll } from './views/status';
+import { summarize } from './views/summary';
 import { agentsNamed, type AskStatusResult } from '../shared/status';
 
 /** The agent on screen, if any. */
@@ -50,7 +51,7 @@ export function context(): Record<string, boolean> {
 }
 
 /** The commands whose `id` arg is the open agent by default. */
-const ON_AGENT = new Set(['agent.archive', 'agent.remove', 'agent.restore', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send', 'agent.askStatus']);
+const ON_AGENT = new Set(['agent.archive', 'agent.remove', 'agent.restore', 'agent.toggleMute', 'agent.showInTerminal', 'agent.send', 'agent.askStatus', 'agent.summarize']);
 
 /**
  * Runs a command as the window's UI; ON_AGENT commands act on the open agent unless `args` name one.
@@ -113,6 +114,9 @@ export function runRendererCommand(id: string, args: Record<string, unknown>): v
       else if (str(args.agent)) void execute(id, args); // none or several match: main says which, and execute shows it
       return;
     }
+    case 'agent.summarize': // the palette's and the agent menu's: opens the thread with its summary panel
+      if (agent && snapshot().sessions.some((x) => x.id === agent)) void summarize(agent, args.refresh === true);
+      return;
     case 'agents.askStatusAll':
       return openAskAll();
     case 'agent.remove': {

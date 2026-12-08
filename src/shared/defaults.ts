@@ -32,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   // OpenAI-compatible gateway, then Bedrock, else off (asks/auto-provider.ts). Unset, any choice is written to the file.
   classifier: {},
   claude: { insights: {} },
+  summary: {},
   hosts: {},
   launchAtLogin: true,
   cli: { aliases: {}, allowSend: false },

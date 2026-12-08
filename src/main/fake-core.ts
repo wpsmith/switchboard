@@ -20,6 +20,7 @@ import { TranscriptSearch } from './search/transcripts';
 import { INSTALLED } from './cli/install';
 import { DEFAULT_SETTINGS, setupUpdates } from '../shared/defaults';
 import { ImageStore } from './transcript/images';
+import { Summaries } from './summary';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, wokeUp, type AskStatusResult } from '../shared/status';
@@ -93,6 +94,7 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * Tests push Snapshot changes in with `patch`.
  * The terminal command (Task 8): app.installCommand notes the install with Undo, app.uninstallCommand clears the note;
  * a cli.shortName found in the optional `cliConflicts` (name -> what it is) notes the conflict, as Core's shell check does.
+ * Summarize: the real Summaries over `threads`, with a fake model that answers after 300 ms with how many messages it read.
  * Thread images: image reads each one from its session's transcript with the real ImageStore; imageAction does nothing.
  * Search (search spec 5.9) is the real Search and MessageSearch over an in-memory Repo, seeded with the Snapshot's
  * sessions and the `threads` items; removed sessions and offline machines come from the live Snapshot.
@@ -215,8 +217,21 @@ export class FakeCore {
       const s = this.snap.sessions.find((x) => x.id === item?.sessionId);
       return ref && s ? { ref, src: { machine: s.machine, transcriptPath: s.transcriptPath } } : null;
     };
+    // MOCK: the real Summaries (prompt, trimming, cache) over the fixture's threads, with a fake model: it never calls one.
+    const summaries = new Summaries({
+      thread: (id) => ({ items: threads[id] ?? [], total: (threads[id] ?? []).filter((i) => i.kind === 'user' || i.kind === 'agent').length }),
+      cfg: () => this.snap.settings.classifier,
+      model: () => this.snap.settings.summary?.model,
+      generate: async (_system, prompt) => {
+        await new Promise((r) => setTimeout(r, 300)); // long enough to see Summarizing…
+        const n = (prompt.match(/^(User|Agent): /gm) ?? []).length;
+        return `**Doing**\n- FakeCore read ${n} messages\n\n**Done**\n- Nothing\n\n**Blocked or waiting on you**\n- Nothing\n\n**Next steps**\n- Nothing`;
+      },
+      now
+    });
     const impl: CoreApi = {
       getSnapshot: async () => this.snap,
+      summarize: (id, refresh) => summaries.summarize(id, refresh === true),
       image: async (itemId, index) => {
         const at = imageAt(itemId, index);
         return at ? images.preview(at.ref, at.src) : { ok: false, why: 'This image is no longer here' };

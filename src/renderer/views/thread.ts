@@ -11,6 +11,7 @@ import { renderPins, todoBtn } from './pins';
 import { paint, reviewCard, reviewFrame, reviewTabs } from './review';
 import { savedAnswers } from './saved';
 import { headTrash, removed } from './trash';
+import { summaryBtn, summaryPanel } from './summary';
 import { execute } from '../commands';
 import { GEAR } from './claude-settings';
 import { askIcon, pinnedCard, UPD } from './status';
@@ -150,6 +151,8 @@ function paintThread(root: HTMLElement, prepended = false): void {
     else if (atEnd) box.scrollTop = box.scrollHeight;
   }
   paintFind(root, box);
+  const sum = root.querySelector<HTMLElement>('.sumpin'), s = snapshot().sessions.find((x) => x.id === thread.id);
+  if (sum && s) draw(sum, summaryPanel(s, thread.items)); // after the thread, for its "new since"
   if (!flash) return;
   if (flash.sessionId !== thread.id) return void (flash = null); // a target in a session no longer shown
   const at = pageTarget(flash, thread.items, thread.more);
@@ -224,7 +227,7 @@ registerView('session', (root, v) => {
   }
   // A removed session (opened from search) says so, with Restore in place of Remove (search spec 5.6)
   const gone = `<span class="srch"><span class="tag rm">Removed</span> <button class="restore" data-restore="${esc(s.id)}">Restore</button></span>`;
-  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="nrow"><span class="name">${esc(s.name)}</span>${onMachine(s)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${askIcon(s, 'head')}${bell(s)}${removed(s) ? gone : headTrash(s)}${gear(s)}`;
+  const head = `<span class="dot ${s.status === 'busy' ? 'busy' : 'idle'}"></span><div class="ttl"><span class="nrow"><span class="name">${esc(s.name)}</span>${onMachine(s)}</span><span class="path mono">${esc(home(s.cwd))}</span></div>${via(s)}${askIcon(s, 'head')}${summaryBtn(s)}${bell(s)}${removed(s) ? gone : headTrash(s)}${gear(s)}`;
   if (v.tab !== 'thread') {
     // A review tab (prototype marker 18); a review that's gone or moved off this session goes where it is now.
     const r = snap.reviews.find((x) => x.id === v.tab);
@@ -234,7 +237,7 @@ registerView('session', (root, v) => {
   }
   if (!findState()) clearFind(false); // moved here other than by openHit: the find state was another session's
   if (!root.querySelector('.msgs')) {
-    root.innerHTML = `<div class="head"></div><div class="tabs"></div><div class="pins"><div class="stpin"></div><div class="apins"></div></div><div class="find srch"></div><div class="msgs" id="msgs"></div><div class="compose"></div>`;
+    root.innerHTML = `<div class="head"></div><div class="tabs"></div><div class="sumpin"></div><div class="pins"><div class="stpin"></div><div class="apins"></div></div><div class="find srch"></div><div class="msgs" id="msgs"></div><div class="compose"></div>`;
     bar = null;
     const same = thread.id === s.id;
     thread = { id: s.id, snap: null, items: same ? thread.items : [], html: '', more: same && thread.more, loading: false };

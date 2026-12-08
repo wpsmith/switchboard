@@ -108,6 +108,7 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('classifier.gatewayModel', 'string', 'Model settings', 'The model the OpenAI-compatible gateway is asked for.'),
   spec('classifier.model', 'string', 'Model settings', 'The Ollama model, as Ollama names it.'),
   spec('classifier.keepAlive', 'string', 'Model settings', 'How long Ollama keeps the local model loaded after a call: 30m, 2h, or seconds. Unset, or a value Ollama would refuse, is 30m. Never for good: a large model held all day can run a Mac out of memory.'),
+  spec('summary.model', 'string', 'Model settings', "The model Summarize asks, on the provider above. Empty: the ask-detection model (classifier.model or classifier.gatewayModel; Haiku on Bedrock)."),
   spec('claude.insights.model', 'string', 'Claude settings', "The local Ollama model that groups permission insights. Empty: the ask-detection model if it's local, else qwen3."),
   spec('hosts', 'map', 'Machines', 'Remote machines from ~/.ssh/config: host -> whether it is on.', undefined, { additionalProperties: { type: 'boolean' } }),
   spec('launchAtLogin', 'boolean', 'General', 'Open Switchboard when you log in.'),
