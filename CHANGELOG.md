@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.99.0] - 2026-12-08
+
+### Fixed
+
+- **asks:** A permission prompt still on screen while output above it changes raises one ask, not one per screen read
+
 ## [0.98.0] - 2026-12-08
 
 ### Fixed
