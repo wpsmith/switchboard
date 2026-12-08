@@ -169,6 +169,13 @@ describe('AskDetector: screens', () => {
     expect(await d.handle(ev('permission', screen('permission')))).toEqual([]);
   });
 
+  // 2026-12-08: a subagent's prompt stayed up while output above it changed each poll; every read raised a new ask.
+  it('does not add a second ask when only the output above the prompt changed', async () => {
+    const d = detector();
+    expect(await d.handle(ev('permission', screen('permission')))).toHaveLength(1);
+    expect(await d.handle(ev('permission', screen('permission').replace('Waiting…', 'Waiting… 12s')))).toEqual([]);
+  });
+
   it('raises again once the prompt left the screen and came back', async () => {
     const d = detector();
     await d.handle(ev('permission', screen('permission')));

@@ -161,17 +161,18 @@ export class AskDetector {
       this.screens.delete(ev.sessionId);
       return [];
     }
-    const key = `${kind}\n${ev.text}`;
+    // Keyed on the prompt, not the whole screen: output above it (a subagent's timer, a spinner) changes every read.
+    const p = promptText(ev.text), options = promptOptions(ev.text);
+    const key = JSON.stringify([kind, p, options]);
     if (this.screens.get(ev.sessionId) === key) return [];
     this.screens.set(ev.sessionId, key);
-    const p = promptText(ev.text);
     return [
       this.make(ev.sessionId, ev.machine, {
         kind,
         itemId: null,
         question: kind === 'trust' ? SCREEN_QUESTION.trust : p.question || SCREEN_QUESTION.permission,
         context: p.context,
-        options: promptOptions(ev.text),
+        options,
         blocked: true,
         since: ev.at
       })
