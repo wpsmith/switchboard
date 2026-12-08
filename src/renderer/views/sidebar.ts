@@ -1,6 +1,6 @@
 // The sidebar (prototype markers 3, 4, 5, 7), ported from the prototype's renderSide.
 import type { Ask, Cloud, ConfigProblem, Machine, MachineId, Session, Snapshot } from '../../shared/types';
-import { ago, agoShort, clock, esc, minsSince } from '../format';
+import { ago, agoShort, clock, esc, minsSince, plural } from '../format';
 import { stripMarkdown } from '../markdown';
 import { currentView, navigate, online, refresh, snapshot, STATE_WORD } from '../router';
 import { flashAsk } from './pins';
@@ -40,6 +40,12 @@ function unreadCount(s: Session, viewing: boolean): number {
   }
   return u?.n ?? 0;
 }
+
+/** A count pill whose hover and screen-reader text say what it counts, e.g. "86 unread messages". */
+const pill = (cls: string, n: number, what: string): string => {
+  const t = plural(n, what);
+  return `<span class="${cls}" title="${t}" aria-label="${t}">${n}</span>`;
+};
 
 // What "I've signed in" or "Try again" last found, shown until the machine connects (spec 6.8).
 const checked = new Map<MachineId, string>();
@@ -84,7 +90,7 @@ const START_SHUT = new Set(['trash']);
  */
 function section(key: string, head: string, body: string, n: number | null = (body.match(/class="item\b/g) ?? []).length): string {
   const open = shut.has(key) === START_SHUT.has(key);
-  const cnt = !open && n !== null ? `<span class="cnt" aria-label="${n} item${n === 1 ? '' : 's'}">${n}</span>` : '';
+  const cnt = !open && n !== null ? pill('cnt', n, 'item') : '';
   return `<button class="grp" data-sec="${esc(key)}" aria-expanded="${open}">${head.replace('</span>', `</span>${cnt}`)}</button>${open ? body : ''}`;
 }
 
@@ -232,7 +238,7 @@ export function renderSidebar(root: HTMLElement): void {
         const oldest = asks.find((a) => a.sessionId === s.id);
         const n = unreadCount(s, sel && v.tab === 'thread');
         // While pending, the teal mark takes the time's place; hovered or focused, the icon does (spec 5.5)
-        const end = oldest ? askEnd(oldest) : n ? `<span class="unread">${n}</span>` : askedMark(s) || `<span class="when">${agoShort(minsSince(s.lastActivity))}</span>`;
+        const end = oldest ? askEnd(oldest) : n ? pill('unread', n, 'unread message') : askedMark(s) || `<span class="when">${agoShort(minsSince(s.lastActivity))}</span>`;
         const rowBtn = `<button class="item compact ${sel ? 'sel' : ''}" data-go="${esc(s.id)}">
         <span class="top"><span class="dot ${dotClass(s)}"></span>${where(s, M.label)}<span class="name ${n || oldest ? '' : 'dim'}">${esc(s.name)}</span><span class="end">${end}</span></span>
       </button>`;
@@ -245,7 +251,7 @@ export function renderSidebar(root: HTMLElement): void {
   if (orphans.length) {
     h += section('orphans', `<span>Reviews with no session</span>`, orphans
       .map((r) => `<button class="item compact ${v?.kind === 'review' && v.id === r.id ? 'sel' : ''}" data-orv="${esc(r.id)}">
-      <span class="top"><span class="name dim">${esc(r.title)}</span><span class="end">${r.pendingNotes ? `<span class="unread rvn">${r.pendingNotes}</span>` : ''}</span></span></button>`)
+      <span class="top"><span class="name dim">${esc(r.title)}</span><span class="end">${r.pendingNotes ? pill('unread rvn', r.pendingNotes, 'unsent note') : ''}</span></span></button>`)
       .join(''));
   }
   const nSaved = savedAnswers().length;

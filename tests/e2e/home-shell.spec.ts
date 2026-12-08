@@ -1,6 +1,8 @@
 // The home pane's shell (home feed plan Task 5): launch, the switcher, ⌘1 to ⌘3, the title, commands,
 // unread counts from seenAt, and the pane after the last agent is removed.
+import fs from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
+import type { Session, ThreadItem } from '../../src/shared/types';
 import { fakeCalls, launchFake, openAgent, openSettings, patchSnapshot, type FakeApp } from './app';
 import { homeFixture } from './home-fixture';
 
@@ -134,9 +136,19 @@ test('commands: runRendererCommand runs each home command exactly once', async (
 });
 
 test('unread counts come from seenAt, so they survive a reload', async () => {
-  f = await launchFake(homeFixture());
+  const fixture = homeFixture();
+  f = await launchFake(fixture);
   const w = f.window, row = w.locator('.side .swipe .item', { hasText: 'eval-12' });
   await expect(row.locator('.unread')).toHaveText('2');
+  await expect(row.locator('.unread')).toHaveAttribute('title', '2 unread messages');
+  await expect(row.locator('.unread')).toHaveAttribute('aria-label', '2 unread messages');
+  // Seen past the second of its three agent messages: the count and its text drop to one
+  const snap = JSON.parse(fs.readFileSync(fixture, 'utf8')) as { sessions: Session[]; threads: Record<string, ThreadItem[]> };
+  const seenAt = snap.threads['eval-12']!.filter((i) => i.kind === 'agent')[1]!.ts;
+  await patchSnapshot(f.app, { sessions: snap.sessions.map((s) => (s.id === 'eval-12' ? { ...s, seenAt } : s)) });
+  await expect(row.locator('.unread')).toHaveText('1');
+  await expect(row.locator('.unread')).toHaveAttribute('title', '1 unread message');
+  await expect(row.locator('.unread')).toHaveAttribute('aria-label', '1 unread message');
   await openAgent(w, 'eval-12');
   await expect(row.locator('.unread')).toHaveCount(0);
   await expect.poll(async () => (await fakeCalls(w)).some((c) => c.method === 'setViewing' && c.args[0] === 'eval-12')).toBe(true);
