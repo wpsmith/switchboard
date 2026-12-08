@@ -2,6 +2,17 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.97.0] - 2026-12-08
+
+### Added
+
+- **thread:** The header names a remote session's machine, with its cloud
+
+### Fixed
+
+- **cli:** A login shell too slow to answer is checked again later, with no note
+- **scripts:** Gate and main locks take over a slot whose files macOS's /tmp cleanup removed, instead of waiting forever
+
 ## [0.96.0] - 2026-12-07
 
 ### Fixed
