@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.104.0] - 2026-12-09
+
+### Added
+
+- **demo:** Npm run demo:web serves the real renderer in a browser on FakeCore with invented data, for recording tutorial and marketing videos
+
 ## [0.103.0] - 2026-12-08
 
 ### Fixed
