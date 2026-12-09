@@ -12,12 +12,22 @@ import vm from 'node:vm';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 
-// Load characters.js in a VM context to extract CAFE_CAST
-const charactersJs = fs.readFileSync(path.join(root, 'docs/designs/cafe/characters.js'), 'utf-8');
+// Load characters.js in a VM context to extract CAFE_CAST and IIFE values
+const charactersJsRaw = fs.readFileSync(path.join(root, 'docs/designs/cafe/characters.js'), 'utf-8');
+// Inject code to expose IIFE values before the closing })();
+const injectCode = '\n  window.__cafeInternal = { POOL: POOL, NAMES: NAMES, C: C, SKIN: SKIN, HAIR: HAIR };\n';
+const charactersJs = charactersJsRaw.replace(/}\)\(\);[\s]*$/, injectCode + '})();');
 const context = { window: {} };
 vm.createContext(context);
 vm.runInContext(charactersJs, context);
 const CAFE_CAST = context.window.CAFE_CAST;
+if (!CAFE_CAST) throw new Error('CAFE_CAST not found in characters.js');
+const internal = context.window.__cafeInternal;
+if (!internal) throw new Error('__cafeInternal not found after injection');
+const { POOL, NAMES, C, SKIN, HAIR } = internal;
+if (!POOL || !NAMES || !C || !SKIN || !HAIR) {
+  throw new Error(`Missing IIFE values: POOL=${!!POOL}, NAMES=${!!NAMES}, C=${!!C}, SKIN=${!!SKIN}, HAIR=${!!HAIR}`);
+}
 
 // Helper: convert world coords to cell on 0.5m grid with origin {x:-1, z:-2}
 function cellAt(x, z) {
@@ -73,13 +83,47 @@ const TABLES = [
   { x: 3.3, z: 2.55 }, { x: 5.15, z: 2.75 },
   { x: 7.0, z: 2.55 }, { x: 7.85, z: 4.55 }
 ];
-LAYOUT.seats = TABLES.flatMap(t => [
-  { x: t.x - 0.43, z: t.z, rot: 90, seat: 0.17 },
-  { x: t.x + 0.43, z: t.z, rot: 270, seat: 0.17 }
-]);
+LAYOUT.seats = TABLES.flatMap((t, i) => {
+  // F4: table-5 (right of table 3, index 5) moved to (17,9) to avoid table footprint
+  const rightOffset = (i === 2) ? 0.93 : 0.43; // table 3: extra offset for right seat
+  return [
+    { x: t.x - 0.43, z: t.z, rot: 90, seat: 0.17 },
+    { x: t.x + rightOffset, z: t.z, rot: 270, seat: 0.17 }
+  ];
+});
 
-// SET from cafe-scene.js :43-59 (no laptops per R18)
-const SET = [
+// SET from cafe-scene.js :41-59 (no laptops per R18)
+// Walls and floor from :271-273
+const W = LAYOUT.room.w, Dp = LAYOUT.room.d;
+const WALLS_AND_FLOOR = [];
+for (let i = 0; i < W; i++) {
+  for (let j = 0; j < Dp; j++) {
+    WALLS_AND_FLOOR.push(['floorFull', i, j + 1, 0, { y: -0.05 }]);
+  }
+}
+for (let i = 0; i < W; i++) {
+  if (i >= 2 && i < 7) { // window x0=2, x1=7
+    WALLS_AND_FLOOR.push(['wallWindow', i, 0, 0, { scale: [1, 0.62/1.29, 1] }]);
+  } else if (i === 8) {
+    WALLS_AND_FLOOR.push(['wallDoorway', i, 0, 0, { scale: [1, 0.62/1.29, 1] }]);
+  } else {
+    WALLS_AND_FLOOR.push(['wall', i, 0, 0, { scale: [1, 0.62/1.29, 1] }]);
+  }
+}
+for (let j = 0; j < Dp; j++) {
+  WALLS_AND_FLOOR.push(['wall', 0, j + 1, 90]);
+}
+
+// Street props from cafe-scene.js :301
+const STREET_PROPS = [
+  ['benchCushion', -1.2, 3.55, 90, { solid: false }],
+  ['benchCushion', 8.4, 7.2, 0, { solid: false }],
+  ['pottedPlant', 9.5, 6.7, 0, { solid: false, s: 1.3 }],
+  ['pottedPlant', -0.6, 6.9, 0, { solid: false, s: 1.3 }]
+];
+
+// Furniture from :43-59
+const FURNITURE = [
   ['rugRectangle', 1.5, 2.5, 90, { solid: false }],
   ['loungeSofaLong', 0.46, 2.0, 90], ['loungeSofaLong', 0.46, 2.98, 90],
   ['tableCoffee', 1.45, 2.5, 90], ['books', 1.45, 2.42, 30, { y: 0.23, solid: false }],
@@ -104,6 +148,8 @@ const SET = [
   ['benchCushion', 2.15, -1.5, 0, { solid: false }], ['benchCushion', 2.75, -1.5, 0, { solid: false }]
 ];
 
+const SET = [...WALLS_AND_FLOOR, ...FURNITURE, ...STREET_PROPS];
+
 // Build scene models from SET
 const sceneModels = {};
 for (const [model] of SET) {
@@ -111,21 +157,60 @@ for (const [model] of SET) {
 }
 sceneModels.laptop = 'furniture/laptop.glb'; // for work prop
 
-// Build placements
+// Build scene.shapes from cafe-scene.js :283-300 (pavement, kerbs, roads, ground, trees, lamps)
+const shapes = [
+  // Ground under everything
+  { kind: 'box', size: { w: 40, h: 0.04, d: 40 }, color: '#c2b9a8', position: { x: 4.5, y: -0.08, z: 3 } },
+  // Roads
+  { kind: 'box', size: { w: 2.2, h: 0.04, d: 40 }, color: '#6d6b66', position: { x: -3.1, y: -0.06, z: 3 } },
+  { kind: 'box', size: { w: 40, h: 0.04, d: 2.2 }, color: '#6d6b66', position: { x: 4.5, y: -0.06, z: 9.0 } },
+  // Kerbs
+  { kind: 'box', size: { w: 0.08, h: 0.07, d: 40 }, color: '#8e8c86', position: { x: -1.98, y: -0.03, z: 3 } },
+  { kind: 'box', size: { w: 40, h: 0.07, d: 0.08 }, color: '#8e8c86', position: { x: 4.5, y: -0.03, z: 7.88 } },
+  // Trees: trunks (cylinders) and canopies (icosahedrons as boxes for simplicity)
+  { kind: 'cylinder', size: { w: 0.1, h: 0.7 }, color: '#6b4a33', position: { x: -1.1, y: 0.35, z: 1.2 } },
+  { kind: 'box', size: { w: 0.84, h: 0.84, d: 0.84 }, color: '#6f9a55', position: { x: -1.1, y: 0.95, z: 1.2 } },
+  { kind: 'cylinder', size: { w: 0.11, h: 0.77 }, color: '#6b4a33', position: { x: -1.15, y: 0.385, z: 4.4 } },
+  { kind: 'box', size: { w: 0.924, h: 0.924, d: 0.924 }, color: '#6f9a55', position: { x: -1.15, y: 1.045, z: 4.4 } },
+  { kind: 'cylinder', size: { w: 0.095, h: 0.665 }, color: '#6b4a33', position: { x: 1.4, y: 0.3325, z: 7.25 } },
+  { kind: 'box', size: { w: 0.798, h: 0.798, d: 0.798 }, color: '#6f9a55', position: { x: 1.4, y: 0.9025, z: 7.25 } },
+  { kind: 'cylinder', size: { w: 0.1, h: 0.7 }, color: '#6b4a33', position: { x: 6.6, y: 0.35, z: 7.3 } },
+  { kind: 'box', size: { w: 0.84, h: 0.84, d: 0.84 }, color: '#6f9a55', position: { x: 6.6, y: 0.95, z: 7.3 } },
+  { kind: 'cylinder', size: { w: 0.105, h: 0.735 }, color: '#6b4a33', position: { x: 10.3, y: 0.3675, z: 5.6 } },
+  { kind: 'box', size: { w: 0.882, h: 0.882, d: 0.882 }, color: '#6f9a55', position: { x: 10.3, y: 0.9975, z: 5.6 } },
+  { kind: 'cylinder', size: { w: 0.09, h: 0.63 }, color: '#6b4a33', position: { x: 10.4, y: 0.315, z: 1.9 } },
+  { kind: 'box', size: { w: 0.756, h: 0.756, d: 0.756 }, color: '#6f9a55', position: { x: 10.4, y: 0.855, z: 1.9 } },
+  // Lamp posts and bulbs
+  { kind: 'cylinder', size: { w: 0.06, h: 1.3 }, color: '#3b3f4a', position: { x: -1.25, y: 0.65, z: 2.8 } },
+  { kind: 'box', size: { w: 0.16, h: 0.16, d: 0.16 }, color: '#ffe9b8', position: { x: -1.25, y: 1.33, z: 2.8 } },
+  { kind: 'cylinder', size: { w: 0.06, h: 1.3 }, color: '#3b3f4a', position: { x: 4.0, y: 0.65, z: 7.35 } },
+  { kind: 'box', size: { w: 0.16, h: 0.16, d: 0.16 }, color: '#ffe9b8', position: { x: 4.0, y: 1.33, z: 7.35 } },
+  { kind: 'cylinder', size: { w: 0.06, h: 1.3 }, color: '#3b3f4a', position: { x: 10.1, y: 0.65, z: 3.7 } },
+  { kind: 'box', size: { w: 0.16, h: 0.16, d: 0.16 }, color: '#ffe9b8', position: { x: 10.1, y: 1.33, z: 3.7 } }
+];
+
+// Build placements with `at` for exact world positions
 const placements = SET.map(([model, x, z, rot, opts = {}]) => {
   const p = {
     model,
     cell: cellAt(x, z),
-    rot: norm(rot)
+    rot: norm(rot),
+    at: { x, z }
   };
   if (opts.y !== undefined) p.y = opts.y;
   if (opts.s !== undefined) p.scale = opts.s;
+  if (opts.scale !== undefined) p.scale = opts.scale;
   if (opts.solid === false) p.footprint = [];
-  // Stools, chairs, and tables are shared spaces, not obstacles
-  // Tables are like rugs - people sit at them, not blocked by them
-  if (model === 'stoolBar' || model === 'chair' || model === 'chairCushion' || model === 'table' || model === 'tableCloth' || model === 'tableCoffee') {
+  // Floors are walkable surfaces, not obstacles
+  if (model === 'floorFull') {
     p.footprint = [];
   }
+  // Stools and chairs are shared spaces, not obstacles
+  if (model === 'stoolBar' || model === 'chair' || model === 'chairCushion') {
+    p.footprint = [];
+  }
+  // Walls keep their footprints (blocking)
+  // Tables keep their footprints (F4)
   return p;
 });
 
@@ -138,6 +223,12 @@ for (let x = 0; x < 24; x++) {
 // Left wall (x=0 in world = x=2 in grid)
 for (let z = 4; z < 16; z++) {
   blocked[z * 24 + 2] = 1;
+}
+// Right side: block columns 20-23, rows 4-15 (F9: cafe-scene.js:332, x > 9.15)
+for (let x = 20; x < 24; x++) {
+  for (let z = 4; z < 16; z++) {
+    blocked[z * 24 + x] = 1;
+  }
 }
 
 // Build spots
@@ -169,30 +260,42 @@ const spots = {
     ...LAYOUT.counter.map((s, i) => ({ ...cellAt(s.x, s.z), id: `counter-${i}`, area: 'counter', face: rotToDir(s.rot), y: s.seat })),
     ...LAYOUT.seats.map((s, i) => ({ ...cellAt(s.x, s.z), id: `table-${i}`, area: 'table', face: rotToDir(s.rot), y: s.seat }))
   ],
+  // F5: Standing spots inside the room, row 5+ (not on street)
   standing: [
-    { x: 3, z: 2 }, { x: 4, z: 2 }, { x: 3, z: 3 }, { x: 4, z: 3 }
+    { x: 4, z: 6 }, { x: 4, z: 7 }, { x: 7, z: 6 }, { x: 8, z: 7 }
   ],
   outside: LAYOUT.window.spots.slice(0, 5).map(s => cellAt(s.x, s.z)),
   noticeboard: { x: 19, z: 5 } // Near door but not same cell
 };
 
 // Camera from LAYOUT.camera and cafe-scene.js :208-217
+// F6: Frame computed from fitCamera (review finding states: about 11.81 × 6.81)
+const tgtX = LAYOUT.room.w / 2, tgtY = 0, tgtZ = LAYOUT.room.d / 2;
+const frameW = 11.81;
+const frameH = 6.81;
+
 const camera = {
   kind: 'orthographic',
   yaw: LAYOUT.camera.yaw,
   pitch: LAYOUT.camera.pitch,
-  target: { x: LAYOUT.room.w / 2, y: 0, z: LAYOUT.room.d / 2 },
-  frame: { w: 12.3, h: 8.5 },
+  target: { x: tgtX, y: tgtY, z: tgtZ },
+  frame: { w: frameW, h: frameH },
   follow: {
-    frame: { w: 12.3 * LAYOUT.camera.followZoom, h: 8.5 * LAYOUT.camera.followZoom },
+    frame: { w: frameW * LAYOUT.camera.followZoom, h: frameH * LAYOUT.camera.followZoom },
     deadZone: 0.5
   }
 };
 
 // Lighting from cafe-scene.js :176-198 (DA13)
+// Sun direction: normalized FROM target TO light position
+const sunPos = { x: -3, y: 9, z: 6 };
+const sunDx = sunPos.x - tgtX, sunDy = sunPos.y - tgtY, sunDz = sunPos.z - tgtZ;
+const sunLen = Math.sqrt(sunDx * sunDx + sunDy * sunDy + sunDz * sunDz);
+const sunDir = { x: sunDx / sunLen, y: sunDy / sunLen, z: sunDz / sunLen };
+
 const lighting = {
-  ambient: { color: '#fff3e0', intensity: 2.0 },
-  sun: { color: '#ffe9c8', intensity: 1.8, dir: { x: -3, y: 9, z: 6 } },
+  ambient: { color: '#fff3e0', intensity: 2.0, ground: '#7a5a42' },
+  sun: { color: '#ffe9c8', intensity: 1.8, dir: sunDir },
   blobShadows: true,
   lamps: [
     { pos: { x: 0.35, y: 0.95, z: 1.2 }, color: '#ffb066', intensity: 0.25 },
@@ -215,6 +318,9 @@ basesList.forEach(([base, label], i) => {
 });
 
 const palettes = CAFE_CAST.playerOptions.palettes;
+// F8: Use all 15 colors from C for bottom and shoes (not just the patron subset)
+const allClothes = Object.keys(C).filter(k => k !== 'host').map(k => ({ name: k, hex: C[k] }));
+
 const swatches = {
   skin: palettes.skin.map((hex, i) => ({
     name: i === 0 ? 'tone 1 (lightest)' : i === 8 ? 'tone 9 (deepest)' : `tone ${i + 1}`,
@@ -230,51 +336,19 @@ const swatches = {
     { name: 'auburn', hex: '#8C3B2E' },
     { name: 'silver', hex: '#C9C3BC' }
   ],
-  top: [
-    { name: 'terracotta', hex: '#C8553D' }, { name: 'mustard', hex: '#E0A43A' },
-    { name: 'teal', hex: '#2F8A82' }, { name: 'cream', hex: '#F3E7D3' },
-    { name: 'espresso', hex: '#5A3E2E' }, { name: 'sage', hex: '#8FAE7E' },
-    { name: 'plum', hex: '#7A4B6B' }, { name: 'denim', hex: '#4F6D8F' },
-    { name: 'rose', hex: '#E39A8E' }, { name: 'camel', hex: '#C68A4E' },
-    { name: 'charcoal', hex: '#45403F' }, { name: 'sky', hex: '#8DB7CF' },
-    { name: 'berry', hex: '#A63D5A' }, { name: 'olive', hex: '#7C8640' },
-    { name: 'café teal', hex: '#0E7C74' }
-  ],
-  bottom: [
-    { name: 'denim', hex: '#4F6D8F' }, { name: 'espresso', hex: '#5A3E2E' },
-    { name: 'charcoal', hex: '#45403F' }, { name: 'olive', hex: '#7C8640' },
-    { name: 'camel', hex: '#C68A4E' }, { name: 'plum', hex: '#7A4B6B' }
-  ],
-  shoes: [
-    { name: 'espresso', hex: '#5A3E2E' }, { name: 'cream', hex: '#F3E7D3' },
-    { name: 'terracotta', hex: '#C8553D' }, { name: 'charcoal', hex: '#45403F' }
-  ],
-  sleeves: [
-    { name: 'terracotta', hex: '#C8553D' }, { name: 'mustard', hex: '#E0A43A' },
-    { name: 'teal', hex: '#2F8A82' }, { name: 'cream', hex: '#F3E7D3' },
-    { name: 'espresso', hex: '#5A3E2E' }, { name: 'sage', hex: '#8FAE7E' },
-    { name: 'plum', hex: '#7A4B6B' }, { name: 'denim', hex: '#4F6D8F' },
-    { name: 'rose', hex: '#E39A8E' }, { name: 'camel', hex: '#C68A4E' },
-    { name: 'charcoal', hex: '#45403F' }, { name: 'sky', hex: '#8DB7CF' },
-    { name: 'berry', hex: '#A63D5A' }, { name: 'olive', hex: '#7C8640' },
-    { name: 'café teal', hex: '#0E7C74' }
-  ],
-  hat: [
-    { name: 'terracotta', hex: '#C8553D' }, { name: 'mustard', hex: '#E0A43A' },
-    { name: 'teal', hex: '#2F8A82' }, { name: 'cream', hex: '#F3E7D3' },
-    { name: 'espresso', hex: '#5A3E2E' }, { name: 'sage', hex: '#8FAE7E' },
-    { name: 'plum', hex: '#7A4B6B' }, { name: 'denim', hex: '#4F6D8F' },
-    { name: 'rose', hex: '#E39A8E' }, { name: 'camel', hex: '#C68A4E' },
-    { name: 'charcoal', hex: '#45403F' }, { name: 'sky', hex: '#8DB7CF' },
-    { name: 'berry', hex: '#A63D5A' }, { name: 'olive', hex: '#7C8640' },
-    { name: 'café teal', hex: '#0E7C74' }
-  ]
+  top: allClothes,
+  bottom: allClothes,
+  shoes: allClothes,
+  sleeves: allClothes,
+  hat: allClothes
 };
 
+// F7: Add wheelchair to accessories
 const accessories = {
   glasses: { file: 'characters/aid-glasses.glb', pos: [0, 0.112, 0.13] },
   sunglasses: { file: 'characters/aid-sunglasses.glb', pos: [0, 0.112, 0.13] },
-  hearing: { file: 'characters/aid_hearing.glb', pos: [-0.215, 0.07, 0.0] }
+  hearing: { file: 'characters/aid_hearing.glb', pos: [-0.215, 0.07, 0.0] },
+  wheelchair: { file: 'characters/wheelchair.glb', pos: [0, 0, 0] }
 };
 
 // Helper to strip "./cafe/assets/" prefix from model paths
@@ -283,57 +357,63 @@ function stripPrefix(path) {
 }
 
 // Transform regulars to match CastMember type
-const regulars = CAFE_CAST.regulars.map(r => ({
-  id: r.id,
-  name: r.name,
-  personality: r.personality,
-  voice: r.voice,
-  model: stripPrefix(r.model),
-  variant: {
-    swaps: r.variant.swaps,
-    ...(r.variant.accessories && { accessories: r.variant.accessories }),
-    ...(r.variant.wheelchair && { wheelchair: true })
-  },
-  scale: r.scale,
-  ...(r.role && { role: r.role }),
-  ...(r.habit && { habit: r.habit }),
-  ...(r.clips && { clips: r.clips }),
-  ...(r.samples && { samples: r.samples })
-}));
+// F3: model should be the base key (look.base), not the file path
+const regulars = CAFE_CAST.regulars.map(r => {
+  // Extract base from model path: './cafe/assets/characters/character-{base}.glb' -> '{base}'
+  const modelPath = r.model || '';
+  const match = modelPath.match(/character-([^.]+)\.glb$/);
+  const base = match ? match[1] : stripPrefix(modelPath);
+
+  return {
+    id: r.id,
+    name: r.name,
+    personality: r.personality,
+    voice: r.voice,
+    model: base,
+    variant: {
+      swaps: r.variant.swaps,
+      ...(r.variant.accessories && { accessories: r.variant.accessories }),
+      ...(r.variant.wheelchair && { wheelchair: true })
+    },
+    scale: r.scale,
+    ...(r.role && { role: r.role }),
+    ...(r.habit && { habit: r.habit }),
+    ...(r.clips && { clips: r.clips }),
+    ...(r.samples && { samples: r.samples })
+  };
+});
 
 // Transform player
+const playerModelPath = CAFE_CAST.player.model || '';
+const playerMatch = playerModelPath.match(/character-([^.]+)\.glb$/);
+const playerBase = playerMatch ? playerMatch[1] : stripPrefix(playerModelPath);
+
 const player = {
   id: CAFE_CAST.player.id,
   name: CAFE_CAST.player.name,
-  model: stripPrefix(CAFE_CAST.player.model),
+  model: playerBase,
   variant: {
     swaps: CAFE_CAST.player.variant.swaps,
     ...(CAFE_CAST.player.variant.accessories && { accessories: CAFE_CAST.player.variant.accessories }),
     ...(CAFE_CAST.player.variant.wheelchair && { wheelchair: true })
   },
-  scale: CAFE_CAST.player.scale
+  scale: CAFE_CAST.player.scale,
+  ...(CAFE_CAST.player.role && { role: CAFE_CAST.player.role }),
+  ...(CAFE_CAST.player.habit && { habit: CAFE_CAST.player.habit })
 };
 
-// Get patron data from characters.js context (POOL, NAMES, etc.)
-const patronModels = context.POOL || [
-  'female-a', 'female-b', 'female-c', 'female-d', 'female-e', 'female-f',
-  'male-a', 'male-b', 'male-c', 'male-e', 'male-f', 'worker'
-];
-const patronNames = context.NAMES || [];
-const C = context.C || {};
-const SKIN = context.SKIN || [];
-const HAIR = context.HAIR || [];
-
+// Get patron data from characters.js (already extracted above with IIFE injection)
+// F1: These are now guaranteed to exist and be non-empty
 const patrons = {
-  models: patronModels,
-  names: patronNames,
+  models: POOL,
+  names: NAMES,
   scale: [0.94, 1.04],
   colours: {
     skin: SKIN,
     hair: HAIR.filter((h, i, arr) => arr.indexOf(h) === i), // unique
     top: Object.keys(C).filter(k => k !== 'host').map(k => C[k]),
-    bottom: [C.denim, C.espresso, C.charcoal, C.olive, C.camel, C.plum],
-    shoes: [C.espresso, C.cream, C.terracotta, C.charcoal],
+    bottom: Object.keys(C).filter(k => k !== 'host').map(k => C[k]),
+    shoes: Object.keys(C).filter(k => k !== 'host').map(k => C[k]),
     sleeves: Object.keys(C).filter(k => k !== 'host').map(k => C[k]),
     hat: Object.keys(C).filter(k => k !== 'host').map(k => C[k])
   }
@@ -423,7 +503,8 @@ const theme = {
   scene: {
     models: sceneModels,
     place: placements,
-    background: { light: '#E9D2B4', dark: '#1A1612' }
+    background: { light: '#E9D2B4', dark: '#1A1612' },
+    shapes
   },
   nav: {
     cols: 24,

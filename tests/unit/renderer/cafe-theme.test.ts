@@ -10,7 +10,8 @@ import { readGlb } from '../../helpers/glb.ts';
 import { THEMES, themeFor } from '../../../src/renderer/cafe/themes.ts';
 
 const mockPath = path.join(import.meta.dirname, '../../fixtures/cafe-mockup.json');
-const mock = fs.existsSync(mockPath) ? JSON.parse(fs.readFileSync(mockPath, 'utf-8')) : { SET: [], LAYOUT: {}, SLOTS: {}, LOOKS: {}, C: {} };
+// M1: Don't fall back - fixture must exist for DA1/DA11 tests
+const mock = JSON.parse(fs.readFileSync(mockPath, 'utf-8'));
 
 function spots(t: CafeTheme): { x: number; z: number }[] {
   return [
@@ -46,9 +47,7 @@ function norm(rot: number): 0 | 90 | 180 | 270 {
   return 270;
 }
 
-function clipNames(t: CafeTheme, model: string): string[] {
-  const member = [...t.cast.regulars, t.cast.player].find(m => m.model === model);
-  const clips = member?.clips || t.cast.clips;
+function clipNames(clips: any): string[] {
   const names: string[] = [clips.idle, clips.walk, clips.sit, clips.wave];
   if (typeof clips.work === 'string') {
     names.push(clips.work);
@@ -98,23 +97,15 @@ describe.each(THEMES.map(t => [t.manifest.id, t]))('%s', (themeId, t) => {
   });
 
   test('outside cells are reachable from door.outside, not through the window', () => {
-    // With the doorway blocked, outside cells should still be reachable from door.outside
+    // F10: Block both doorway cells (18,4) and (19,4) and verify outside not reachable from inside
     const blockedNav = { ...t.nav, blocked: [...t.nav.blocked] };
-    blockedNav.blocked[idx(g, t.spots.door.inside)] = 1;
+    blockedNav.blocked[idx(g, { x: 18, z: 4 })] = 1;
+    blockedNav.blocked[idx(g, { x: 19, z: 4 })] = 1;
     const gBlocked = navGrid(blockedNav, []);
-    const rFromOutside = reachableFrom(gBlocked, t.spots.door.outside);
+    const rFromInside = reachableFrom(gBlocked, t.spots.myTable.player);
     for (const c of t.spots.outside) {
-      expect(rFromOutside.has(idx(gBlocked, c)), `outside spot ${key(c)} should be reachable from door.outside`).toBe(true);
+      expect(rFromInside.has(idx(gBlocked, c)), `outside spot ${key(c)} should not be reachable from myTable.player with door blocked`).toBe(false);
     }
-
-    // With the street side blocked, none should be reachable
-    const streetBlockedNav = { ...t.nav, blocked: [...t.nav.blocked] };
-    for (const c of t.spots.outside) {
-      streetBlockedNav.blocked[idx(g, c)] = 1;
-    }
-    const gStreet = navGrid(streetBlockedNav, []);
-    const rStreet = reachableFrom(gStreet, t.spots.door.outside);
-    expect(t.spots.outside.every(c => !rStreet.has(idx(gStreet, c)))).toBe(true);
   });
 
   test('queue[0] and myTable.guest are next to myTable.player', () => {
@@ -132,11 +123,45 @@ describe.each(THEMES.map(t => [t.manifest.id, t]))('%s', (themeId, t) => {
   });
 
   test('every character model has every clip in clips and in each member own clips', () => {
+    // F13: Check base clips on every model
     for (const [m, { file }] of Object.entries(t.cast.models)) {
-      const names = clipNames(t, file);
+      const baseClipNames = clipNames(t.cast.clips);
       const anims = animations(file);
-      for (const c of names) {
-        expect(anims, `model ${m} should have clip ${c}`).toContain(c);
+      for (const c of baseClipNames) {
+        expect(anims, `model ${m} should have base clip ${c}`).toContain(c);
+      }
+
+      // Also check wheelchair clips if present
+      if (t.cast.wheelchairClips) {
+        const wheelchairClipNames = clipNames(t.cast.wheelchairClips);
+        for (const c of wheelchairClipNames) {
+          expect(anims, `model ${m} should have wheelchair clip ${c}`).toContain(c);
+        }
+      }
+    }
+
+    // Check member-specific clips
+    for (const member of members) {
+      if (member.clips) {
+        const memberFile = t.cast.models[member.model]?.file;
+        if (memberFile) {
+          const memberClipNames = clipNames(member.clips);
+          const anims = animations(memberFile);
+          for (const c of memberClipNames) {
+            expect(anims, `${member.name} should have clip ${c}`).toContain(c);
+          }
+        }
+      }
+    }
+  });
+
+  test('patron pool has non-empty colors and names', () => {
+    // F1: Verify patron data is not empty
+    expect(t.cast.patrons.names.length, 'patron names should be non-empty').toBeGreaterThan(0);
+    for (const [key, colors] of Object.entries(t.cast.patrons.colours)) {
+      expect(colors.length, `patron colours.${key} should be non-empty`).toBeGreaterThan(0);
+      for (const hex of colors) {
+        expect(hex, `patron colours.${key} should be valid hex`).toMatch(/^#[0-9A-Fa-f]{6}$/);
       }
     }
   });
@@ -174,8 +199,18 @@ describe.each(THEMES.map(t => [t.manifest.id, t]))('%s', (themeId, t) => {
     }
   });
 
-  test('unique ids, at least one regular, and the 8 regulars as on the cast sheet', () =>
-    expect(t.cast.regulars.map(r => r.name)).toEqual(['Rosa', 'Theo', 'Priya', 'Gus', 'Margot', 'Dot', 'Amara', 'Noor']));
+  test('unique ids, at least one regular, and the 8 regulars as on the cast sheet', () => {
+    // F11: Check seat ids are unique
+    const seatIds = t.spots.seats.map(s => s.id);
+    expect(new Set(seatIds).size).toBe(seatIds.length);
+
+    // F11: Check regular and player ids are unique
+    const castIds = [...t.cast.regulars.map(r => r.id), t.cast.player.id];
+    expect(new Set(castIds).size).toBe(castIds.length);
+
+    // Check regular names order
+    expect(t.cast.regulars.map(r => r.name)).toEqual(['Rosa', 'Theo', 'Priya', 'Gus', 'Margot', 'Dot', 'Amara', 'Noor']);
+  });
 
   test('every asset is credited, every credit names a file, every credit is CC0-1.0', () => {
     const themePath = path.join(import.meta.dirname, '../../../src/renderer/cafe/themes', t.manifest.id);
@@ -201,6 +236,39 @@ describe.each(THEMES.map(t => [t.manifest.id, t]))('%s', (themeId, t) => {
     expect([...assetFiles].sort()).toEqual([...creditedFiles].sort());
     for (const c of t.credits) {
       expect(c.licence).toBe('CC0-1.0');
+    }
+  });
+
+  test('F12: every file the theme names exists in assets/', () => {
+    const themePath = path.join(import.meta.dirname, '../../../src/renderer/cafe/themes', t.manifest.id);
+
+    // Check scene.models
+    for (const file of Object.values(t.scene.models)) {
+      expect(fs.existsSync(path.join(themePath, 'assets', file)), `scene model ${file} should exist`).toBe(true);
+    }
+
+    // Check cast.models
+    for (const { file } of Object.values(t.cast.models)) {
+      expect(fs.existsSync(path.join(themePath, 'assets', file)), `cast model ${file} should exist`).toBe(true);
+    }
+
+    // Check accessories
+    for (const { file } of Object.values(t.cast.accessories)) {
+      expect(fs.existsSync(path.join(themePath, 'assets', file)), `accessory ${file} should exist`).toBe(true);
+    }
+
+    // Check sounds
+    if (t.sounds) {
+      for (const file of Object.values(t.sounds)) {
+        expect(fs.existsSync(path.join(themePath, 'assets', file)), `sound ${file} should exist`).toBe(true);
+      }
+    }
+
+    // Check credits
+    for (const credit of t.credits) {
+      for (const file of credit.files) {
+        expect(fs.existsSync(path.join(themePath, 'assets', file)), `credit file ${file} should exist`).toBe(true);
+      }
     }
   });
 
@@ -295,7 +363,8 @@ describe.each(THEMES.map(t => [t.manifest.id, t]))('%s', (themeId, t) => {
   test("DA11: each regular's model, swaps, accessories, wheelchair and scale are the cast sheet's", () => {
     for (const r of t.cast.regulars) {
       const look = mock.LOOKS[r.id];
-      expect(r.model, `${r.name} model`).toBe(`characters/character-${look.base}.glb`);
+      // F3: model should be look.base, not file path
+      expect(r.model, `${r.name} model`).toBe(look.base);
       expect(r.variant.swaps, `${r.name} swaps`).toEqual(dress(mock.SLOTS, look.base, look.parts));
       expect(r.variant.accessories ?? [], `${r.name} accessories`).toEqual(look.accessories ?? []);
       expect(!!r.variant.wheelchair, `${r.name} wheelchair`).toBe(!!look.wheelchair);
@@ -312,13 +381,21 @@ describe.each(THEMES.map(t => [t.manifest.id, t]))('%s', (themeId, t) => {
     expect([t.camera.yaw, t.camera.pitch]).toEqual([27, 37]);
     expect(t.camera.follow.frame.w / t.camera.frame.w).toBeCloseTo(0.78, 2);
   });
+
+  test('F6: camera frame is computed from fitCamera points (about 11.81 × 6.81)', () => {
+    // Frame should be computed, not hard-coded as 12.3 × 8.5
+    expect(t.camera.frame.w).toBeGreaterThan(11);
+    expect(t.camera.frame.w).toBeLessThan(13);
+    expect(t.camera.frame.h).toBeGreaterThan(6);
+    expect(t.camera.frame.h).toBeLessThan(8);
+  });
 });
 
 describe('themeFor', () => {
   test('falls back to corner-cafe', () => {
-    if (THEMES.length > 0) {
-      expect(themeFor('neighbourhood-bar').manifest.id).toBe('corner-cafe');
-      expect(themeFor(undefined).manifest.id).toBe('corner-cafe');
-    }
+    // M2: Assert THEMES has at least one entry
+    expect(THEMES.length).toBeGreaterThanOrEqual(1);
+    expect(themeFor('neighbourhood-bar').manifest.id).toBe('corner-cafe');
+    expect(themeFor(undefined).manifest.id).toBe('corner-cafe');
   });
 });

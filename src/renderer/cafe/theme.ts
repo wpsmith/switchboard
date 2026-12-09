@@ -67,7 +67,8 @@ export interface Camera {
 
 export interface Light { color: string; intensity: number }
 export interface Lighting {
-  ambient: Light;
+  ambient: Light & { ground?: string };
+  /** sun.dir: normalized direction FROM target TO light position */
   sun: Light & { dir: V3 };
   blobShadows: boolean;
   lamps?: { pos: V3; color: string; intensity: number }[];
