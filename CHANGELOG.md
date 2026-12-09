@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.107.0] - 2026-12-09
+
+### Fixed
+
+- **thread:** Pinned asks keep their scroll, selection and focus through Snapshots and the clock's tick: each ask keeps its element, its body redrawn only when it changed and its waiting clock set in place, and a redrawn slot keeps its scrolled boxes' places
+
 ## [0.106.0] - 2026-12-09
 
 ### Added
