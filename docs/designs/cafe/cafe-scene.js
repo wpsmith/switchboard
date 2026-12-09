@@ -963,6 +963,18 @@ function spec() {
     '\n\n// SET: [model, x, z, rot, opts], each a Kenney Furniture Kit GLB from cafe/assets/furniture/\n' + SET.map((r) => JSON.stringify(r)).join(',\n');
 }
 
+/* You: the character picked in Settings → Beta → The Café → Your character (characters.js keeps it under
+   CAFE_CAST.playerKey, standing in for the beta.cafePlayer setting). A change in another tab swaps the rig in place. */
+const myLook = () => (CAST?.savedPlayer ? CAST.savedPlayer() : CAST?.player) || { id: 'me', name: 'You' };
+addEventListener('storage', async (e) => {
+  if (!player?.obj || !CAST?.playerKey || e.key !== CAST.playerKey) return;
+  const old = player.obj, pose = player.pose; player.pose = null;
+  await makeActor(player, myLook()); scene.remove(old);
+  putAt(player, { x: player.x, z: player.z }); player.obj.rotation.y = player.rot; setPose(player, pose || 'idle');
+  if (player.seated) player.obj.position.y = L.myTable.host.seat || 0;
+  dirty = true; kick();
+});
+
 /* ---------- The starting café: about ten agents, one in each state ---------- */
 async function start() {
   applyTheme();
@@ -972,7 +984,7 @@ async function start() {
   await buildSet();
   spec();
   player = { id: 'me', rot: 90 * D2R, seated: true, walkTok: 0 };
-  await makeActor(player, CAST?.player || { id: 'me', name: 'You' });
+  await makeActor(player, myLook());
   const me = store.get('me', null); // where I was last time
   if (me && !me.seated && freeAt(me.x, me.z)) { player.seated = false; putAt(player, { x: me.x, z: me.z }); setPose(player, 'idle'); } else { putAt(player, L.myTable.host); setPose(player, 'sit'); }
   meRing = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.26, 40), new THREE.MeshBasicMaterial({ color: 0x0e7c74, transparent: true, opacity: 0.85 })); // you: the cast sheet's select ring
