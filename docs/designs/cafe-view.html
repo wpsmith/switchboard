@@ -112,7 +112,7 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
 
 /* ---- the Café view: a three.js canvas, with the people, markers, dialogue and quest log in DOM on top ---- */
 .main { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
-.scene { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(110% 90% at 45% 35%, #FBF3E6 0%, #E4D5BF 100%); outline: none; }
+.scene { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(110% 90% at 45% 35%, #F3E2CA 0%, #E9D2B4 70%, #DCC2A0 100%); outline: none; } /* the cast sheet's stage colour */
 [data-theme="dark"] .scene { background: radial-gradient(110% 90% at 45% 35%, #2A221E 0%, #0C0A09 100%); }
 .scene:focus-visible { box-shadow: inset 0 0 0 3px var(--focus); }
 .scene > canvas, .layer { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -190,14 +190,18 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
 /* the dialogue box: real DOM along the bottom, with a portrait, a name plate, typed text and choices */
 .dlg { position: absolute; z-index: 8; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(760px, calc(100% - 24px)); max-height: calc(100% - 24px);
   display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 14px; padding: 12px 14px 12px 12px;
-  background: var(--panel); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 0 0 0 4px var(--panel), 0 18px 48px -10px var(--shadow); }
-[data-theme="dark"] .dlg { border-color: #8A7A66; }
-.dlg .por { width: 104px; height: 104px; border-radius: 12px; overflow: hidden; background: linear-gradient(#F4E6CF, #E1C9A6); border: 2px solid var(--ink); display: grid; place-items: center; font: 700 34px Georgia, serif; color: #6B4129; }
+  background: rgba(255, 250, 243, .97); color: #2B211C; border: 2px solid #2B211C; border-radius: 12px; box-shadow: 0 4px 0 #2B211C, 0 18px 40px -12px var(--shadow); }
+.dlg .md, .dlg .say { color: #2B211C; } .dlg .plate .who, .dlg .kind .why, .dlg .voice { color: #6A5A50; }
+[data-theme="dark"] .dlg { background: rgba(36, 30, 26, .97); color: #F1E6D6; border-color: #8A7A66; box-shadow: 0 4px 0 #8A7A66, 0 18px 40px -12px var(--shadow); }
+[data-theme="dark"] .dlg .md, [data-theme="dark"] .dlg .say { color: #F1E6D6; } [data-theme="dark"] .dlg .plate .who, [data-theme="dark"] .dlg .kind .why, [data-theme="dark"] .dlg .voice { color: #C9B8A4; }
+.dlg .por { width: 104px; height: 104px; border-radius: 12px; overflow: hidden; background: linear-gradient(#F3E2CA, #E9D2B4); border: 2px solid #2B211C; display: grid; place-items: center; font: 700 34px Georgia, serif; color: #6B4129; }
 [data-theme="dark"] .dlg .por { background: linear-gradient(#4A3B32, #2B211C); border-color: #8A7A66; color: #E9DCC8; }
 .dlg .por img { width: 100%; height: 100%; display: block; }
-.dlg .main { min-width: 0; display: flex; flex-direction: column; gap: 6px; max-height: 36vh; overflow: auto; position: static; }
+.dlg .main { min-width: 0; display: flex; flex-direction: column; gap: 6px; position: static; }
+.dlg .rest { display: flex; flex-direction: column; gap: 6px; } .dlg .rest[hidden] { display: none; }
+.dlg .md { max-height: 22vh; overflow: auto; } /* the message scrolls; the choices always show */
 .dlg .plate { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.dlg .plate h2 { margin: 0; font-size: 15px; }
+.dlg .plate h2 { margin: -26px 0 0; font-size: 13px; background: #0E7C74; color: #fff; border: 2px solid #2B211C; border-radius: 8px; padding: 1px 12px; }
 .dlg .plate .who { font-size: 12px; color: var(--ink-2); display: flex; gap: 6px; align-items: center; }
 .dlg .plate .x { margin-left: auto; border: 0; background: none; color: var(--ink-2); font-size: 12px; border-radius: 6px; padding: 2px 6px; }
 .dlg .plate .x:hover { background: var(--tint-2); }
@@ -301,6 +305,7 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
       <button class="chip" data-tog="names" aria-pressed="false">All name tags</button>
       <button class="chip" data-tog="rm" aria-pressed="false">Reduced motion</button>
       <button class="chip" data-tog="dark" aria-pressed="false">Dark</button>
+      <button class="chip" data-tog="whole" aria-pressed="false" title="Off, the camera follows you; on, it shows the whole café">Whole café</button>
       <button class="chip" data-tog="ambient" aria-pressed="false" title="Keeps idle and working clips looping, so the canvas renders all the time; off, they play for a moment and then hold still">Ambient loops</button>
       <span class="sep"></span>
       <span class="frames" id="frames" title="Canvas frames rendered in the last 10 seconds; 0 means nothing is running">frames/10 s: 0</span>
@@ -338,7 +343,7 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
           <button type="button" class="more" id="more" hidden aria-expanded="false" aria-controls="morelist"></button>
           <div class="morelist" id="morelist" hidden></div>
           <div class="dlg" id="dlg" role="dialog" aria-modal="false" aria-labelledby="dlg-name" hidden></div>
-          <div class="hint3d" aria-hidden="true"><kbd>WASD</kbd> or arrows to walk · click the floor to go there · <kbd>Space</kbd> to talk · <kbd>Q</kbd> quests</div>
+          <div class="hint3d" aria-hidden="true"><kbd>WASD</kbd> or arrows to walk (the camera follows) · click the floor to go there · <kbd>Space</kbd> to talk · <kbd>Q</kbd> quests</div>
           <div class="loading" id="loading">Setting up the café…</div>
           <div class="toast" id="toast" role="status"></div>
         </section>

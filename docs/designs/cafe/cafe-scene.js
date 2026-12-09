@@ -170,14 +170,16 @@ function initRenderer() {
 function applyLights() {
   if (!renderer) return;
   const dark = document.documentElement.dataset.theme === 'dark';
-  hemi.color.set(dark ? 0x8f8fb8 : 0xfff4e2); hemi.groundColor.set(dark ? 0x3a2a20 : 0x8a6a50); hemi.intensity = dark ? 0.55 : 1.6;
-  sun.color.set(dark ? 0x9fb0ff : 0xffe7c4); sun.intensity = dark ? 0.35 : 2.2;
+  hemi.color.set(dark ? 0x8f8fb8 : 0xfff3e0); hemi.groundColor.set(dark ? 0x3a2a20 : 0x7a5a42); hemi.intensity = dark ? 0.55 : 2.0; // light: as the cast sheet's select stage
+  sun.color.set(dark ? 0x9fb0ff : 0xffe9c8); sun.intensity = dark ? 0.35 : 1.8;
   for (const p of lamps) p.intensity = dark ? 2.6 : 0.25;
   streetLamp.intensity = dark ? 2.2 : 0;
   if (glass) glass.color.set(dark ? 0x22305a : 0xbfe3f2);
   dirty = true; kick();
 }
 /* The three-quarter camera: orthographic, from the front right, fitted to the set whatever the window size. */
+let fit = null, camMode = 'follow', camFocus = null, camLook = null;
+const FOLLOW_ZOOM = 0.58; // following, the view shows a bit over half the café
 function fitCamera() {
   if (!renderer) return;
   const r = $('#scene').getBoundingClientRect(); if (!r.width) return;
@@ -189,10 +191,32 @@ function fitCamera() {
   for (const x of [0, L.room.w]) for (const z of [-2.1, L.room.d]) for (const yy of [0, L.room.wallH]) pts.push(new THREE.Vector3(x, yy, z));
   const inv = camera.matrixWorldInverse; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const v of pts) { v.applyMatrix4(inv); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
-  const pad = c.pad, w = x1 - x0 + pad * 2, h = y1 - y0 + pad * 2, asp = r.width / r.height, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  const hw = Math.max(w, h * asp) / 2, hh = hw / asp;
-  Object.assign(camera, { left: cx - hw, right: cx + hw, top: cy + hh, bottom: cy - hh }); camera.updateProjectionMatrix();
-  dirty = true; kick();
+  const pad = c.pad, w = x1 - x0 + pad * 2, h = y1 - y0 + pad * 2, asp = r.width / r.height;
+  const hw = Math.max(w, h * asp) / 2;
+  fit = { tgt, dir, hw, asp, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+  applyCamera();
+}
+/* Whole café: the fixed fit. Following: the same three-quarter angle, closer, centred on where I am (or on whoever has focus). */
+function applyCamera() {
+  if (!fit) return;
+  if (camMode === 'whole' || !camFocus) {
+    camera.position.copy(fit.tgt).addScaledVector(fit.dir, 30); camera.lookAt(fit.tgt);
+    const hh = fit.hw / fit.asp; Object.assign(camera, { left: fit.cx - fit.hw, right: fit.cx + fit.hw, top: fit.cy + hh, bottom: fit.cy - hh });
+  } else {
+    camera.position.copy(camFocus).addScaledVector(fit.dir, 30); camera.lookAt(camFocus);
+    const hw = fit.hw * FOLLOW_ZOOM, hh = hw / fit.asp; Object.assign(camera, { left: -hw, right: hw, top: hh, bottom: -hh });
+  }
+  camera.updateProjectionMatrix(); camera.updateMatrixWorld(); dirty = true; kick();
+}
+const camGoal = new THREE.Vector3();
+function camStep(dt) { // eases towards the player; stops asking for frames once it has caught up
+  if (camMode !== 'follow' || !fit) return false;
+  const w = camLook || player; if (!w?.obj) return false;
+  camGoal.set(Math.min(7.3, Math.max(1.7, w.x)), 0.3, Math.min(5.3, Math.max(0.2, w.z)));
+  if (!camFocus) { camFocus = camGoal.clone(); applyCamera(); return false; }
+  const d = camFocus.distanceTo(camGoal); if (d < 0.003) return false;
+  camFocus.lerp(camGoal, reduced() ? 1 : 1 - Math.exp(-dt * 4.5)); applyCamera();
+  return camFocus.distanceTo(camGoal) >= 0.003;
 }
 
 /* ---------- The set: floor, walls, street, furniture, signs ---------- */
@@ -302,7 +326,7 @@ function findPath(from, to) {
 
 /* ---------- Actors: a character model, its mixer, where it is and where it's going ---------- */
 const deps = { THREE, loader, clone: cloneSkinned, base: './' };
-let player = null;
+let player = null, meRing = null;
 function capsule(c) { // a stand-in until characters.js is there
   const g = new THREE.Group(), col = new THREE.Color().setHSL((hash(c.id) % 360) / 360, 0.45, 0.55);
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.35, 4, 10), new THREE.MeshStandardMaterial({ color: col })); body.position.y = 0.38;
@@ -362,14 +386,17 @@ function fadeTo(w, v) { return new Promise((res) => { if (!w.obj || reduced()) {
 
 /* ---------- The render loop: only while something moves ---------- */
 const keys = new Set();
-function kick() { if (!raf && renderer && !document.hidden && view === 'cafe') { last = performance.now(); raf = requestAnimationFrame(frame); } }
+let inFrame = false;
+function kick() { if (inFrame) { dirty = true; return; } // a frame in progress reschedules itself
+  if (!raf && renderer && !document.hidden && view === 'cafe') { last = performance.now(); raf = requestAnimationFrame(frame); } }
 function frame(t) {
-  raf = 0; const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  raf = 0; inFrame = true; const dt = Math.min(0.05, (t - last) / 1000); last = t;
   let more = stepPlayer(dt);
+  more = camStep(dt) || more;
   for (const a of agents) if (a.obj) more = stepActor(a, dt) || more;
-  if (player) more = stepActor(player, dt) || more;
+  if (player) { more = stepActor(player, dt) || more; if (meRing) meRing.position.set(player.x, 0.012, player.z); }
   renderer.render(scene, camera); frames.push(t); dirty = false;
-  overlay();
+  overlay(); inFrame = false;
   if (more || dirty) raf = requestAnimationFrame(frame);
 }
 setInterval(() => { // the dev readout: canvas frames in the last 10 s
@@ -385,7 +412,7 @@ function stepPlayer(dt) {
   if (keys.has('up')) { dx += fwd[0]; dz += fwd[1]; } if (keys.has('down')) { dx -= fwd[0]; dz -= fwd[1]; }
   if (keys.has('right')) { dx += right[0]; dz += right[1]; } if (keys.has('left')) { dx -= right[0]; dz -= right[1]; }
   const d = Math.hypot(dx, dz); if (!d) return false;
-  player.path = null; player.walkTok++;
+  player.path = null; player.walkTok++; camLook = null;
   const s = 1.6 * dt, nx = player.x + dx / d * s, nz = player.z + dz / d * s;
   if (freeAt(nx, nz)) { player.x = nx; player.z = nz; } else if (freeAt(nx, player.z)) player.x = nx; else if (freeAt(player.x, nz)) player.z = nz;
   player.obj.position.set(player.x, 0, player.z); player.goalRot = Math.atan2(dx, dz); player.seated = false; setPose(player, 'walk'); player.animLeft = Infinity;
@@ -394,6 +421,7 @@ function stepPlayer(dt) {
 function stopPlayer() { if (player?.obj && player.pose === 'walk' && !player.path) { setPose(player, 'idle'); } }
 const near = (w, r = 0.75) => agents.filter((a) => a.obj && a.state !== 'gone' && Math.hypot(a.x - w.x, a.z - w.z) < r).sort((p, q) => Math.hypot(p.x - w.x, p.z - w.z) - Math.hypot(q.x - w.x, q.z - w.z))[0];
 async function goTalk(a) {
+  camLook = null;
   if (!player?.obj) return talk(a);
   if (Math.hypot(a.x - player.x, a.z - player.z) > 0.7) {
     const [i, j] = nearestFree(a.x + Math.sin(a.rot) * 0.45, a.z + Math.cos(a.rot) * 0.45), p = centre(i, j);
@@ -691,6 +719,7 @@ function onChar(a) {
   if (a.state === 'ask') return goTalk(a);
   selected = selected === a.id ? null : a.id; sync(); goTalk(a);
 }
+chars.addEventListener('focusin', (e) => { const el = e.target.closest('.ch:not(.me)'); const a = el && byId(el.dataset.id); if (a && camMode === 'follow') { camLook = a; kick(); } });
 chars.addEventListener('click', (e) => { const el = e.target.closest('.ch:not(.me)'); if (el) onChar(byId(el.dataset.id)); });
 qsign.addEventListener('click', () => DO.ack());
 $('#questbtn').addEventListener('click', () => toggleQuests());
@@ -705,7 +734,7 @@ canvas.addEventListener('click', (e) => { // click the floor to walk there
   if (!ray.ray.intersectPlane(floorPlane, p)) return;
   const host = L.myTable.host;
   if (Math.hypot(p.x - host.x, p.z - host.z) < 0.3) return sitAtMyTable();
-  player.seated = false; walkTo(player, { x: p.x, z: p.z }, { speed: 1.6, then: () => setPose(player, 'idle') });
+  camLook = null; player.seated = false; walkTo(player, { x: p.x, z: p.z }, { speed: 1.6, then: () => setPose(player, 'idle') });
 });
 const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
 const inField = (t) => t.matches?.('textarea, input');
@@ -743,6 +772,7 @@ document.querySelector('.demo').addEventListener('click', (e) => {
   if (t === 'names') $('#scene').classList.toggle('names', on);
   if (t === 'rm') { document.documentElement.classList.toggle('rm', on); for (const w of [...agents, player]) if (w?.obj && w.path) { putAt(w, w.path[w.path.length - 1]); w.path = []; w.arrive?.(); } }
   if (t === 'dark') { document.documentElement.dataset.theme = on ? 'dark' : 'light'; themePinned = true; applyLights(); }
+  if (t === 'whole') { camMode = on ? 'whole' : 'follow'; applyCamera(); }
   if (t === 'ambient') { ambient = on; for (const w of [...agents, player]) if (w?.obj) w.animLeft = on ? Infinity : Math.min(w.animLeft, 0.5); kick(); }
 });
 function renderControls() {
@@ -833,6 +863,8 @@ async function start() {
   player = { id: 'me', rot: 90 * D2R, seated: true, walkTok: 0 };
   await makeActor(player, CAST?.player || { id: 'me', name: 'You' });
   putAt(player, L.myTable.host); setPose(player, 'sit');
+  meRing = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.26, 40), new THREE.MeshBasicMaterial({ color: 0x0e7c74, transparent: true, opacity: 0.85 })); // you: the cast sheet's select ring
+  meRing.rotation.x = -Math.PI / 2; meRing.position.set(player.x, 0.012, player.z); scene.add(meRing);
   addAgent('acme-api', 'This Mac', 'busy');
   addAgent('ml-pipeline', 'gpu-runner', 'ask', { ask: 0, mins: 9 });
   addAgent('docs-site', 'This Mac', 'ask', { ask: 1, mins: 4 });
