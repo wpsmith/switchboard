@@ -1,0 +1,930 @@
+# Switchboard: The Café, a beta view — design
+
+Date: 2026-12-09. Draft for the first user's review. Revised the same day:
+- The Café plays like an RPG.
+- The line follows Home's sort setting (Q1, answered).
+- The Café is 3D, built from CC0 models and rendered live with three.js on demand. Pre-rendered sprite sheets are the fallback.
+
+The brief is `docs/designs/2026-12-09-cafe-view-prompt.md`, including its "It plays like an RPG" section and its "Look" bullet. This spec covers:
+- the beta flag;
+- the theme interface (a 3D scene manifest, a nav grid, a cast of CC0 models);
+- the new dependency;
+- the assets and their credits;
+- the state mapping;
+- the player and its input;
+- the dialogue box and the quest log;
+- the rendering loop;
+- the performance, memory and accessibility requirements;
+- the tests and the build order.
+
+The mockup (`docs/designs/cafe-view.html`), the characters (`docs/designs/cafe/characters.js`, `docs/designs/cafe-characters.html`) and the art comparison (`docs/designs/cafe-art-options.html`) are separate deliverables. Where this spec names a spot, a clip or the cast contract, those deliverables use the same names.
+
+## 1. Why, and what it is not
+
+- **Why:** the Café shows the same facts as Home: who is working, who is idle, and who is waiting on you. It shows them as a warm, funny little 3D game you can glance at or walk around in. You answer from it with the controls you already know, shown as dialogue choices.
+- **Not a new way to answer.** Every answer goes through the ask card's code (5.10). The Café is a different picture of the Snapshot, not a second inbox.
+- **Not a dashboard.** It has no counts, charts or filters beyond what the scene and the quest log show. Its text equivalent (6.3) is a sentence, not a table.
+- **Beta.** It's off by default and hidden while off. It can change or go away without a migration. With the flag off, none of its code or assets loads (4.6).
+
+## 2. Facts found in the code
+
+- **Views.** Home, Overview and Focus are one router view, `{ kind: 'home' }`, in three modes (`Mode` in `src/renderer/home/state.ts:9`). The mode is the pane's own state, so the switcher, the title and ⌘1–⌘3 redraw in place (`src/renderer/views/home.ts:1-14`).
+  - `showHome(mode)` (`views/home.ts:81`) switches modes. It remembers Home and Overview in `home.view`, but not Focus.
+  - `paintSwitcher()` (`views/home.ts:94`) presses the right button, and it runs after every render (`src/renderer/main.ts:20-23`).
+  - The switcher's buttons are static HTML in `src/renderer/index.html:12-15`, with `data-mode`.
+- **View commands.** `view.home`, `view.overview` and `view.focus` are `runsIn: 'renderer'` commands, bound to ⌘1–⌘3 (`src/main/commands/home.ts`). `DEFAULT_KEYBINDINGS` spreads them in (`src/main/config/keybindings.ts:30`). The window runs them through `runHomeCommand` (`views/home.ts:100`).
+- **Keys in the window.**
+  - **One listener runs every binding.** It's in `src/renderer/views/palette.ts:51`, in the bubbling phase. It returns at once when `e.defaultPrevented` or `e.isComposing`, so "a field, a dialog or Monaco that acted on a key keeps it". It resolves keys with `resolveKey` (`src/renderer/keys.ts:56`) against `context()` (`src/renderer/commands.ts:36`).
+  - **No default binding uses a bare arrow key, letter, digit, Space or Enter.** The full defaults are in `keybindings.ts:18-33`, `commands/home.ts` and `commands/claude.ts`.
+    - The bare `backspace` binding needs `agentOpen`, which is false on the home pane.
+    - `cmd+up` and `cmd+down` (`asks.previous` and `asks.next`, `!textInputFocus`), `cmd+b` (`!textInputFocus`), `cmd+z` and ⌘1–⌘3 all carry ⌘.
+  - **Other document listeners:**
+    - Escape closes a find (`commands.ts:174`, skipped when `defaultPrevented`), hides tooltips (`home/tip.ts:115`) and closes the trash reveal (`views/trash.ts:217`).
+    - Enter sends from a `.hpane textarea[data-for]` (`home/cards.ts:341`).
+  - **`textInputFocus`** comes from `typing()` (`commands.ts:30`).
+- **`when` is evaluated in the window.** The key handler and the palette (`palette.ts:324`) skip a binding or command whose `when` is false.
+- **Settings.**
+  - Each leaf of `Settings` (`src/shared/types.ts:201`) has a `spec(...)` line in `BUILTIN_SETTINGS` (`src/main/config/schema.ts`), with its default taken from `DEFAULT_SETTINGS` (`src/shared/defaults.ts`).
+  - `tests/unit/config/settings-complete.test.ts` fails on a leaf that has no spec.
+  - All settings groups the settings by `category` on its own (`src/renderer/views/all-settings.ts:90`).
+  - The Settings modal's screen list is `SCREENS` (`src/renderer/views/settings-modal.ts:9`).
+- **Home's order and its sort setting.**
+  - The setting is `home.sortOrder`, `'oldest' | 'newest'` (`schema.ts:124`: "Blocked asks always lead Needs you").
+  - Home reads it through `homePrefs(settings).sortOrder` (`home/state.ts:34`). `feedGroups` (`home/cards.ts:93`) passes it to `groupFeed`, which sorts Needs you with `byNeed(sortOrder)` (`home/order.ts:31`): blocked first, then by `since` in the sort order.
+  - `needsOrder(asks, sortOrder)` (`order.ts:35`) is the same sort on its own.
+  - The by Oldest / by Newest toggle is `sortToggle()` (`cards.ts:120`), and its `data-h="sort"` button runs `home.toggleSort` (`cards.ts:336`, `views/home.ts:104-106`), which writes the setting.
+  - `openNeeds` (`order.ts:26`) drops the asks of trashed agents and keeps machine asks.
+- **Answer controls.**
+  - `kindOf` (`cards.ts:35`) gives an ask's icon and kind words. `quick` (`:131`) draws the quick answers for each kind, and `needCard` (`:161`) draws the whole card.
+  - One document listener (`:305`) handles every `.hpane [data-h]` button, and Enter in a `.hpane textarea[data-for]` sends (`:341`).
+  - `answer` and `handle` (`state.ts:54`, `:86`) send or mark handled, and record the receipt in `home.visit`.
+  - `paint` (`views/home.ts:23`) rewrites the pane but keeps reply drafts, the caret and the scroll.
+- **Ask for status.** `askStatus(id)` (`src/renderer/views/status.ts:116`) is the one handler every Ask for status icon uses. `pendingAsk` (`:51`) is the "asked, not replied yet" state.
+- **Archive and remove.** `removed` and `archived` are in `src/renderer/views/trash.ts:20-22`. An archived agent comes back once anything happens (`wokeUp`, `src/shared/status.ts:390`, applied in `src/main/core.ts:1903`). Its open asks still show in Home, because `openNeeds` drops only trashed agents.
+- **Machines.** `online(s)` and `cantReply(s)` are in `src/renderer/router.ts:213-218`.
+- **Plugins aren't built yet.** There's no plugin host, no `packages/plugin-api` and no `utilityProcess`. The plugin spec (`2026-11-21-commands-config-cli-plugins-design.md` §2) lists "Themes as plugins" as a non-goal. Its stage-2 views are sandboxed `WebContentsView` pages (§5.7). The plugin spec allows no new runtime dependency without approval (§3).
+- **The CSP** is `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self'` (`src/renderer/index.html:6`).
+  - Bundled files and `data:` images load. Nothing from the network does.
+  - **`blob:` URLs are blocked** for images and for `fetch` (connect falls back to `default-src`). That matters for embedded glTF textures (4.6).
+  - **WebAssembly is blocked** (no `'wasm-unsafe-eval'`). So no Draco or meshopt decoder, and no Rive or dotLottie runtime, without a CSP change.
+  - three.js itself is plain JavaScript and needs no `eval`, so it runs under this CSP (as measured in the art comparison).
+- **The window loads the built renderer with `loadFile`** (`src/main/index.ts:114`). Assets are files next to `index.html`, under the same origin.
+- **Dependencies.** The app has **no runtime `dependencies`**: everything the renderer needs is a `devDependency` that Vite bundles.
+  - The precedent for a large library is Monaco: `monaco-editor` is a devDependency, loaded as a lazy chunk.
+  - `tests/unit/build-monaco.test.ts` checks it stays out of the entry chunk.
+  - `playwright` is already a devDependency.
+  - There's no third-party notices file in the app today.
+- **The main pane is a polite live region.** `<section class="main" aria-live="polite">` (`index.html:21`). A game inside it would be read aloud on every change unless it opts out (6.3).
+- **Precedents.**
+  - `localStorage` already keeps renderer-only state: the palette's recent commands (`views/palette.ts:81`) and the sidebar's collapsed sections (`views/sidebar.ts:84`).
+  - Views and modules are loaded with `import.meta.glob` (`main.ts:14`).
+  - Dark mode is `prefers-color-scheme`, driven by `appearance.mode` (`src/shared/appearance.ts:175`).
+  - The focus ring is `outline: 3px solid var(--focus)` (`src/renderer/styles.css:51`).
+  - The window redraws the current view every 30 s for the clocks (`main.ts`, `CLOCK_TICK_MS`).
+- **CPU.** The renderer once sat at 100% CPU. The fix pushes a Snapshot only when it changed and skips identical redraws (commit `1d2cc04`). The Café must keep that property (6.1).
+- **From the art comparison** (`cafe-art-options.html`, measured 9 December 2026):
+  - **three.js 0.187.0** (MIT): a minimal glTF player (WebGLRenderer, GLTFLoader, AnimationMixer, SkeletonUtils) bundled with the repo's Vite is **748 KB raw, 166 KB gzip**. Electron ships files uncompressed, so **raw is what grows the app**.
+  - **Kenney Furniture Kit:** CC0, 140 assets.
+  - **Quaternius Universal Base Characters:** CC0, but only a free portion. They're about 13k triangles each.
+  - **Mixing art families** (Kenney with Quaternius) clashes, so pick one family.
+  - **There's no typing clip** in the stock animation sets, so "working" is sitting plus a laptop prop.
+
+## 3. The beta flag
+
+### 3.1 Settings
+
+- **`src/shared/types.ts`**, in `Settings`:
+  ```ts
+  /** Beta features (cafe spec 3): off until turned on in Settings → Beta. */
+  beta: { cafe: boolean; cafeTheme: string };
+  ```
+- **`src/shared/defaults.ts`:** `beta: { cafe: false, cafeTheme: 'corner-cafe' }`.
+- **`src/main/config/schema.ts`**, two lines in a new `'Beta'` category:
+  ```ts
+  spec('beta.cafe', 'boolean', 'Beta', 'Show The Café: a fourth view (⌘4), a little 3D game where agents are characters in a coffeehouse. Beta: it may change or go away.'),
+  spec('beta.cafeTheme', 'string', 'Beta', "The Café's scene: corner-cafe. An unknown id uses corner-cafe."),
+  ```
+  - `cafeTheme` is a `string`, not an `enum`, for the same reason `appearance.palette` is one: a later theme's id must read cleanly. An unknown id falls back to `corner-cafe`.
+  - With one theme, an enum would be a picker with one choice.
+- **Generated copies.** The JSON Schema copies in `resources/schemas/` must be regenerated (`UPDATE_SCHEMAS=1`). The settings-complete test then passes with no other change.
+- **Old fixtures.** The window reads the flags with optional chaining, `snap.settings.beta?.cafe === true`, because old fixtures and databases have no `beta` (the same as `view?.default` in `views/home.ts:72`).
+- **No points-and-levels setting yet.** It waits on Q10.
+
+### 3.2 Settings → Beta
+
+- **A new screen,** `{ kind: 'beta' }`, in `src/renderer/views/beta.ts`. It's added to `View` in `router.ts`, to `SCREENS` after Appearance and before Keyboard shortcuts, and to `SCREEN_ARG` as `beta`, so `settings.open { screen: 'beta' }` works.
+- **What it shows:**
+  - A switch, **The Café**: "A playful fourth view: a little 3D game where your agents are characters in a coffeehouse. ⌘4 opens it." It's followed by a "Beta" tag and the line "Beta features may change or go away."
+  - **Scene**, a `<select>` of the built-in themes by name. It shows only while The Café is on and more than one theme exists. With one theme, it's the line "Scene: Corner Café".
+  - **About the art**, a link to the chosen theme's credits (4.7).
+- **Writes** go through `window.inbox.updateSettings({ beta: { cafe } })`, as every other screen does.
+- **All settings** lists both settings under "Beta" with no extra work.
+
+### 3.3 The switcher button, `view.cafe` and ⌘4
+
+- **`index.html`:** a 4th button after Focus, `data-mode="cafe"`, `aria-label="The Café"`, `title="The Café (⌘4)"`, `hidden`, with a cup icon in the same 16×16 stroke style. It takes the existing `.views button` styles and focus ring unchanged. The global `[hidden] { display: none !important }` rule (`styles.css:492`) hides it.
+- **`paintSwitcher()`** also sets `b.hidden = b.dataset.mode === 'cafe' && !cafeOn()`. It already runs after every render, so turning the flag on or off shows or hides the button with no new listener.
+- **`src/main/commands/home.ts`:**
+  ```ts
+  { id: 'view.cafe', title: 'Show The Café', category: 'View', runsIn: 'renderer', when: 'betaCafe' },
+  // HOME_KEYBINDINGS
+  { key: 'cmd+4', command: 'view.cafe', when: 'betaCafe' },
+  ```
+- **`context()`** adds `betaCafe: snap.settings.beta?.cafe === true`. With the flag off, the palette hides the command, ⌘4 does nothing, and the key stays free for a user binding.
+- **The mode.**
+  - `Mode` becomes `'home' | 'overview' | 'focus' | 'cafe'`.
+  - `NAME.cafe = 'The Café'`, `COMMAND_MODE['view.cafe'] = 'cafe'`.
+  - `renderers.cafe` is a small stub that `import()`s the Café's chunk (4.6) and shows "Opening the café…" until it's ready.
+  - Like Focus, the Café isn't remembered: `showHome` already remembers only Home and Overview. `view.default` gets no `cafe` value while it's beta (Q3).
+- **Guards.**
+  - `runHomeCommand('view.cafe')` with the flag off does nothing. This covers `switchboard --command view.cafe`, which skips `when`.
+  - If the flag turns off while the Café shows, the next render shows `home.lastFeedMode`.
+- **The sidebar stays,** and ⌘1–⌘3 switch away, because the Café is a mode of the same pane. Section 5.8 keeps every ⌘ binding working while the game has focus.
+
+## 4. The theme interface
+
+### 4.1 Where themes live and how one is chosen
+
+- **A theme is a folder of data:** `src/renderer/cafe/themes/<id>/`. It holds:
+  - `theme.json` (the manifest, 4.2);
+  - `assets/` (`.glb` models, `.png` textures, optional `.ogg` sounds);
+  - the asset packs' own licence files, kept as shipped (4.7).
+- **Collecting them.** `src/renderer/cafe/themes.ts` collects them with `import.meta.glob('./themes/*/theme.json', { eager: true })`, and the assets with `import.meta.glob('./themes/*/assets/*', { query: '?url', import: 'default' })`. Vite copies the assets into the build with hashed names, and the theme's paths resolve to those URLs. That's the `import.meta.glob` pattern `main.ts` uses for views.
+- **A second theme,** such as a neighbourhood bar, is one more folder. No other file changes.
+- **Choosing.** `themeFor(id)` returns the theme with that id, else `corner-cafe`. The id is `beta.cafeTheme`.
+- **Later, external themes** use exactly this format, because built-in themes are already data only (4.5). Loading one from `~/.switchboard/themes/<id>/` needs main to serve its files under the window's origin. That isn't designed here (8, phase 5). The plugin spec's stage-2 views can't carry a theme, because those run in a separate sandboxed page, and the game must share the window's focus, live region and ask card handlers. A plugin could later point at a theme folder (`contributes.cafeThemes`), but only once the plugin spec's "Themes as plugins" non-goal is lifted (Q5).
+
+### 4.2 The manifest
+
+`src/renderer/cafe/theme.ts` holds the types. `theme.json` is one `CafeTheme`.
+
+```ts
+/** A nav grid cell: x is the column, z the row, on the floor plane. Every spot is one. */
+export interface Cell { x: number; z: number }
+export type Dir = 'north' | 'east' | 'south' | 'west';
+export type Rot = 0 | 90 | 180 | 270;
+type V3 = { x: number; y: number; z: number };
+
+// ---------- The scene ----------
+
+export interface Placement {
+  model: string;            // a key of scene.models
+  cell: Cell;               // where its origin sits
+  rot: Rot;
+  scale?: number;           // default 1
+  y?: number;               // lift, in metres (a mug on a table)
+  /** The cells it blocks, relative to `cell` before rotation; default [[0, 0]]. [] for a rug or a lamp on a table. */
+  footprint?: [number, number][];
+}
+
+export interface Scene {
+  /** Model id → asset path in assets/: one GLB per prop (Kenney's Furniture Kit), or one café GLB, or a shell plus props. */
+  models: Record<string, string>;
+  /** Every placed model. A one-GLB café is one placement with an explicit footprint list. */
+  place: Placement[];
+  /** The colour behind the scene, per mode. */
+  background: { light: string; dark: string };
+}
+
+export interface Nav {
+  /** The grid over the floor: cols × rows cells of `cell` metres, its (0, 0) corner at `origin` (world x, z). */
+  cols: number;
+  rows: number;
+  cell: number;             // metres per cell; Corner Café uses 0.5
+  origin: { x: number; z: number };
+  /** 1 = blocked: walls, the window's glass, the counter's back. Row-major. Props' footprints are added to it (4.3). */
+  blocked: (0 | 1)[];
+}
+
+export interface Seat extends Cell {
+  id: string;
+  /** Tables are where agents work; the couch and the counter are where they rest. */
+  area: 'table' | 'couch' | 'counter';
+  face: Dir;
+  /** Height of the seat, in metres, so a sitting clip lands on it. */
+  y: number;
+}
+
+export interface Spots {
+  /** In through door.outside → door.inside, and out the same way. door.outside is on the street. */
+  door: { inside: Cell; outside: Cell };
+  /** The line to my table. [0] is first in line, next to myTable.player. Its length is the line's capacity. */
+  queue: Cell[];
+  /** player: my seat, where I start each visit. guest: where the agent I'm talking to sits, across from me. */
+  myTable: { player: Seat; guest: Seat };
+  seats: Seat[];
+  /** Places to stand when every seat of the right kind is taken. */
+  standing: Cell[];
+  /** Street cells seen through the window, where archived agents stand. */
+  outside: Cell[];
+  /** Where the "+N more inside" chip and the signed-out machine note show, by the door. */
+  noticeboard: Cell;
+}
+
+export interface Camera {
+  /** A fixed three-quarter (isometric-style) view. Orthographic, so sizes don't shrink with depth and DOM overlays line up. */
+  kind: 'orthographic';
+  yaw: number;              // degrees around the vertical axis; 45 for isometric
+  pitch: number;            // degrees down from horizontal; 35.264 for true isometric
+  target: V3;               // the point it looks at
+  /** World metres that must fit the pane. The app fits them to the pane and never crops them. */
+  frame: { w: number; h: number };
+}
+
+export interface Light { color: string; intensity: number }
+export interface Lighting {
+  ambient: Light;                                  // a hemisphere light: sky colour, ground colour = ambient
+  sun: Light & { dir: V3 };                        // one directional light, with no shadow map (6.1)
+  /** Soft round blob shadows under characters and props: no shadow map. */
+  blobShadows: boolean;
+  /** Dark mode: evening light, the lamps "on". Same shape, replacing what it names. */
+  dark?: Partial<Omit<Lighting, 'dark'>>;
+}
+
+// ---------- The cast ----------
+
+/** The clips each character model must have, by the GLB's own clip names. */
+export interface Clips {
+  idle: string;
+  walk: string;
+  sit: string;
+  /** No stock typing clip exists: work is a sitting clip plus a prop (a laptop) placed in front of the seat. */
+  work: string | { clip: string; prop: string };
+  wave: string;
+  /** Optional; without one, talking is a small head nod the app adds. */
+  talk?: string;
+}
+
+export interface CastMember {
+  id: string;               // stable within the theme: 'mo', or 'patron-3f9a…' for a patron
+  name: string;             // the character's name, e.g. "Mo"
+  personality: string;      // one line, for the character sheet
+  voice: string;            // a one-line voice for when it talks: "Right, so here's the thing…"
+  model: string;            // a key of cast.models
+  variant: string;          // a key of cast.variants
+  scale: number;            // 1 = the model's own size
+}
+
+/** A look on top of a model: a texture swap, or tints for named materials. Never new geometry. */
+export interface Variant { texture?: string; tint?: Record<string, string> }
+
+/** Patrons are picked from these lists by seed (4.3). Data, not a function. */
+export interface PatronPool {
+  models: string[];
+  variants: string[];
+  names: string[];
+  scale: [min: number, max: number];
+}
+
+export interface Cast {
+  /** Character model id → asset path. One family only (2). */
+  models: Record<string, string>;
+  variants: Record<string, Variant>;
+  /** About 8 hand-picked regulars, each distinct in model and colours, not only in colour. */
+  regulars: CastMember[];
+  /** Me. Its name shows as "You". */
+  player: Omit<CastMember, 'personality' | 'voice'>;
+  patrons: PatronPool;
+  clips: Clips;
+}
+
+// ---------- The rest ----------
+
+export interface Copy {
+  place: string;            // "Corner Café": the sign in the scene, and the game's accessible name
+  line: string;             // "the line"
+  table: string;            // "your table"
+  outside: string;          // "outside"
+  moreInside: string;       // "+{n} more inside"
+  moreInLine: string;       // "+{n} more in line"
+  thanks: string[];         // the thank-you beat's line: "Cheers!", "You're a star."
+  bye: string;              // the dialogue's close choice: "See you in a bit"
+}
+
+export interface Credit {
+  title: string;            // "Furniture Kit"
+  author: string;           // "Kenney"
+  source: string;           // the page it was downloaded from
+  licence: 'CC0-1.0';       // built-in themes: CC0 only (4.7)
+  version?: string;         // the pack's version or download date
+  files: string[];          // every assets/ file that came from it
+}
+
+export interface CafeTheme {
+  manifest: { id: string; name: string; version: string; description?: string; api: 1 };
+  scene: Scene;
+  nav: Nav;
+  spots: Spots;
+  camera: Camera;
+  lighting: Lighting;
+  cast: Cast;
+  copy: Copy;
+  credits: Credit[];
+  /** Optional, assets/ files only. Not played before phase 4 (8). */
+  sounds?: Partial<Record<'door' | 'bell' | 'thanks' | 'blip', string>>;
+  /** Placed models that only look right moving (a ceiling fan), held still under reduced motion: placement indices. */
+  reducedMotion?: { still: number[] };
+}
+```
+
+- **The cast contract.** The scene sees the cast as `{ regulars, player, patron(seed), clips }`, the shape `characters.js` uses. Here `patron(seed)` is the app's `patronOf(theme.cast.patrons, seed)` (4.3), not a function in the theme, so the theme stays JSON.
+- **What a theme must hold** (checked by a unit test, 7.1):
+  - `theme.json` round-trips through `JSON.parse(JSON.stringify(…))` unchanged, so it's data only;
+  - every model, variant, texture, sound and credit file it names exists in `assets/`, and every file in `assets/` is named by some credit;
+  - `nav.blocked` has `cols × rows` entries;
+  - every spot is a free cell (after footprints, 4.3) and is reachable from `door.inside` by the path-finder (5.9);
+  - every `outside` cell is reachable from `door.outside` but not through the window;
+  - `queue[0]` is next to `myTable.player`, and `myTable.guest` is next to `myTable.player`;
+  - no two spots share a cell;
+  - at least one seat in each area;
+  - at least `25 − queue.length − 1` seats plus standing cells, so 25 characters always fit;
+  - every character model has every clip in `clips`;
+  - unique ids;
+  - `regulars.length ≥ 1`.
+- **Corner Café** (from the scene mockup's layout deliverable) is a small café in one fixed view.
+  - Its nav grid is about 24 × 16 cells of 0.5 m, a 12 m × 8 m room including the street strip.
+  - Its props are from Kenney's Furniture Kit, and its people are from one CC0 character family (4.7).
+  - Its camera is 45° yaw, about 35° pitch, orthographic, framing the whole room, so it never scrolls or follows the player (Q12).
+
+### 4.3 How the app reads a theme
+
+- **The nav grid.** The blocked cells are `nav.blocked`, plus each placement's `footprint`, rotated by `rot` and offset by `cell`: a pure function (`cafe/nav.ts`), so collision is data, and the tests and the scene agree.
+- **Patrons.** `patronOf(pool, seed)` takes `models[seed % n]`, `variants[⌊seed / n⌋ % m]` and `names[⌊seed / (n·m)⌋ % k]`. Its scale is `min + (seed % 1000) / 1000 · (max − min)`, and its id is `patron-<seed hex>`. It's pure, so the same session gets the same patron after a restart. Its `personality` and `voice` come from a small pool in the app's copy.
+- **What a theme never gets:** the Snapshot, agent names, messages or `window.inbox`. It has no code to receive them with. The app draws every agent fact itself: the head marks, name tags, dialogue and quest log, all in the DOM.
+
+### 4.4 The art boundary: rigs
+
+The scene never moves a model or plays a clip itself. For each character on screen, it holds one `Rig` and drives it with pose, path, talking and beat calls. This is the art comparison's `drawCharacter(spec)`, with the scene's one canvas in place of an element. All rigs share one renderer, one scene graph and one canvas.
+
+```ts
+/** What the scene drives for one character. The app implements rigs; a theme never does. */
+export interface Rig {
+  /** The cell it stands on, or will stand on when its walk ends. */
+  readonly cell: Cell;
+  /** Where its overlay button goes and where its head is (for the mark and the name tag), in the canvas's CSS pixels. It changes only while it moves, or on a resize. */
+  readonly box: { x: number; y: number; w: number; h: number };
+  readonly head: { x: number; y: number };
+  /** Settle into a clip at its cell, facing `face`: cross-fade 0.2 s, or snap with animate: false. */
+  pose(anim: 'idle' | 'sit' | 'work', face: Dir, o: { animate: boolean; seat?: Seat }): void;
+  /** Walk the path cell by cell with the walk clip, turning smoothly; it resolves on arrival. animate: false (a first draw, reduced motion) jumps there with a short fade. */
+  walk(path: Cell[], o: { animate: boolean }): Promise<void>;
+  /** 'thank': turn to the player and play wave once, with its copy.thanks line over its head, 1.2 s. It resolves when the beat ends, or at once with animate: false. */
+  beat(b: 'thank', o: { animate: boolean }): Promise<void>;
+  /** The talk clip or nod: on while its dialogue text types out, and later for voice mode (5.10). */
+  talking(on: boolean): void;
+  /** Offline: drawn faded (opacity 0.4, desaturated), with its clip held still. */
+  faded(on: boolean): void;
+  /** True while it has anything to animate: a path, a cross-fade, a beat, a fade or talking (or a working loop while ambient is on, 5.12). */
+  awake(): boolean;
+  /** Advance by dt seconds. The scene calls it only while awake(). */
+  update(dt: number): void;
+  /** Frees what it made (cloned materials, mixer). Shared geometry and textures belong to the scene's asset cache. */
+  destroy(): void;
+}
+
+export type MakeRig = (member: CastMember, scene: CafeScene) => Rig;
+```
+
+- **v1: `threeRig`** (`src/renderer/cafe/rigs/three.ts`).
+  - **Cloning.** The model's GLB loads once per visit into the scene's asset cache. Each character is `SkeletonUtils.clone(gltf.scene)`, so skinned meshes get their own skeleton, with the variant's texture or tints on cloned materials.
+  - **Animation.** Each rig has one `AnimationMixer`, with an action per clip, and `crossFadeTo` between them. `work` adds its prop model in front of the seat.
+  - **Walking** moves the root at 2 m/s (4 cells a second) and turns at up to 540° a second. A path that would take over 6 s is walked faster, so no walk takes longer than 6 s.
+  - **Settling.** Once a cross-fade ends on a looping clip, the rig holds that pose and reports itself asleep. Its mixer isn't updated again until it has something new to do. With ambient on, a working rig is the exception (5.12).
+  - **Screen positions.** `box` and `head` come from projecting the root and a head-height point with the fixed orthographic camera. That's linear, and recomputed only when the rig moves or the canvas resizes.
+- **Fallback: `spriteRig`** (`rigs/sprite.ts`), used only if live 3D can't meet section 6 (Q11), or where WebGL is unavailable.
+  - **Baking.** `scripts/bake-cafe.ts` (dev only) renders each character model, variant and clip from the theme's own camera, at 8 directions and 12 frames a second, in Playwright's Chromium. It writes WebP sheets plus a frame table into the build, so the theme doesn't change.
+  - **Drawing.** The rig draws its frames into a 2D canvas with the same calls. The overlay, input, model and moves don't change.
+  - **The cost.** No three.js at run time. The art comparison estimates 4–12 MB of sheets, with patron variety limited to the baked pool.
+- **Where WebGL is unavailable** (the context can't be made, or is lost and not restored within 2 s), and no sprite sheets ship, the Café shows a still notice: "The café needs 3D graphics, which aren't available right now." The quest log and the dialogue still work, because they're DOM (5.10–5.11).
+- **Rive or dotLottie** would be another rig behind the same boundary. Both need WebAssembly, so `'wasm-unsafe-eval'` in the window's CSP, which applies to the whole window, plus an approved dependency (Q9). Neither is planned.
+
+### 4.5 What a theme may not do, and why
+
+**The line:** a theme is data. It holds JSON, GLB models, PNG textures, audio files and licence files, and no code at all, built-in or external. The cast contract's one function, `patron(seed)`, is the app's, built from the theme's `patrons` lists (4.3).
+
+- **Why no code.** The game runs in the main window, which holds `window.inbox`. That object can answer asks and send text to agents: the `asks.answer` and `agents.send` capabilities the plugin spec guards (§5.6–5.7). Any theme script in that window would get those powers. With no code in themes, a built-in theme and an external one are the same format, and neither needs a code review rule.
+- **The file rule** (a unit test, and a check at load for external themes later). A theme folder holds only:
+  - `theme.json`;
+  - `assets/*.glb`, `assets/*.png` and `assets/*.ogg`;
+  - licence text files.
+- **GLB rules,** checked by reading each GLB's JSON chunk:
+  - glTF 2.0 binary only;
+  - no `uri` on any buffer or image, so everything is embedded and nothing can point at a file or the network;
+  - no `KHR_draco_mesh_compression` or `EXT_meshopt_compression`, because both need WebAssembly decoders the CSP blocks;
+  - no `KHR_materials_variants`, because variants are the theme's own `Variant`s;
+  - no cameras or lights, because the theme's `camera` and `lighting` are the only ones.
+- **No network.** The CSP already blocks it (`index.html:6`), and the no-`uri` rule makes an attempt fail a test.
+- **No movement outside the app.** A GLB's own animations play only when a rig chooses a clip, so pausing (5.12) and reduced motion (6.3) can't be bypassed.
+- **No agent data in, so no agent data out.** A theme can't read or leak what an agent wrote, because it's never given any (4.3).
+
+### 4.6 The new dependency: three.js
+
+- **What:** `three`, pinned to an exact version (`0.187.0` as measured), MIT. Also `@types/three` (MIT), for TypeScript, unless the pinned `three` ships its own types.
+- **This needs the first user's approval before it's installed** (the plugin spec's rule, §3).
+- **How, as an npm devDependency rather than vendored.** It follows Monaco's precedent:
+  - it's a `devDependency` that Vite bundles into the renderer;
+  - `package-lock.json` records its integrity hash;
+  - updates are one version bump, reviewed like any other;
+  - vendoring would copy a few hundred files into the repo, with no lockfile check and harder updates.
+  
+  Only the modules the Café uses are imported: `WebGLRenderer`, the scene, camera, light and material classes, `GLTFLoader`, `AnimationMixer` and `SkeletonUtils`. Tree-shaking keeps the bundle near the measured 748 KB raw.
+- **Lazy.** All Café code that touches three.js is one chunk, `import()`ed when the Café first opens (3.3). With the flag off, it's never loaded or parsed. A build test, like `build-monaco.test.ts`, checks that `three` is not in the entry chunk.
+- **The CSP stays as it is,** with one check in phase 1: GLTFLoader turns embedded textures into images through `blob:` URLs (an `ImageBitmapLoader` fetch), and the CSP blocks `blob:`. Phase 1's spike loads a textured Kenney GLB under the real CSP, and then does one of these:
+  - **(a)** if it works, nothing changes;
+  - **(b)** if it doesn't, the Café decodes embedded images itself, with `createImageBitmap` on the buffer view's bytes and no URL at all, through GLTFLoader's `parser.loadImageSource` hook (a few lines);
+  - **(c)** only if (b) fails, add `blob:` to `img-src` and `connect-src`, which is the first user's call.
+  
+  Kenney's kits use a single small palette texture, so this is one image per model family.
+- **The notices file.** three.js's MIT licence asks for its copyright notice in copies, so the app gains `resources/THIRD-PARTY-NOTICES.md`, shipped with the bundle. It also covers Monaco (MIT), which needs the same and has none today.
+
+### 4.7 The assets in the repo: size, credits and CC0
+
+- **Which packs:**
+  - **Props:** Kenney Furniture Kit (CC0).
+  - **People:** one CC0 character family that matches it. The first choice is Kenney's animated Mini Characters, because they're the same studio and style as the furniture, and low-poly.
+  - **Fallback:** Quaternius Universal Base Characters with the Universal Animation Library. But they're about 13k triangles each, so 25 of them would break 6.1's budget unless decimated. Their free portion must include the walk and sit clips, and their style clashes with Kenney's.
+  - **Phase 1's spike checks** that the chosen family has idle, walk, sit and wave (or an emote) as free CC0 clips (Q14).
+- **Only what's used.** Only the props and characters the theme places go into `assets/`, not the whole kits. No source files (`.blend`, `.fbx`) are committed; the credits say where they came from. Each file is the pack's own GLB, unedited where possible, so a later pack update can be compared. Any edit (a merged café GLB, a decimated model) is noted in its credit's `title`.
+- **Size budget** (a unit test over `assets/`, raw bytes, because Electron ships files uncompressed):
+  - **Corner Café's assets: at most 8 MB.** The rough estimate is 1–2 MB of props plus 2–4 MB of characters, to be measured in phase 1.
+  - **three.js: at most 800 KB** in the built chunk.
+  - Plain git, no LFS: the files are few and small.
+- **Credits.** The theme's `credits` (4.2) is the one source.
+  - The test fails on an asset no credit names, or a credit that names no file.
+  - Settings → Beta's "About the art" lists the credits (title, author, source link, licence).
+  - The packs' own licence files (`License.txt`) sit next to the assets, as shipped.
+  - Credits are listed for honesty and so the art can be traced, not because CC0 needs them.
+- **CC0's obligations are none.** No attribution is required, and commercial and closed use are allowed. Still:
+  - **Built-in themes take CC0 assets only** (the `licence: 'CC0-1.0'` type). That keeps CC-BY and CC-BY-SA terms (credits screens, share-alike) and GPL layers out of the app.
+  - CC0 waives copyright, not trademarks. The authors' names appear only in the credits, never as branding.
+  - The packs are original CC0 art, and the Café copies no existing game's look, characters, UI or music (the brief).
+
+## 5. The state mapping, the player and the game
+
+The mapping is pure functions in `src/renderer/cafe/model.ts`, with no DOM, window, IPC or three.js, like `home/order.ts`. Path-finding and the nav grid are pure too (`cafe/path.ts`, `cafe/nav.ts`). The scene (`cafe/scene.ts`) owns the renderer, the rigs, the player and the loop. The DOM overlay, the dialogue and the quest log are `cafe/overlay.ts`, `cafe/dialogue.ts` and `cafe/quests.ts`.
+
+### 5.1 Inputs
+
+From the Snapshot: `sessions`, `asks`, `machines`, and `settings.home.sortOrder` (through `homePrefs`). Window state that isn't in the Snapshot:
+
+- `seated`: the ask id at my table, or null. It's this visit's state and is never stored.
+- `talkingTo`: the session whose dialogue is open, or null.
+- `home.visit`: this visit's receipts, which `answer` and `handle` already fill.
+- `shown`: the view is on screen and `document.visibilityState === 'visible'`.
+- The player's cell. It's at `myTable.player` at the start of each visit, and is never stored (Q12).
+
+### 5.2 One state per session, first match wins
+
+| # | Snapshot facts for session `s` | Character state | Where, and over its head |
+|---|---|---|---|
+| 1 | `s` is not in `sessions`, or `s.trashedAt != null` | `gone` | walks out the door, then is removed |
+| 2 | `s` has an open ask (from `openNeeds`), and its first ask (5.3) is `seated` | `atTable` | `myTable.guest`, `sit`, facing me; dialogue open; `!` |
+| 3 | `s` has an open ask | `queued` | `queue[i]`, i from 5.3, `idle` facing my table; `!` |
+| 4 | `s.status === 'ended'` | `gone` | walks out the door (and walks back in if it resumes) |
+| 5 | `s.archivedAt != null` | `outside` | an `outside` street cell, seen through the window; no mark |
+| 6 | `s.status === 'busy'` | `working` | a `table` seat, `work` (sitting, laptop in front); `…` |
+| 7 | `s.status === 'idle'` | `resting` | a `couch` or `counter` seat, `sit`; `z` |
+
+**Modifiers,** drawn on top of any state but `gone`:
+
+| Fact | Shows |
+|---|---|
+| `!online(s)` (its machine isn't connected) | `rig.faded(true)` where it was. Its name tag and accessible name say "devbox offline". In line, it keeps its `!`, and the dialogue's choices are disabled exactly as the card's are, with `cantReply(s)` as the reason. |
+| `pendingAsk(s)` (Ask for status sent, no reply yet) | A small thought bubble over its head instead of `…` or `z`. |
+| The ask is `blocked` | Its `!` is drawn bold with a burst outline, and "blocked on you" is in its accessible name, not only its colour. |
+| A queued character, on hover, focus, or when the player stands next to it | A small bubble with the first ask's `kindOf` icon and words ("Permission prompt"), plus "+1" when it has more. |
+
+Head marks, name tags and bubbles are DOM in the overlay (6.3), placed at `rig.head`. They're crisp at every size, cost the GPU nothing, and move only when their character moves.
+
+**Notes:**
+
+- **Archived agents with an open ask queue (row 3 before row 5).** That matches Home, which shows their asks, and main, where "an ask is the other way back".
+- **Ended agents with an open ask queue too,** for the same reason: Home still shows the ask.
+- **Machine asks** (`sessionId === null`, kind `machine`) have no character. They pin a note to the `noticeboard`, "devbox is signed out". Talking to the noticeboard (5.10) opens that ask's dialogue, so Sign in to AWS and I've signed in work as they do in Home. The quest log and the text equivalent list them.
+- **The table holds one guest.** `seated` names an ask, not a session, so a second ask from the same agent waits its turn.
+
+### 5.3 The line's order follows Home's sort setting
+
+Q1 is answered: the line uses Home's sort setting, not Focus's fixed order.
+
+- **One character per session.** A session's first ask is the first of its open asks in `needsOrder(…, sortOrder)`.
+- **The line is those first asks, sorted with `needsOrder(firstAsks, homePrefs(snap.settings).sortOrder)`** (`home/order.ts:35`, `home/state.ts:34`). That's Home's own sort (`byNeed`, `order.ts:31`, as `feedGroups` uses it at `cards.ts:93`):
+  - blocked asks first, then the ones that went ahead;
+  - within each, by Oldest (longest wait first) or by Newest, as the `home.sortOrder` setting says.
+- **The quest log uses the same order** (5.11).
+- **The seated ask** is taken out of the line while it's at the table.
+- **Overflow.** Characters past `queue.length` aren't drawn in the line. A chip at the line's tail reads `copy.moreInLine`. Its list, like the quest log, starts a talk with each one (5.10).
+- **When the setting changes,** from Home's toggle, the quest log's own copy of the toggle (5.11), `home.toggleSort` in the palette, or settings.json, the next Snapshot carries the new `sortOrder`:
+  - the model gives the queued characters new places;
+  - `moves()` gives each one whose place changed a `walk` to its new queue cell, all starting together. They pass each other, because characters don't block paths (5.9), and the cells are a short line, so this takes about a second;
+  - under reduced motion, each fades out and back in at its new place (150 ms);
+  - nobody already at the table or in a dialogue moves;
+  - the burst guard (5.7, rule 5) doesn't apply, because these are walks within the line, not arrivals.
+
+### 5.4 Who gets which character
+
+- **The seed.** `seed = fnv1a32(session.id)`: FNV-1a over the id's UTF-16 code units, 32-bit unsigned, about 5 lines in `model.ts`.
+- **Regulars are claimed, and the claim is remembered.**
+  - `localStorage['cafe.cast.<themeId>']` maps session id → regular id, the same way the palette and the sidebar keep window-only state.
+  - A new session, with no entry yet, tries regular `seed % n`, then the next ones in order, and takes the first that no live session holds.
+  - With all regulars held, it's a patron.
+  - The entry is pruned when the session leaves the Snapshot.
+- **Live** means in the Snapshot, not trashed, and not (`ended` with `lastActivity` over 24 h ago). That keeps old ended sessions from holding every regular for weeks (`retentionDays`). A session that comes back reclaims its remembered regular if it's free (Q4).
+- **Patrons** are `patronOf(pool, seed)` (4.3). They're pure, so they need no storage.
+- **The player** is always `cast.player`, never assigned to an agent.
+- **The result:** the same session gets the same character across redraws, Snapshot order, reconnects and restarts. The only exception is a regular that was given away while its first holder was gone for over a day.
+
+### 5.5 The 25 on screen
+
+- **The cap.** At most 25 agent characters are drawn, plus the player. The order is:
+  1. `atTable`;
+  2. `queued`, in line order, up to the line's capacity;
+  3. `working`, then `resting`, then `outside`, each by `lastActivity`, newest first, until 25 or until the spots run out.
+- **The chip.** The rest go to one chip, `copy.moreInside` (e.g. "+6 more inside"), on the noticeboard. It opens a list of buttons: agent name, state word, machine chip. Each one opens that agent's thread.
+- **Joining and leaving the 25.** A character that moves into or out of the 25 fades in or out where it stands. It doesn't walk, so a busy morning isn't a parade.
+
+### 5.6 Seats
+
+- **Which seat.** A character keeps its seat while its state's area doesn't change. When it needs a new seat, it takes the free seats of the right area in order, starting at `seed % count`. When there's no free seat, it uses a standing cell.
+- **Why.** The same agent tends to sit in the same place, so you learn where to look.
+- **Seated characters face their seat's `face`, at its `y`.**
+
+### 5.7 Transitions
+
+`moves(prev, next, ctx)` compares the model's last output with the new one and returns one move per character: `place`, `walk`, `enter`, `exit`, `thank` or `fade`. Every walk follows a path from `path.ts` (5.9). The scene plays moves only while `shown`.
+
+| From → to | Move |
+|---|---|
+| (none) → any | `enter`: appear at `door.outside`, walk in through `door.inside` to its spot. Only if every *walk-in condition* below holds; otherwise `place`. |
+| `working` ↔ `resting`, or a seat change | `walk` |
+| any → `queued`; the line moving up; the line reordering after a sort change (5.3) | `walk` to its queue cell |
+| `queued` → `atTable` | `walk` (on acknowledge, 5.10) |
+| `queued` or `atTable` → `working`, `resting` or `outside`, because its ask closed (answered, handled or answered in the terminal) | `thank`, then `walk` to its seat |
+| any → `outside` | `walk` to `door.inside`, out to `door.outside`, then along the street to its `outside` cell |
+| `outside` → anything | `walk` back along the street to `door.outside`, then `enter` |
+| any → `gone` | `walk` to `door.inside`, out to `door.outside`, then fade and remove. If the agent is gone and its ask closed in the same diff, `exit` wins and there's no thank-you. |
+| `gone` → back (restored with ⌘Z, or an ended session resuming) | `enter` |
+
+**Walk-in conditions,** all of which must hold for `enter`:
+
+1. There was a previous model output in this visit. The first Snapshot of a visit places everyone.
+2. The view was `shown` for both Snapshots.
+3. The session's machine was connected in the previous Snapshot too, so a reconnect isn't an arrival.
+4. `snap.importing` is absent. The first-launch import places everyone.
+5. At most 5 `enter` moves are in this diff. Past that, they all become `place` (a fade), as a guard against any big reload.
+
+**No re-entry parade.** Each rule above covers a case:
+
+- An app restart is a new visit (rule 1).
+- Switching to the Café from another view is a new visit (rule 1). The pane is emptied, as `resetVisit` handles today.
+- Coming back from a hidden or minimized window places everyone at their targets and doesn't replay what happened (rule 2).
+- A machine reconnecting places its agents (rule 3).
+- A Snapshot equal to the last one, or the 30 s clock redraw, makes no moves, renders no frame and writes no DOM (6.1).
+
+### 5.8 Input: keys, focus and the clash check
+
+**The game's focus target** is `.cafe-map`, a `tabindex="0"` element over the canvas with `role="application"`. Its `aria-label` is "Corner Café. Arrow keys or WASD walk; Space or Enter talks; Q opens your quests." The Café handles movement keys only while focus is on that element itself. Once focus moves to a character's button, the dialogue, the quest log or any field, the map's keys stop.
+
+| Key (no ⌘, ⌃ or ⌥) | While `.cafe-map` has focus |
+|---|---|
+| ↑ ↓ ← →, W A S D | Walk one cell in the grid direction that points most nearly that way on screen, turning first. With the 45° camera, ties go clockwise, so the mapping is fixed per camera and computed once. Holding a key keeps walking. Walking into a blocked cell just turns. |
+| Space, Enter | Talk to the character or noticeboard the player faces, if it's next to the player; else the nearest one next to it; else nothing. |
+| Q | Open or close the quest log (5.11). |
+| Escape | Not handled: it goes on to the window's own Escape handlers. |
+
+**How the keys are captured without clashing:**
+
+- **The listener is on `.cafe-map`, not on `document`.** It acts only when `e.target === map`, with no `metaKey`, `ctrlKey` or `altKey`, and not while `e.isComposing`. It also skips when `typing(document.activeElement)` is true, as a belt and braces: a Reply field is never inside the map.
+- **When it acts, it calls `preventDefault()`.** The one global key listener (`palette.ts:51`) skips `defaultPrevented` events, so a bare key the game used never also runs a binding. Arrow keys don't scroll the pane either.
+- **Every ⌘ binding passes through untouched,** because the game never handles a key with ⌘, ⌃ or ⌥: ⌘1–⌘4, ⌘B, ⌘↑ and ⌘↓, ⌘Z, ⌘P, ⌘⇧P, ⌘, and ⌘⇧F. No default binding uses the bare keys the game takes (2).
+- **A user's own bare-key binding** to one of those keys doesn't fire while the map has focus. The Keyboard shortcuts screen's note says so.
+- **Held keys** are tracked from `keydown` to `keyup` (repeats are ignored). They're cleared on `blur` of the map and on `visibilitychange`, so the player never keeps walking after focus leaves.
+
+**The pointer:**
+
+- **Click-to-walk.** A click on the floor is raycast against the floor plane only, never the skinned meshes, so it's one cheap intersection. That gives a cell, and the player walks there by the path-finder. A click on a blocked cell walks to the nearest reachable cell next to it.
+- **A click on a character or the noticeboard** walks to the nearest free cell next to it, turns to face it, and talks. That's its overlay button's click (6.3), so the keyboard and screen readers get the same action, and no 3D picking is needed.
+- **The player can't stop on another character's cell.** It stops one cell short.
+
+**Typing in the dialogue never moves the player.** The dialogue and its Reply field sit outside `.cafe-map`, and the map's listener only handles events whose target is the map itself. Enter in the Reply field sends, through `cards.ts:341` as in Home. Arrow keys in it move the caret. While the dialogue is open, the player doesn't move.
+
+### 5.9 Path-finding
+
+- **Breadth-first search on the 4-connected nav grid** (`path.ts`, about 25 lines). Every step costs the same, so BFS finds a shortest path, and a 24 × 16 grid is 384 cells: well under a millisecond.
+- **The rig smooths the turns,** so walks don't look like a grid.
+- **Blocked cells** come from `nav.ts` (4.3). Characters don't block paths (Q13): depth sorting in 3D lets one pass another. A destination already taken (a seat, a queue cell) is decided by the model, not the path-finder.
+- **No path.** An unreachable target, which 4.2's checks rule out for spots, gives the nearest reachable cell by Manhattan distance, ties broken by row then column, so the result is stable.
+
+### 5.10 Talking, and the dialogue box
+
+**Starting a talk:**
+
+- **From my table, Space or Enter on the first in line** is the acknowledge. `seated` is set to its ask. The character walks to `myTable.guest` and sits, and the dialogue opens.
+- **Talking to anyone else** opens the dialogue where they stand: by walking up to them, clicking them, choosing them in the quest log, or Enter on their overlay button. A queued agent talked to away from the table stays in line (Q2).
+- **The noticeboard** opens a machine ask's dialogue, or the "+N more inside" list.
+
+**The box.** The dialogue is real DOM (`<section class="cafe-dlg" role="region">`, labelled "Talking with ‹agent name›"), docked at the bottom of the game, over the scene:
+
+- **The name plate:**
+  - the character's portrait, a 128 × 128 head-and-shoulders view. It's rendered once per character per visit by the same renderer into a render target, copied to a 2D `<canvas>` (`aria-hidden`), and cached.
+  - the character's name, then the agent's name as `nameBtn` (it opens the thread), and its machine chip;
+  - an empty `<span class="cafe-voice" hidden>` slot kept for a mic button.
+- **One decorative line** with the character's `voice` (`aria-hidden`, styled apart), so the joke never reads as the agent's words.
+- **The body** is `needCard(ask)` (`cards.ts:161`), drawn inside the Café's `.hpane` root and reskinned by CSS (`.cafe-dlg .fc`): its `.who` row is hidden behind the name plate, and its `.acts` row becomes a vertical list of choices.
+- **Because it's the real card inside `.hpane`,** the card listener (`cards.ts:305`) and Enter-to-send (`cards.ts:341`) work unchanged. Every choice goes through `answer` and `handle` (`state.ts:54`, `:86`). Receipts land in `home.visit`, and held sends show "Not sent: …". There's no new answer path.
+
+**The text types out.**
+
+- The agent's message, rendered as Markdown, reveals its text nodes 40 characters a second, and the rig's `talking(true)` plays meanwhile.
+- Any key or click on the box shows the rest at once, and that key does nothing else.
+- Under reduced motion, or after 4 s, the whole text shows at once.
+- Screen readers get the full text from the start: the typing copy is `aria-hidden`, and a visually hidden full copy is the choices' `aria-describedby`.
+
+**Choices, mapped from `quick()` (`cards.ts:131`) and the card's actions:**
+
+| The ask | Its choices, in order |
+|---|---|
+| `text` | each of its options; Reply… (opens the card's own reply field in the box) |
+| `question-prompt` | its numbered options, and the digits 1–9 pick them |
+| `permission`, `trust` | Yes, No |
+| `review` | Open review |
+| `failure` | Tell it to continue, Show in terminal, Reply… |
+| `machine` (the noticeboard) | Sign in to AWS, I've signed in |
+| every ask, after those | Open thread, Mark handled, then `copy.bye` (closes the box; nothing is sent) |
+| an agent with no open ask | Ask for status (`askStatus(id)`, `status.ts:116`), Open thread, `copy.bye`. Its line is its latest activity (`s.activity`), stripped of Markdown. |
+
+**Keys in the box:**
+
+- ↑ and ↓ move between choices (a roving `tabindex`), and Enter or Space picks.
+- Escape closes the box and returns focus to `.cafe-map`. If the agent was seated, it goes back to its place in line.
+- Focus goes to the first choice when the box opens.
+
+**When the ask closes anywhere** (here, Home, a panel or the terminal):
+
+- the character plays `thank`;
+- the box closes;
+- focus returns to `.cafe-map`;
+- if the player is at the table, the next in line steps up. It isn't seated until you talk to it.
+
+**Drafts.** The game's DOM is built once per visit and updated in place, so it can't use `paint()`, which rewrites the whole root. The box's subtree is written with the same draft-keeping logic: factor `paint`'s body into `paintInto(el, html)` (`views/home.ts:23`), used by both, so a reply draft survives a Snapshot.
+
+**The voice mode hook** (not designed or built):
+
+- the name plate's empty mic slot;
+- `rig.talking(on)`, already used by the typing text;
+- answering through `answer(ask, { text })` and `handle(askId)`, the same functions the choices call.
+
+A voice mode adds input and output, not a new way to answer.
+
+### 5.11 The quest log
+
+- **What it is.** A toggleable DOM panel (`<aside class="cafe-quests" aria-label="Quests">`). It opens with the "Quests (N)" button in the Café's header, or Q on the map, and closes with Escape. N is the count of open asks.
+- **Its order is the line's, and Home's.** It's `needsOrder(openNeeds(asks, sessions), homePrefs(settings).sortOrder)`, the same list and order as Home's "Needs you", minus this visit's answers (5.3).
+- **The toggle.** The panel's header carries Home's own by Oldest / by Newest toggle, `sortToggle()` (`cards.ts:120`). Its `data-h="sort"` button already works inside `.hpane` (`cards.ts:336`). Flipping it reorders the log in place and the line by walking (5.3).
+- **Each quest** is a button: the `kindOf` icon and words, the agent's name and character, the question's first line, and its waiting clock (`clock(a.since)`). A blocked quest says "Blocked".
+- **Choosing a quest** closes the log, walks the player to that agent (or the noticeboard), and opens its dialogue on arrival. Under reduced motion, the player jumps there. An agent past the 25 has no character, so its quest opens its thread instead.
+- **It's also the screen reader's list** of everything waiting, in the same words Home uses.
+
+### 5.12 The rendering loop: on demand
+
+- **One canvas,** one `WebGLRenderer` with `antialias: true`. Its pixel ratio is `min(devicePixelRatio, 2)`, and it's sized to the pane by a `ResizeObserver`.
+  - The fixed orthographic camera fits `camera.frame` to the pane, and a resize renders one frame.
+  - There are no shadow maps; characters and props get blob shadows (`lighting.blobShadows`).
+  - Light and dark switch the lights and the background, then render one frame.
+- **Render only when asked.** The scene keeps a `needsRender` flag and a set of awake rigs:
+  - `scene.wake()` requests one `requestAnimationFrame` if none is pending. Nothing uses `setAnimationLoop` with a callback, and there's no free-running loop.
+  - Each frame calls `update(dt)` on the awake rigs and the walking player only. Asleep rigs' mixers aren't touched, so their bones stay as they were. Then it renders once, and updates the overlay positions of rigs that moved.
+  - When no rig is awake and nothing else asked, no next frame is requested. **A still scene renders nothing and runs nothing.**
+  - Other causes of a single render: a Snapshot whose moves change anything, a resize, a mode change, a portrait render, and a fade's last step.
+- **Ambient (working characters' loop).** While at least one working character is on screen, the window is focused and visible, and reduced motion is off, the working rigs stay awake at a **capped 10 frames a second**. A `setTimeout` chain asks for frames, and between ticks nothing runs. Everyone else is still. If P2 can't be met on the development Mac, ambient is off: working characters hold their sitting pose with the laptop, and the `…` mark says they're working (Q11).
+- **Paused when hidden.**
+  - On `visibilitychange` to hidden, the scene cancels the pending frame and the ambient timer, finishes the typing text, and drops held keys.
+  - On `blur`, ambient stops, but walks finish.
+  - On becoming visible, every rig is placed at its target, with no catch-up, and one frame is rendered.
+- **Leaving the view** disposes everything: every rig, the asset cache's geometries, materials and textures, and `renderer.dispose()`. The canvas is removed. The next visit loads the assets again, from disk, which is fast (6.2).
+- **Context loss** (`webglcontextlost`): the scene stops, shows "The café is taking a break…" over the canvas, and rebuilds on `webglcontextrestored`. After 2 s without one, it shows the 4.4 notice. The overlay, the quest log and the dialogue keep working throughout.
+- **A test hook** that costs nothing per frame: the canvas element carries plain JS properties, `cafeFrames` (frames rendered) and `cafeInfo` (the last `renderer.info.render` calls and triangles), read with `page.evaluate`. They never write to the DOM.
+
+## 6. Requirements (each one testable)
+
+### 6.1 CPU and GPU
+
+Every CPU figure is measured against Home on the same fixture, in the same run, with `app.getAppMetrics()`, for both the renderer process and the GPU process. A relative measure survives a loaded Mac.
+
+- **P1. A still scene costs nothing.** With the Café shown, nobody walking, ambient off or no working characters, no typing text, and no Snapshot changes:
+  - 0 frames are rendered over 5 s, including across a 30 s clock redraw;
+  - no Café timer is pending;
+  - the renderer's average `percentCPUUsage` is within **0.5 points of Home's**, and the GPU process's within **0.5 points**.
+- **P2. The ambient limit.** With 25 characters, 12 of them working, and ambient on:
+  - at most 101 frames are rendered over 10 s (10 frames a second);
+  - the renderer's average CPU is at most **2 points above Home's**, and the GPU process's at most **3 points above**.
+  
+  If this fails, ambient is off by default (5.12). If P3 or M1 fails too, the sprite rig takes over (4.4).
+- **P3. Moving is bounded.** With 25 characters walking at once:
+  - the 95th percentile of a frame's CPU time (rig updates, overlay, and render submission, `performance.measure`) is at most **6 ms** on the development Mac;
+  - a frame is at most **150 draw calls** and **250,000 triangles** (`renderer.info`);
+  - the loop stops within one frame of the last arrival.
+- **P4. Paused when not seen.** While `document.visibilityState === 'hidden'`, no frame is rendered and no Café timer is pending (`cafeFrames` is unchanged over 5 s). Showing the window again renders exactly one frame and plays no move.
+- **P5. Unchanged Snapshots are free.** A Snapshot that changes nothing the model reads causes 0 frames and 0 DOM mutations under the game's root (a `MutationObserver` count). One that moves one character mutates only that character's overlay elements.
+- **P6. Opening is quick and only when asked.**
+  - From ⌘4 to the first frame is at most **1.5 s** on the development Mac, including the lazy three.js chunk and every GLB.
+  - With `beta.cafe` off, no Café chunk or asset is ever requested (a build test, and an e2e check of loaded URLs).
+
+### 6.2 Memory and size
+
+- **M1. While shown,** with 25 characters, the Café adds at most **150 MB** to the renderer's working set and at most **200 MB** to the GPU process's (`app.getAppMetrics()` memory), compared with Home before entering.
+  - Characters share geometry and textures through the asset cache. Only materials (for variants and fading) and skeletons are per character.
+  - Textures are at most 1024 px a side.
+- **M2. After leaving,** within 30 s, both processes are back within **30 MB** of their working set before entering. That's checked after three enter-and-leave cycles, so a leak shows as growth.
+- **M3. Size.**
+  - The three.js chunk is at most **800 KB** raw, and it's not in the entry chunk.
+  - Corner Café's `assets/` is at most **8 MB** raw.
+  - The repo holds no source art files.
+
+### 6.3 Accessibility and keyboard
+
+- **A1. The DOM overlay.**
+  - Over the canvas, `.cafe-overlay` holds one transparent `<button>` per character, at its `rig.box`, plus the noticeboard's buttons. Each shows the app's focus ring (`var(--focus)`).
+  - Each character's head mark, name tag and kind bubble are DOM inside its button.
+  - The overlay is a sibling of `.cafe-map`, not inside it, so a focused button never moves the player.
+  - The canvas is `aria-hidden`.
+- **A2. Tab order:** `.cafe-map`, the Quests button, then the groups: the line, the table, the room, outside, and the noticeboard. The arrow keys move within a group (a roving `tabindex`), so 25 characters are at most 7 Tab stops.
+- **A3. Accessible names.**
+  - Each character's button is named "‹agent name›, ‹state words›, on ‹machine label›. ‹character name›".
+  - The state words are: "first in line, blocked on you, permission prompt"; "at your table"; "working"; "relaxing"; "outside (archived)"; "offline".
+  - The name tag (agent name and machine chip) shows on hover and focus.
+- **A4. Every action without walking.**
+  - Enter or Space on a character's button does what walking up and talking does: the player walks there (or jumps there under reduced motion), and the dialogue opens.
+  - The quest log reaches every open ask.
+  - No task needs the arrow keys, the pointer on the canvas, or working 3D. The overlay, quest log and dialogue work with the 4.4 notice in place of the scene.
+- **A5. Keys.**
+  - The Café's keys are those in 5.8 and 5.10.
+  - ⌘1–⌘4 and every other ⌘ binding keep working with focus anywhere in the Café.
+  - Typing in the Reply field never moves the player.
+- **A6. A text equivalent.**
+  - The game's root has `aria-live="off"`, which overrides the main pane's polite region (`index.html:21`), so movement and typing text are never announced.
+  - A visually hidden `<p aria-live="polite">` holds the one sentence that is announced: "3 waiting in line: ml-pipeline, question-bot, docs-91. 4 working, 2 relaxing, 1 outside. devbox is signed out."
+  - The sentence is rewritten only when its text changes. It names the line in its current order.
+- **A7. Reduced motion.** Under `prefers-reduced-motion: reduce`:
+  - every `walk` (agents' and the player's), including the line reordering, is a 150 ms fade at the destination;
+  - clips snap rather than cross-fade;
+  - ambient is off;
+  - `reducedMotion.still` props hold still;
+  - the dialogue's text shows whole;
+  - `thank` is a held wave pose with its line.
+  
+  Test: emulate the media feature, then check `cafeFrames` and the move log.
+- **A8. Colour is never the only signal.**
+  - States differ by place, pose and the glyph over the head (`!`, `…`, `z`, the thought bubble).
+  - Blocked asks have the bold burst `!` and the word.
+  - Offline is faded and has the word.
+- **A9. Contrast.** Name tags, marks, the dialogue box, the quest log and chips use the app's palette and meet 4.5:1, checked with the contrast helper the palette tests use. Marks have a 1 px outline, so they read over any part of the scene.
+- **A10. Modes and sizes.**
+  - Dark mode uses `lighting.dark` and `scene.background.dark`, and the DOM parts follow the app's palette under `prefers-color-scheme`.
+  - The orthographic camera fits the whole café to any pane from 1280 × 800 with the sidebar open up to large screens, and nothing is cropped.
+  - The dialogue and the quest log are DOM text, legible at every size.
+
+## 7. Testing
+
+### 7.1 Unit (vitest)
+
+- **`tests/unit/renderer/cafe-model.test.ts`**
+  - Each row of 5.2 and each modifier, and the precedence cases:
+    - trashed with an open ask → `gone`;
+    - archived with an open ask → `queued`;
+    - ended with an open ask → `queued`;
+    - a machine ask makes no character but a noticeboard note.
+  - The line's order equals `needsOrder` with `'oldest'` and with `'newest'`, with one entry per session, blocked first in both. The quest log's order is the same, on the home e2e fixture's asks.
+  - The 25 cap and the chip's list, and the line's overflow.
+  - Seat choice is stable when other characters come and go.
+- **`tests/unit/renderer/cafe-moves.test.ts`**
+  - Every row of 5.7.
+  - Each walk-in condition alone turns `enter` into `place`: the first output, hidden, reconnect, importing, more than 5.
+  - Gone and closed in one diff → `exit`, with no `thank`.
+  - Flipping `sortOrder` gives only `walk`s within the line, none for the seated guest, and none counted by the burst guard.
+- **`tests/unit/renderer/cafe-path.test.ts`** (also covers `nav.ts`)
+  - Footprints are rotated and offset correctly.
+  - A shortest path around furniture.
+  - Blocked targets → the nearest reachable cell, with stable tie-breaking.
+  - Next-to-a-character targets.
+  - A 64 × 64 grid under 1 ms.
+- **`tests/unit/renderer/cafe-keys.test.ts`.** The pure `mapKey(e, ctx, camera)` → `walk(dir)`, `talk`, `quests` or null:
+  - bare arrows and WASD walk, mapped through the camera's yaw;
+  - any key with ⌘, ⌃ or ⌥ → null;
+  - the target not being the map → null;
+  - typing → null;
+  - composing → null.
+  
+  Also: `resolveKey` on every key the game takes, with the default bindings and `betaCafe`, finds no binding (the clash check, kept true by the test).
+- **`tests/unit/renderer/cafe-cast.test.ts`**
+  - The same assignment for shuffled `sessions` orders.
+  - Probing on a collision.
+  - Release on trash, on leaving the Snapshot, and on being ended and stale for over a day.
+  - Reclaiming the remembered regular.
+  - The `localStorage` round trip.
+  - `patronOf` is deterministic for 1000 seeds, and its picks are spread across the pool.
+- **`tests/unit/renderer/cafe-rig.test.ts`.** `threeRig`'s logic in Node: three's `Object3D`, `AnimationClip` and `AnimationMixer` need no WebGL, so it uses a tiny skinned model built in the test.
+  - `walk` follows the path and resolves.
+  - `awake()` is false once a cross-fade settles.
+  - `update` isn't needed after that, so the bones don't change with no calls.
+  - `animate: false` snaps.
+  - `beat` resolves after 1.2 s.
+  - `faded` sets the opacity and holds the clip.
+  - `destroy` frees cloned materials.
+  - The scene's own tests use a fake rig that records its calls.
+- **`tests/unit/renderer/cafe-theme.test.ts`** (for every built-in theme)
+  - The manifest rules of 4.2, including the JSON round trip and reachability.
+  - The file rule and the GLB rules of 4.5, read from each GLB's JSON chunk.
+  - The clips present in every character model.
+  - Every asset credited, every credit `CC0-1.0`, and each pack's licence file present.
+  - The size budget (M3).
+- **`tests/unit/build-cafe.test.ts`** (on the built renderer, like `build-monaco.test.ts`)
+  - `three` is not in the entry chunk.
+  - The Café chunk is at most 800 KB.
+  - The theme's assets are emitted.
+  - `resources/THIRD-PARTY-NOTICES.md` names three.js and Monaco.
+- **Config**
+  - `settings-complete.test.ts` and `json-schemas.test.ts` cover the two new settings once the schema copies are regenerated.
+  - `keybindings.test.ts` checks that `cmd+4 → view.cafe` has `when: 'betaCafe'`.
+
+### 7.2 End to end (Playwright on FakeCore)
+
+`tests/e2e/cafe.spec.ts`, using `launchHome` and `patchSnapshot` (`tests/e2e/app.ts:83`). Electron's Chromium gives WebGL, through SwiftShader where there's no GPU, so the tests run headless; the perf tests need the real GPU (7.2, last item).
+
+- **Flag off:** no 4th button, ⌘4 does nothing, the palette has no "Show The Café", and no Café chunk or asset URL is requested.
+- **Flag on through Settings → Beta:** the button shows, ⌘4 opens the Café, and ⌘1 leaves it, including while `.cafe-map` has focus. Turning the flag off while the Café shows lands on the last feed view.
+- **Ten agents in every state** are at the right spots. Each overlay button has `data-state` and `data-cell`.
+- **The line follows the sort setting:**
+  - with `home.sortOrder` set to `newest`, the line's `data-cell` order matches Home's Needs you;
+  - flipping the quest log's toggle walks the queued characters to swapped places, leaves the seated one alone, and matches Home again;
+  - under reduced motion, the same flip fades them.
+- **Walking:** with the map focused, → moves the player one cell (the map's `data-player-cell`, written once per step). A click on a far floor point walks there around the furniture.
+- **Talking and answering:**
+  - Space next to the first in line, at the table, seats it and opens the box.
+  - Picking option 1 makes FakeCore record `asks.answerOption`.
+  - Patching the ask closed plays `thank`, closes the box, and returns focus to the map.
+  - Reply…, typing (including arrows and WASD, which don't move the player), Enter-to-send, Mark handled and Escape all work.
+- **The quest log:** Q opens it in Home's order. Choosing a quest walks to that agent and opens its dialogue.
+- **A draft survives a Snapshot** while the box is open.
+- **The text equivalent's** sentence is right, and the game's root is `aria-live="off"`.
+- **Reduced motion:** `page.emulateMedia({ reducedMotion: 'reduce' })` gives fades, no ambient frames and whole text.
+- **Pause:** `BrowserWindow.hide()` through `app.evaluate` stops `cafeFrames`. Showing the window again adds exactly one frame and plays no move.
+- **No parade:** reloading the window, and patching a machine from unreachable to connected, both log no `enter`.
+- **No WebGL:** launching with `--disable-gpu --disable-software-rasterizer`, or a forced context loss, shows the notice, and the quest log still answers an ask.
+- **CPU, GPU, frames and memory (P1–P4, M1, M2):** tagged `@perf`, run on their own on the development Mac with its GPU, because load on the Mac skews them.
+
+### 7.3 demo-web, for recording
+
+- A take turns the Café on through Settings → Beta, which records fine because it's the real screen. The `demo` fixture leaves the flag off, so other features' recordings show three buttons.
+- To raise and close asks mid-take, demo-web needs a dev-only `POST /demo/patch` that takes a `Partial<Snapshot>`, as e2e's `inbox:__patch` does. Today it has only `/demo/invoke`, `/demo/reset` and the event stream. Add it in phase 4 and document it in `docs/demo-web.md`.
+- The browser-driving tool can walk the player with key presses and clicks, as a viewer would. The recording browser needs WebGL; headless Chromium has it through SwiftShader.
+- `?theme=dark|light` already covers both modes, including the evening lighting.
+
+## 8. Build plan
+
+Each phase merges on its own behind the flag.
+
+0. **Approval.** The first user approves `three` (and `@types/three` if needed) as devDependencies (4.6), and the asset packs (4.7). Nothing is installed before that.
+1. **Flag, shell and spike.**
+   - The two settings, Settings → Beta (with About the art), the 4th button, `view.cafe`, ⌘4 and `betaCafe`.
+   - The lazy chunk, with the Corner Café room rendered once (props, lighting, the camera) and no characters.
+   - The text equivalent, and the chip listing every agent.
+   - The spike settles three things: the GLB texture path under the CSP (4.6 a/b/c), the character family's clips (Q14), and first P1, P6 and M1 numbers.
+   
+   Done when the e2e flag-off and flag-on cases pass, and the spike's results are written into this spec.
+2. **Model and still game.**
+   - `model.ts` with 5.1–5.6, the line in Home's order, the cast and seats, and `patronOf`.
+   - `threeRig` placing characters with `pose` only, and the asset cache and disposal.
+   - The DOM overlay and its names (A1–A3, A6, A8–A10).
+   - The dialogue box with `needCard`, `paintInto` and portraits, and the quest log with the sort toggle.
+   - Talking only through the overlay buttons and the quest log, with the player fixed at the table.
+   
+   This is the reduced-motion experience, and it's fully usable. Done with 7.1 (but the moves and the path-finder) and the e2e state, sort, talking, quest, draft, text and no-WebGL cases.
+3. **The player and motion.** `path.ts` and `nav.ts`, keys and click-to-walk (5.8–5.9), walking, `moves()` and 5.7 (including the line reordering on a sort change), the thank-you beat, the typing text, the on-demand loop with ambient, pausing and context loss (5.12), and the no-parade rules (P1–P5, M1–M2, A4, A5, A7). Done with the path, keys, moves and rig unit tests, and the e2e walking, reduced-motion, pause, no-parade and perf cases. If P2 fails, ambient ships off. If P3 or M1 fails, phase 3b builds the sprite rig and its bake script (4.4) before phase 4.
+4. **Polish.** The final cast (the 8 regulars' models, variants, names and voices; the patron pool), the dark-mode lighting, the optional sounds (played only with `notify.soundsOn`, while shown and focused, at most one every 2 s), `/demo/patch`, and a recorded demo.
+5. **Later, not planned:**
+   - external themes loaded from `~/.switchboard/themes` (4.1), and `contributes.cafeThemes` once plugins exist;
+   - voice mode, through the hook in 5.10;
+   - a second built-in theme (the bar), as the proof that a theme is just a folder;
+   - points and levels, if Q10 says yes.
+
+## 9. Open questions for the first user
+
+1. ~~**Which order should the line use?**~~ **Answered:** Home's sort setting (`home.sortOrder`, by Oldest / by Newest), with blocked asks first, as on Home. The quest log uses the same order. When the setting changes, people swap places by walking, or by a fade under reduced motion (5.3).
+2. **Should talking to someone in line away from the table pull them to your table?** This spec seats an agent only when you're at your table and talk to the first in line. Anyone else is talked to where they stand and stays in line.
+3. **Should `view.default` offer The Café** as the view the app opens on, once it leaves beta? Not while it's beta.
+4. **When does an ended session give up its regular?** This spec says after 24 h idle. A week? Never, so a regular is only ever freed by removal?
+5. **May the plugin spec's "Themes as plugins" non-goal be lifted later,** for data-only themes (4.1)? Or should external themes stay out entirely?
+6. **Sounds:** wanted at all, such as a door bell or a dialogue blip? If so, do they need their own setting, or is `notify.soundsOn` enough?
+7. **Should archived agents show outside on the street at all?** The sidebar can hold many of them. If they show, are a few street cells plus the "+N more" chip enough?
+8. **Signed-out machines on the noticeboard by the door** (5.2): right, or should they stay out of the Café entirely?
+9. **Would you ever allow WebAssembly in the window?** It would allow Draco-compressed models, or a Rive or dotLottie rig. It needs `'wasm-unsafe-eval'` in the window's CSP, which applies to the whole window, plus an approved runtime dependency (4.4–4.5). This spec assumes never.
+10. **Points and levels** (off by default): should answering asks earn anything?
+    - If yes, the cheapest honest version derives everything from asks closed today (`closedAt`) and stores nothing. For example, a "regular's favourite" badge for the fastest answers. It would sit behind a `beta.cafePoints` setting, off by default.
+    - The risk is rewarding speed over care, or making Mark handled feel like cheating.
+    - This spec builds none of it until you say.
+11. **Ambient:** keep the working characters' 10 frames-a-second loop, if it fits P2's budget? Or keep the scene fully still unless someone walks (P1's budget all the time)? If live 3D misses P3 or M1, is the baked sprite fallback acceptable, given its larger download?
+12. **Should the camera stay fixed** with the whole café in view (proposed), or follow the player in a bigger café? And should the player's position persist across visits (proposed: no, you start at your table)?
+13. **Should characters block each other's paths?** Proposed: no. They pass each other, which avoids jams in a crowded café and lets the line reorder freely.
+14. **Which CC0 character family?** Proposed: Kenney's animated Mini Characters, to match the Furniture Kit, if the spike finds idle, walk, sit and wave clips in them. The alternative is Quaternius's base characters, but they're heavier, only partly free, and in a different style.
+15. **Do you approve `three` (pinned, MIT, about 748 KB in the app, lazy-loaded) as a devDependency bundled like Monaco, and the Kenney packs (CC0) in the repo?** (8, phase 0.)
