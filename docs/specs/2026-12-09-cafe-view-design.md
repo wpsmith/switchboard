@@ -426,7 +426,7 @@ export interface CafeTheme {
   - a scale in `pool.scale`.
   
   Its id is `patron-<seed hex>`. It's pure, so the same session gets the same patron after a restart (the names on screen are part of its input). Its `personality` and `voice` come from a small pool in the app's copy.
-- **Your character.** The player is `cast.player`, with `beta.cafePlayer`'s model and colours over it (3.1, 3.4). Its colours become `swaps` through `cast.slots[model]`.
+- **Your character** (approved 2026-12-09). The player is `cast.player`, with `beta.cafePlayer`'s model and colours over it (3.1, 3.4). Its colours become `swaps` through `cast.slots[model]`.
 - **What a theme never gets:** the Snapshot, agent names, messages or `window.inbox`. It has no code to receive them with. The app draws every agent fact itself: the head marks, name tags, dialogue and quest log, all in the DOM.
 
 ### 4.4 The art boundary: rigs
@@ -519,7 +519,8 @@ export type MakeRig = (member: CastMember, scene: CafeScene) => Rig;
 
 - **Which packs:**
   - **Props:** Kenney Furniture Kit (CC0).
-  - **People:** Kenney Mini Characters 2.0 (CC0), as the characters deliverable uses them, and the lineup the first user kept (Q14). They're the same studio and style as the furniture, and low-poly.
+  - **People:** Kenney Mini Characters 2.0 (CC0), as the characters deliverable uses them. They're the same studio and style as the furniture, and low-poly.
+  - **The cast is approved** (2026-12-09, Q14). The first user approved Kenney Mini Characters 2.0, the 8 regulars as on the cast sheet (`docs/designs/cafe-characters.html`), the patron generator (4.3) and Your character (3.4). Changing any of them needs the first user's say.
   - **Clips.** The pack has idle, walk and sit, and `emote-yes` stands in for wave. Work is sit plus a laptop. A wheelchair user has their own clips. Phase 1's spike confirms them in the files.
   - **Accessories.** The pack's glasses, sunglasses, hearing aid and wheelchair models are used as is.
   - **Sounds:** a few short CC0 clips (Kenney's audio packs, such as Interface Sounds) for the door, the bell, thanks and the dialogue blip, each under 50 KB, credited like the models.
@@ -1089,7 +1090,7 @@ Each phase merges on its own behind the flag.
 12. ~~**Should your position persist, and should the camera stay fixed?**~~ **Answered:** your position is remembered between visits (5.1). The camera follows the player, "true 3D RPG" as in the mockup, and "Whole café" zooms out to the fixed view (5.15).
 15. ~~**Do you approve `three` and the Kenney packs?**~~ **Answered:** installs for Switchboard are pre-approved. Name what's installed when it happens (4.6, 8 phase 0).
 13. ~~**Should characters block each other's paths?**~~ **Answered:** no, unless one agent really is blocking another. That's shown only when a real dependency is known (5.14). Its data source is Q16.
-14. ~~**Which CC0 character family?**~~ **Answered** by the lineup the first user kept: Kenney Mini Characters 2.0, as in the characters deliverable (4.7).
+14. ~~**Which CC0 character family?**~~ **Answered:** the first user approved the cast on 2026-12-09: Kenney Mini Characters 2.0, the 8 regulars as on the cast sheet, the patron generator and Your character (4.7).
 - ~~**Is the session-to-character map kept?**~~ **Answered:** saved, so it survives restarts, in the window's `localStorage`, the precedent the palette and the sidebar set (5.4).
 - ~~**Can you choose your own character?**~~ **Answered:** yes. Settings → Beta → The Café → Your character picks a model and colours from the cast pack, saved in `beta.cafePlayer` (3.4). The regulars' lineup stays as it is, and Noor stays without a hijab.
 
