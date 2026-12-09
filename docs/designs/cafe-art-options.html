@@ -142,8 +142,8 @@
       <span class="stamp">Recommendation</span>
       <h2 id="v-h" style="margin-top:10px">v1: CC0 3D models (Kenney Furniture Kit plus one character family) rendered live in one three.js canvas, on demand, with 0 frames when nothing moves. Fallback: the same models baked to sprite sheets.</h2>
       <ol>
-        <li><b>Live 3D, because it's a game.</b> A moving player, click-to-walk path-finding, a following camera and characters turning to face me all come free in a live scene. three.js 0.187.0 is MIT, a minimal glTF player is 748 KB raw (166 KB gzip), and it's plain JS, so the CSP doesn't change. An agent can build it alone.</li>
-        <li><b>On demand, not a game loop.</b> Run <code>setAnimationLoop</code> only while a walk, a turn or a camera move is in progress, then set it to <code>null</code>. Idle markers (<code>!</code>, <code>…</code>, <code>z</code>) live in the DOM overlay as CSS, so a still café draws 0 frames. Stop completely when the window is hidden or the view isn't shown.</li>
+        <li><b>Live 3D, because it's a game.</b> A moving player, click-to-walk path-finding, a following camera and characters turning to face me all come free in a live scene. three.js 0.187.0 is MIT, a minimal glTF player is 748 KB raw (166 KB gzip), and it needs no WebAssembly. The one CSP catch is <code>blob:</code> texture URLs, which a <code>createImageBitmap</code> hook works around. An agent can build it alone.</li>
+        <li><b>On demand, not a game loop.</b> Run <code>setAnimationLoop</code>, and update the mixers, only while a walk, a turn or a camera move is in progress, then set it to <code>null</code>. Idle markers (<code>!</code>, <code>…</code>, <code>z</code>) live in the DOM overlay as CSS, so a still café draws 0 frames. Stop completely when the window is hidden or the view isn't shown.</li>
         <li><b>Fallback: bake the same GLBs to sprites</b> (option 6) if live 3D misses the CPU, memory or GPU budget below. Keep both behind the theme's <code>drawCharacter(spec)</code>, so switching is a theme change, not a rewrite. Rive is only worth it if a human animator joins; skip Lottie and PixiJS.</li>
       </ol>
     </div>
@@ -227,7 +227,8 @@
         <dt>Effort</dt><dd>About 1 to 2 weeks, mostly accessibility overlays, pausing and tuning performance.</dd>
         <dt>Licence</dt><dd>three.js 0.187.0, MIT. Models CC0, as in option 6.</dd>
       </dl>
-      <p class="risk"><b>Risk:</b> if any loop runs in the canvas, the whole scene redraws, so keep idle loops in the DOM overlay. While anyone walks, all 25 skinned characters redraw (Quaternius models average about 13k triangles each, Kenney's far fewer), and the mixers run on the main thread. Given the renderer's 100%-CPU history, it needs on-demand rendering, a frame cap and a hard stop when hidden, and it has to be measured (see the switch criteria). It holds a GPU context, and a canvas needs DOM twins for focus. Unlike Rive or dotLottie it's plain JS, so no CSP change.</p>
+      <p class="risk"><b>Risk:</b> if any loop runs in the canvas, the whole scene redraws, so keep idle loops in the DOM overlay. While anyone walks, all 25 skinned characters redraw (Quaternius models average about 13k triangles each, Kenney's far fewer), and the mixers run on the main thread. Given the renderer's 100%-CPU history, it needs on-demand rendering, a frame cap and a hard stop when hidden, and it has to be measured (see the switch criteria). It holds a GPU context, and a canvas needs DOM twins for focus. Unlike Rive or dotLottie it needs no WebAssembly, but see the <code>blob:</code> note below.</p>
+      <p class="risk"><b>CSP catch (from the spec, §4.6):</b> GLTFLoader turns embedded textures into images through <code>blob:</code> URLs (an <code>ImageBitmapLoader</code> fetch), and our CSP (<code>default-src 'self'</code>) blocks <code>blob:</code> for images and <code>fetch</code>. Fix it in the loader, not the CSP: decode the embedded bytes with <code>createImageBitmap</code> on the buffer view, with no URL, through GLTFLoader's <code>parser.loadImageSource</code> hook. That's a few lines, and one image per model family, since Kenney uses a single palette texture. Adding <code>blob:</code> to <code>img-src</code> and <code>connect-src</code> is the last resort, and the user's call.</p>
     </article>
 
     <!-- 6. CC0 3D baked -->
@@ -549,7 +550,7 @@
     <div class="box">
       <h3>Rendering on demand</h3>
       <ul>
-        <li>One <code>WebGLRenderer</code> and one canvas for the whole café, with one <code>AnimationMixer</code> for each character on screen.</li>
+        <li>One <code>WebGLRenderer</code> and one canvas for the whole café. The three.js code is one lazy chunk (at most 800 KB), loaded only when the Café first opens. Each character has an <code>AnimationMixer</code> that is updated only while it animates.</li>
         <li>A small scheduler counts what is "in motion": walks, turns, camera pans and clip cross-fades. While the count is above 0, <code>renderer.setAnimationLoop(tick)</code> runs. When it falls to 0, it calls <code>setAnimationLoop(null)</code>. A still café draws <b>0 frames</b>.</li>
         <li>Cap the frame rate (for example 30 fps) for walks, and render seated or idle characters as a held pose, not a looping clip.</li>
         <li><code>!</code>, <code>…</code>, <code>z</code>, name plates and focus rings are DOM elements in the overlay, animated with CSS and placed at each character's projected position. They move only when the camera or the character moves.</li>
@@ -563,7 +564,7 @@
         <li>Furniture and room: Kenney's Furniture Kit (CC0, 140 assets: furniture, interior, table, chair, bed).</li>
         <li>Characters: one CC0 family that matches its chunky, flat-colour style, most likely Kenney's own animated Mini Characters (3D, v2.0 on 7 Nov 2026). Quaternius bases (about 13k triangles, realistic proportions) would look out of scale next to Kenney furniture.</li>
         <li>Clips: walk, idle, sit and an emote. No pack lists a typing clip, so "working" is a seated pose with a laptop or notebook prop.</li>
-        <li>Load all GLBs from the app bundle (no network), share one material or colormap where possible, and recolour patrons by swapping material colours at runtime.</li>
+        <li>Load all GLBs from the app bundle (no network). Decode embedded textures with <code>createImageBitmap</code> through <code>parser.loadImageSource</code>, so no <code>blob:</code> URL hits the CSP. Share geometry and textures (at most 1024 px) through one cache; only materials and skeletons are per character. Recolour patrons by swapping material colours.</li>
         <li>Each asset's source and licence go into a credits file, as the brief asks.</li>
       </ul>
     </div>
@@ -572,14 +573,15 @@
   <h2>The fallback: bake to sprites, and when to switch</h2>
   <div class="two">
     <div class="box">
-      <h3>Switch to baked sprites if, measured in the packaged app on the slowest Mac we support with 25 characters:</h3>
+      <h3>Switch to baked sprites when live 3D misses the spec's limits</h3>
+      <p class="small">From <code>docs/specs/2026-12-09-cafe-view-design.md</code> §6.1–6.2, measured against Home with <code>app.getAppMetrics()</code> for the renderer and GPU processes:</p>
       <ul>
-        <li>the renderer uses <b>more than about 1% CPU</b> with the café shown and nothing moving (it should be 0);</li>
-        <li>walking uses <b>more than about 15–20% of one core</b> at the capped frame rate, or frames take longer than 33 ms;</li>
-        <li>the renderer process grows <b>more than about 150 MB</b> over Home with the café open;</li>
-        <li>WebGL is unavailable or software-rendered (a GPU blocklist, or a remote or virtual display), or the context is lost repeatedly.</li>
+        <li><b>P1, a still scene:</b> 0 frames over 5 s, no Café timer pending, and CPU within 0.5 points of Home's (renderer and GPU).</li>
+        <li><b>P2, ambient:</b> 25 characters with 12 working render at most 101 frames in 10 s, at most 2 points of renderer CPU and 3 points of GPU above Home. If only P2 fails, ambient ships off.</li>
+        <li><b>P3, moving:</b> with 25 walking, the 95th-percentile frame CPU is at most 6 ms, each frame is at most 150 draw calls and 250,000 triangles, and the loop stops within one frame of the last arrival.</li>
+        <li><b>M1, memory:</b> at most +150 MB renderer and +200 MB GPU while shown, with 25 characters. M3: the three.js chunk is at most 800 KB raw, and the assets at most 8 MB.</li>
       </ul>
-      <p class="small">These thresholds are my proposals for a beta view, not measured numbers. Measure them first, in the mockup.</p>
+      <p class="small"><b>If P3 or M1 fails, the sprite rig takes over</b> (spec 4.4): phase 3b builds the sprite rig and its bake script before phase 4.</p>
     </div>
     <div class="box">
       <h3>How the fallback works</h3>
