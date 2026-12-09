@@ -22,17 +22,22 @@ const get = (b: ReturnType<typeof bridge>, url: string) =>
   });
 
 /** Runs the shim as a page would, on `boot` (a /demo/boot answer); what it touched comes back. */
-function runShim(boot: string, o: { search?: string; storage?: Map<string, string>; sheets?: unknown[]; navigator?: Record<string, unknown> } = {}) {
-  const win: Record<string, any> = {}, storage = o.storage ?? new Map<string, string>(), opened: string[] = [];
+function runShim(boot: string, o: { search?: string; storage?: Map<string, string>; sheets?: unknown[]; navigator?: Record<string, unknown>; panel?: boolean } = {}) {
+  const win: Record<string, any> = {}, storage = o.storage ?? new Map<string, string>(), opened: string[] = [], body: any[] = [], loaded: (() => void)[] = [];
   const ctx = {
     window: win, Date, URLSearchParams, location: { search: o.search ?? '' }, fetch: () => new Promise(() => {}),
     XMLHttpRequest: class { responseText = boot; open(_m: string, url: string) { opened.push(url); } send() {} },
     EventSource: class {}, navigator: o.navigator ?? {},
     sessionStorage: { getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => storage.set(k, v) },
-    document: { createElement: () => ({}), head: { append: () => {} }, addEventListener: () => {}, styleSheets: o.sheets ?? [], documentElement: { style: {} as Record<string, string> } }
+    document: {
+      createElement: () => ({ setAttribute() {} }), head: { append: () => {} }, body: { append: (e: unknown) => body.push(e) },
+      addEventListener: (k: string, f: () => void) => k === 'DOMContentLoaded' && loaded.push(f), styleSheets: o.sheets ?? [],
+      documentElement: { style: {} as Record<string, string>, classList: { contains: (c: string) => c === 'panel' && !!o.panel } }
+    }
   };
   vm.runInNewContext(SHIM, ctx);
-  return { win, opened, storage, ctx };
+  loaded.forEach((f) => f());
+  return { win, opened, storage, ctx, body };
 }
 
 test('the shim sets every name the preload exposes', async () => {
@@ -96,4 +101,11 @@ test('/panel takes ?reset and ?theme as / does', async () => {
   await b.core().api.updateSettings({ appearance: { mode: 'dark' } });
   await get(b, '/panel?ask=k-web&reset');
   expect((await b.core().api.getSnapshot()).settings.appearance.mode).not.toBe('dark'); // the fixture's again
+});
+
+test('the page wears the Mac window\'s traffic lights and edge, except on a panel or with ?chrome=none', async () => {
+  const boot = (await get(bridge(), '/demo/boot')).body;
+  expect(runShim(boot).body.map((e) => e.id)).toEqual(['demo-chrome']);
+  expect(runShim(boot, { search: '?reset&chrome=none' }).body).toEqual([]);
+  expect(runShim(boot, { panel: true }).body).toEqual([]);
 });

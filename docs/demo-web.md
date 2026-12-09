@@ -47,6 +47,14 @@ browser. The tab keeps the choice across reloads, `?reset` and `POST /demo/reset
 a new tab starts without one. It works on `/panel` too. The Mode buttons in Settings work as well, until the tab's
 next load puts its `?theme` back.
 
+## The window
+
+The page wears the Mac window around it, so a video with no browser frame (the toolkit's `"display": "none"`) shows
+the app as the app: the three traffic lights where macOS puts them in the real window (main's `trafficLightPosition`,
+14,13 in the 38 px title bar, left of the sidebar toggle), and the window's rounded corners and 1 px edge. It's only in
+the demo, on by default. `?chrome=none` in the page's address leaves it off. Panels don't get it: they're frameless
+windows of their own.
+
 ## Notification panels
 
 The floating panels are their own BrowserWindows in the app; here each is its own page.

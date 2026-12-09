@@ -30,8 +30,19 @@ const css = (s: Settings): string => {
   return paletteCss(resolvePalette(a), a.markFollowsAccent);
 };
 
+/** macOS's window chrome (the shim adds #demo-chrome): the lights are 12 px, 20 px apart, in macOS's colours. The
+ * corners' 12 px radius stays inside the toolkit's own rounding of the shot, 14 px at its 0.92 fill, so the edge
+ * follows the shape the video shows; the shadow outside it fills the corners in the backdrop's deep teal. */
+const CHROME = '#demo-chrome{position:fixed;inset:0;z-index:2147483647;pointer-events:none;border-radius:12px;'
+  + 'box-shadow:inset 0 0 0 1px rgb(0 0 0/.2),0 0 0 12px #0b2a2e}'
+  + '@media (prefers-color-scheme: dark){#demo-chrome{box-shadow:inset 0 0 0 1px rgb(255 255 255/.16),0 0 0 12px #0b2a2e}}'
+  + '#demo-chrome i{position:absolute;top:13px;width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgb(0 0 0/.18)}'
+  + '#demo-chrome i:nth-child(1){left:14px;background:#ff5f57}#demo-chrome i:nth-child(2){left:34px;background:#febc2e}'
+  + '#demo-chrome i:nth-child(3){left:54px;background:#28c840}';
+
 /** The page's stand-in for src/preload/index.ts and panel.ts, run before the renderer's own script. */
 export const SHIM = `(() => {
+  const CHROME = ${JSON.stringify(CHROME)};
   // ?theme=dark|light|system sets Settings' mode; the tab keeps it, and sends it again on each load (a reset's too)
   const q = new URLSearchParams(location.search);
   if (q.get('theme')) sessionStorage.setItem('demo-theme', q.get('theme'));
@@ -64,9 +75,20 @@ export const SHIM = `(() => {
   };
   document.addEventListener('DOMContentLoaded', scheme); // styles.css is in by then: it blocks the module script
   const style = document.createElement('style');
-  const paint = (css) => ((style.textContent = css + 'html.panel body{width:440px;margin:24px auto}'), scheme());
+  const paint = (css) => ((style.textContent = css + 'html.panel body{width:440px;margin:24px auto}' + CHROME), scheme());
   document.head.append(style);
   paint(boot.css);
+  // The Mac window around the page, as main makes it (titleBarStyle hidden): the traffic lights at its
+  // trafficLightPosition, 14,13 in the 38 px title bar, and the window's rounded corners and 1 px edge. Panels are
+  // their own frameless windows, so they get neither; ?chrome=none leaves it off.
+  if (q.get('chrome') !== 'none') document.addEventListener('DOMContentLoaded', () => {
+    if (document.documentElement.classList.contains('panel')) return;
+    const c = document.createElement('div');
+    c.id = 'demo-chrome';
+    c.setAttribute('aria-hidden', 'true');
+    c.innerHTML = '<i></i><i></i><i></i>';
+    document.body.append(c);
+  });
   // Copy shows "Copied" even where the recording browser won't write the clipboard (no focus, no permission)
   const clip = navigator.clipboard, write = clip?.writeText.bind(clip);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: Object.assign(clip ?? {}, { writeText: (t) => (write ? write(t) : Promise.resolve()).catch(() => {}) }) });
