@@ -39,6 +39,8 @@
   .who p { margin: 0 0 10px; font-size: 14px; }
   .label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin: 12px 0 3px; }
   .bubble { position: relative; background: var(--bubble); border: 1px solid var(--line); border-radius: 14px; padding: 9px 12px; font-size: 14px; font-style: italic; }
+  .bubbles { display: grid; gap: 12px; }
+  .bubbles .k { display: block; font: 600 10.5px var(--ui); font-style: normal; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin-bottom: 2px; }
   .bubble::before { content: ""; position: absolute; left: 18px; top: -7px; width: 12px; height: 12px; background: var(--bubble);
     border-left: 1px solid var(--line); border-top: 1px solid var(--line); transform: rotate(45deg); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -178,7 +180,7 @@
 
   <section aria-labelledby="reg-h">
     <h2 id="reg-h">The regulars</h2>
-    <p class="lede">Who they are, how they talk, how they'd ask <em>"I need your OK to run the migration"</em>, and where they like to sit.</p>
+    <p class="lede">Who they are, how they talk, the three lines they open an ask with (any ask, when they're blocked on you, and when something failed), and where they like to sit.</p>
     <div class="cast" id="cast"></div>
   </section>
 

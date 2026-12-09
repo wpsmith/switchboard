@@ -1,7 +1,9 @@
 /* Corner Café: the cast, as CC0 3D models (Kenney Mini Characters 2.0, see CREDITS.md).
  *
  * window.CAFE_CAST = {
- *   regulars: [8 × { id, name, role, personality, voice, sample, spot, habit, model, variant, scale, clips? }],
+ *   regulars: [8 × { id, name, role, personality, voice, samples, sample, spot, habit, model, variant, scale, clips? }],
+ *             samples: 3 spoken openers for any ask, in the character's voice: [0] any ask, [1] blocked on you,
+ *             [2] something failed. sample = samples[0], kept for older callers.
  *   player:   { …same shape },            "me", the café's host, as shipped (the default)
  *   playerFrom(saved) -> same shape        the player from a saved Your character choice (see below)
  *   savedPlayer() -> same shape            playerFrom(JSON in localStorage[playerKey]), playerKey = 'beta.cafePlayer'
@@ -94,56 +96,56 @@
       id: 'rosa', name: 'Rosa', role: 'The barista who knows everyone',
       personality: 'Runs the counter and the room. Remembers your order, your dog\'s name and the thing you were nervous about last Tuesday. Nothing leaves her counter unfinished.',
       voice: 'Warm and quick; calls you "love"; turns every task into an order up.',
-      sample: 'One migration, ready to pour, love. Just need your OK before I run it.',
+      samples: ["Sorry, love, I need you for a tick.", "Order's stuck at the counter till you say so, love.", "Bit of a spill, love. Can you have a look?"],
       spot: 'counter', habit: 'Counter person: behind it, or leaning on the near end of it.',
     },
     {
       id: 'theo', name: 'Theo', role: 'The anxious overachiever',
       personality: 'Colour-codes his colour codes. Has a backup plan for the backup plan and a spreadsheet tracking both. Kind to a fault, and terrified of being the reason something broke.',
       voice: 'Over-explains, triple-checks, apologises, then thanks you anyway.',
-      sample: 'So I\'ve checked it three times and the backup twice, but I really do need your OK to run the migration. Sorry. Thank you!',
+      samples: ["Sorry, sorry, I've checked twice, but I need you for this one. Thank you!", "I hate to hold things up, but I can't go on without you. Sorry! Thanks!", "Okay, so, something went wrong. I've made notes. Sorry, and thank you!"],
       spot: 'table', habit: 'Front table, nearest your table, so he can be first in line.',
     },
     {
       id: 'priya', name: 'Priya', role: 'The deadpan one',
       personality: 'Says the funniest thing in the room without moving her face. Secretly the most reliable person here; she just won\'t admit she cares.',
       voice: 'Dry, short sentences; understatement as an art form.',
-      sample: 'Migration\'s ready. Need your OK. Thrilling stuff.',
+      samples: ["Need you. Briefly.", "Hit a wall. Your wall, technically.", "It broke. I'm devastated. Can you tell?"],
       spot: 'counter', habit: 'Counter person: the far stool, back to the wall, sees everything.',
     },
     {
       id: 'gus', name: 'Gus', role: 'The lovable goof',
       personality: 'Wears shorts in December and means it. Big heart, bigger ideas, about a third of them good. Celebrates every finished task like a cup final.',
       voice: 'Excitable; says "okay okay okay"; loves a bad pun.',
-      sample: 'Okay okay okay, big moment: the migration! Can I run it? Please say yes. It\'ll be... migr-great.',
+      samples: ["Okay okay okay, quick one, you got a sec?", "Big decision time, and it's yours! No pressure. Some pressure.", "Uh-oh. I broke a thing. It's fine! Mostly. Can you look?"],
       spot: 'couch', habit: 'Couch person: the middle cushion, feet up, snacks within reach.',
     },
     {
       id: 'margot', name: 'Margot', role: 'The stylish one',
       personality: 'Treats the café like a runway and every task like a reveal. Will tell you your plan needs better shoes. She\'s usually right.',
       voice: 'Theatrical and fond; calls everyone "darling"; dresses up the news.',
-      sample: 'Darling, the migration is dressed and ready to go out. It only needs your blessing.',
+      samples: ["Darling, a moment of your time, if you'd be so kind.", "Darling, I simply cannot go on without your say-so.", "Darling, a tiny disaster. Nothing you can't fix."],
       spot: 'window', habit: 'Window seat, where the street can see her.',
     },
     {
       id: 'dot', name: 'Dot', role: 'The retired librarian',
       personality: 'Has been coming here since before it was a café. Does the crossword in pen, knows a little about everything, and gently corrects your grammar.',
       voice: 'Unhurried and courteous; "dear"; a full sentence, always.',
-      sample: 'When you have a moment, dear, I\'d like your OK to run the migration. There\'s no rush at all.',
+      samples: ["When you have a moment, dear, I'd value your opinion.", "I'm afraid I can't go on without you, dear. There's no rush.", "Something hasn't gone to plan, dear. Shall we look at it together?"],
       spot: 'couch', habit: 'Couch person: the armchair at the end, with a blanket and a book.',
     },
     {
       id: 'amara', name: 'Amara', role: 'The fixer',
       personality: 'Fixes the Wi-Fi, the espresso machine and your weekend plans. Competitive at board games, generous with chargers, allergic to vague answers.',
       voice: 'Brisk and practical; gives you the facts, then the decision.',
-      sample: 'Migration\'s prepped, rollback\'s ready. Your call: green light?',
+      samples: ["Need a call from you. Facts are below.", "Blocked on you. Here's what I know; you decide.", "Something broke. Diagnosis below, your move."],
       spot: 'table', habit: 'The big table by the outlet; everyone borrows her charger.',
     },
     {
       id: 'noor', name: 'Noor', role: 'The storyteller',
       personality: 'Writing a novel set in a café suspiciously like this one. Narrates small moments like epic ones and always roots for the underdog.',
       voice: 'Narrates in the third person, with a cliffhanger.',
-      sample: 'And so our hero stood before the migration, waiting on one small word from you: OK?',
+      samples: ["And so our hero turned to you with one small question...", "Our hero reached a locked door. Only you hold the key.", "Then, without warning, it all went wrong. To be continued... by you?"],
       spot: 'window', habit: 'Window corner, two-seater, notebook open, watching the street for plot.',
     },
   ];
@@ -152,7 +154,7 @@
     var v = { swaps: dress(look.base, look.parts) };
     if (look.accessories) v.accessories = look.accessories;
     if (look.wheelchair) v.wheelchair = true;
-    var o = { id: r.id, name: r.name, role: r.role, personality: r.personality, voice: r.voice, sample: r.sample,
+    var o = { id: r.id, name: r.name, role: r.role, personality: r.personality, voice: r.voice, samples: r.samples, sample: r.samples[0] || '',
       spot: r.spot, habit: r.habit, model: model(look.base), base: look.base, variant: v, scale: look.scale || 1 };
     if (look.wheelchair) o.clips = WHEELCHAIR_CLIPS;
     return o;
@@ -164,7 +166,7 @@
   var PLAYER_TEXT = {
     id: 'host', name: 'You', role: 'The host',
     personality: 'Runs the café. Everyone in here is waiting on a word from you, and you like it that way.',
-    voice: 'Yours.', sample: '', spot: 'table', habit: 'Your table, by the counter, where the line forms.',
+    voice: 'Yours.', samples: [], spot: 'table', habit: 'Your table, by the counter, where the line forms.',
   };
   var PLAYER_DEFAULT = { base: 'male-d', parts: { top: C.host, hair: '#4A3024' }, accessory: null, wheelchair: false };
   var BASES = [ // every human model shipped, with its stock look
@@ -229,15 +231,16 @@
     'Reviews every pastry out loud, out of ten.',
     'Always mid-way through a very long podcast.',
   ];
+  // [voice, samples]: samples[0] opens any ask, [1] when blocked on you, [2] when something failed.
   var VOICES = [
-    ['Polite and brief; says thanks twice.', 'Could I get your OK to run the migration? Thanks. Thank you.'],
-    ['Chatty; starts with "so, funny story".', 'So, funny story: the migration\'s all set, I just need your OK to run it.'],
-    ['Careful; one question, then another.', 'Is it OK if I run the migration now? And should I tell you when it\'s done?'],
-    ['Cheerful and quick, lots of exclamation marks.', 'Migration\'s ready! OK to run it?'],
-    ['Calm and measured, like a weather report.', 'Conditions look good for the migration. I\'d like your OK to proceed.'],
-    ['Dry and kind, with a small joke at the end.', 'Need your OK for the migration. I promise it\'s less dramatic than it sounds.'],
-    ['Earnest; explains why before what.', 'The tables need the new column, so I\'d like your OK to run the migration.'],
-    ['Breezy; one line and done.', 'Migration: OK to run?'],
+    ["Polite and brief; says thanks twice.", ["Could I borrow you a moment? Thanks. Thank you.", "I can't go on without you, sorry. Thanks. Thank you.", "Something's gone wrong, I think. Thanks. Thank you."]],
+    ["Chatty; starts with \"so, funny story\".", ["So, funny story: I need you for a sec.", "So, funny story: I'm stuck until you weigh in.", "So, funny story: something just broke."]],
+    ["Careful; one question, then another.", ["Can I ask you something? And maybe one more after?", "Am I waiting on you? And what should I do meanwhile?", "Did that just fail? And should I try again?"]],
+    ["Cheerful and quick, lots of exclamation marks.", ["Quick one for you!", "Stuck! Need you!", "Oops! Something broke!"]],
+    ["Calm and measured, like a weather report.", ["A small question is moving in, and it needs you.", "Things are holding steady until you weigh in.", "A brief failure, clearing once you've had a look."]],
+    ["Dry and kind, with a small joke at the end.", ["Need you for a minute. I'll be quicker than the coffee.", "I'm stuck. Not in a deep way. Just stuck.", "Something broke. It wasn't me. Probably."]],
+    ["Earnest; explains why before what.", ["So I can keep going, I need your answer on one thing.", "I can't go further without you, so here's where I've stopped.", "Because something failed, I'd like you to see it before I retry."]],
+    ["Breezy; one line and done.", ["Got a sec?", "Stuck, need you.", "That broke. Look?"]],
   ];
   function hash(str) {
     var h = 2166136261;
@@ -275,7 +278,7 @@
     var taken = (takenNames || []).concat(REGULAR_NAMES), i = h % NAMES.length, n = 0;
     while (taken.indexOf(NAMES[i]) >= 0 && n++ < NAMES.length) i = (i + 1) % NAMES.length;
     var v = pick(VOICES);
-    return shape({ id: 'patron-' + h.toString(36), name: NAMES[i], role: 'Patron', personality: pick(QUIRKS), voice: v[0], sample: v[1], spot: pick(SPOTS), habit: '' }, look);
+    return shape({ id: 'patron-' + h.toString(36), name: NAMES[i], role: 'Patron', personality: pick(QUIRKS), voice: v[0], samples: v[1], spot: pick(SPOTS), habit: '' }, look);
   }
 
   // ---- recolour the shared palette texture -------------------------------------------------

@@ -26,7 +26,8 @@
     return '<article class="card" aria-labelledby="n-' + c.id + '">' +
       '<div class="who"><h3 id="n-' + c.id + '">' + esc(c.name) + '</h3><div class="role">' + esc(c.role) + '</div>' +
       '<p>' + esc(c.personality) + '</p>' +
-      (isHost ? '' : '<div class="label">How they talk</div><p>' + esc(c.voice) + '</p><div class="bubble">“' + esc(c.sample) + '”</div>') +
+      (isHost ? '' : '<div class="label">How they talk</div><p>' + esc(c.voice) + '</p><div class="label">How they open an ask</div><div class="bubbles">' +
+        c.samples.map((t, i) => '<div class="bubble"><span class="k">' + ['Any ask', 'Blocked on you', 'Something failed'][i] + '</span>“' + esc(t) + '”</div>').join('') + '</div>') +
       '<div class="label">' + (isHost ? 'Where you start' : 'Their spot') + '</div><span class="spot"><b>' + SPOT[c.spot] + '</b> ' + esc(c.habit) + '</span>' +
       '<div class="label">Model</div><div class="look">' + esc(lookText(c)) + '</div></div>' +
       '<div class="stage"><canvas data-id="' + c.id + '" width="560" height="640" role="img" aria-label="' + esc(c.name) + ', 3D model"></canvas>' +
@@ -222,7 +223,9 @@
     document.getElementById('stats').innerHTML = '<h3>' + esc(c.name) + '</h3><div class="cls">' + esc(c.role) + '</div>' +
       (st ? Object.entries(st).map(([k, v]) => '<div class="stat"><span>' + k + '</span><span class="pips">' + [1, 2, 3, 4, 5].map((n) => '<i class="' + (n <= v ? 'on' : '') + '"></i>').join('') + '</span></div>').join('') : '') +
       '<div class="meta">Spot: ' + esc(SPOT[c.spot]) + '<br>' + esc(c.personality) + '</div>';
-    const text = c.sample || 'Your table, your café. Who needs you first?';
+    // Each visit to a character plays their next opener, so all three get heard.
+    a.said = ((a.said ?? -1) + 1) % Math.max(1, c.samples.length);
+    const text = c.samples[a.said] || 'Your table, your café. Who needs you first?';
     document.getElementById('plate').textContent = c.name;
     document.getElementById('live').textContent = c.name + ', ' + c.role + '. ' + text;
     typeOut(text);
