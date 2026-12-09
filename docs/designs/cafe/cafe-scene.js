@@ -46,7 +46,8 @@ const SET = [
   ['tableCoffee', 1.45, 2.5, 90], ['books', 1.45, 2.42, 30, { y: 0.23, solid: false }],
   ['lampRoundFloor', 0.3, 1.2, 0], ['pottedPlant', 0.32, 3.8, 0], ['bookcaseOpenLow', 0.25, 4.4, 90],
   ...TABLES.flatMap((t, i) => [['table', t.x, t.z, 90], ['chairCushion', t.x - 0.47, t.z, 90], ['chairCushion', t.x + 0.47, t.z, 270],
-    ['laptop', t.x - 0.1, t.z + 0.02, 90, { y: 0.33, s: 0.42, solid: false }], ...(i % 2 ? [['laptop', t.x + 0.12, t.z - 0.02, 270, { y: 0.33, s: 0.42, solid: false }]] : [])]),
+    // one laptop per seat, screen towards whoever sits there (the model's screen faces +z, so turn it to face the seat)
+    ['laptop', t.x - 0.1, t.z + 0.03, 270, { y: 0.33, s: 0.42, solid: false }], ['laptop', t.x + 0.1, t.z - 0.03, 90, { y: 0.33, s: 0.42, solid: false }]]),
   ...[0, 1, 2, 3, 4, 5, 6].map((i) => ['kitchenBar', 4.45 + i * 0.43, 0.17, 0]), ['kitchenBarEnd', 7.5, 0.17, 0],
   ['kitchenCoffeeMachine', 4.6, 0.13, 0, { y: 0.42, solid: false }], ['kitchenBlender', 5.4, 0.12, 0, { y: 0.42, solid: false }], ['radio', 6.9, 0.12, 0, { y: 0.42, solid: false }], ['plantSmall2', 7.35, 0.12, 0, { y: 0.42, solid: false }],
   ...L.counter.map((c) => ['stoolBar', c.x, c.z, 0]),
@@ -732,6 +733,8 @@ function openDlg(o) {
   if (reduced()) finish(); else { let n = 0; typing = setInterval(() => { n += 2; typed.textContent = text.slice(0, n); if (n % 6 === 0) tick(); if (n >= text.length) finish(); }, 28); dlg.querySelector('.x').focus({ preventScroll: true }); }
   kick(); overlay();
 }
+/* The character's own opener (characters.js samples): [1] when it's blocked on you, [2] when something failed, [0] otherwise. */
+const opener = (a) => { const sm = a.char.samples || (a.char.sample ? [a.char.sample] : []), i = a.ask.kind === 'failure' ? 2 : a.ask.blocked ? 1 : 0; return sm[i] || sm[0] || ''; };
 function talk(a) {
   if (!a || a.state === 'gone') return;
   const k = a.ask && kindOf(a.ask), late = a.ask && isLate(a.ask);
@@ -739,7 +742,7 @@ function talk(a) {
     who: `<b>${esc(a.name)}</b><span class="mach">${esc(a.machine)}</span>`,
     kind: a.ask ? `<div class="kind${late ? ' l' : ''}">! ${esc(k.long)}<span class="why">· ${esc(k.why)} · ${waitMin(a.ask)}m</span></div>` : '',
     text: a.ask ? a.ask.q.replace(/`/g, '') : smallTalk(a),
-    rest: a.ask ? `${a.char.sample && a.ask.kind === 'permission' ? `<div class="voice">“${esc(a.char.sample)}”</div>` : ''}<div class="md">${md(a.ask.md)}</div>` : `<div class="voice" title="${esc(a.char.voice)}">${esc(a.char.role || '')}${a.char.personality ? ' · ' + esc(a.char.personality) : ''}</div>`,
+    rest: a.ask ? `${opener(a) ? `<div class="voice">“${esc(opener(a))}”</div>` : ''}<div class="md">${md(a.ask.md)}</div>` : `<div class="voice" title="${esc(a.char.voice)}">${esc(a.char.role || '')}${a.char.personality ? ' · ' + esc(a.char.personality) : ''}</div>`,
     choices: choicesFor(a) });
   portrait(a).then((src) => { if (src && dlgFor === a.id) $('#dlg-por').innerHTML = `<img alt="" src="${src}">`; });
   if (player?.obj) a.goalRot = Math.atan2(player.x - a.x, player.z - a.z);
