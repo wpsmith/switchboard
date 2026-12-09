@@ -42,8 +42,8 @@ export function summaryPanel(s: Session, items: ThreadItem[]): string {
   const newer = items.filter((i) => (i.kind === 'user' || i.kind === 'agent') && i.ts > r.lastTs).length;
   const meta = [`Summarized ${hhmm(r.at)}, ${plural(r.count, 'message')}`, r.omitted ? `${plural(r.omitted, 'older message')} left out` : '', newer ? `${plural(newer, 'new message')} since` : '']
     .filter(Boolean).join(' · ');
-  return `<section class="reuse sumcard" aria-label="Thread summary">${head}<div class="rmore sumeta">${esc(meta)}</div><div class="rbody md">${renderMarkdown(r.text)}</div>
-    <div class="acts"><button type="button" class="chip" data-sum-copy="${id}">Copy</button>${again('Refresh')}</div></section>`;
+  // Copy and Refresh beside the meta line, which stays in view: only the summary's text scrolls
+  return `<section class="reuse sumcard" aria-label="Thread summary">${head}<div class="rmore sumbar"><span class="sumeta">${esc(meta)}</span><span class="sp"></span><button type="button" class="chip" data-sum-copy="${id}">Copy</button>${again('Refresh')}</div><div class="rbody md">${renderMarkdown(r.text)}</div></section>`;
 }
 
 /**

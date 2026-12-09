@@ -49,6 +49,38 @@ test('Summarize shows progress, then the panel; reopened it shows the kept summa
   expect((await callsOf('summarize')).at(-1)?.args).toEqual([CLAYMORE, true]);
 });
 
+test('with a summary shown, the open ask keeps its answer buttons in view and clickable, before and after a send', async () => {
+  f = await launchFake();
+  // A short window, so the pins row and the messages compete for height (1cfc5a3 cut the ask off here)
+  await f.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1180, 520));
+  await openAgent(f.window, 'claymore-b8');
+  const ask = f.window.locator('.pins .ask'), acts = ask.locator('.acts button');
+  await btn().click();
+  await expect(panel().locator('.rbody')).toContainText('FakeCore read 3 messages');
+  // Copy and Refresh are on the panel's header line, in view without scrolling the panel
+  for (const name of ['Copy', 'Refresh']) await expect(panel().locator('.sumbar').getByRole('button', { name })).toBeVisible();
+  const inView = async () => {
+    const [pins, msgs] = await Promise.all([f.window.locator('.main .pins').boundingBox(), f.window.locator('.main .msgs').boundingBox()]);
+    const a = (await ask.boundingBox())!;
+    expect(a.y + a.height).toBeLessThanOrEqual(pins!.y + pins!.height + 1); // the ask whole, not clipped by the pins row
+    expect(msgs!.y).toBeGreaterThanOrEqual(pins!.y + pins!.height - 1);
+    await expect(acts).toHaveCount(5); // the two options, Answer in thread, Mark handled, + (to-do)
+    // Each button is the top element at its centre, without scrolling anything into view
+    for (const b of await acts.all()) expect(await b.evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === e;
+    })).toBe(true);
+  };
+  await inView();
+  const box = f.window.getByRole('textbox', { name: 'Message claymore-b8' });
+  await box.fill('one more thing');
+  await box.press('Enter');
+  await expect(box).toHaveValue('');
+  await inView();
+  await ask.getByRole('button', { name: 'Mark handled' }).click();
+  await expect.poll(async () => (await callsOf('markHandled')).length).toBe(1);
+});
+
 test('without a model the button says why on hover, and the panel links to Model settings', async () => {
   const snap = JSON.parse(fs.readFileSync(FIXTURE, 'utf8')) as Snapshot;
   snap.settings.classifier = { provider: 'off' };
