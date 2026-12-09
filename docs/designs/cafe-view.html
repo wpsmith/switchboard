@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Switchboard: The Café, a beta view (interactive mockup)</title>
+<style>
+/* ---- The app's own tokens and the parts of src/renderer/styles.css this view sits in ---- */
+*, *::before, *::after { box-sizing: border-box; }
+:root {
+  --page: #DCE1E6; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #646C76;
+  --win: #FFFFFF; --side: #EEEFF2; --line: #E3E5E8;
+  --teal: #0E7C74; --teal-soft: #E6F7F5; --on-teal: #FFFFFF; --on-ink: #FFFFFF;
+  --wait: #996102; --wait-soft: #FFF3D4; --wait-line: #F1DDA6;
+  --late: #AB2C39; --late-soft: #FFE7DA; --late-line: #F6C9C2;
+  --focus: #7CC4BD; --divider: #C9CED4; --edge: rgba(0,0,0,.2); --shadow: rgba(20,30,45,.45);
+  --light-red: #FF5F57; --light-yellow: #FEBC2E; --light-green: #28C840;
+  --track: rgba(0,0,0,.12); --hover: rgba(0,0,0,.035); --tint: rgba(0,0,0,.05); --tint-2: rgba(0,0,0,.06);
+  --idle: #B6BCC4; --field: #FFFFFF; --field-line: #D5D8DD; --chip-line: rgba(0,0,0,.14); --send-off: #A9B0B8;
+  --card: #FCFCFD; --fill: #EEF0F2; --fill-2: #D9DDE2; --panel: rgba(250,250,251,.97);
+  --ui: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  /* Corner Café, afternoon */
+  --wall: #F2E2C4; --wall2: #EDD9B6; --wains: #9C6644; --wains2: #865535; --wood: #8B5A3C; --wood2: #6B4129;
+  --floor: #C99366; --floor2: #C08A5D; --plank: #A8754C; --top: #EFE6D6; --tabletop: #EFE7DA;
+  --couch: #2F6B57; --couch2: #285D4B; --cushion: #3A7C66; --pillow: #E0B33A; --rug: #A8423B; --rug2: #E8C27A;
+  --metal: #B9BEC4; --metal2: #8E959D; --door: #3D6B8A; --brass: #C9A24A; --stool: #A8423B;
+  --chalk: #2D3532; --chalkink: #F1ECE0; --shade: #2F6B57; --bulb: #FFE3A3; --glowop: .28; --neon: #B4493F;
+  --check: #C9584A; --cat: #4A4542; --sky: #BFE0EE; --sky2: #EAF5F8; --bldg: #D6A27E; --bldg2: #B9C3A8;
+  --bwin: #86AFC6; --road: #8E8C86; --walk: #D2CCBF; --bench: #7A5236; --glass: rgba(255,255,255,.10);
+  --bub: #FFFFFF; --bubink: #1D2228; --bubline: rgba(0,0,0,.22); --tagbg: #1D2228; --tagink: #FFFFFF;
+}
+[data-theme="dark"] {
+  --page: #0D1014; --ink: #E4E7EB; --ink-2: #A3ACB7; --ink-3: #959EA9;
+  --win: #181B20; --side: #1F2329; --line: #2E333B;
+  --teal: #3DBDB0; --teal-soft: #16302E; --on-teal: #0A1A18; --on-ink: #181B20;
+  --wait: #F2B84B; --wait-soft: #33270D; --wait-line: #574215;
+  --late: #FF8F66; --late-soft: #3A1E12; --late-line: #66331C;
+  --focus: #5CC2B8; --divider: #3A4048; --edge: rgba(255,255,255,.14); --shadow: rgba(0,0,0,.6);
+  --track: rgba(255,255,255,.18); --hover: rgba(255,255,255,.04); --tint: rgba(255,255,255,.07); --tint-2: rgba(255,255,255,.08);
+  --idle: #5C646E; --field: #23272D; --field-line: #3A4048; --chip-line: rgba(255,255,255,.16); --send-off: #4A515A;
+  --card: #1E2227; --fill: #2A2F36; --fill-2: #363C44; --panel: rgba(36,40,46,.97);
+  /* Corner Café, evening */
+  --wall: #3F322B; --wall2: #3A2E28; --wains: #4C3121; --wains2: #3E281B; --wood: #5C3B27; --wood2: #3F2819;
+  --floor: #563A29; --floor2: #503626; --plank: #3E2A1D; --top: #6B6152; --tabletop: #6A6156;
+  --couch: #24503F; --couch2: #1F4637; --cushion: #2C5E4C; --pillow: #B88E2A; --rug: #6E2D28; --rug2: #A8894F;
+  --metal: #7E848B; --metal2: #5E646B; --door: #2A4A61; --brass: #B08C3A; --stool: #7A302A;
+  --chalk: #1C2220; --chalkink: #E9E4D8; --shade: #24503F; --bulb: #FFD27A; --glowop: 1; --neon: #FFB25C;
+  --check: #8E3A31; --cat: #2A2725; --sky: #18203A; --sky2: #2A3459; --bldg: #3A3142; --bldg2: #2E3A33;
+  --bwin: #F2C46B; --road: #2C2C31; --walk: #3E3C42; --bench: #4E3423; --glass: rgba(255,255,255,.05);
+  --bub: #2A2F36; --bubink: #E4E7EB; --bubline: rgba(255,255,255,.28); --tagbg: #E4E7EB; --tagink: #181B20;
+}
+html { background: var(--page); color: var(--ink); color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }
+body { margin: 0; font: 13px/1.42 var(--ui); -webkit-font-smoothing: antialiased; }
+button { cursor: pointer; font: inherit; color: inherit; }
+button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* page: the mockup controls, then the window filling the rest of the first screen */
+.app { height: 100vh; min-height: 640px; display: flex; flex-direction: column; padding: 8px 12px 12px; gap: 8px; }
+.demo { display: grid; gap: 5px; font-size: 12px; color: var(--ink-2); }
+.demo .row { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-width: 0; }
+.demo h1 { font-size: 13px; margin: 0 8px 0 0; color: var(--ink); }
+.demo .sep { width: 1px; height: 18px; background: var(--divider); margin: 0 4px; }
+.demo .hint { color: var(--ink-3); }
+.demo .said { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.demo .said b { color: var(--ink-2); }
+.chip { font-size: 12px; border: 1px solid var(--chip-line); background: var(--field); border-radius: 6px; padding: 3px 9px; color: var(--ink); }
+.chip:hover:not(:disabled) { border-color: var(--teal); }
+.chip.pri { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
+.chip.ghost { background: transparent; color: var(--ink-2); }
+.chip:disabled { opacity: .45; cursor: not-allowed; }
+.chip[aria-pressed="true"] { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); font-weight: 600; }
+.lnk { font-size: 12px; border: 0; background: none; color: var(--ink-2); padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
+.lnk:hover { background: var(--tint-2); color: var(--ink); }
+
+.win { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--win); border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 .5px var(--edge), 0 24px 60px -18px var(--shadow); }
+.bar { height: 38px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: var(--side); border-bottom: 1px solid var(--line); }
+.lights { display: flex; gap: 8px; margin-right: 10px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.lights i:nth-child(1){background:var(--light-red)}.lights i:nth-child(2){background:var(--light-yellow)}.lights i:nth-child(3){background:var(--light-green)}
+.sidetog { width: 30px; height: 24px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); display: grid; place-items: center; padding: 0; line-height: 0; }
+.bar .title { font-weight: 600; color: var(--ink-2); border: 0; background: none; padding: 2px 6px; border-radius: 5px; }
+.bar .ver { margin-left: -4px; font-size: 11px; color: var(--ink-3); }
+.views { margin-left: auto; display: inline-flex; gap: 1px; padding: 2px; border-radius: 8px; background: var(--fill-2); }
+.views button { width: 30px; height: 24px; border: 0; border-radius: 6px; background: none; color: var(--ink-2); display: grid; place-items: center; padding: 0; line-height: 0; }
+.views button:hover { color: var(--ink); background: var(--tint-2); }
+.views button[aria-pressed="true"] { background: var(--win); color: var(--teal); box-shadow: 0 0 0 1px var(--teal), 0 1px 2px var(--tint-2); }
+.bar .gear { width: 34px; height: 28px; border: 0; border-radius: 8px; padding: 0; background: none; color: var(--ink-2); display: grid; place-items: center; line-height: 0; }
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: 236px minmax(0,1fr); }
+.side { background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; }
+.side .stub { margin: 10px 14px 2px; font-size: 11px; color: var(--ink-3); border: 1px dashed var(--divider); border-radius: 6px; padding: 4px 8px; }
+.grp { font: 600 11px var(--ui); color: var(--ink-3); padding: 12px 14px 6px; display: flex; gap: 6px; }
+.grp .cnt { background: var(--fill-2); color: var(--ink-2); border-radius: 999px; padding: 0 6px; font-size: 10.5px; }
+.item { display: grid; gap: 1px; padding: 6px 14px; border-bottom: 1px solid var(--line); min-width: 0; }
+.item .top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.item .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .end { margin-left: auto; color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+.item .snip { color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.dot.busy { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+.dot.idle { background: var(--idle); }
+.dot.ask { background: var(--wait); border-radius: 2px; transform: rotate(45deg); }
+.dot.archived { background: transparent; box-shadow: inset 0 0 0 1.5px var(--idle); }
+.mach { display: inline-flex; align-items: center; border-radius: 999px; padding: 0 7px; background: var(--fill); color: var(--ink-2); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.clock { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; border-radius: 999px; padding: 2px 8px 2px 4px; white-space: nowrap; }
+.clock::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(currentColor calc(var(--p) * 1%), var(--track) 0); }
+.clock.w { color: var(--wait); background: var(--wait-soft); }
+.clock.l { color: var(--late); background: var(--late-soft); }
+
+/* ---- the Café view: a three.js canvas, with the people, markers, dialogue and quest log in DOM on top ---- */
+.main { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.scene { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(110% 90% at 45% 35%, #FBF3E6 0%, #E4D5BF 100%); outline: none; }
+[data-theme="dark"] .scene { background: radial-gradient(110% 90% at 45% 35%, #2A221E 0%, #0C0A09 100%); }
+.scene:focus-visible { box-shadow: inset 0 0 0 3px var(--focus); }
+.scene > canvas, .layer { position: absolute; inset: 0; width: 100%; height: 100%; }
+.chars { z-index: 3; pointer-events: none; }
+.key { z-index: 4; pointer-events: none; }
+.otherview { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--ink-2); gap: 6px; padding: 24px; }
+.otherview b { color: var(--ink); font-size: 15px; }
+.loading { position: absolute; inset: 0; z-index: 9; display: grid; place-content: center; color: var(--ink-2); font-size: 13px; pointer-events: none; }
+.hint3d { position: absolute; z-index: 5; left: 12px; bottom: 10px; font-size: 11.5px; color: var(--ink-2); background: var(--panel); border-radius: 999px; padding: 3px 10px; box-shadow: 0 1px 4px rgba(0,0,0,.12); pointer-events: none; }
+.hint3d kbd { font: 600 10.5px var(--ui); border: 1px solid var(--chip-line); border-radius: 4px; padding: 0 4px; background: var(--field); }
+
+/* each character's focusable stand-in: sized and placed over the 3D model by projection */
+.ch { position: absolute; left: 0; top: 0; padding: 0; border: 0; background: none; border-radius: 12px; pointer-events: auto; cursor: pointer; }
+.ch:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ch.sel { outline: 2px dashed var(--teal); outline-offset: 2px; }
+.ch.me { cursor: default; }
+.ch .over { position: absolute; left: 50%; bottom: calc(100% + 2px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; }
+.tag { display: flex; gap: 5px; align-items: center; background: var(--ink); color: var(--win); border-radius: 7px; padding: 2px 7px 2px 8px; font-size: 11px; white-space: nowrap;
+  opacity: 0; transform: translateY(3px); transition: opacity .12s, transform .12s; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.tag .cn { opacity: .7; }
+.tag .mach { background: rgba(127,127,127,.35); color: inherit; }
+.ch:hover .tag, .ch:focus-visible .tag, .ch.sel .tag, .names .tag, .ch.near .tag { opacity: 1; transform: none; }
+/* head markers: ! needs you, … working, z idle; the line also shows the ask's kind */
+.mk { display: inline-flex; align-items: center; gap: 4px; min-width: 22px; height: 22px; justify-content: center; border-radius: 11px; padding: 0 7px; font: 800 13px/1 var(--ui);
+  background: var(--bub, #fff); color: var(--ink); border: 1.5px solid rgba(0,0,0,.18); box-shadow: 0 2px 6px rgba(0,0,0,.2); white-space: nowrap; position: relative; }
+[data-theme="dark"] .mk { background: #2A2F36; border-color: rgba(255,255,255,.25); }
+.mk::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 7px; height: 7px; margin-left: -3.5px; background: inherit; border: inherit; border-top: 0; border-left: 0; transform: rotate(45deg); border-radius: 0 0 2px 0; }
+.mk:empty { display: none; }
+.mk.ask { background: var(--wait); color: #fff; border-color: transparent; font-size: 12px; }
+[data-theme="dark"] .mk.ask { background: var(--wait); color: #1B1407; }
+.mk.ask.ahead { background: var(--win); color: var(--wait); border: 2px dashed var(--wait); }
+.mk.ask.late { background: var(--late); }
+.mk .bang { font-size: 15px; }
+.mk .w { font-weight: 500; opacity: .85; }
+.mk .rk { min-width: 15px; height: 15px; border-radius: 50%; background: rgba(0,0,0,.28); color: #fff; display: grid; place-items: center; font-size: 9.5px; }
+.mk.busy span { display: inline-block; width: 4px; height: 4px; margin: 0 1px; border-radius: 50%; background: var(--teal); animation: talk 1.4s ease-in-out infinite; }
+.mk.busy span:nth-child(2) { animation-delay: .2s; } .mk.busy span:nth-child(3) { animation-delay: .4s; }
+.mk.idle { color: var(--ink-3); font: italic 700 13px Georgia, serif; animation: zz 4s ease-in-out infinite; }
+.mk.talk { color: var(--teal); }
+.mk.thanks { color: var(--teal); border-color: var(--teal); font-size: 12px; }
+.mk.away { font-weight: 600; font-size: 11px; color: var(--ink-3); opacity: .8; }
+@keyframes talk { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } }
+@keyframes zz { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+.q1 .over { bottom: calc(100% + 26px); } .q2 .over { bottom: calc(100% + 52px); } /* the line's bubbles step up, so neighbours don't cover each other */
+.qsign { position: absolute; left: 0; top: 0; width: 34px; height: 44px; border: 0; padding: 0; background: none; pointer-events: auto; border-radius: 6px; transform-origin: 50% 100%; }
+.qsign svg { width: 100%; height: 100%; display: block; }
+.qsign .n { position: absolute; left: 0; right: 0; top: 16px; text-align: center; font: 700 13px var(--ui); color: #F1ECE0; }
+.chalktxt { fill: #F1ECE0; font-family: "Chalkboard SE", "Marker Felt", "Comic Sans MS", cursive; }
+
+/* quest log: my open asks, in the line's order */
+.questbtn { position: absolute; z-index: 6; left: 12px; top: 10px; border-radius: 999px; border: 1px solid var(--chip-line); background: var(--panel); padding: 4px 11px; font-size: 12px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.questbtn b { background: var(--wait); color: var(--on-teal); border-radius: 999px; padding: 0 6px; margin-left: 2px; }
+.questbtn kbd, .dlg kbd { font: 600 10px var(--ui); border: 1px solid var(--chip-line); border-radius: 4px; padding: 0 4px; margin-left: 4px; color: var(--ink-3); }
+.quests { position: absolute; z-index: 7; left: 12px; top: 42px; width: 300px; max-height: calc(100% - 64px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px -8px var(--shadow); padding: 8px 0 6px; }
+.quests h3 { margin: 2px 12px 6px; font-size: 12px; color: var(--ink-2); display: flex; gap: 6px; align-items: baseline; }
+.quests h3 span { font-weight: 500; color: var(--ink-3); }
+.quests ol { list-style: none; margin: 0; padding: 0; }
+.quests li button { display: grid; grid-template-columns: 22px minmax(0,1fr) auto; gap: 1px 8px; width: 100%; text-align: left; border: 0; border-top: 1px solid var(--line); background: none; padding: 7px 12px; }
+.quests li button:hover { background: var(--hover); }
+.quests .n { grid-row: span 2; width: 20px; height: 20px; border-radius: 50%; background: var(--wait-soft); color: var(--wait); display: grid; place-items: center; font-weight: 700; font-size: 11px; }
+.quests .ahead .n { background: transparent; border: 1.5px dashed var(--wait); }
+.quests b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quests .t { color: var(--ink-3); font-size: 11.5px; }
+.quests .k { grid-column: 2 / span 2; color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.quests .none { padding: 6px 12px 8px; color: var(--ink-3); }
+
+/* +N more inside */
+.more { position: absolute; right: 12px; top: 10px; z-index: 6; border-radius: 999px; border: 1px solid var(--chip-line); background: var(--panel); color: var(--ink); padding: 4px 11px; font-weight: 600; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+.morelist { position: absolute; right: 12px; top: 42px; z-index: 7; width: 300px; max-height: 60%; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px -8px var(--shadow); padding: 6px 0; }
+.morelist h3 { margin: 4px 12px 6px; font-size: 12px; color: var(--ink-2); }
+.morelist ul { list-style: none; margin: 0; padding: 0; }
+.morelist li { display: flex; gap: 6px; align-items: center; padding: 5px 12px; border-top: 1px solid var(--line); min-width: 0; }
+.morelist li span.s { color: var(--ink-3); margin-left: auto; white-space: nowrap; font-size: 11.5px; }
+.morelist li b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* the dialogue box: real DOM along the bottom, with a portrait, a name plate, typed text and choices */
+.dlg { position: absolute; z-index: 8; left: 50%; bottom: 12px; transform: translateX(-50%); width: min(760px, calc(100% - 24px)); max-height: calc(100% - 24px);
+  display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 14px; padding: 12px 14px 12px 12px;
+  background: var(--panel); border: 2px solid var(--ink); border-radius: 16px; box-shadow: 0 0 0 4px var(--panel), 0 18px 48px -10px var(--shadow); }
+[data-theme="dark"] .dlg { border-color: #8A7A66; }
+.dlg .por { width: 104px; height: 104px; border-radius: 12px; overflow: hidden; background: linear-gradient(#F4E6CF, #E1C9A6); border: 2px solid var(--ink); display: grid; place-items: center; font: 700 34px Georgia, serif; color: #6B4129; }
+[data-theme="dark"] .dlg .por { background: linear-gradient(#4A3B32, #2B211C); border-color: #8A7A66; color: #E9DCC8; }
+.dlg .por img { width: 100%; height: 100%; display: block; }
+.dlg .main { min-width: 0; display: flex; flex-direction: column; gap: 6px; max-height: 36vh; overflow: auto; position: static; }
+.dlg .plate { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.dlg .plate h2 { margin: 0; font-size: 15px; }
+.dlg .plate .who { font-size: 12px; color: var(--ink-2); display: flex; gap: 6px; align-items: center; }
+.dlg .plate .x { margin-left: auto; border: 0; background: none; color: var(--ink-2); font-size: 12px; border-radius: 6px; padding: 2px 6px; }
+.dlg .plate .x:hover { background: var(--tint-2); }
+.dlg .kind { font-size: 11.5px; font-weight: 700; display: flex; gap: 6px; align-items: center; color: var(--wait); flex-wrap: wrap; }
+.dlg .kind.l { color: var(--late); }
+.dlg .kind .why { font-weight: 500; color: var(--ink-3); }
+.dlg .say { font-size: 15px; line-height: 1.45; min-height: 1.45em; }
+.dlg .say .caret { display: inline-block; width: 8px; height: 14px; margin-left: 2px; background: var(--ink-3); vertical-align: -2px; animation: zz 1s steps(2) infinite; }
+.dlg .say .skip { font-size: 11px; color: var(--ink-3); margin-left: 8px; }
+.dlg .voice { font-style: italic; color: var(--ink-2); font-size: 12.5px; }
+.dlg .md { font-size: 13px; }
+.dlg .choices { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 3px; }
+.dlg .choices button { width: 100%; text-align: left; border: 1px solid transparent; background: none; border-radius: 8px; padding: 5px 10px 5px 26px; font-size: 13.5px; position: relative; }
+.dlg .choices button::before { content: attr(data-n); position: absolute; left: 8px; top: 6px; font-size: 11px; color: var(--ink-3); font-weight: 700; }
+.dlg .choices button:hover, .dlg .choices button:focus-visible { border-color: var(--teal); background: var(--teal-soft); outline: none; }
+.dlg .choices button:focus-visible::before { content: "▸"; color: var(--teal); font-size: 12px; top: 5px; }
+.dlg .choices button.pri { font-weight: 600; }
+.dlg .choices button.ghost { color: var(--ink-2); }
+.dlg .voicebar { display: flex; gap: 8px; align-items: center; color: var(--ink-3); font-size: 11.5px; grid-column: 1 / -1; border-top: 1px dashed var(--divider); padding-top: 6px; }
+
+.toast { position: absolute; z-index: 9; left: 50%; top: 12px; transform: translateX(-50%); background: var(--ink); color: var(--on-ink); border-radius: 8px; padding: 6px 12px; font-size: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80%; }
+.toast.on { opacity: 1; }
+.frames { font: 11.5px var(--mono); color: var(--ink-2); background: var(--fill); border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+.frames.live { color: var(--wait); background: var(--wait-soft); }
+.seg { display: inline-flex; border: 1px solid var(--chip-line); border-radius: 7px; overflow: hidden; }
+.seg button { border: 0; background: var(--field); padding: 3px 9px; font-size: 12px; color: var(--ink-2); }
+.seg button + button { border-left: 1px solid var(--chip-line); }
+.seg button[aria-pressed="true"] { background: var(--teal-soft); color: var(--teal); font-weight: 600; }
+
+/* layout key */
+.key text { font: 600 10.5px var(--mono); fill: #fff; paint-order: stroke; stroke: rgba(20,20,30,.85); stroke-width: 3.5px; }
+.key .pt { fill: #fff; stroke: #1D2228; stroke-width: 2; }
+.key .ln { fill: none; stroke: #fff; stroke-width: 1.5; stroke-dasharray: 3 3; }
+
+/* reduced motion: no CSS loops either */
+.rm .mk, .rm .mk span, .rm .dlg .say .caret { animation: none !important; }
+.rm .tag { transition: none; }
+.paused *, .paused *::before, .paused *::after { animation-play-state: paused !important; }
+
+/* the markdown and reply bits shared with Home's ask card */
+.md code, .dlg code { font: .92em var(--mono); background: var(--tint-2); padding: 1px 4px; border-radius: 4px; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md .tbl { margin: 0 0 6px; }
+.md ul, .md ol { padding-left: 20px; }
+.md .tbl { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: 12.5px; }
+.md th, .md td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; vertical-align: top; }
+.md th { background: var(--tint); font-weight: 600; }
+.reply { display: flex; gap: 8px; align-items: flex-end; }
+.reply textarea { flex: 1; min-width: 0; font: inherit; line-height: 20px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--field-line); background: var(--field); color: var(--ink); resize: none; height: 34px; }
+.send { font-weight: 600; font-size: 12.5px; background: var(--teal); color: var(--on-teal); border: 0; border-radius: 7px; padding: 0 14px; height: 34px; }
+.mic { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--chip-line); background: var(--field); color: var(--ink-3); display: grid; place-items: center; opacity: .55; cursor: not-allowed; }
+.talkind { display: inline-flex; gap: 2px; align-items: center; height: 14px; opacity: .4; }
+.talkind i { width: 3px; background: currentColor; border-radius: 2px; } .talkind i:nth-child(1){height:6px} .talkind i:nth-child(2){height:12px} .talkind i:nth-child(3){height:8px}
+
+/* deliverable 3, below the fold */
+.spec { max-width: 1180px; margin: 28px auto 60px; padding: 0 20px; font-size: 13.5px; line-height: 1.55; }
+.spec h2 { font-size: 18px; margin: 0 0 4px; }
+.spec .lede { color: var(--ink-2); margin: 0 0 14px; max-width: 780px; }
+.spec .grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.spec .map { border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); background: var(--card); }
+.spec .map svg { display: block; width: 100%; height: auto; }
+.plan text { font: 600 8.5px var(--mono); fill: var(--ink-2); }
+.plan .lbl { fill: var(--ink); }
+.plan .fur { fill: var(--fill-2); stroke: var(--ink-3); stroke-width: .6; }
+.plan .wall { stroke: var(--ink); stroke-width: 3; fill: none; }
+.plan .out { fill: var(--tint); }
+.plan .pt { fill: var(--teal); stroke: var(--card); stroke-width: 1.5; }
+.plan .q { fill: var(--wait); }
+.plan .ln { stroke: var(--ink-3); stroke-dasharray: 3 3; fill: none; }
+.spec table { border-collapse: collapse; width: 100%; font-size: 12.5px; background: var(--card); border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.spec th, .spec td { text-align: left; padding: 6px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.spec th { background: var(--fill); font-size: 11.5px; color: var(--ink-2); }
+.spec td code { font: 11.5px var(--mono); }
+.spec pre { font: 11px/1.45 var(--mono); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; overflow: auto; max-height: 320px; margin: 14px 0 0; }
+.spec ul.rules { margin: 12px 0 0; padding-left: 18px; color: var(--ink-2); }
+.spec .credits { margin-top: 14px; font-size: 12px; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="demo" aria-label="Mockup controls (not part of the design)">
+    <div class="row">
+      <h1>The Café · mockup controls</h1>
+      <button class="chip" data-do="newAgent">New agent</button>
+      <button class="chip" data-do="newAsk">New ask</button>
+      <button class="chip" data-do="ack" title="Calls the first in line to your table">Acknowledge first</button>
+      <button class="chip" data-do="answer">Answer</button>
+      <button class="chip" data-do="archive">Archive</button>
+      <button class="chip" data-do="back" title="The first archived agent comes back in">Come back</button>
+      <button class="chip" data-do="end">End</button>
+      <span class="sep"></span>
+      <span class="seg" role="group" aria-label="Line order (Home's sort)"><button data-sort="oldest" aria-pressed="true">by Oldest</button><button data-sort="newest" aria-pressed="false">by Newest</button></span>
+      <span class="sep"></span>
+      <button class="chip ghost" data-do="fill" title="Adds 16 agents, so the café passes 25 and the +N more inside chip shows">Fill (+16)</button>
+      <button class="chip ghost" data-do="story" title="Plays every transition in turn">Play all</button>
+      <button class="chip ghost" data-do="reset">Reset</button>
+    </div>
+    <div class="row">
+      <button class="chip" data-tog="key" aria-pressed="false">Layout key</button>
+      <button class="chip" data-tog="names" aria-pressed="false">All name tags</button>
+      <button class="chip" data-tog="rm" aria-pressed="false">Reduced motion</button>
+      <button class="chip" data-tog="dark" aria-pressed="false">Dark</button>
+      <button class="chip" data-tog="ambient" aria-pressed="false" title="Keeps idle and working clips looping, so the canvas renders all the time; off, they play for a moment and then hold still">Ambient loops</button>
+      <span class="sep"></span>
+      <span class="frames" id="frames" title="Canvas frames rendered in the last 10 seconds; 0 means nothing is running">frames/10 s: 0</span>
+      <span class="sep"></span>
+      <span class="hint" id="acting"></span>
+      <span class="sep"></span>
+      <span class="said" id="said" title="What the aria-live region says"></span>
+    </div>
+  </header>
+
+  <div class="win">
+    <div class="bar">
+      <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+      <button type="button" class="sidetog" aria-label="Hide sidebar" title="Hide sidebar (⌘B)" tabindex="-1"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2" y="2.8" width="12" height="10.4" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.3 2.8v10.4" stroke="currentColor" stroke-width="1.4"/><path d="M3.8 5.5h.9M3.8 7.6h.9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></button>
+      <span class="brand"><button type="button" class="title" tabindex="-1">Switchboard</button><span class="ver">0.105.0</span></span>
+      <div class="views" role="group" aria-label="View">
+        <button type="button" data-view="home" aria-label="Home" title="Home (⌘1)" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 7.3L8 2.8l5.5 4.5V13a.7.7 0 0 1-.7.7H9.6V10H6.4v3.7H3.2a.7.7 0 0 1-.7-.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
+        <button type="button" data-view="overview" aria-label="Overview" title="Overview (⌘2)" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="2.3" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="2.3" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="2.3" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8.8" y="8.8" width="4.9" height="4.9" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+        <button type="button" data-view="focus" aria-label="Focus" title="Focus (⌘3)" aria-pressed="false"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.5 5.5v-2a1 1 0 0 1 1-1h2M10.5 2.5h2a1 1 0 0 1 1 1v2M13.5 10.5v2a1 1 0 0 1-1 1h-2M5.5 13.5h-2a1 1 0 0 1-1-1v-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="8" r="2.1" fill="currentColor"/></svg></button>
+        <button type="button" data-view="cafe" aria-label="The Café (beta)" title="The Café (⌘4) · Beta" aria-pressed="true"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M2.6 6.2h8.2v3.4a3.3 3.3 0 0 1-3.3 3.3H5.9a3.3 3.3 0 0 1-3.3-3.3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M10.8 7.2h.9a1.6 1.6 0 0 1 0 3.2h-1.1M5.2 2.4c-.6.8.6 1.2 0 2.1M8 2.4c-.6.8.6 1.2 0 2.1" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button>
+      </div>
+      <button type="button" class="gear" aria-label="Settings" title="Settings (⌘,) · Beta → The Café turns this view on" tabindex="-1"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M13.06 6.43 L14.76 6.63 L14.76 9.37 L13.06 9.57 L12.69 10.47 L13.75 11.81 L11.81 13.75 L10.47 12.69 L9.57 13.06 L9.37 14.76 L6.63 14.76 L6.43 13.06 L5.53 12.69 L4.19 13.75 L2.25 11.81 L3.31 10.47 L2.94 9.57 L1.24 9.37 L1.24 6.63 L2.94 6.43 L3.31 5.53 L2.25 4.19 L4.19 2.25 L5.53 3.31 L6.43 2.94 L6.63 1.24 L9.37 1.24 L9.57 2.94 L10.47 3.31 L11.81 2.25 L13.75 4.19 L12.69 5.53Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+    </div>
+    <div class="body">
+      <nav class="side" aria-label="Asks and sessions"><div class="stub">Sidebar: unchanged (a stub here)</div><div id="side"></div></nav>
+      <main class="main" id="main">
+        <section class="scene" id="scene" tabindex="0" aria-roledescription="game" aria-label="The Café. Arrow keys or WASD walk you around, Space or Enter talks to whoever is next to you, Q opens the quest log." aria-describedby="live">
+          <canvas id="gl" aria-hidden="true"></canvas>
+          <div class="layer chars" id="chars" role="group" aria-label="People in the café">
+            <button type="button" class="qsign" id="qsign"><svg viewBox="0 0 40 50" aria-hidden="true"><path d="M8 50L16 2h8l8 48" fill="none" stroke="#6B4129" stroke-width="3"/><rect x="3" y="6" width="34" height="34" rx="3" fill="#2D3532" stroke="#6B4129" stroke-width="2.5"/><text x="20" y="16" text-anchor="middle" font-size="7.5" font-weight="700" class="chalktxt" letter-spacing=".5">LINE</text></svg><span class="n" id="qn">0</span></button>
+          </div>
+          <svg class="layer key" id="key" aria-hidden="true" focusable="false" hidden></svg>
+          <button type="button" class="questbtn" id="questbtn" aria-expanded="false" aria-controls="quests">Quests <b id="qcount">0</b><kbd>Q</kbd></button>
+          <div class="quests" id="quests" hidden></div>
+          <button type="button" class="more" id="more" hidden aria-expanded="false" aria-controls="morelist"></button>
+          <div class="morelist" id="morelist" hidden></div>
+          <div class="dlg" id="dlg" role="dialog" aria-modal="false" aria-labelledby="dlg-name" hidden></div>
+          <div class="hint3d" aria-hidden="true"><kbd>WASD</kbd> or arrows to walk · click the floor to go there · <kbd>Space</kbd> to talk · <kbd>Q</kbd> quests</div>
+          <div class="loading" id="loading">Setting up the café…</div>
+          <div class="toast" id="toast" role="status"></div>
+        </section>
+        <div class="otherview" id="otherview" hidden><b id="ovname">Home</b><span>Home, Overview and Focus are unchanged and not part of this mockup.</span><span>The Café stops rendering while it isn't shown. Press ⌘4 or the cup to go back.</span></div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<section class="spec" id="layout" aria-labelledby="layout-h">
+  <h2 id="layout-h">The Corner Café layout and its named spots</h2>
+  <p class="lede">A theme supplies its set (the models and where they go) and these spots, in floor tiles of the Furniture Kit (x across from the left wall, z from the back wall towards the camera; negative z is the street). Each spot is where the feet go, with the way the character faces. The nav grid's collision comes from the set's models, so a theme never lists blocked cells by hand. The floor plan and table are drawn from the same <code>LAYOUT</code> and <code>SET</code> the scene uses; the Layout key toggle projects the spots over the live scene.</p>
+  <div class="grid">
+    <div class="map" id="map"></div>
+    <table id="spots"><thead><tr><th>Spot</th><th>Holds</th><th>Who goes there</th></tr></thead><tbody></tbody></table>
+  </div>
+  <ul class="rules">
+    <li>Placement runs in this order: anyone holding a spot for a moment (thanking you), your table's guest seat, the line, then everyone else keeps the spot they have if it still fits their state, then the rest take the first free spot in their state's list, with their character's habit (counter, couch, table) first.</li>
+    <li>The line's order follows Home's sort: blocked asks first, then the ones that went ahead, by Oldest or by Newest within each. The quest log uses the same order.</li>
+    <li>At most 25 agents on screen. Anyone without a spot (past 25, or the line past 8) is listed in the "+N more inside" chip; the line count, the quest log and the screen-reader text still include them.</li>
+    <li>Everyone comes in from <code>street.enter</code> through <code>door</code>, and leaves the same way to <code>street.leave</code>. Archived agents walk out and wait on the pavement by the window, faded.</li>
+  </ul>
+  <pre id="json" aria-label="The layout data"></pre>
+  <p class="credits">Models: Kenney Furniture Kit 2.0 and Kenney Mini Characters 2.0, both CC0 (kenney.nl), and three.js 0.187.0 (MIT), all shipped next to this page under <code>cafe/</code>; see <code>cafe/CREDITS.md</code>.</p>
+</section>
+
+<div id="live" class="sr" aria-live="polite"></div>
+
+<script src="./cafe/characters.js"></script>
+<script type="importmap">{ "imports": { "three": "./cafe/vendor/three/build/three.module.js" } }</script>
+<script type="module" src="./cafe/cafe-scene.js"></script>
+</body>
+</html>
