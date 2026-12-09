@@ -20,6 +20,7 @@
     "test:accept": "playwright test --project=accept",
     "test:impact": "node scripts/test-impact.mjs",
     "test:full": "node scripts/test-impact.mjs --full",
+    "demo:web": "node --experimental-strip-types --import ./scripts/ts-hooks.ts scripts/demo-web.ts",
     "site:shots": "electron-vite build && playwright test --config tests/site/playwright.config.ts",
     "pack": "electron-builder --mac dir",
     "release": "scripts/ship.sh",

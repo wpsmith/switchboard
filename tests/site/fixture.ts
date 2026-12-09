@@ -37,7 +37,17 @@ const API_PLAN = `The \`/invoices\` endpoint is in. Here's what changed:
 
 One thing left before I open the PR: how should the list paginate?`;
 
+export type SiteData = Snapshot & { threads: Record<string, ThreadItem[]>; feed: FeedEntry[]; closeOnAnswer: boolean; now: number };
+
+/** The fixture as a file, for SWITCHBOARD_FAKE. */
 export function siteFixture(o: { now?: number; settings?: DeepPartial<Settings> } = {}): string {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-site-')), 'site.json');
+  fs.writeFileSync(file, JSON.stringify(siteData(o)));
+  return file;
+}
+
+/** The fixture itself; the browser demo (scripts/demo-web.ts) builds on it. */
+export function siteData(o: { now?: number; settings?: DeepPartial<Settings> } = {}): SiteData {
   const now = o.now ?? SITE_NOW;
   const ago = (m: number) => now - m * MIN;
   const machines: Machine[] = [
@@ -129,15 +139,12 @@ export function siteFixture(o: { now?: number; settings?: DeepPartial<Settings> 
     appearance: { ...DEFAULT_SETTINGS.appearance, ...s.appearance },
     homeSeenAt: seen
   } as Settings;
-  const snap: Snapshot & { threads: typeof threads; feed: FeedEntry[]; closeOnAnswer: boolean; now: number } = {
+  return {
     version: JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../../package.json'), 'utf8')).version,
     machines, sessions, asks, todos: [], reviews, settings,
     classifierStatus: 'model',
     modelSetup: { state: 'ready', models: ['qwen3', 'llama3.2:3b'] },
-    configProblems: [],
+    configProblems: [], statusFacts: {},
     threads, feed, closeOnAnswer: true, now
   };
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-site-')), 'site.json');
-  fs.writeFileSync(file, JSON.stringify(snap));
-  return file;
 }

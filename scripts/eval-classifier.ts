@@ -9,28 +9,8 @@
 //
 // Prints one JSON line: recall on the labelled asks, the false-flag and flag rates, model calls, failed calls, median
 // and p95 latency, and the 0-based ids of the misses and false flags.
-import { registerHooks } from 'node:module';
-import ts from 'typescript';
+import './ts-hooks.ts';
 import { readFileSync } from 'node:fs';
-
-// The app's sources import each other without extensions (bundler style), and some use parameter properties,
-// which strip-only mode refuses: resolve `./x` to `./x.ts`, and compile the app's .ts files with TypeScript.
-registerHooks({
-  resolve(spec, ctx, next) {
-    try {
-      return next(spec, ctx);
-    } catch (e) {
-      if (!spec.startsWith('.')) throw e;
-      return next(`${spec}.ts`, ctx);
-    }
-  },
-  load(url, ctx, next) {
-    const r = next(url, ctx);
-    if (!url.endsWith('.ts') || !url.includes('/src/')) return r;
-    const js = ts.transpileModule(String(r.source), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
-    return { format: 'module', source: js.outputText, shortCircuit: true };
-  }
-});
 
 const { AskDetector } = await import('../src/main/asks/detector.ts');
 const { createClassifier, makeClient } = await import('../src/main/asks/classifier.ts');

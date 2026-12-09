@@ -213,6 +213,7 @@
     { "files": ["scripts/ship.sh"], "int": ["tests/integration/ship.int.test.ts", "tests/integration/release.int.test.ts"] },
     { "files": ["scripts/test-impact.mjs", "scripts/flaky-reporter.mjs", "tests/impact-map.json"], "unit": ["tests/unit/test-impact.test.ts", "tests/unit/flaky-gate.test.ts"], "int": ["tests/integration/flaky-gate.int.test.ts"] },
     { "files": ["scripts/gate-lock.sh"], "unit": ["tests/unit/gate-lock.test.ts"] },
+    { "files": ["scripts/demo-web.ts", "scripts/ts-hooks.ts", "tests/site/demo-fixture.ts", "tests/site/fixture.ts", "docs/demo-web.md"], "unit": ["tests/unit/demo-web.test.ts"], "_note": "the browser demo (npm run demo:web); the site shots aren't in the gate" },
     { "files": ["scripts/main-lock.sh"], "unit": ["tests/unit/main-lock.test.ts"] },
     { "files": ["tests/helpers/**", "tests/unit/**", "tests/integration/*.ts"], "_note": "test helpers: vitest related finds the tests that import them" },
     { "files": ["tests/fixtures/**"], "unit": "all", "_note": "unit tests read fixtures by name, so vitest related can't see them" },

@@ -108,6 +108,9 @@ export const fakeFixture = (env: NodeJS.ProcessEnv, packaged: boolean): string |
  * a cli.shortName found in the optional `cliConflicts` (name -> what it is) notes the conflict, as Core's shell check does.
  * Summarize: the real Summaries over `threads`, with a fake model that answers after 300 ms with how many messages it read.
  * Thread images: image reads each one from its session's transcript with the real ImageStore; imageAction does nothing.
+ * The browser demo (npm run demo:web): optional `saved` answers to start with; `summaries` (session id -> text) are what
+ * the fake model answers for those sessions; with `echo`, a send or an answer lands in the thread as the user's item
+ * (an ask closes with it as its answer), the agent turns busy, and `echo` is its reply 1.5 s later.
  * Search (search spec 5.9) is the real Search and MessageSearch over an in-memory Repo, seeded with the Snapshot's
  * sessions and the `threads` items; removed sessions and offline machines come from the live Snapshot.
  * The fixture's optional `search.transcripts` (machine -> transcript lines) is served by the real TranscriptSearch,
@@ -153,8 +156,10 @@ export class FakeCore {
     cliConflicts: Record<string, string> = {},
     transcripts?: Record<MachineId, TranscriptLines>,
     setupFixture: FakeSetup[] = [],
-    aws: { plans?: Record<string, AwsPlan>; code?: string; ms?: number } = {}
+    aws: { plans?: Record<string, AwsPlan>; code?: string; ms?: number } = {},
+    demo: { saved?: SavedAnswer[]; summaries?: Record<string, string>; echo?: string } = {}
   ) {
+    this.saved = demo.saved ?? [];
     this.snap = { ...snap, statusFacts: snap.statusFacts ?? {} };
     const started = Date.now();
     const now = (): number => (home.now ?? started) + Date.now() - started;
@@ -207,9 +212,23 @@ export class FakeCore {
         awsSignIn: { profile, state: 'done', reconnected: out.filter((_, i) => states[i] === 'connected').map((m) => m.label), classifier }
       });
     };
-    const close = (askId: string | undefined, state: 'answered' | 'handled'): void => {
+    const close = (askId: string | undefined, state: 'answered' | 'handled', answerItemId?: string): void => {
       if (!askId || !home.closeOnAnswer) return;
-      this.patch({ asks: this.snap.asks.map((a) => (a.id === askId && a.state === 'open' ? { ...a, state, closedAt: now() } : a)) });
+      this.patch({ asks: this.snap.asks.map((a) => (a.id === askId && a.state === 'open' ? { ...a, state, closedAt: now(), ...(answerItemId && { answerItemId }) } : a)) });
+    };
+    const setSession = (id: string, p: Partial<Session>): void => this.patch({ sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, ...p } : s)) });
+    /** `echo`: the sent text joins the thread as the user's, and the agent replies `echo` 1.5 s later. */
+    const echoed = (id: string | null | undefined, text: string): string | undefined => {
+      if (demo.echo === undefined || !id) return undefined;
+      const t = now(), item: ThreadItem = { id: `sent-${t}`, sessionId: id, kind: 'user', ts: t, text, source: 'app' };
+      (threads[id] ??= []).push(item);
+      setSession(id, { lastActivity: t, status: 'busy', activity: { text: 'Thinking', ts: t } });
+      setTimeout(() => {
+        const r = now();
+        threads[id]!.push({ id: `reply-${r}`, sessionId: id, kind: 'agent', ts: r, text: demo.echo! });
+        setSession(id, { lastActivity: r, seenAt: r, status: 'idle', activity: undefined });
+      }, 1500).unref();
+      return item.id;
     };
     const raiseSeen = (id: string, ts: number): void =>
       this.patch({ sessions: this.snap.sessions.map((s) => (s.id === id ? { ...s, seenAt: Math.max(s.seenAt ?? s.lastActivity, ts) } : s)) });
@@ -230,12 +249,15 @@ export class FakeCore {
       return ref && s ? { ref, src: { machine: s.machine, transcriptPath: s.transcriptPath } } : null;
     };
     // MOCK: the real Summaries (prompt, trimming, cache) over the fixture's threads, with a fake model: it never calls one.
+    let summarizing = '';
     const summaries = new Summaries({
-      thread: (id) => ({ items: threads[id] ?? [], total: (threads[id] ?? []).filter((i) => i.kind === 'user' || i.kind === 'agent').length }),
+      thread: (id) => (summarizing = id, { items: threads[id] ?? [], total: (threads[id] ?? []).filter((i) => i.kind === 'user' || i.kind === 'agent').length }),
       cfg: () => this.snap.settings.classifier,
       model: () => this.snap.settings.summary?.model,
       generate: async (_system, prompt) => {
+        const canned = demo.summaries?.[summarizing]; // read before the wait: another summary may start during it
         await new Promise((r) => setTimeout(r, 300)); // long enough to see Summarizing…
+        if (canned) return canned;
         const n = (prompt.match(/^(User|Agent): /gm) ?? []).length;
         return `**Doing**\n- FakeCore read ${n} messages\n\n**Done**\n- Nothing\n\n**Blocked or waiting on you**\n- Nothing\n\n**Next steps**\n- Nothing`;
       },
@@ -259,7 +281,7 @@ export class FakeCore {
       },
       markSeen: async (id, ts) => raiseSeen(id, ts),
       send: async (id, text, askId) => {
-        if (sendResult.ok) close(askId, 'answered');
+        if (sendResult.ok) close(askId, 'answered', echoed(id, text));
         // A held result with a resend id waits in Snapshot.resends, as Core keeps it; tests patch it on from there.
         if (!sendResult.ok && sendResult.resend) {
           const p: Resend = { id: sendResult.resend, sessionId: id, text, ...(askId && { askId }), tries: 0, of: this.snap.settings.send?.autoResend ?? 1, state: 'waiting', detail: sendResult.detail };
@@ -276,8 +298,9 @@ export class FakeCore {
         this.patch({ resends: (this.snap.resends ?? []).filter((x) => x.id !== id) });
         return { ok: true, receipt: 'Typed by FakeCore' };
       },
-      answerOption: async (askId) => {
-        if (sendResult.ok) close(askId, 'answered');
+      answerOption: async (askId, i) => {
+        const a = this.snap.asks.find((x) => x.id === askId);
+        if (sendResult.ok) close(askId, 'answered', a && echoed(a.sessionId, a.options[i] ?? ''));
         return sendResult;
       },
       askStatus: async (id, opts = {}): Promise<AskStatusResult> => {
@@ -525,8 +548,11 @@ export class FakeCore {
       awsPlans?: Record<string, AwsPlan>;
       awsCode?: string;
       awsSignInMs?: number;
+      saved?: SavedAnswer[];
+      summaries?: Record<string, string>;
+      echo?: string;
     };
-    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, now, askHeld, askDelayMs, cliConflicts, search, setup, awsPlans, awsCode, awsSignInMs, ...snap } = JSON.parse(json) as Fixture;
-    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now, askHeld, askDelayMs }, cliConflicts, search?.transcripts, setup, { plans: awsPlans, code: awsCode, ms: awsSignInMs });
+    const { threads, sendResult, folders, checks, setups, hfModels, quants, claudeFiles, feed, closeOnAnswer, now, askHeld, askDelayMs, cliConflicts, search, setup, awsPlans, awsCode, awsSignInMs, saved, summaries, echo, ...snap } = JSON.parse(json) as Fixture;
+    return new FakeCore({ ...snap, configProblems: snap.configProblems ?? [] }, threads, sendResult, folders, hooks, checks, { setups, hfModels, quants }, claudeFiles, { feed, closeOnAnswer, now, askHeld, askDelayMs }, cliConflicts, search?.transcripts, setup, { plans: awsPlans, code: awsCode, ms: awsSignInMs }, { saved, summaries, echo });
   }
 }
