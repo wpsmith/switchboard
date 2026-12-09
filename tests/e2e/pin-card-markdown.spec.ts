@@ -1,5 +1,5 @@
 // The ask pinned above a session's thread shows a long message as the thread's Markdown: its paragraphs stay apart
-// and its table is a table, inside the pins' bounded, scrolling box. Invented words, the shape of the real message.
+// and its table is a table, in a bounded box that scrolls above the ask's buttons. Invented words, the shape of the real message.
 // MOCK: FakeCore stands in for Core (see ./app.ts). Light and dark screenshots go to /tmp/pin-card-markdown-shots/.
 import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
@@ -52,8 +52,12 @@ test('the pinned ask shows its paragraphs and table, not one run-on line', async
   await expect(ctx.locator(':scope > p strong')).toHaveText(['What differs:', 'What it costs:']);
   await expect(ctx).not.toContainText('| Part |');
 
-  // Bounded: the pins scroll rather than push the thread off the window
+  // Bounded: the message scrolls inside the ask rather than push the thread off the window, and the ask's buttons
+  // stay in view below it
   expect((await w.locator('.pins').boundingBox())!.height).toBeLessThanOrEqual(230);
+  expect(await ctx.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+  const [pins, reply] = await Promise.all([w.locator('.pins').boundingBox(), pin.getByRole('button', { name: 'Answer in thread' }).boundingBox()]);
+  expect(reply!.y + reply!.height).toBeLessThanOrEqual(pins!.y + pins!.height);
 
   // A yes/no question: no answer buttons, only the ways to reply
   await expect(pin.locator('[data-answer]')).toHaveCount(0);

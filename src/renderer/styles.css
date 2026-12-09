@@ -126,8 +126,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .via.off { color: var(--late); background: var(--late-soft); }
 /* .main's rows are positional (head, tabs, pins, find, msgs, compose), so the summary, the status card and the asks
    share the pins row. .pins isn't a scroll box: the grid shrinks a scroll box's row below its content, which cut the
-   asks off. Each part bounds itself instead (the cards scroll inside; two or more asks scroll as a list, one shows
-   whole), and the messages get what's left. */
+   asks off. Each part bounds itself instead, and the messages get what's left: the cards and a long ask's message
+   scroll inside, so an ask's question and buttons always show, and two or more asks scroll as a list. */
+.apins .ask .ctx { max-height: 120px; overflow-y: auto; }
 .apins:has(> .ask + .ask) { max-height: 230px; overflow-y: auto; }
 .ask { padding: 10px 18px; background: var(--wait-soft); border-bottom: 1px solid var(--wait-line); }
 .ask.l { background: var(--late-soft); border-bottom-color: var(--late-line); }
