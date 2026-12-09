@@ -1,0 +1,2099 @@
+{
+  "manifest": {
+    "id": "corner-cafe",
+    "name": "Corner Café",
+    "version": "1.0.0",
+    "api": 1
+  },
+  "scene": {
+    "models": {
+      "rugRectangle": "furniture/rugRectangle.glb",
+      "loungeSofaLong": "furniture/loungeSofaLong.glb",
+      "tableCoffee": "furniture/tableCoffee.glb",
+      "books": "furniture/books.glb",
+      "lampRoundFloor": "furniture/lampRoundFloor.glb",
+      "pottedPlant": "furniture/pottedPlant.glb",
+      "bookcaseOpenLow": "furniture/bookcaseOpenLow.glb",
+      "table": "furniture/table.glb",
+      "chairCushion": "furniture/chairCushion.glb",
+      "kitchenBar": "furniture/kitchenBar.glb",
+      "kitchenBarEnd": "furniture/kitchenBarEnd.glb",
+      "kitchenCoffeeMachine": "furniture/kitchenCoffeeMachine.glb",
+      "kitchenBlender": "furniture/kitchenBlender.glb",
+      "radio": "furniture/radio.glb",
+      "plantSmall2": "furniture/plantSmall2.glb",
+      "stoolBar": "furniture/stoolBar.glb",
+      "coatRackStanding": "furniture/coatRackStanding.glb",
+      "trashcan": "furniture/trashcan.glb",
+      "tableCloth": "furniture/tableCloth.glb",
+      "chair": "furniture/chair.glb",
+      "lampRoundTable": "furniture/lampRoundTable.glb",
+      "rugDoormat": "furniture/rugDoormat.glb",
+      "plantSmall1": "furniture/plantSmall1.glb",
+      "benchCushion": "furniture/benchCushion.glb",
+      "laptop": "furniture/laptop.glb"
+    },
+    "place": [
+      {
+        "model": "rugRectangle",
+        "cell": {
+          "x": 5,
+          "z": 9
+        },
+        "rot": 90,
+        "footprint": []
+      },
+      {
+        "model": "loungeSofaLong",
+        "cell": {
+          "x": 2,
+          "z": 8
+        },
+        "rot": 90
+      },
+      {
+        "model": "loungeSofaLong",
+        "cell": {
+          "x": 2,
+          "z": 9
+        },
+        "rot": 90
+      },
+      {
+        "model": "tableCoffee",
+        "cell": {
+          "x": 4,
+          "z": 9
+        },
+        "rot": 90,
+        "footprint": []
+      },
+      {
+        "model": "books",
+        "cell": {
+          "x": 4,
+          "z": 8
+        },
+        "rot": 0,
+        "y": 0.23,
+        "footprint": []
+      },
+      {
+        "model": "lampRoundFloor",
+        "cell": {
+          "x": 2,
+          "z": 6
+        },
+        "rot": 0
+      },
+      {
+        "model": "pottedPlant",
+        "cell": {
+          "x": 2,
+          "z": 11
+        },
+        "rot": 0
+      },
+      {
+        "model": "bookcaseOpenLow",
+        "cell": {
+          "x": 2,
+          "z": 12
+        },
+        "rot": 90
+      },
+      {
+        "model": "table",
+        "cell": {
+          "x": 8,
+          "z": 9
+        },
+        "rot": 90,
+        "footprint": []
+      },
+      {
+        "model": "chairCushion",
+        "cell": {
+          "x": 7,
+          "z": 9
+        },
+        "rot": 90,
+        "footprint": []
+      },
+      {
+        "model": "chairCushion",
+        "cell": {
+          "x": 9,
+          "z": 9
+        },
+        "rot": 270,
+        "footprint": []
+      },
+      {
+        "model": "table",
+        "cell": {
+          "x": 12,
+          "z": 9
+        },
+        "rot": 90,
+        "footprint": []
+      },
+      {
+        "model": "chairCushion",
+        "cell": {
+          "x": 11,
+          "z": 9
+        },
+        "rot": 90,
+        "footprint": []
+      },
+      {
+        "model": "chairCushion",
+        "cell": {
+          "x": 13,
+          "z": 9
+        },
+        "rot": 270,
+        "footprint": []
+      },
+      {
+        "model": "table",
+        "cell": {
+          "x": 16,
+          "z": 9
+        },
+        "rot": 90,
+        "footprint": []
+      },
+      {
+        "model": "chairCushion",
+        "cell": {
+          "x": 15,
+          "z": 9
+        },
+        "rot": 90,
+        "footprint": []
+      },
+      {
+        "model": "chairCushion",
+        "cell": {
+          "x": 16,
+          "z": 9
+        },
+        "rot": 270,
+        "footprint": []
+      },
+      {
+        "model": "table",
+        "cell": {
+          "x": 17,
+          "z": 13
+        },
+        "rot": 90,
+        "footprint": []
+      },
+      {
+        "model": "chairCushion",
+        "cell": {
+          "x": 16,
+          "z": 13
+        },
+        "rot": 90,
+        "footprint": []
+      },
+      {
+        "model": "chairCushion",
+        "cell": {
+          "x": 18,
+          "z": 13
+        },
+        "rot": 270,
+        "footprint": []
+      },
+      {
+        "model": "kitchenBar",
+        "cell": {
+          "x": 10,
+          "z": 4
+        },
+        "rot": 0
+      },
+      {
+        "model": "kitchenBar",
+        "cell": {
+          "x": 11,
+          "z": 4
+        },
+        "rot": 0
+      },
+      {
+        "model": "kitchenBar",
+        "cell": {
+          "x": 12,
+          "z": 4
+        },
+        "rot": 0
+      },
+      {
+        "model": "kitchenBar",
+        "cell": {
+          "x": 13,
+          "z": 4
+        },
+        "rot": 0
+      },
+      {
+        "model": "kitchenBar",
+        "cell": {
+          "x": 14,
+          "z": 4
+        },
+        "rot": 0
+      },
+      {
+        "model": "kitchenBar",
+        "cell": {
+          "x": 15,
+          "z": 4
+        },
+        "rot": 0
+      },
+      {
+        "model": "kitchenBar",
+        "cell": {
+          "x": 16,
+          "z": 4
+        },
+        "rot": 0
+      },
+      {
+        "model": "kitchenBarEnd",
+        "cell": {
+          "x": 17,
+          "z": 4
+        },
+        "rot": 0
+      },
+      {
+        "model": "kitchenCoffeeMachine",
+        "cell": {
+          "x": 11,
+          "z": 4
+        },
+        "rot": 0,
+        "y": 0.42,
+        "footprint": []
+      },
+      {
+        "model": "kitchenBlender",
+        "cell": {
+          "x": 12,
+          "z": 4
+        },
+        "rot": 0,
+        "y": 0.42,
+        "footprint": []
+      },
+      {
+        "model": "radio",
+        "cell": {
+          "x": 15,
+          "z": 4
+        },
+        "rot": 0,
+        "y": 0.42,
+        "footprint": []
+      },
+      {
+        "model": "plantSmall2",
+        "cell": {
+          "x": 16,
+          "z": 4
+        },
+        "rot": 0,
+        "y": 0.42,
+        "footprint": []
+      },
+      {
+        "model": "stoolBar",
+        "cell": {
+          "x": 11,
+          "z": 5
+        },
+        "rot": 0,
+        "footprint": []
+      },
+      {
+        "model": "stoolBar",
+        "cell": {
+          "x": 12,
+          "z": 5
+        },
+        "rot": 0,
+        "footprint": []
+      },
+      {
+        "model": "stoolBar",
+        "cell": {
+          "x": 13,
+          "z": 5
+        },
+        "rot": 0,
+        "footprint": []
+      },
+      {
+        "model": "stoolBar",
+        "cell": {
+          "x": 15,
+          "z": 5
+        },
+        "rot": 0,
+        "footprint": []
+      },
+      {
+        "model": "coatRackStanding",
+        "cell": {
+          "x": 17,
+          "z": 4
+        },
+        "rot": 0
+      },
+      {
+        "model": "trashcan",
+        "cell": {
+          "x": 17,
+          "z": 5
+        },
+        "rot": 0
+      },
+      {
+        "model": "pottedPlant",
+        "cell": {
+          "x": 2,
+          "z": 4
+        },
+        "rot": 0
+      },
+      {
+        "model": "tableCloth",
+        "cell": {
+          "x": 5,
+          "z": 14
+        },
+        "rot": 90,
+        "footprint": []
+      },
+      {
+        "model": "chair",
+        "cell": {
+          "x": 4,
+          "z": 14
+        },
+        "rot": 90,
+        "footprint": []
+      },
+      {
+        "model": "chair",
+        "cell": {
+          "x": 6,
+          "z": 14
+        },
+        "rot": 270,
+        "footprint": []
+      },
+      {
+        "model": "lampRoundTable",
+        "cell": {
+          "x": 5,
+          "z": 13
+        },
+        "rot": 0,
+        "y": 0.33,
+        "scale": 0.8,
+        "footprint": []
+      },
+      {
+        "model": "rugDoormat",
+        "cell": {
+          "x": 19,
+          "z": 4
+        },
+        "rot": 0,
+        "footprint": []
+      },
+      {
+        "model": "plantSmall1",
+        "cell": {
+          "x": 2,
+          "z": 15
+        },
+        "rot": 0
+      },
+      {
+        "model": "benchCushion",
+        "cell": {
+          "x": 6,
+          "z": 1
+        },
+        "rot": 0,
+        "footprint": []
+      },
+      {
+        "model": "benchCushion",
+        "cell": {
+          "x": 7,
+          "z": 1
+        },
+        "rot": 0,
+        "footprint": []
+      }
+    ],
+    "background": {
+      "light": "#E9D2B4",
+      "dark": "#1A1612"
+    }
+  },
+  "nav": {
+    "cols": 24,
+    "rows": 16,
+    "cell": 0.5,
+    "origin": {
+      "x": -1,
+      "z": -2
+    },
+    "blocked": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "spots": {
+    "door": {
+      "inside": {
+        "x": 19,
+        "z": 4
+      },
+      "outside": {
+        "x": 22,
+        "z": 1
+      }
+    },
+    "queue": [
+      {
+        "x": 5,
+        "z": 12
+      },
+      {
+        "x": 5,
+        "z": 11
+      },
+      {
+        "x": 5,
+        "z": 10
+      },
+      {
+        "x": 5,
+        "z": 9
+      },
+      {
+        "x": 5,
+        "z": 8
+      },
+      {
+        "x": 5,
+        "z": 7
+      },
+      {
+        "x": 5,
+        "z": 6
+      },
+      {
+        "x": 5,
+        "z": 5
+      }
+    ],
+    "myTable": {
+      "player": {
+        "x": 5,
+        "z": 13,
+        "id": "player",
+        "area": "table",
+        "face": "east",
+        "y": 0.17
+      },
+      "guest": {
+        "x": 6,
+        "z": 13,
+        "id": "guest",
+        "area": "table",
+        "face": "west",
+        "y": 0.17
+      }
+    },
+    "seats": [
+      {
+        "x": 3,
+        "z": 7,
+        "id": "couch-0",
+        "area": "couch",
+        "face": "east",
+        "y": 0.13
+      },
+      {
+        "x": 3,
+        "z": 9,
+        "id": "couch-1",
+        "area": "couch",
+        "face": "east",
+        "y": 0.13
+      },
+      {
+        "x": 3,
+        "z": 10,
+        "id": "couch-2",
+        "area": "couch",
+        "face": "east",
+        "y": 0.13
+      },
+      {
+        "x": 11,
+        "z": 5,
+        "id": "counter-0",
+        "area": "counter",
+        "face": "north",
+        "y": 0.3
+      },
+      {
+        "x": 12,
+        "z": 5,
+        "id": "counter-1",
+        "area": "counter",
+        "face": "north",
+        "y": 0.3
+      },
+      {
+        "x": 13,
+        "z": 5,
+        "id": "counter-2",
+        "area": "counter",
+        "face": "north",
+        "y": 0.3
+      },
+      {
+        "x": 15,
+        "z": 5,
+        "id": "counter-3",
+        "area": "counter",
+        "face": "north",
+        "y": 0.3
+      },
+      {
+        "x": 7,
+        "z": 9,
+        "id": "table-0",
+        "area": "table",
+        "face": "east",
+        "y": 0.17
+      },
+      {
+        "x": 9,
+        "z": 9,
+        "id": "table-1",
+        "area": "table",
+        "face": "west",
+        "y": 0.17
+      },
+      {
+        "x": 11,
+        "z": 9,
+        "id": "table-2",
+        "area": "table",
+        "face": "east",
+        "y": 0.17
+      },
+      {
+        "x": 13,
+        "z": 9,
+        "id": "table-3",
+        "area": "table",
+        "face": "west",
+        "y": 0.17
+      },
+      {
+        "x": 15,
+        "z": 9,
+        "id": "table-4",
+        "area": "table",
+        "face": "east",
+        "y": 0.17
+      },
+      {
+        "x": 16,
+        "z": 9,
+        "id": "table-5",
+        "area": "table",
+        "face": "west",
+        "y": 0.17
+      },
+      {
+        "x": 16,
+        "z": 13,
+        "id": "table-6",
+        "area": "table",
+        "face": "east",
+        "y": 0.17
+      },
+      {
+        "x": 18,
+        "z": 13,
+        "id": "table-7",
+        "area": "table",
+        "face": "west",
+        "y": 0.17
+      }
+    ],
+    "standing": [
+      {
+        "x": 3,
+        "z": 2
+      },
+      {
+        "x": 4,
+        "z": 2
+      },
+      {
+        "x": 3,
+        "z": 3
+      },
+      {
+        "x": 4,
+        "z": 3
+      }
+    ],
+    "outside": [
+      {
+        "x": 4,
+        "z": 1
+      },
+      {
+        "x": 6,
+        "z": 1
+      },
+      {
+        "x": 7,
+        "z": 1
+      },
+      {
+        "x": 9,
+        "z": 1
+      },
+      {
+        "x": 10,
+        "z": 2
+      }
+    ],
+    "noticeboard": {
+      "x": 19,
+      "z": 5
+    }
+  },
+  "camera": {
+    "kind": "orthographic",
+    "yaw": 27,
+    "pitch": 37,
+    "target": {
+      "x": 4.5,
+      "y": 0,
+      "z": 3
+    },
+    "frame": {
+      "w": 12.3,
+      "h": 8.5
+    },
+    "follow": {
+      "frame": {
+        "w": 9.594000000000001,
+        "h": 6.63
+      },
+      "deadZone": 0.5
+    }
+  },
+  "lighting": {
+    "ambient": {
+      "color": "#fff3e0",
+      "intensity": 2
+    },
+    "sun": {
+      "color": "#ffe9c8",
+      "intensity": 1.8,
+      "dir": {
+        "x": -3,
+        "y": 9,
+        "z": 6
+      }
+    },
+    "blobShadows": true,
+    "lamps": [
+      {
+        "pos": {
+          "x": 0.35,
+          "y": 0.95,
+          "z": 1.2
+        },
+        "color": "#ffb066",
+        "intensity": 0.25
+      },
+      {
+        "pos": {
+          "x": 1.65,
+          "y": 0.95,
+          "z": 5
+        },
+        "color": "#ffb066",
+        "intensity": 0.25
+      },
+      {
+        "pos": {
+          "x": 5.2,
+          "y": 0.95,
+          "z": 2.6
+        },
+        "color": "#ffb066",
+        "intensity": 0.25
+      },
+      {
+        "pos": {
+          "x": 7.6,
+          "y": 0.95,
+          "z": 1.2
+        },
+        "color": "#ffb066",
+        "intensity": 0.25
+      },
+      {
+        "pos": {
+          "x": 5.6,
+          "y": 1.3,
+          "z": -1.8
+        },
+        "color": "#ffd28a",
+        "intensity": 0
+      }
+    ],
+    "glass": {
+      "color": "#bfe3f2",
+      "opacity": 0.18
+    }
+  },
+  "cast": {
+    "models": {
+      "female-a": {
+        "file": "characters/character-female-a.glb",
+        "label": "Model 1: bun, purple top"
+      },
+      "female-b": {
+        "file": "characters/character-female-b.glb",
+        "label": "Model 2: space buns, yellow top"
+      },
+      "female-c": {
+        "file": "characters/character-female-c.glb",
+        "label": "Model 3: top bun, tee and skirt"
+      },
+      "female-d": {
+        "file": "characters/character-female-d.glb",
+        "label": "Model 4: top knot, suit"
+      },
+      "female-e": {
+        "file": "characters/character-female-e.glb",
+        "label": "Model 5: side part, white jacket"
+      },
+      "female-f": {
+        "file": "characters/character-female-f.glb",
+        "label": "Model 6: long wavy hair, vest"
+      },
+      "male-a": {
+        "file": "characters/character-male-a.glb",
+        "label": "Model 7: round glasses, green tee"
+      },
+      "male-b": {
+        "file": "characters/character-male-b.glb",
+        "label": "Model 8: bald, big beard"
+      },
+      "male-c": {
+        "file": "characters/character-male-c.glb",
+        "label": "Model 9: peaked cap, moustache"
+      },
+      "male-d": {
+        "file": "characters/character-male-d.glb",
+        "label": "Model 10: spiky hair, suit and tie"
+      },
+      "male-e": {
+        "file": "characters/character-male-e.glb",
+        "label": "Model 11: glasses, braces"
+      },
+      "male-f": {
+        "file": "characters/character-male-f.glb",
+        "label": "Model 12: messy hair, green tee"
+      },
+      "worker": {
+        "file": "characters/character-worker.glb",
+        "label": "Model 13: hard hat, overalls"
+      }
+    },
+    "slots": {
+      "female-a": {
+        "skin": [
+          "3,2"
+        ],
+        "top": [
+          "5,1"
+        ],
+        "sleeves": [
+          "5,3"
+        ],
+        "bottom": [
+          "1,1"
+        ],
+        "shoes": [
+          "5,2"
+        ]
+      },
+      "female-b": {
+        "skin": [
+          "5,2"
+        ],
+        "hair": [
+          "1,2"
+        ],
+        "top": [
+          "1,3"
+        ],
+        "bottom": [
+          "5,1"
+        ]
+      },
+      "female-c": {
+        "skin": [
+          "1,2"
+        ],
+        "hair": [
+          "3,3"
+        ],
+        "top": [
+          "1,1"
+        ],
+        "bottom": [
+          "15,2"
+        ],
+        "shoes": [
+          "5,2"
+        ]
+      },
+      "female-d": {
+        "skin": [
+          "5,2"
+        ],
+        "hair": [
+          "1,2"
+        ],
+        "top": [
+          "3,3"
+        ]
+      },
+      "female-e": {
+        "skin": [
+          "5,2"
+        ],
+        "top": [
+          "15,3"
+        ],
+        "bottom": [
+          "1,1"
+        ]
+      },
+      "female-f": {
+        "skin": [
+          "5,2"
+        ],
+        "hair": [
+          "1,2",
+          "3,2"
+        ],
+        "top": [
+          "1,3"
+        ],
+        "bottom": [
+          "1,1"
+        ],
+        "shoes": [
+          "5,1"
+        ]
+      },
+      "male-a": {
+        "skin": [
+          "3,2"
+        ],
+        "top": [
+          "9,2"
+        ],
+        "bottom": [
+          "1,1"
+        ],
+        "shoes": [
+          "1,3"
+        ]
+      },
+      "male-b": {
+        "skin": [
+          "5,2"
+        ],
+        "hair": [
+          "1,2"
+        ],
+        "top": [
+          "15,2"
+        ],
+        "bottom": [
+          "1,1"
+        ]
+      },
+      "male-c": {
+        "skin": [
+          "5,2"
+        ],
+        "hair": [
+          "1,2"
+        ],
+        "top": [
+          "1,1"
+        ]
+      },
+      "male-d": {
+        "skin": [
+          "5,2"
+        ],
+        "hair": [
+          "1,2"
+        ],
+        "top": [
+          "15,2"
+        ]
+      },
+      "male-e": {
+        "skin": [
+          "5,2"
+        ],
+        "hair": [
+          "3,2"
+        ],
+        "top": [
+          "1,3"
+        ]
+      },
+      "male-f": {
+        "skin": [
+          "1,2"
+        ],
+        "top": [
+          "9,2"
+        ],
+        "shoes": [
+          "5,2"
+        ]
+      },
+      "worker": {
+        "skin": [
+          "3,2"
+        ],
+        "top": [
+          "1,1"
+        ],
+        "hat": [
+          "1,3"
+        ]
+      }
+    },
+    "swatches": {
+      "skin": [
+        {
+          "name": "tone 1 (lightest)",
+          "hex": "#F7DCC6"
+        },
+        {
+          "name": "tone 2",
+          "hex": "#F0CDB2"
+        },
+        {
+          "name": "tone 3",
+          "hex": "#E7B894"
+        },
+        {
+          "name": "tone 4",
+          "hex": "#D9A27A"
+        },
+        {
+          "name": "tone 5",
+          "hex": "#C98E62"
+        },
+        {
+          "name": "tone 6",
+          "hex": "#A8714A"
+        },
+        {
+          "name": "tone 7",
+          "hex": "#83532F"
+        },
+        {
+          "name": "tone 8",
+          "hex": "#5E3A22"
+        },
+        {
+          "name": "tone 9 (deepest)",
+          "hex": "#45291A"
+        }
+      ],
+      "hair": [
+        {
+          "name": "black",
+          "hex": "#2A1D18"
+        },
+        {
+          "name": "dark brown",
+          "hex": "#4A3024"
+        },
+        {
+          "name": "brown",
+          "hex": "#7A4A2A"
+        },
+        {
+          "name": "copper",
+          "hex": "#A8642F"
+        },
+        {
+          "name": "blonde",
+          "hex": "#D9A35B"
+        },
+        {
+          "name": "grey",
+          "hex": "#BDB6AE"
+        },
+        {
+          "name": "auburn",
+          "hex": "#8C3B2E"
+        },
+        {
+          "name": "silver",
+          "hex": "#C9C3BC"
+        }
+      ],
+      "top": [
+        {
+          "name": "terracotta",
+          "hex": "#C8553D"
+        },
+        {
+          "name": "mustard",
+          "hex": "#E0A43A"
+        },
+        {
+          "name": "teal",
+          "hex": "#2F8A82"
+        },
+        {
+          "name": "cream",
+          "hex": "#F3E7D3"
+        },
+        {
+          "name": "espresso",
+          "hex": "#5A3E2E"
+        },
+        {
+          "name": "sage",
+          "hex": "#8FAE7E"
+        },
+        {
+          "name": "plum",
+          "hex": "#7A4B6B"
+        },
+        {
+          "name": "denim",
+          "hex": "#4F6D8F"
+        },
+        {
+          "name": "rose",
+          "hex": "#E39A8E"
+        },
+        {
+          "name": "camel",
+          "hex": "#C68A4E"
+        },
+        {
+          "name": "charcoal",
+          "hex": "#45403F"
+        },
+        {
+          "name": "sky",
+          "hex": "#8DB7CF"
+        },
+        {
+          "name": "berry",
+          "hex": "#A63D5A"
+        },
+        {
+          "name": "olive",
+          "hex": "#7C8640"
+        },
+        {
+          "name": "café teal",
+          "hex": "#0E7C74"
+        }
+      ],
+      "bottom": [
+        {
+          "name": "denim",
+          "hex": "#4F6D8F"
+        },
+        {
+          "name": "espresso",
+          "hex": "#5A3E2E"
+        },
+        {
+          "name": "charcoal",
+          "hex": "#45403F"
+        },
+        {
+          "name": "olive",
+          "hex": "#7C8640"
+        },
+        {
+          "name": "camel",
+          "hex": "#C68A4E"
+        },
+        {
+          "name": "plum",
+          "hex": "#7A4B6B"
+        }
+      ],
+      "shoes": [
+        {
+          "name": "espresso",
+          "hex": "#5A3E2E"
+        },
+        {
+          "name": "cream",
+          "hex": "#F3E7D3"
+        },
+        {
+          "name": "terracotta",
+          "hex": "#C8553D"
+        },
+        {
+          "name": "charcoal",
+          "hex": "#45403F"
+        }
+      ],
+      "sleeves": [
+        {
+          "name": "terracotta",
+          "hex": "#C8553D"
+        },
+        {
+          "name": "mustard",
+          "hex": "#E0A43A"
+        },
+        {
+          "name": "teal",
+          "hex": "#2F8A82"
+        },
+        {
+          "name": "cream",
+          "hex": "#F3E7D3"
+        },
+        {
+          "name": "espresso",
+          "hex": "#5A3E2E"
+        },
+        {
+          "name": "sage",
+          "hex": "#8FAE7E"
+        },
+        {
+          "name": "plum",
+          "hex": "#7A4B6B"
+        },
+        {
+          "name": "denim",
+          "hex": "#4F6D8F"
+        },
+        {
+          "name": "rose",
+          "hex": "#E39A8E"
+        },
+        {
+          "name": "camel",
+          "hex": "#C68A4E"
+        },
+        {
+          "name": "charcoal",
+          "hex": "#45403F"
+        },
+        {
+          "name": "sky",
+          "hex": "#8DB7CF"
+        },
+        {
+          "name": "berry",
+          "hex": "#A63D5A"
+        },
+        {
+          "name": "olive",
+          "hex": "#7C8640"
+        },
+        {
+          "name": "café teal",
+          "hex": "#0E7C74"
+        }
+      ],
+      "hat": [
+        {
+          "name": "terracotta",
+          "hex": "#C8553D"
+        },
+        {
+          "name": "mustard",
+          "hex": "#E0A43A"
+        },
+        {
+          "name": "teal",
+          "hex": "#2F8A82"
+        },
+        {
+          "name": "cream",
+          "hex": "#F3E7D3"
+        },
+        {
+          "name": "espresso",
+          "hex": "#5A3E2E"
+        },
+        {
+          "name": "sage",
+          "hex": "#8FAE7E"
+        },
+        {
+          "name": "plum",
+          "hex": "#7A4B6B"
+        },
+        {
+          "name": "denim",
+          "hex": "#4F6D8F"
+        },
+        {
+          "name": "rose",
+          "hex": "#E39A8E"
+        },
+        {
+          "name": "camel",
+          "hex": "#C68A4E"
+        },
+        {
+          "name": "charcoal",
+          "hex": "#45403F"
+        },
+        {
+          "name": "sky",
+          "hex": "#8DB7CF"
+        },
+        {
+          "name": "berry",
+          "hex": "#A63D5A"
+        },
+        {
+          "name": "olive",
+          "hex": "#7C8640"
+        },
+        {
+          "name": "café teal",
+          "hex": "#0E7C74"
+        }
+      ]
+    },
+    "accessories": {
+      "glasses": {
+        "file": "characters/aid-glasses.glb",
+        "pos": [
+          0,
+          0.112,
+          0.13
+        ]
+      },
+      "sunglasses": {
+        "file": "characters/aid-sunglasses.glb",
+        "pos": [
+          0,
+          0.112,
+          0.13
+        ]
+      },
+      "hearing": {
+        "file": "characters/aid_hearing.glb",
+        "pos": [
+          -0.215,
+          0.07,
+          0
+        ]
+      }
+    },
+    "regulars": [
+      {
+        "id": "rosa",
+        "name": "Rosa",
+        "personality": "Runs the counter and the room. Remembers your order, your dog's name and the thing you were nervous about last Tuesday. Nothing leaves her counter unfinished.",
+        "voice": "Warm and quick; calls you \"love\"; turns every task into an order up.",
+        "model": "characters/character-female-a.glb",
+        "variant": {
+          "swaps": {
+            "5,1": "#C8553D",
+            "5,3": "#F3E7D3",
+            "1,1": "#5A3E2E",
+            "5,2": "#E0A43A"
+          }
+        },
+        "scale": 1,
+        "role": "The barista who knows everyone",
+        "habit": "Counter person: behind it, or leaning on the near end of it.",
+        "samples": [
+          "Sorry, love, I need you for a tick.",
+          "Order's stuck at the counter till you say so, love.",
+          "Bit of a spill, love. Can you have a look?"
+        ]
+      },
+      {
+        "id": "theo",
+        "name": "Theo",
+        "personality": "Colour-codes his colour codes. Has a backup plan for the backup plan and a spreadsheet tracking both. Kind to a fault, and terrified of being the reason something broke.",
+        "voice": "Over-explains, triple-checks, apologises, then thanks you anyway.",
+        "model": "characters/character-male-e.glb",
+        "variant": {
+          "swaps": {
+            "1,3": "#E0A43A",
+            "3,2": "#2A1D18",
+            "5,2": "#E7B894"
+          }
+        },
+        "scale": 1.04,
+        "role": "The anxious overachiever",
+        "habit": "Front table, nearest your table, so he can be first in line.",
+        "samples": [
+          "Sorry, sorry, I've checked twice, but I need you for this one. Thank you!",
+          "I hate to hold things up, but I can't go on without you. Sorry! Thanks!",
+          "Okay, so, something went wrong. I've made notes. Sorry, and thank you!"
+        ]
+      },
+      {
+        "id": "priya",
+        "name": "Priya",
+        "personality": "Says the funniest thing in the room without moving her face. Secretly the most reliable person here; she just won't admit she cares.",
+        "voice": "Dry, short sentences; understatement as an art form.",
+        "model": "characters/character-female-e.glb",
+        "variant": {
+          "swaps": {
+            "15,3": "#7A4B6B",
+            "1,1": "#45403F",
+            "5,2": "#A8714A"
+          }
+        },
+        "scale": 1,
+        "role": "The deadpan one",
+        "habit": "Counter person: the far stool, back to the wall, sees everything.",
+        "samples": [
+          "Need you. Briefly.",
+          "Hit a wall. Your wall, technically.",
+          "It broke. I'm devastated. Can you tell?"
+        ]
+      },
+      {
+        "id": "gus",
+        "name": "Gus",
+        "personality": "Wears shorts in December and means it. Big heart, bigger ideas, about a third of them good. Celebrates every finished task like a cup final.",
+        "voice": "Excitable; says \"okay okay okay\"; loves a bad pun.",
+        "model": "characters/character-male-b.glb",
+        "variant": {
+          "swaps": {
+            "15,2": "#8FAE7E",
+            "1,2": "#B8652E",
+            "5,2": "#F2CDB0",
+            "1,1": "#4F6D8F"
+          }
+        },
+        "scale": 1,
+        "role": "The lovable goof",
+        "habit": "Couch person: the middle cushion, feet up, snacks within reach.",
+        "samples": [
+          "Okay okay okay, quick one, you got a sec?",
+          "Big decision time, and it's yours! No pressure. Some pressure.",
+          "Uh-oh. I broke a thing. It's fine! Mostly. Can you look?"
+        ]
+      },
+      {
+        "id": "margot",
+        "name": "Margot",
+        "personality": "Treats the café like a runway and every task like a reveal. Will tell you your plan needs better shoes. She's usually right.",
+        "voice": "Theatrical and fond; calls everyone \"darling\"; dresses up the news.",
+        "model": "characters/character-female-f.glb",
+        "variant": {
+          "swaps": {
+            "1,2": "#2A1D18",
+            "3,2": "#2A1D18",
+            "5,2": "#6E4428",
+            "1,3": "#C68A4E",
+            "1,1": "#45403F",
+            "5,1": "#5A3E2E"
+          },
+          "accessories": [
+            "sunglasses"
+          ]
+        },
+        "scale": 1.03,
+        "role": "The stylish one",
+        "habit": "Window seat, where the street can see her.",
+        "samples": [
+          "Darling, a moment of your time, if you'd be so kind.",
+          "Darling, I simply cannot go on without your say-so.",
+          "Darling, a tiny disaster. Nothing you can't fix."
+        ]
+      },
+      {
+        "id": "dot",
+        "name": "Dot",
+        "personality": "Has been coming here since before it was a café. Does the crossword in pen, knows a little about everything, and gently corrects your grammar.",
+        "voice": "Unhurried and courteous; \"dear\"; a full sentence, always.",
+        "model": "characters/character-female-d.glb",
+        "variant": {
+          "swaps": {
+            "1,2": "#C9C3BC",
+            "3,3": "#E39A8E",
+            "5,2": "#F0CDB2"
+          },
+          "accessories": [
+            "glasses",
+            "hearing"
+          ]
+        },
+        "scale": 0.96,
+        "role": "The retired librarian",
+        "habit": "Couch person: the armchair at the end, with a blanket and a book.",
+        "samples": [
+          "When you have a moment, dear, I'd value your opinion.",
+          "I'm afraid I can't go on without you, dear. There's no rush.",
+          "Something hasn't gone to plan, dear. Shall we look at it together?"
+        ]
+      },
+      {
+        "id": "amara",
+        "name": "Amara",
+        "personality": "Fixes the Wi-Fi, the espresso machine and your weekend plans. Competitive at board games, generous with chargers, allergic to vague answers.",
+        "voice": "Brisk and practical; gives you the facts, then the decision.",
+        "model": "characters/character-female-c.glb",
+        "variant": {
+          "swaps": {
+            "1,2": "#5E3A22",
+            "3,3": "#2A1D18",
+            "1,1": "#A63D5A",
+            "15,2": "#4F6D8F"
+          },
+          "wheelchair": true
+        },
+        "scale": 1,
+        "role": "The fixer",
+        "habit": "The big table by the outlet; everyone borrows her charger.",
+        "clips": {
+          "idle": "wheelchair-sit",
+          "walk": "wheelchair-move-forward",
+          "sit": "wheelchair-sit",
+          "work": {
+            "clip": "wheelchair-sit",
+            "prop": "laptop"
+          },
+          "wave": "wheelchair-look-right"
+        },
+        "samples": [
+          "Need a call from you. Facts are below.",
+          "Blocked on you. Here's what I know; you decide.",
+          "Something broke. Diagnosis below, your move."
+        ]
+      },
+      {
+        "id": "noor",
+        "name": "Noor",
+        "personality": "Writing a novel set in a café suspiciously like this one. Narrates small moments like epic ones and always roots for the underdog.",
+        "voice": "Narrates in the third person, with a cliffhanger.",
+        "model": "characters/character-female-b.glb",
+        "variant": {
+          "swaps": {
+            "5,2": "#D9A27A",
+            "1,2": "#3A2620",
+            "1,3": "#2F8A82",
+            "5,1": "#5A3E2E"
+          }
+        },
+        "scale": 1,
+        "role": "The storyteller",
+        "habit": "Window corner, two-seater, notebook open, watching the street for plot.",
+        "samples": [
+          "And so our hero turned to you with one small question...",
+          "Our hero reached a locked door. Only you hold the key.",
+          "Then, without warning, it all went wrong. To be continued... by you?"
+        ]
+      }
+    ],
+    "player": {
+      "id": "host",
+      "name": "You",
+      "model": "characters/character-male-d.glb",
+      "variant": {
+        "swaps": {
+          "1,2": "#4A3024",
+          "15,2": "#0E7C74"
+        }
+      },
+      "scale": 1
+    },
+    "patrons": {
+      "models": [
+        "female-a",
+        "female-b",
+        "female-c",
+        "female-d",
+        "female-e",
+        "female-f",
+        "male-a",
+        "male-b",
+        "male-c",
+        "male-e",
+        "male-f",
+        "worker"
+      ],
+      "names": [],
+      "scale": [
+        0.94,
+        1.04
+      ],
+      "colours": {
+        "skin": [],
+        "hair": [],
+        "top": [],
+        "bottom": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "shoes": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "sleeves": [],
+        "hat": []
+      }
+    },
+    "clips": {
+      "idle": "idle",
+      "walk": "walk",
+      "sit": "sit",
+      "work": {
+        "clip": "sit",
+        "prop": "laptop"
+      },
+      "wave": "emote-yes"
+    },
+    "wheelchairClips": {
+      "idle": "wheelchair-sit",
+      "walk": "wheelchair-move-forward",
+      "sit": "wheelchair-sit",
+      "work": {
+        "clip": "wheelchair-sit",
+        "prop": "laptop"
+      },
+      "wave": "wheelchair-look-right"
+    }
+  },
+  "copy": {
+    "place": "Corner Café",
+    "line": "the line",
+    "table": "your table",
+    "outside": "outside",
+    "moreInside": "+{n} more inside",
+    "moreInLine": "+{n} more in line",
+    "thanks": [
+      "Cheers!",
+      "You're a star."
+    ],
+    "bye": "See you in a bit"
+  },
+  "credits": [
+    {
+      "title": "Mini Characters (2.0)",
+      "author": "Kenney",
+      "source": "https://kenney.nl/assets/mini-characters",
+      "licence": "CC0-1.0",
+      "version": "2.0",
+      "files": [
+        "characters/Textures/colormap.png",
+        "characters/aid-glasses.glb",
+        "characters/aid-sunglasses.glb",
+        "characters/aid_hearing.glb",
+        "characters/character-female-a.glb",
+        "characters/character-female-b.glb",
+        "characters/character-female-c.glb",
+        "characters/character-female-d.glb",
+        "characters/character-female-e.glb",
+        "characters/character-female-f.glb",
+        "characters/character-male-a.glb",
+        "characters/character-male-b.glb",
+        "characters/character-male-c.glb",
+        "characters/character-male-d.glb",
+        "characters/character-male-e.glb",
+        "characters/character-male-f.glb",
+        "characters/character-worker.glb",
+        "characters/wheelchair.glb"
+      ]
+    },
+    {
+      "title": "Furniture Kit (2.0)",
+      "author": "Kenney",
+      "source": "https://kenney.nl/assets/furniture-kit",
+      "licence": "CC0-1.0",
+      "version": "2.0",
+      "files": [
+        "furniture/benchCushion.glb",
+        "furniture/bookcaseOpenLow.glb",
+        "furniture/books.glb",
+        "furniture/chair.glb",
+        "furniture/chairCushion.glb",
+        "furniture/coatRackStanding.glb",
+        "furniture/kitchenBar.glb",
+        "furniture/kitchenBarEnd.glb",
+        "furniture/kitchenBlender.glb",
+        "furniture/kitchenCoffeeMachine.glb",
+        "furniture/lampRoundFloor.glb",
+        "furniture/lampRoundTable.glb",
+        "furniture/laptop.glb",
+        "furniture/loungeSofaLong.glb",
+        "furniture/plantSmall1.glb",
+        "furniture/plantSmall2.glb",
+        "furniture/pottedPlant.glb",
+        "furniture/radio.glb",
+        "furniture/rugDoormat.glb",
+        "furniture/rugRectangle.glb",
+        "furniture/stoolBar.glb",
+        "furniture/table.glb",
+        "furniture/tableCloth.glb",
+        "furniture/tableCoffee.glb",
+        "furniture/trashcan.glb"
+      ]
+    },
+    {
+      "title": "Switchboard Café Sounds",
+      "author": "Switchboard",
+      "source": "scripts/cafe-sounds.sh",
+      "licence": "CC0-1.0",
+      "files": [
+        "sounds/bell.ogg",
+        "sounds/blip.ogg",
+        "sounds/door.ogg",
+        "sounds/thanks.ogg"
+      ]
+    }
+  ],
+  "sounds": {
+    "door": "sounds/door.ogg",
+    "bell": "sounds/bell.ogg",
+    "blip": "sounds/blip.ogg",
+    "thanks": "sounds/thanks.ogg"
+  }
+}
