@@ -25,3 +25,17 @@ Credited for honesty and traceability; CC0 needs no attribution.
 - **Author:** three.js authors
 - **Source:** https://registry.npmjs.org/three/-/three-0.187.0.tgz (sha512 matches the registry's integrity value)
 - **Licence:** MIT (`vendor/three/LICENSE`); **downloaded:** 9 Dec 2026
+
+## Furniture: `assets/furniture/`
+
+- **Title:** Furniture Kit (2.0), unedited GLBs
+- **Author:** Kenney (www.kenney.nl)
+- **Source:** https://kenney.nl/assets/furniture-kit (direct download from kenney.nl)
+- **Licence:** CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), per the pack's licence file (copied here
+  as `assets/furniture/Kenney-Furniture-Kit-License.txt`)
+- **Pack date:** 20 Oct 2018 (per its licence file); **downloaded:** 9 Dec 2026
+- **Files (40):** bench, benchCushion, bookcaseOpenLow, books, chair, chairCushion, coatRackStanding, doorwayOpen,
+  floorFull, kitchenBar, kitchenBarEnd, kitchenBlender, kitchenCabinetUpper, kitchenCoffeeMachine, lampRoundFloor,
+  lampRoundTable, laptop, loungeChair, loungeSofa, loungeSofaCorner, loungeSofaLong, plantSmall1, plantSmall2,
+  plantSmall3, pottedPlant, radio, rugDoormat, rugRectangle, rugRound, sideTable, stoolBar, table, tableCloth,
+  tableCoffee, tableRound, toaster, trashcan, wall, wallDoorway, wallWindow (all `.glb`)
