@@ -2,7 +2,10 @@
  *
  * window.CAFE_CAST = {
  *   regulars: [8 × { id, name, role, personality, voice, sample, spot, habit, model, variant, scale, clips? }],
- *   player:   { …same shape },            "me", the café's host
+ *   player:   { …same shape },            "me", the café's host, as shipped (the default)
+ *   playerFrom(saved) -> same shape        the player from a saved Your character choice (see below)
+ *   savedPlayer() -> same shape            playerFrom(JSON in localStorage[playerKey]), playerKey = 'beta.cafePlayer'
+ *   savePlayer(saved) -> boolean           stores it (false: storage blocked, kept for this page only)
  *   patron(seed, takenNames?) -> same shape, deterministic for a seed (a session id)
  *   clips:    { idle, walk, sit, work, wave } -> animation names in the GLBs (a character's own
  *             `clips` overrides them, for example Amara's wheelchair clips)
@@ -156,11 +159,48 @@
   }
   var regulars = REGULARS.map(function (r) { return shape(r, LOOKS[r.id]); });
 
-  var player = shape({
+  // ---- the player ("You"): chosen in Settings → Beta → The Café → Your character --------------
+  var PLAYER_KEY = 'beta.cafePlayer'; // localStorage stand-in for the beta.cafePlayer setting
+  var PLAYER_TEXT = {
     id: 'host', name: 'You', role: 'The host',
     personality: 'Runs the café. Everyone in here is waiting on a word from you, and you like it that way.',
     voice: 'Yours.', sample: '', spot: 'table', habit: 'Your table, by the counter, where the line forms.',
-  }, { base: 'male-d', parts: { top: C.host, hair: '#4A3024' } });
+  };
+  var PLAYER_DEFAULT = { base: 'male-d', parts: { top: C.host, hair: '#4A3024' }, accessory: null, wheelchair: false };
+  var BASES = [ // every human model shipped, with its stock look
+    ['female-a', 'Bun, purple top'], ['female-b', 'Space buns, yellow top'], ['female-c', 'Top bun, tee and skirt'],
+    ['female-d', 'Top knot, suit'], ['female-e', 'Side part, white jacket'], ['female-f', 'Long wavy hair, vest'],
+    ['male-a', 'Round glasses, green tee'], ['male-b', 'Bald, big beard'], ['male-c', 'Peaked cap, moustache'],
+    ['male-d', 'Spiky hair, suit and tie'], ['male-e', 'Glasses, braces'], ['male-f', 'Messy hair, green tee'],
+    ['worker', 'Hard hat, overalls'],
+  ];
+  var PARTS = ['hair', 'skin', 'top', 'bottom', 'shoes'];
+  var HEX = /^#[0-9a-fA-F]{6}$/;
+
+  /* playerFrom(saved): the player character from a saved choice
+     { base, parts: { hair?, skin?, top?, bottom?, shoes? }, accessory: 'glasses' | 'sunglasses' | 'hearing' | null, wheelchair }.
+     Anything missing or invalid (it comes from storage) falls back to the default host. */
+  function playerFrom(saved) {
+    var d = PLAYER_DEFAULT, sv = saved && typeof saved === 'object' ? saved : {};
+    var base = SLOTS[sv.base] && BASES.some(function (b) { return b[0] === sv.base; }) ? sv.base : d.base;
+    var parts = {}, src = sv.parts && typeof sv.parts === 'object' ? sv.parts : (base === d.base ? d.parts : {});
+    PARTS.forEach(function (k) { if (HEX.test(src[k]) && SLOTS[base][k]) parts[k] = src[k]; });
+    var acc = ACCESSORIES[sv.accessory] ? [sv.accessory] : null;
+    return shape(PLAYER_TEXT, { base: base, parts: parts, accessories: acc, wheelchair: sv.wheelchair === true });
+  }
+  /* savedPlayer(): the player from localStorage, or the default host. savePlayer(saved) stores the choice and returns
+     true, or keeps it for this page only and returns false where storage is blocked (Lavish's sandboxed preview). */
+  var memo = null;
+  function savedPlayer() {
+    var raw = memo;
+    try { var v = window.localStorage.getItem(PLAYER_KEY); if (v != null) raw = JSON.parse(v); } catch (e) { /* blocked or bad JSON */ }
+    return playerFrom(raw);
+  }
+  function savePlayer(saved) {
+    memo = saved;
+    try { window.localStorage.setItem(PLAYER_KEY, JSON.stringify(saved)); return true; } catch (e) { return false; }
+  }
+  var player = playerFrom(PLAYER_DEFAULT);
 
   // ---- generated patrons ---------------------------------------------------------------
   var NAMES = ['Ade', 'Bea', 'Cyrus', 'Dalia', 'Emeka', 'Fern', 'Hana', 'Ivo', 'Jun', 'Kiri', 'Leila', 'Mateo', 'Nia', 'Oskar', 'Paz',
@@ -300,5 +340,11 @@
       });
   }
 
-  window.CAFE_CAST = { regulars: regulars, player: player, patron: patron, clips: CLIPS, recolor: recolor, build: build, slots: SLOTS };
+  window.CAFE_CAST = {
+    regulars: regulars, player: player, patron: patron, clips: CLIPS, recolor: recolor, build: build, slots: SLOTS,
+    playerFrom: playerFrom, savedPlayer: savedPlayer, savePlayer: savePlayer, playerKey: PLAYER_KEY,
+    playerOptions: { defaults: PLAYER_DEFAULT, bases: BASES, parts: PARTS, accessories: Object.keys(ACCESSORIES),
+      palettes: { skin: SKIN, hair: HAIR.filter(function (h, i) { return HAIR.indexOf(h) === i; }).concat(['#C9C3BC']),
+        clothes: Object.keys(C).map(function (k) { return C[k]; }) } },
+  };
 })();

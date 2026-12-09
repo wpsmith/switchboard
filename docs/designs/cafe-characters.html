@@ -93,6 +93,57 @@
   .roster { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; padding: 10px; background: var(--card); border-top: 1px solid var(--line); }
   .roster button { border: 1px solid var(--line); background: var(--page); color: var(--ink); border-radius: 999px; padding: 4px 12px; font: 600 13px var(--ui); cursor: pointer; }
   .roster button[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  /* ---- Settings → Beta → The Café → Your character, in Switchboard's own Settings styles (src/renderer/styles.css) ---- */
+  .smock {
+    --win: #FFFFFF; --side: #EEEFF2; --line: #E3E5E8; --ink: #1D2228; --ink-2: #5B6470; --ink-3: #646C76;
+    --teal: #0E7C74; --teal-soft: #E1F2F0; --on-teal: #FFFFFF; --field: #FFFFFF; --field-line: #D5D8DD;
+    --chip-line: rgba(0,0,0,.14); --tint-2: rgba(0,0,0,.06); --edge: rgba(0,0,0,.2); --shadow: rgba(20,30,45,.45); --focus: #7CC4BD;
+    --ui: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    display: grid; grid-template-columns: 210px minmax(0, 1fr); margin-top: 18px; border-radius: 12px; overflow: hidden;
+    background: var(--win); color: var(--ink); font: 13px/1.42 var(--ui); box-shadow: 0 0 0 .5px var(--edge), 0 24px 60px -18px var(--shadow);
+  }
+  :root[data-theme="dark"] .smock {
+    --win: #181B20; --side: #1F2329; --line: #2E333B; --ink: #E4E7EB; --ink-2: #A3ACB7; --ink-3: #959EA9;
+    --teal: #3DBDB0; --teal-soft: #16302E; --on-teal: #0A1A18; --field: #23272D; --field-line: #3A4048;
+    --chip-line: rgba(255,255,255,.16); --tint-2: rgba(255,255,255,.08); --edge: rgba(255,255,255,.14); --shadow: rgba(0,0,0,.6); --focus: #5CC2B8;
+  }
+  .smock .sm-side { background: var(--side); border-right: 1px solid var(--line); padding: 14px 10px; }
+  .smock .sm-side h2 { margin: 2px 8px 12px; font: 700 15px var(--ui); }
+  .smock .sm-side nav { display: grid; gap: 2px; }
+  .smock .sm-side nav span { border-radius: 6px; color: var(--ink-2); padding: 6px 9px; }
+  .smock .sm-side nav span[aria-current="page"] { background: var(--teal-soft); color: var(--ink); font-weight: 600; }
+  .smock .head { padding: 12px 18px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .smock .head .ttl { display: grid; min-width: 0; line-height: 1.3; }
+  .smock .head .name { font-weight: 700; font-size: 14px; }
+  .smock .head .path { color: var(--ink-3); }
+  .smock .head .acts { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .smock .chip { font: inherit; font-size: 12px; border: 1px solid var(--chip-line); background: var(--field); border-radius: 6px; padding: 3px 9px; color: var(--ink); cursor: pointer; }
+  .smock .chip:hover:not(:disabled) { border-color: var(--teal); }
+  .smock .chip.pri { background: var(--teal); color: var(--on-teal); border-color: var(--teal); }
+  .smock .chip:disabled { opacity: .5; cursor: default; }
+  .smock .amod { font-size: 11px; font-weight: 600; color: var(--teal); }
+  .smock :focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+  .pc-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 18px; padding: 8px 20px 18px; align-items: start; }
+  .smock .arow { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid var(--line); margin: 0; }
+  .smock fieldset.arow { border-width: 0 0 1px; min-width: 0; }
+  .smock .arow .lbl { font-weight: 600; }
+  .smock .arow .hint { display: block; font-size: 12px; color: var(--ink-2); margin-top: 2px; font-weight: 400; }
+  .smock .aed { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; max-width: 340px; }
+  .smock select { font: inherit; font-size: 12.5px; border: 1px solid var(--field-line); border-radius: 7px; padding: 4px 6px; background: var(--field); color: var(--ink); }
+  .sw { position: relative; display: inline-grid; }
+  .sw input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .sw span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--chip-line); box-shadow: inset 0 0 0 2px var(--win); }
+  .sw input:checked + span { outline: 2px solid var(--teal); outline-offset: 1px; }
+  .sw input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .sw input:disabled + span { opacity: .35; }
+  .sw.own span { display: grid; place-items: center; font-size: 10px; color: var(--ink-2); background: repeating-linear-gradient(45deg, var(--field) 0 4px, var(--side) 4px 8px); }
+  .pill { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; border: 1px solid var(--chip-line); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+  .pill:has(input:checked) { border-color: var(--teal); background: var(--teal-soft); font-weight: 600; }
+  .pc-prev { position: sticky; top: 8px; border-radius: 10px; background: var(--side); border: 1px solid var(--line); padding: 8px; text-align: center; }
+  .pc-prev canvas { width: 100%; aspect-ratio: 7 / 8; display: block; }
+  .pc-prev .cap { font-size: 12px; color: var(--ink-2); }
+  @media (max-width: 860px) { .smock { grid-template-columns: minmax(0, 1fr); } .smock .sm-side { display: none; } .pc-body { grid-template-columns: minmax(0, 1fr); } }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (max-width: 820px) { .stats { position: static; width: auto; margin: 10px; } .dialog { position: static; margin: 10px; } }
 
@@ -116,7 +167,7 @@
     <p class="lede">The cast in the café, in 3D. Click someone, or use ← and → on the stage. They step up and say their line in the dialogue box.</p>
     <div class="select">
       <div class="view">
-      <canvas id="stage" tabindex="0" width="1120" height="560" role="application" aria-roledescription="character select" aria-label="Character select: use the left and right arrow keys to choose"></canvas>
+      <canvas id="stage" data-lavish-action tabindex="0" width="1120" height="560" role="application" aria-roledescription="character select" aria-label="Character select: use the left and right arrow keys to choose"></canvas>
       <div class="stats" id="stats" aria-hidden="true"></div>
       <div class="dialog" aria-hidden="true"><span class="plate" id="plate"></span><p id="line"></p><span class="hint">any key skips</span></div>
       <div class="sr" aria-live="polite" id="live"></div>
@@ -136,6 +187,37 @@
     <div class="cast" id="host"></div>
   </section>
 
+
+  <section aria-labelledby="pc-h">
+    <h2 id="pc-h">Your character</h2>
+    <p class="lede">You choose who walks around the café as you. It lives in <b>Settings → Beta → The Café → Your character</b>. This mockup saves to <code>localStorage["beta.cafePlayer"]</code>, standing in for the <code>beta.cafePlayer</code> setting, and the host card and the lineup above update when you save.</p>
+    <div class="smock">
+      <div class="sm-side" aria-hidden="true"><h2>Settings</h2><nav>
+        <span>Setup</span><span>All settings</span><span>Model settings</span><span>Notifications</span><span>Appearance</span>
+        <span>Keyboard shortcuts</span><span>Claude settings</span><span>Claude Code hook</span><span aria-current="page">Beta</span>
+      </nav></div>
+      <div class="spane">
+        <div class="head">
+          <div class="ttl"><span class="path">Beta › The Café</span><span class="name" id="pc-title">Your character</span></div>
+          <div class="acts"><span class="amod" id="pc-state" role="status"></span>
+            <button type="button" class="chip ghost" id="pc-reset">Reset</button>
+            <button type="button" class="chip pri" id="pc-save" disabled>Save</button></div>
+        </div>
+        <div class="pc-body">
+          <form id="pc-form" aria-labelledby="pc-title" onsubmit="return false">
+            <div class="arow"><label for="pc-base"><span class="lbl">Model</span><span class="hint">Any of the café's people.</span></label>
+              <div class="aed"><select id="pc-base"></select></div></div>
+            <div class="arow"><label for="pc-wheel"><span class="lbl">Wheelchair</span><span class="hint">You roll instead of walking, and sit in your chair.</span></label>
+              <div class="aed"><input type="checkbox" id="pc-wheel"></div></div>
+            <div id="pc-parts"></div>
+            <fieldset class="arow"><legend class="sr">Accessory</legend><span><span class="lbl" aria-hidden="true">Accessory</span><span class="hint">One at a time.</span></span>
+              <div class="aed" id="pc-acc"></div></fieldset>
+          </form>
+          <div class="pc-prev"><canvas data-id="player-preview" width="560" height="640" role="img" aria-label="Preview of your character"></canvas><div class="cap" id="pc-cap"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
   <section aria-labelledby="pat-h">
     <h2 id="pat-h">Generated patrons</h2>
     <p class="lede">Once the regulars are taken, <code>patron(seed)</code> picks a model, skin, hair and clothes colours, accessories, a name, a quirk and a voice from the session id. The same id always gives the same patron. These 17 use fake ids.</p>
@@ -184,291 +266,22 @@
     btn.addEventListener('click', function () { setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark'); });
   })();
 </script>
-<script type="module">
-  import * as THREE from 'three';
-  import { GLTFLoader } from './cafe/vendor/three/examples/jsm/loaders/GLTFLoader.js';
-  import { clone } from './cafe/vendor/three/examples/jsm/utils/SkeletonUtils.js';
-
-  const CAST = window.CAFE_CAST, POSES = ['idle', 'walk', 'sit', 'work', 'wave'];
-  const SPOT = { counter: 'Counter', couch: 'Couch', window: 'Window seat', table: 'Table' };
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const status = document.getElementById('status');
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  function clipLabel(c, pose) {
-    const w = (c.clips || CAST.clips)[pose];
-    return typeof w === 'string' ? w : w.clip + ' + ' + w.prop + ' prop';
-  }
-  function lookText(c) {
-    const v = c.variant, extra = [].concat(v.accessories || [], v.wheelchair ? ['wheelchair'] : []);
-    return 'character-' + c.base + (extra.length ? ' + ' + extra.join(', ') : '');
-  }
-
-  // ---- markup ----
-  function card(c, isHost) {
-    return '<article class="card" aria-labelledby="n-' + c.id + '">' +
-      '<div class="who"><h3 id="n-' + c.id + '">' + esc(c.name) + '</h3><div class="role">' + esc(c.role) + '</div>' +
-      '<p>' + esc(c.personality) + '</p>' +
-      (isHost ? '' : '<div class="label">How they talk</div><p>' + esc(c.voice) + '</p><div class="bubble">“' + esc(c.sample) + '”</div>') +
-      '<div class="label">' + (isHost ? 'Where you start' : 'Their spot') + '</div><span class="spot"><b>' + SPOT[c.spot] + '</b> ' + esc(c.habit) + '</span>' +
-      '<div class="label">Model</div><div class="look">' + esc(lookText(c)) + '</div></div>' +
-      '<div class="stage"><canvas data-id="' + c.id + '" width="560" height="640" role="img" aria-label="' + esc(c.name) + ', 3D model"></canvas>' +
-      '<div class="poses" role="group" aria-label="Pose for ' + esc(c.name) + '">' +
-      POSES.map((p) => '<button type="button" data-id="' + c.id + '" data-pose="' + p + '" aria-pressed="false">' + p + '</button>').join('') + '</div>' +
-      '<div class="clipname" id="clip-' + c.id + '"></div></div></article>';
-  }
-  document.getElementById('cast').innerHTML = CAST.regulars.map((c) => card(c)).join('');
-  document.getElementById('host').innerHTML = card(CAST.player, true);
-  const seeds = ['s-7f3a2c', 's-19be04', 's-c2d8e1', 's-04aa9f', 's-5e61b7', 's-b83f20', 's-2d9c4a', 's-e7011d', 's-6a4f58',
-    's-90cd3e', 's-3b7e92', 's-f15a06', 's-81c4d7', 's-4e2b6f', 's-d6f913', 's-a0937c', 's-77e5b8'];
-  const taken = [], patrons = seeds.map((s) => { const p = CAST.patron(s, taken); taken.push(p.name); p.seed = s; return p; });
-  document.getElementById('patrons').innerHTML = patrons.map((p) =>
-    '<div class="patron"><div class="stage"><canvas data-id="' + p.id + '" width="300" height="343" role="img" aria-label="' + esc(p.name) + ', 3D model"></canvas></div>' +
-    '<div class="meta"><b>' + esc(p.name) + '</b> <span class="seed">' + p.seed + '</span><p>' + esc(p.personality) + '</p><p><em>' + esc(p.voice) + '</em></p>' +
-    '<p class="look">' + esc(lookText(p)) + '</p></div></div>').join('');
-
-  // ---- one renderer for every card ----
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(1);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight('#fff6ea', '#8a7a6a', 2.1));
-  const sun = new THREE.DirectionalLight('#ffffff', 1.6); sun.position.set(2, 4, 3); scene.add(sun);
-  const camera = new THREE.PerspectiveCamera(28, 7 / 8, 0.1, 20);
-  camera.position.set(0, 0.62, 2.25); camera.lookAt(0, 0.36, 0);
-  const shadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.16, depthWrite: false });
-  const shadowGeo = new THREE.CircleGeometry(0.28, 32);
-
-  const deps = { THREE, loader: new GLTFLoader(), clone };
-  // The work pose's prop, from the café's own Furniture Kit (cafe-scene's assets).
-  const laptopGltf = await deps.loader.loadAsync('./cafe/assets/furniture/laptop.glb').catch(() => null);
-  const rigs = new Map();   // id -> { rig, holder, canvas, ctx, pinned, pose, t, visible }
-  const all = [...CAST.regulars, CAST.player, ...patrons];
-  let loaded = 0;
-  status.textContent = 'Loading ' + all.length + ' models…';
-  await Promise.all(all.map(async (c) => {
-    try {
-      const rig = await CAST.build(deps, c);
-      const holder = new THREE.Group();
-      const blob = new THREE.Mesh(shadowGeo, shadowMat); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.002;
-      if (c.variant.wheelchair) blob.scale.setScalar(1.3);
-      holder.add(blob, rig.object); holder.visible = false; scene.add(holder);
-      let laptop = null;
-      if (laptopGltf) {
-        laptop = laptopGltf.scene.clone();
-        laptop.rotation.y = Math.PI;
-        laptop.scale.multiplyScalar(0.8);
-        laptop.position.set(0.105, c.variant.wheelchair ? 0.3 : 0, 0.2);
-        laptop.visible = false;
-        holder.add(laptop);
-      }
-      const canvas = document.querySelector('canvas[data-id="' + c.id + '"]');
-      const isPatron = c.id.startsWith('patron-');
-      const r = { c, rig, holder, laptop, canvas, ctx: canvas.getContext('2d'), pinned: null, pose: null, t: 0, visible: true, isPatron,
-        cycle: isPatron ? ['idle', 'walk', 'idle', 'wave'] : POSES, i: 0 };
-      rigs.set(c.id, r);
-      const forced = new URLSearchParams(location.search).get('pose');  // ?pose=work pins every card
-      if (POSES.includes(forced)) r.pinned = forced;
-      setPose(r, r.pinned || 'idle');
-      loaded++;
-    } catch (e) {
-      status.innerHTML = '<span class="err">Couldn\'t load ' + esc(c.model) + ': ' + esc(e.message) + '</span>';
-    }
-  }));
-  if (loaded === all.length) status.textContent = '';
-
-  function setPose(r, pose) {
-    r.pose = pose; r.t = 0;
-    r.rig.play(pose, 0.3);
-    if (r.laptop) r.laptop.visible = pose === 'work';
-    const lab = document.getElementById('clip-' + r.c.id);
-    if (lab) lab.textContent = pose + ' → ' + clipLabel(r.c, pose);
-    document.querySelectorAll('.poses button[data-id="' + r.c.id + '"]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pose === r.pinned)));
-  }
-  document.addEventListener('click', (e) => {
-    const b = e.target.closest('.poses button'); if (!b) return;
-    const r = rigs.get(b.dataset.id); if (!r) return;
-    r.pinned = r.pinned === b.dataset.pose ? null : b.dataset.pose;
-    setPose(r, b.dataset.pose);
-  });
-
-  // Only draw cards that are on screen.
-  const io = new IntersectionObserver((es) => es.forEach((en) => { const r = rigs.get(en.target.dataset.id); if (r) r.visible = en.isIntersecting; }));
-  rigs.forEach((r) => io.observe(r.canvas));
-
-  // ---- the loop: capped at 30 fps, stopped when the tab is hidden ----
-  const clock = new THREE.Clock();
-  let raf = 0, acc = 0;
-  function frame() {
-    raf = requestAnimationFrame(frame);
-    try { draw(); } catch (e) { cancelAnimationFrame(raf); status.innerHTML = '<span class="err">Render stopped: ' + esc(e.message) + '</span>'; }
-  }
-  function draw() {
-    const dt = Math.min(clock.getDelta(), 0.1);
-    acc += dt; if (acc < 1 / 30) return;
-    const step = acc; acc = 0;
-    all.forEach((c) => {
-      const r = rigs.get(c.id);
-      if (!r || !r.visible) return;
-      r.t += step;
-      if (!r.pinned && !reduced && r.t > 3) { r.i = (r.i + 1) % r.cycle.length; setPose(r, r.cycle[r.i]); }
-      r.rig.mixer.update(reduced ? 0 : step);
-      if (!reduced) r.holder.rotation.y += step * 0.6;
-      else r.holder.rotation.y = -0.5;
-      const w = r.canvas.width, h = r.canvas.height;
-      if (renderer.domElement.width !== w || renderer.domElement.height !== h) renderer.setSize(w, h, false);
-      r.holder.visible = true;
-      renderer.render(scene, camera);
-      r.holder.visible = false;
-      r.ctx.clearRect(0, 0, w, h);
-      r.ctx.drawImage(renderer.domElement, 0, 0);
-    });
-  }
-  function run() { cancelAnimationFrame(raf); if (document.visibilityState === 'visible') { clock.getDelta(); raf = requestAnimationFrame(frame); } }
-  document.addEventListener('visibilitychange', run);
-  run();
-  window.__cafeSheetReady = true;
-
-  // =========================================================================================
-  // Character select: one 3D café stage. Renders only while it's on screen and the tab is shown.
-  // =========================================================================================
-  const STATS = { // sheet-only flavour, 1–5
-    rosa: { Warmth: 5, Focus: 4, Calm: 3, Flair: 3 }, theo: { Warmth: 4, Focus: 5, Calm: 1, Flair: 2 },
-    priya: { Warmth: 2, Focus: 4, Calm: 5, Flair: 3 }, gus: { Warmth: 5, Focus: 1, Calm: 3, Flair: 4 },
-    margot: { Warmth: 3, Focus: 3, Calm: 3, Flair: 5 }, dot: { Warmth: 4, Focus: 4, Calm: 5, Flair: 2 },
-    amara: { Warmth: 3, Focus: 5, Calm: 4, Flair: 3 }, noor: { Warmth: 4, Focus: 3, Calm: 3, Flair: 4 },
-  };
-  const stage = document.getElementById('stage');
-  const sel = { renderer: new THREE.WebGLRenderer({ canvas: stage, antialias: true, preserveDrawingBuffer: true }), scene: new THREE.Scene() };
-  sel.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  sel.renderer.outputColorSpace = THREE.SRGBColorSpace;
-  sel.renderer.setSize(stage.clientWidth, stage.clientWidth / 2, false);
-  const S = sel.scene;
-  S.background = new THREE.Color('#E9D2B4');
-  S.fog = new THREE.Fog('#E9D2B4', 6, 11);
-  S.add(new THREE.HemisphereLight('#fff3e0', '#7a5a42', 2.0));
-  const key = new THREE.DirectionalLight('#ffe9c8', 1.8); key.position.set(-2, 4, 3); S.add(key);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 8), new THREE.MeshStandardMaterial({ color: '#B98A5E', roughness: 0.9 }));
-  floor.rotation.x = -Math.PI / 2; S.add(floor);
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(14, 4), new THREE.MeshStandardMaterial({ color: '#F1DFC6', roughness: 1 }));
-  wall.position.set(0, 2, -1.9); S.add(wall);
-
-  // The café behind the lineup, from the same Furniture Kit cafe-scene uses (1.3× to suit the minis).
-  const F = './cafe/assets/furniture/';
-  const props = [
-    ['kitchenBar.glb', -2.6, -1.55, 0], ['kitchenBar.glb', -2.04, -1.55, 0], ['kitchenBar.glb', -1.48, -1.55, 0],
-    ['kitchenCoffeeMachine.glb', -2.3, -1.6, 0, 0.55], ['stoolBar.glb', -2.4, -0.95, 0], ['stoolBar.glb', -1.7, -0.95, 0],
-    ['wallWindow.glb', -0.65, -1.85, 0], ['wallWindow.glb', 0.65, -1.85, 0], ['loungeSofa.glb', 1.3, -1.25, 0],
-    ['pottedPlant.glb', 2.8, -1.5, 0], ['lampRoundFloor.glb', 0.85, -1.45, 0], ['rugRound.glb', -0.6, -0.2, 0.002],
-  ];
-  await Promise.all(props.map(async ([f, x, z, y, lift]) => {
-    const g = await deps.loader.loadAsync(F + f).catch(() => null); if (!g) return;
-    const o = g.scene; o.scale.multiplyScalar(1.3); o.position.set(x, lift || y || 0, z); S.add(o);
-  }));
-
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.33, 40), new THREE.MeshBasicMaterial({ color: '#0E7C74', transparent: true, opacity: 0.85 }));
-  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; S.add(ring);
-  const cam = new THREE.PerspectiveCamera(30, 2, 0.1, 30);
-
-  const lineup = [...CAST.regulars, CAST.player];
-  const actors = await Promise.all(lineup.map(async (c, i) => {
-    const rig = await CAST.build(deps, c);
-    const n = lineup.length, x = (i - (n - 1) / 2) * 0.62, z = -0.12 * Math.abs(i - (n - 1) / 2);
-    const holder = new THREE.Group(); holder.position.set(x, 0, z); holder.add(rig.object); S.add(holder);
-    const blob = new THREE.Mesh(shadowGeo, shadowMat); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.005; holder.add(blob);
-    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.85, 0.4), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-    hit.position.y = 0.42; hit.userData.index = i; holder.add(hit);
-    rig.play('idle', 0);
-    rig.mixer.setTime(i * 0.37); // out of step, so the lineup doesn't bob in unison
-    return { c, rig, holder, hit, home: new THREE.Vector3(x, 0, z) };
-  }));
-
-  const roster = document.getElementById('roster');
-  roster.innerHTML = lineup.map((c, i) => '<button type="button" role="radio" aria-checked="false" data-i="' + i + '">' + esc(c.name) + '</button>').join('');
-  let current = -1, typing = null, waveTimer = 0;
-  const camPos = new THREE.Vector3(0, 1.7, 5.2), camLook = new THREE.Vector3(0, 0.45, -0.3);
-  const wantPos = camPos.clone(), wantLook = camLook.clone();
-  cam.position.copy(camPos); cam.lookAt(camLook);
-
-  function choose(i) {
-    i = (i + lineup.length) % lineup.length;
-    if (i === current) return;
-    const prev = actors[current]; if (prev) prev.rig.play('idle');
-    current = i;
-    const a = actors[i], c = a.c;
-    a.rig.play('wave'); waveTimer = 1.6;
-    wantLook.set(a.home.x, 0.45, a.home.z);
-    wantPos.set(a.home.x * 0.55, 1.4, a.home.z + 3.7);
-    roster.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(+b.dataset.i === i)));
-    const st = STATS[c.id];
-    document.getElementById('stats').innerHTML = '<h3>' + esc(c.name) + '</h3><div class="cls">' + esc(c.role) + '</div>' +
-      (st ? Object.entries(st).map(([k, v]) => '<div class="stat"><span>' + k + '</span><span class="pips">' + [1, 2, 3, 4, 5].map((n) => '<i class="' + (n <= v ? 'on' : '') + '"></i>').join('') + '</span></div>').join('') : '') +
-      '<div class="meta">Spot: ' + esc(SPOT[c.spot]) + '<br>' + esc(c.personality) + '</div>';
-    const text = c.sample || 'Your table, your café. Who needs you first?';
-    document.getElementById('plate').textContent = c.name;
-    document.getElementById('live').textContent = c.name + ', ' + c.role + '. ' + text;
-    typeOut(text);
-    if (reduced) { cam.position.copy(wantPos); camLook.copy(wantLook); }
-    wake();
-  }
-  function typeOut(text) {
-    const el = document.getElementById('line');
-    clearInterval(typing);
-    if (reduced) { el.textContent = text; return; }
-    let n = 0; el.textContent = '';
-    typing = setInterval(() => { n += 1; el.textContent = text.slice(0, n); if (n >= text.length) { clearInterval(typing); typing = null; } }, 28);
-    el.dataset.full = text;
-  }
-  function skip() { if (typing) { clearInterval(typing); typing = null; const el = document.getElementById('line'); el.textContent = el.dataset.full; return true; } return false; }
-
-  roster.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) choose(+b.dataset.i); });
-  roster.addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    e.preventDefault(); choose(current + (e.key === 'ArrowRight' ? 1 : -1));
-    roster.querySelector('[data-i="' + current + '"]').focus();
-  });
-  stage.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); if (!skip()) choose(current + (e.key === 'ArrowRight' ? 1 : -1)); }
-    else skip();
-  });
-  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  stage.addEventListener('click', (e) => {
-    if (skip()) return;
-    const r = stage.getBoundingClientRect();
-    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(ndc, cam);
-    const hit = ray.intersectObjects(actors.map((a) => a.hit))[0];
-    if (hit) choose(hit.object.userData.index);
-  });
-
-  // ---- stage loop: 30 fps cap, only while visible ----
-  let selRaf = 0, selAcc = 0, onScreen = true;
-  const selClock = new THREE.Clock();
-  function selFrame() {
-    selRaf = requestAnimationFrame(selFrame);
-    try { selDraw(); } catch (e) { cancelAnimationFrame(selRaf); status.innerHTML = '<span class="err">Stage stopped: ' + esc(e.message) + '</span>'; }
-  }
-  function selDraw() {
-    const dt = Math.min(selClock.getDelta(), 0.1); selAcc += dt; if (selAcc < 1 / 30) return;
-    const step = selAcc; selAcc = 0;
-    actors.forEach((a, i) => {
-      a.rig.mixer.update(reduced ? 0 : step);
-      const chosen = i === current, k = reduced ? 1 : Math.min(1, step * 6);
-      a.holder.position.z += ((chosen ? a.home.z + 0.45 : a.home.z) - a.holder.position.z) * k;
-    });
-    if (waveTimer > 0) { waveTimer -= step; if (waveTimer <= 0 && actors[current]) actors[current].rig.play('idle'); }
-    const k = reduced ? 1 : Math.min(1, step * 3);
-    cam.position.lerp(wantPos, k); camLook.lerp(wantLook, k); cam.lookAt(camLook);
-    if (actors[current]) ring.position.set(actors[current].holder.position.x, 0.01, actors[current].holder.position.z);
-    const w = stage.clientWidth, h = Math.round(w / 2);
-    if (stage.width !== Math.round(w * sel.renderer.getPixelRatio())) { sel.renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-    sel.renderer.render(S, cam);
-  }
-  function wake() { cancelAnimationFrame(selRaf); if (onScreen && document.visibilityState === 'visible') { selClock.getDelta(); selRaf = requestAnimationFrame(selFrame); } }
-  new IntersectionObserver((es) => { onScreen = es[0].isIntersecting; if (onScreen) wake(); else cancelAnimationFrame(selRaf); }).observe(stage);
-  document.addEventListener('visibilitychange', wake);
-  choose(0);
-  window.__cafeSelectReady = true;
+<script src="./cafe/cafe-pack.js"></script>
+<script>
+// Lavish shows this page in a sandbox with no origin, which blocks module scripts and fetches of local files.
+// cafe/cafe-pack.js (built by cafe/pack.mjs) carries them as text and base64, and here they become blob: URLs, the
+// same way cafe-view.html does it. Without the pack, the page loads the files as usual (any static server).
+(() => {
+  const P = window.CAFE_PACK, base = new URL('./', document.baseURI).href;
+  const fail = (e) => { document.getElementById('status').innerHTML = '<span class="err">The 3D cast could not load: ' + String(e && e.message || e).replace(/</g, '&lt;') + '</span>'; };
+  if (!P || !P.mods['cafe/cast-sheet.js']) { import('./cafe/cast-sheet.js').catch(fail); return; }
+  const urls = {}, bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  for (const [k, v] of Object.entries(P.bin)) urls[k] = URL.createObjectURL(new Blob([bytes(v)], { type: k.endsWith('.png') ? 'image/png' : 'model/gltf-binary' }));
+  const resolve = (from, spec) => (spec === 'three' ? 'cafe/vendor/three/build/three.module.js' : new URL(spec, base + from).href.slice(base.length));
+  for (const k of P.order) urls[k] = URL.createObjectURL(new Blob([P.mods[k].replace(/(from\s*|import\s*\(?\s*)(['"])([^'"\n]+)\2/g, (m, pre, q, spec) => { const t = urls[resolve(k, spec)]; return t ? pre + q + t + q : m; })], { type: 'text/javascript' }));
+  window.CAFE_URL = (u) => urls[new URL(u, document.baseURI).href.slice(base.length).split('?')[0]] || u;
+  import(urls['cafe/cast-sheet.js']).catch(fail);
+})();
 </script>
 </body>
 </html>

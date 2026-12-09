@@ -4,7 +4,8 @@
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 const order = ['cafe/vendor/three/build/three.core.js', 'cafe/vendor/three/build/three.module.js', 'cafe/vendor/three/examples/jsm/utils/BufferGeometryUtils.js',
-  'cafe/vendor/three/examples/jsm/utils/SkeletonUtils.js', 'cafe/vendor/three/examples/jsm/loaders/GLTFLoader.js', 'cafe/cafe-scene.js'];
+  'cafe/vendor/three/examples/jsm/utils/SkeletonUtils.js', 'cafe/vendor/three/examples/jsm/loaders/GLTFLoader.js', 'cafe/cafe-scene.js',
+  'cafe/cast-sheet.js']; // cast-sheet.js: cafe-characters.html's module (the cast sheet), same pack
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
 const bin = walk('cafe/assets').filter((f) => /\.(glb|png)$/.test(f));
 const mods = Object.fromEntries(order.map((f) => [f, readFileSync(f, 'utf8')]));
