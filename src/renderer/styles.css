@@ -125,6 +125,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 .via { margin-left: auto; font-size: 11.5px; color: var(--ink-2); background: var(--tint); border-radius: 5px; padding: 2px 7px; white-space: nowrap; }
 .via.off { color: var(--late); background: var(--late-soft); }
 .pins { max-height: 230px; overflow-y: auto; }
+/* .main's rows are positional (head, tabs, pins, find, msgs, compose): the summary is inside .pins, which grows for it. */
+.pins:has(.sumcard) { max-height: 400px; }
 .ask { padding: 10px 18px; background: var(--wait-soft); border-bottom: 1px solid var(--wait-line); }
 .ask.l { background: var(--late-soft); border-bottom-color: var(--late-line); }
 .ask.flash { animation: flash .9s ease-out 1; }
@@ -1331,7 +1333,7 @@ dialog.stdlg { width: 560px; }
 .hsum .spin { width: 12px; height: 12px; border-radius: 50%; border: 1.6px solid currentColor; border-right-color: transparent; animation: sum-spin .8s linear infinite; }
 @keyframes sum-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .hsum .spin { animation: none; } }
-.sumcard { max-height: 240px; flex: none; }
+.sumcard { max-height: 240px; }
 .sumcard.err { border-left-color: var(--late); }
 .sumcard .rbody { font-size: 13px; }
 .sumcard .rbody > :first-child { margin-top: 0; }

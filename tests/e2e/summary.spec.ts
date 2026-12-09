@@ -30,6 +30,12 @@ test('Summarize shows progress, then the panel; reopened it shows the kept summa
   await expect(btn()).not.toHaveAttribute('aria-busy', 'true');
   await expect(panel().locator('.sumeta')).toHaveText(/^Summarized \d\d:\d\d, 3 messages$/);
   await expect(panel().locator('.rbody strong').first()).toHaveText('Doing'); // through renderMarkdown
+  // .main's grid rows are positional: the panel sits inside .pins, so the messages still start below it, and the
+  // status icon is still right before the bell (ask-for-status spec 5.1)
+  const [pins, msgs] = await Promise.all([f.window.locator('.main .pins').boundingBox(), f.window.locator('.main .msgs').boundingBox()]);
+  expect(msgs!.y).toBeGreaterThanOrEqual(pins!.y + pins!.height - 1);
+  expect(await f.window.locator('.main .head .aski').evaluate((e) => e.nextElementSibling?.classList.contains('bell'))).toBe(true);
+  expect(await btn().evaluate((e) => e.nextElementSibling?.classList.contains('aski'))).toBe(true);
   await btn().click(); // a second click while it shows: the kept summary, no new call
   await panel().getByRole('button', { name: 'Close the summary' }).click();
   await expect(panel()).toHaveCount(0);
