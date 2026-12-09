@@ -113,10 +113,12 @@ The mockup (`docs/designs/cafe-view.html`), the characters (`docs/designs/cafe/c
     cafeSounds: boolean;
     /** Your character (3.4): a cast model id, and colour per slot ('skin', 'hair', 'top', …) → '#rrggbb'. '' and {} use the theme's own player. */
     cafePlayer: { model: string; colours: Record<string, string> };
+    /** Points and levels (5.16): the daily tally, badges and levels. Off hides them and pauses counting. */
+    cafePoints: boolean;
   };
   ```
-- **`src/shared/defaults.ts`:** `beta: { cafe: false, cafeTheme: 'corner-cafe', cafeArchivedShown: 5, cafeSounds: true, cafePlayer: { model: '', colours: {} } }`.
-- **`src/main/config/schema.ts`**, six lines in a new `'Beta'` category:
+- **`src/shared/defaults.ts`:** `beta: { cafe: false, cafeTheme: 'corner-cafe', cafeArchivedShown: 5, cafeSounds: true, cafePlayer: { model: '', colours: {} }, cafePoints: true }`.
+- **`src/main/config/schema.ts`**, seven lines in a new `'Beta'` category:
   ```ts
   spec('beta.cafe', 'boolean', 'Beta', 'Show The Café: a fourth view (⌘4), a little 3D game where agents are characters in a coffeehouse. Beta: it may change or go away.'),
   spec('beta.cafeTheme', 'string', 'Beta', "The Café's scene: corner-cafe. An unknown id uses corner-cafe."),
@@ -125,6 +127,7 @@ The mockup (`docs/designs/cafe-view.html`), the characters (`docs/designs/cafe/c
   spec('beta.cafePlayer.model', 'string', 'Beta', "Your character in the Café: a model from the scene's cast. Empty uses the scene's own."),
   spec('beta.cafePlayer.colours', 'map', 'Beta', "Your character's colours, by part (skin, hair, top, …), as #rrggbb.", undefined,
     { additionalProperties: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } }),
+  spec('beta.cafePoints', 'boolean', 'Beta', "The Café's points and levels: a daily tally of your answers, badges and levels. Off hides them and stops counting; what was counted stays."),
   ```
   - `cafeTheme` is a `string`, not an `enum`, for the same reason `appearance.palette` is one: a later theme's id must read cleanly. An unknown id falls back to `corner-cafe`.
   - With one theme, an enum would be a picker with one choice.
@@ -132,7 +135,7 @@ The mockup (`docs/designs/cafe-view.html`), the characters (`docs/designs/cafe/c
   - `cafePlayer` is checked against the chosen theme when it's read. An unknown model, or a slot the model doesn't have, falls back to the theme's player, or to that slot's own colour. So a theme change never breaks it.
 - **Generated copies.** The JSON Schema copies in `resources/schemas/` must be regenerated (`UPDATE_SCHEMAS=1`). The settings-complete test then passes with no other change.
 - **Old fixtures.** The window reads the flags with optional chaining, `snap.settings.beta?.cafe === true`, because old fixtures and databases have no `beta` (the same as `view?.default` in `views/home.ts:72`).
-- **No points-and-levels setting yet.** It waits on Q10.
+- **Points and levels** are on by default, because the first user wants them (Q10, 5.16).
 
 ### 3.2 Settings → Beta
 
@@ -144,6 +147,7 @@ The mockup (`docs/designs/cafe-view.html`), the characters (`docs/designs/cafe/c
     - **Sounds**, a switch for `beta.cafeSounds`. It's the same setting as the Café's mute button (5.13).
     - **Archived agents outside**, a number field from 0 to 10 for `beta.cafeArchivedShown`, with the hint "The most recently archived stand outside the window. 0 hides them."
     - **Your character** (3.4).
+    - **Points and levels**, a switch for `beta.cafePoints`, and **Reset progress…**. Reset asks "Clear your tally, experience and badges? This can't be undone." first, then empties the points tables (5.16).
     - **About the art**, a link to the chosen theme's credits (4.7).
 - **Writes** go through `window.inbox.updateSettings({ beta: { … } })`, as every other screen does.
 - **All settings** lists every `beta.*` setting under "Beta" with no extra work.
@@ -469,7 +473,7 @@ export type MakeRig = (member: CastMember, scene: CafeScene) => Rig;
   - **Walking** moves the root at 2 m/s (4 cells a second) and turns at up to 540° a second. A path that would take over 6 s is walked faster, so no walk takes longer than 6 s.
   - **Settling.** Once a cross-fade ends on a looping clip, the rig holds that pose and reports itself asleep. Its mixer isn't updated again until it has something new to do. A working agent is drawn seated with its laptop, held still: the `…` over its head says it's working (Q11, answered).
   - **Screen positions.** `box` and `head` come from projecting the root and a head-height point with the orthographic camera. That's linear, and recomputed only when the rig or the camera moves, or the canvas resizes.
-- **Fallback: `spriteRig`** (`rigs/sprite.ts`), used only if live 3D can't meet section 6 (Q17), or where WebGL is unavailable.
+- **Fallback: `spriteRig`** (`rigs/sprite.ts`), used only if P3 or M1 fails (Q17, answered: acceptable), or where WebGL is unavailable.
   - **Baking.** `scripts/bake-cafe.ts` (dev only) renders each character model, variant and clip from the theme's own camera, at 8 directions and 12 frames a second, in Playwright's Chromium. It writes WebP sheets plus a frame table into the build, so the theme doesn't change.
   - **Drawing.** The rig draws its frames into a 2D canvas with the same calls. The overlay, input, model and moves don't change.
   - **The cost.** No three.js at run time. The art comparison estimates 4–12 MB of sheets, with patron variety limited to the baked pool.
@@ -705,6 +709,7 @@ Q1 is answered: the line uses Home's sort setting, not Focus's fixed order.
 | ↑ ↓ ← →, W A S D | Walk one cell in the grid direction that points most nearly that way on screen, turning first. With the 45° camera, ties go clockwise, so the mapping is fixed per camera and computed once. Holding a key keeps walking. Walking into a blocked cell just turns. |
 | Space, Enter | Talk to the character or noticeboard the player faces, if it's next to the player; else the nearest one next to it; else nothing. |
 | Q | Open or close the quest log (5.11). |
+| Y | Open or close the You panel (5.16), while `beta.cafePoints` is on. |
 | Escape | Not handled: it goes on to the window's own Escape handlers. |
 
 **How the keys are captured without clashing:**
@@ -851,12 +856,26 @@ Sounds are on (Q6, answered), with a mute button in the Café's own controls.
 
 Characters pass each other freely (5.9), unless one agent really is blocking another (Q13, answered). Switchboard has no such data today, so this is designed as **shown only when a real dependency is known**: `dependencies(snap)` returns an empty map until a source exists.
 
-- **What could supply it later** (Q16):
-  - **(a) Parent and subagent sessions.** A session started by another (an orchestrator, a team lead, the Task tool running a separate session) would be recorded on `Session` as a parent id, from the hook or the transcript. The parent waits on its open children only while it's idle with no open ask of its own.
-  - **(b) An ask that names another session.** An ask whose text names another live session as the thing it waits on ("waiting for ingest-4c to finish") would be recorded as a fact on the `Ask`. That needs an exact session-name match, and a classifier `waitsOn` field that's off by default. A loose mention ("like docs-91 did") never counts.
-  - **(c) Your own link.** You mark "A waits on B" from an agent's menu. That's the most reliable, and the most work for you.
+- **The source: Claude Code agent teams** (Q16, answered: option (a), parent and child sessions). Two other sources were considered and are **not planned**: an ask that names another session, and a link you set yourself.
+- **What Claude Code exposes.** Field names were observed in Claude Code's own files on this Mac on 2026-12-09. Claude Code doesn't document them, so they may change, and they're parsed as untrusted, like `parseAgentsJson` (`src/main/sessions/discover.ts:33-39`): an unexpected shape gives no links, never an error.
+  - **Hooks carry no parent.** Switchboard's own hook message has no parent field (`HookMessage`, `src/shared/types.ts:517-532`), and Claude Code's Stop and Notification hook input carries the session's own id, transcript path and cwd, but no parent session. So hooks aren't the source.
+  - **Subagents aren't sessions.** A Task-tool subagent writes `~/.claude/projects/<project>/<sessionId>/subagents/agent-*.jsonl`. Its lines carry `agentId`, `isSidechain` and a `sessionId` equal to the parent's (50 of 50 files checked). Switchboard already folds them into their session: the import skips subagent folders (`src/main/transcript/import.ts:42`), and the parser skips sidechain lines (`src/main/transcript/parse.ts:227`). So a subagent is part of its session's character and needs no link.
+  - **Agent teams are separate sessions, and they're the real parent-and-child case.** `~/.claude/teams/<team>/config.json` holds `leadSessionId` and `leadAgentId`, and `members[]` with `agentId`, `name`, `agentType`, `tmuxPaneId`, `cwd` and `backendType`. Each teammate is its own top-level session, and its transcript lines carry `agentName`.
+- **Recording it.** `Session.parentId?: string`, Snapshot-only like `waitingFor`, and never stored, because the team files are the source of truth.
+  - **Where.** A small `teams.ts` in main reads the team configs on each poll (`every('poll')`, `core.ts:596`). It stats first, and reads a config only when its mtime changes, so a quiet poll is a few `stat`s. It's local only in v1; remote machines would use the same files over the machine's runner later.
+  - **Matching a member to a session:**
+    - first by pane: a local session whose `target` is tmux with `pane === member.tmuxPaneId`;
+    - otherwise by name: a session whose transcript's `agentName` equals `member.name` and whose `cwd` equals `member.cwd`. The transcript parser records the first `agentName` it sees on the session, in memory.
+    
+    A member that matches nothing, or matches more than one session, gets no link.
+  - **The parent.** A matched member's session gets `parentId = leadSessionId`, if that's a known session. The lead never gets a parent from its own team.
+- **Deriving "waits on its open children."** `dependencies(snap)` maps parent P to child C when all of these hold:
+  - P isn't trashed or ended, its status is `idle` (not `busy`), and it has no open ask. An ask puts it in the line instead.
+  - C has `parentId === P.id`, isn't trashed or ended, and is `busy` or has an open ask.
+  - With several open children, P waits behind the one with the newest `lastActivity`, and its name says "waiting on ‹name› and 2 more".
+  - P being busy, or every child being idle or ended, means no link.
   
-  Whatever the source, it becomes `Snapshot` facts. The Café only reads them, never guesses.
+  The function is pure (`model.ts`), so it's unit-tested without files.
 - **How it looks:**
   - the waiting character stands one cell behind the blocker (the free cell nearest the blocker's back), `idle` and facing it, instead of at its seat;
   - a small chain-link mark over its head, and a thin dashed line on the floor between the two;
@@ -883,6 +902,107 @@ The view is a "true 3D RPG" (Q12, answered): by default, the camera follows the 
 - **The loop.** A moving camera is awake (5.12), and it sleeps once it settles. A still player with a settled camera renders nothing, so P1 holds in both modes.
 - **Reduced motion:** the camera jumps instead of easing, and following moves it only when the player leaves the dead zone, in one step.
 - **The pure part** is `cameraGoal(player, room, follow, whole)` → target and frame, with the dead zone and clamping, in `cafe/camera.ts`, unit-tested (7.1).
+
+### 5.16 Points and levels
+
+On by default (`beta.cafePoints`, Q10, answered). It has three parts, a daily tally, badges and levels, and **only actual responses count**.
+
+**What counts as a response:**
+
+| Counts | Doesn't count |
+|---|---|
+| An answer typed into the agent: an option of a `text` ask, or a reply (Reply…, the dialogue's or Home's) to an ask | Mark handled |
+| An option or permission choice pressed in its prompt, once the prompt closed | A choice whose prompt is still on screen (`outcome === 'open'`, `core.ts:1804-1806`) |
+| "Tell it to continue" on a failure | Asks answered in the terminal (`answered-in-terminal`) |
+| An Ask for status that was typed in (`asked: true`, `core.ts:1738`) | Held sends that never went out, and resends given up on |
+| | Dismissing a panel, Bye, closing a dialogue |
+| | Free text from the composer with no ask (it isn't a response to anything) |
+
+**Where it's counted.** In main, at the one place every typed response is confirmed: `receipt()` (`src/main/core.ts:1810`).
+- Its callers are `typeIn` (`core.ts:1666`), for every typed send including resends once they're typed, and `answerOption` (`core.ts:1792`), for key prompts, with `close` false while the prompt is still up.
+- `receipt` gains a `status` flag from `typeIn`, and records a response when `close` is true and (`askId` is set or `status`).
+- A response is **quick** when the ask's `since` was under 60 s before.
+- So answers from Home, Focus, a panel, the terminal command or the Café all count the same: the Café is only where it's shown.
+
+**What's stored, and why it needs its own store.** Closed asks are pruned by retention (`repo.pruneInactive`, `src/main/store/repo.ts:422`), so the tally and experience can't be derived from asks later. Migration 9 (`src/main/store/db.ts`, after `user_version = 8`) adds:
+
+```sql
+CREATE TABLE points_days (     -- one row per local day
+  day TEXT PRIMARY KEY,        -- 'YYYY-MM-DD'
+  responses INTEGER NOT NULL,  -- responses that day
+  quick INTEGER NOT NULL,      -- of which within a minute of the ask
+  raised INTEGER NOT NULL,     -- asks raised that day
+  longest_wait_ms INTEGER NOT NULL  -- the longest any ask waited open that day
+);
+CREATE TABLE points_sessions ( -- all-time, per session, for regulars' badges and agent levels
+  session_id TEXT PRIMARY KEY,
+  responses INTEGER NOT NULL,
+  quick INTEGER NOT NULL,
+  turns INTEGER NOT NULL       -- finished turns, counted at each turn-end (setTurnEnd, core.ts:1366)
+);
+CREATE TABLE badges (
+  id TEXT NOT NULL,            -- a badge id from the fixed set below
+  scope TEXT NOT NULL,         -- 'you', or 'regular:<themeId>:<regularId>'
+  earned_at INTEGER NOT NULL,
+  PRIMARY KEY (id, scope)
+);
+```
+
+- **Never any message text,** question or answer: only dates, counts, session ids, badge ids and times.
+- **Retention never prunes these tables.** Reset progress (3.2) empties them.
+- **Your experience** is derived from `points_days`: 10 points per response, the same for slow and quick ones. So it's persisted through the daily counts and needs no extra row.
+- `raised` is counted where asks open. `longest_wait_ms` is updated when an ask closes (`closedAt − since`), and at local midnight for asks still open, so a long wait is charged to the days it spanned.
+- **The Snapshot carries `points?`** while `beta.cafePoints` is on:
+  - `today` (responses, quick);
+  - `xp`, `level` and the points to the next level;
+  - `last7` (each day's responses and quick count);
+  - `badges` (id, scope, earnedAt);
+  - `bySession` (each session's responses, quick and turns).
+  
+  It's built from the three tables, and pushed only when they change, like the rest of the Snapshot (`1d2cc04`).
+- With `beta.cafePoints` off, nothing new is recorded, and the existing rows stay.
+
+**The daily tally** reads from today's row: "Today: 14 answered, 3 in under a minute". With none yet, it's "Today: nothing answered yet", with no nudge.
+
+**Badges: a small, named set.** Each has a name, an icon and the sentence that says how it's earned. They're earned once, and never lost.
+
+| Badge | For | Earned by |
+|---|---|---|
+| First cup | you | your first response |
+| Steady hands | you | 5 days in a row, each with at least one response and nothing waiting over an hour (`longest_wait_ms < 3,600,000`) |
+| Open all week | you | 7 such days in a row |
+| Clean slate | you | a day when every ask raised got a response (`responses ≥ raised > 0`) |
+| Century | you | 100 responses in all |
+| Regular's favourite | a regular | 10 quick responses to that regular's agents |
+| Old friends | a regular | 50 responses to that regular's agents |
+
+- **Your badges** are checked in main as each response is recorded, and at midnight for the streaks.
+- **A regular's badges** need the session → regular map, which lives in the window (5.4). The window sums `points_sessions` over the sessions that hold, or held, that regular in its map. When a threshold is passed, it calls `points.recordBadge` (main checks the id and the scope's form). So a regular's badge survives its session going.
+
+**Levels:**
+- **Yours.** Experience is 10 per response. Level L starts at 25 · L · (L − 1) points, so level 2 is 5 responses, level 3 is 15, level 5 is 50, and level 10 is 225. That's `level = ⌊(1 + √(1 + 0.16 · xp)) / 2⌋`, shown as "Level 4 · 320 of 500 to level 5".
+- **An agent's**, from its session's activity, not its age (age would reward sessions left idle): `level = min(9, 1 + ⌊log₂(1 + turns / 5)⌋)` on its finished turns. So 0–4 turns is level 1, 5–14 is level 2, and 15–34 is level 3. It's shown as a small "Lv 3" by its name. Sessions that existed before migration 9 start counting at 0.
+
+**Where it shows** (all while `beta.cafePoints` is on):
+- **The Café's header:** the tally line and "Level 4", next to Quests, Whole café and Sounds.
+- **A "You" panel:** a header button, also opened with Y on the map. It's a DOM `<aside aria-label="You">` holding:
+  - your level and experience, as text and a bar with its numbers;
+  - today's tally;
+  - the last 7 days as a list ("Tue: 9 answered, 2 quick");
+  - your badges earned, each with its date and how it was earned;
+  - the ones not yet earned, each with how to earn it.
+  
+  Escape closes it.
+- **Name tags:** an agent's "Lv N", and its regular's badges as small icons, each with its name in the tag's text.
+- **The dialogue's name plate:** the same level and badges, with each badge's name.
+
+**Accessibility.** Every number and badge is text: "Level 4", "Regular's favourite", not a colour or an icon alone. Each badge icon has its name next to it or as its accessible name. Earning a badge updates the text equivalent once ("You earned Steady hands."). No badge, tally or level is ever only on the canvas.
+
+**Speed over care, and no nagging:**
+- Speed affects only the quick count and the badges built on it, and those count only real responses. Mark handled, a still-open prompt or a held send can never be quick.
+- Experience is the same for a slow, careful answer as for a quick one, and nothing is ever taken away.
+- Nothing nags: no notifications, no sounds, no "you'll lose your streak", nothing in Home or the panels. It's only in the Café and the You panel.
+- A broken streak just starts again, unmentioned.
 
 ## 6. Requirements (each one testable)
 
@@ -957,6 +1077,7 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
   - Dark mode uses `lighting.dark` and `scene.background.dark`, and the DOM parts follow the app's palette under `prefers-color-scheme`.
   - From 1280 × 800 with the sidebar open up to large screens, the follow view fits its frame to the pane, and "Whole café" fits the whole room with nothing cropped.
   - The dialogue and the quest log are DOM text, legible at every size.
+- **A11. Points are text.** The tally, levels and badges are DOM text with names, never colour or an icon alone. Earning a badge is announced once through the text equivalent. Nothing about points interrupts, sounds or notifies (5.16).
 
 ## 7. Testing
 
@@ -986,6 +1107,29 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
   - Blocked targets → the nearest reachable cell, with stable tie-breaking.
   - Next-to-a-character targets.
   - A 64 × 64 grid under 1 ms.
+- **`tests/unit/core.points.test.ts`** (on an in-memory repo)
+  - Each "counts" row of 5.16 records exactly one response, and each "doesn't count" row records none: Mark handled; an option with `outcome === 'open'`; answered in the terminal; a held send; a resend given up on; a composer send with no ask.
+  - A resend that's typed later counts once, when typed.
+  - Quick is under 60 s from `since`.
+  - Status asks count.
+  - Migration 9 creates the tables, and retention leaves them alone.
+  - No column holds text beyond ids and dates.
+  - `beta.cafePoints` off records nothing.
+  - Reset empties all three tables.
+- **`tests/unit/renderer/cafe-points.test.ts`** (pure)
+  - The level curve at its edges (xp 0, 49, 50, 149, 150).
+  - The agent level from turns.
+  - Each badge's rule, including streaks broken by a day with a wait over an hour, and a day with no response.
+  - Regulars' badges summed over the map's sessions, and `points.recordBadge` called once per threshold.
+- **`tests/unit/teams.test.ts`** (main, on a temporary `~/.claude/teams` folder)
+  - A valid config links members by pane, and by `agentName` plus `cwd` when the pane doesn't match.
+  - Malformed JSON, missing fields, a member matching two sessions, and an unknown `leadSessionId` give no links and no throw.
+  - An unchanged mtime isn't read again.
+  - A removed team file clears its links on the next poll.
+- **`dependencies` in `cafe-model.test.ts`:**
+  - An idle parent with a busy child waits behind it.
+  - A busy parent, a parent with an open ask, and an ended or trashed child give no link.
+  - Of two open children, the parent waits behind the newest, and its name says "and 1 more".
 - **`tests/unit/renderer/cafe-camera.test.ts`.** `cameraGoal`: no move inside the dead zone, clamped at the walls, and "whole" returns `camera.target` and `frame`.
 - **`tests/unit/renderer/cafe-keys.test.ts`.** The pure `mapKey(e, ctx, camera)` → `walk(dir)`, `talk`, `quests` or null:
   - bare arrows and WASD walk, mapped through the camera's yaw;
@@ -1055,6 +1199,12 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
   - Reply…, typing (including arrows and WASD, which don't move the player), Enter-to-send, Mark handled and Escape all work.
 - **The quest log:** Q opens it in Home's order. Choosing a quest walks to that agent and opens its dialogue, and Bye walks the player back to its seat.
 - **The camera:** walking past the dead zone moves the camera, and it settles, after which `cafeFrames` stops. "Whole café" shows every character, and is still on after a relaunch. Tab to a character out of view pans to it.
+- **Points:**
+  - Answering an option from the Café, and one from Home, each add 1 to "Today", and Mark handled adds nothing.
+  - The You panel lists First cup after the first response.
+  - A regular's name tag shows its badge's name once FakeCore's `points_sessions` passes 10 quick responses.
+  - Turning `beta.cafePoints` off hides the tally, the panel button and the badges.
+- **Teams:** patching `parentId` on a session whose parent is idle walks the parent behind the child, with "waiting on ‹name›"; patching the child to idle walks it back.
 - **The guest swap:** with a guest seated, Space on the new first in line sends the guest back to its place in line and seats the new one.
 - **Remembered:** after walking somewhere, leaving the Café and relaunching the app, the player is in the same cell, and every agent has the same character.
 - **Archived:** with 7 archived agents and the default setting, 5 stand outside. Setting `beta.cafeArchivedShown` to 0 empties the street, and the chip lists all 7 under Outside.
@@ -1081,7 +1231,7 @@ Each phase merges on its own behind the flag.
 
 0. **Install.** This is pre-approved (Q15). Install `three` pinned (and `@types/three` if needed) as devDependencies (4.6), and add the CC0 Kenney packs' files (4.7). Name each one, with its version, in the commit and to the first user.
 1. **Flag, shell and spike.**
-   - The six settings, Settings → Beta (with The Café group and About the art), the 4th button, `view.cafe`, ⌘4 and `betaCafe`.
+   - The seven settings, Settings → Beta (with The Café group and About the art), the 4th button, `view.cafe`, ⌘4 and `betaCafe`.
    - The lazy chunk, with the Corner Café room rendered once (props, lighting, the camera) and no characters.
    - The text equivalent, and the chip listing every agent.
    - The spike settles three things: the GLB texture path under the CSP (4.6 a/b/c), the Mini Characters' clips in the files (4.7), and first P1, P6 and M1 numbers.
@@ -1096,14 +1246,15 @@ Each phase merges on its own behind the flag.
    - Talking only through the overlay buttons and the quest log, with the player fixed at the table.
    
    This is the reduced-motion experience, and it's fully usable. Done with 7.1 (but the moves and the path-finder) and the e2e state, sort, talking, quest, draft, text and no-WebGL cases.
-3. **The player and motion.** `path.ts` and `nav.ts`, keys and click-to-walk (5.8–5.9), walking, `moves()` and 5.7 (including the line reordering on a sort change), the thank-you beat, the typing text, the on-demand loop, pausing and context loss (5.12), the walk to an agent and back (5.10), and the guest swap (5.2), and the no-parade rules (P1–P5, M1–M2, A4, A5, A7). Done with the path, keys, moves and rig unit tests, and the e2e walking, reduced-motion, pause, no-parade and perf cases. If P3 or M1 fails, phase 3b builds the sprite rig and its bake script (4.4) before phase 4.
-4. **Polish.** The cast as in the characters deliverable (the 8 regulars unchanged; the patron pool and swatches), the dark-mode lighting, sounds and the mute button (5.13), `/demo/patch`, and a recorded demo.
+3. **The player and motion, and dependencies.** `teams.ts`, `Session.parentId` and `dependencies()` (5.14), with waiting behind a blocker. `path.ts` and `nav.ts`, keys and click-to-walk (5.8–5.9), walking, `moves()` and 5.7 (including the line reordering on a sort change), the thank-you beat, the typing text, the on-demand loop, pausing and context loss (5.12), the walk to an agent and back (5.10), and the guest swap (5.2), and the no-parade rules (P1–P5, M1–M2, A4, A5, A7). Done with the path, keys, moves, rig, teams and dependencies unit tests, and the e2e walking, teams, reduced-motion, pause, no-parade and perf cases. If P3 or M1 fails, phase 3b builds the sprite rig and its bake script (4.4) before phase 4 (Q17).
+4. **Points, and polish.**
+   - **Points and levels** (5.16): migration 9, counting in `receipt()`, the badge checks, `points.recordBadge`, the Snapshot's `points` summary, the header tally, the You panel, levels and badges on name tags and the name plate, `beta.cafePoints`, and Reset progress. Done with the points unit tests and the e2e points cases.
+   - **Polish:** the cast as in the characters deliverable (the 8 regulars unchanged; the patron pool and swatches), the dark-mode lighting, sounds and the mute button (5.13), `/demo/patch`, and a recorded demo.
 5. **Later, not planned:**
    - external themes (data only, Q5) loaded from `~/.switchboard/themes` (4.1), and `contributes.cafeThemes` once plugins exist. This needs the plugin spec's "Themes as plugins" non-goal lifted for data-only themes, as an edit to that spec;
    - voice mode, through the hook in 5.10;
    - a second built-in theme (the bar), as the proof that a theme is just a folder;
-   - points and levels, if Q10 says yes;
-   - a source for real dependencies (5.14, Q16);
+   - remote machines' team files (5.14), over the machine's runner;
    - `cafe` in `view.default`, when the Café leaves beta (3.3).
 
 ## 9. Open questions for the first user
@@ -1127,17 +1278,10 @@ Each phase merges on its own behind the flag.
 - ~~**Is the session-to-character map kept?**~~ **Answered:** saved, so it survives restarts, in the window's `localStorage`, the precedent the palette and the sidebar set (5.4).
 - ~~**Can you choose your own character?**~~ **Answered:** yes. Settings → Beta → The Café → Your character picks a model and colours from the cast pack, saved in `beta.cafePlayer` (3.4). The regulars' lineup stays as it is, and Noor stays without a hijab.
 
+10. ~~**Points and levels?**~~ **Answered:** yes, all three: a daily tally, badges and levels, on by default (`beta.cafePoints`). Only actual responses count; Mark handled, dismissals, asks answered in the terminal and held sends earn nothing. It's stored in main's own tables (migration 9), never with message text (5.16).
+16. ~~**Where should real dependencies come from?**~~ **Answered:** (a), parent and child sessions, from Claude Code's agent-team files, matched to sessions by tmux pane or agent name (5.14). (b), an ask naming another session, and (c), your own link, are not planned.
+17. ~~**Is the baked sprite fallback acceptable?**~~ **Answered:** yes, used only if P3 or M1 fails (4.4, phase 3b).
+
 ### Still open
 
-10. **Points and levels** (off by default). The first user asked what this means, and the lead is explaining. The idea is that answering asks could earn something game-like: points, a level, a badge. If wanted:
-    - the cheapest honest version derives everything from asks closed today (`closedAt`) and stores nothing, for example a "regular's favourite" badge for quick answers;
-    - it would sit behind a `beta.cafePoints` setting, off by default;
-    - the risk is rewarding speed over care, or making Mark handled feel like cheating.
-    
-    Nothing is built until the first user decides.
-16. **Where should real dependencies between agents come from** (5.14)?
-    - (a) Parent and subagent sessions, recorded on `Session`.
-    - (b) An ask that names another live session as what it waits on, with an exact name match.
-    - (c) A link you set yourself from an agent's menu.
-    - Or none for now, so nobody ever waits behind anyone.
-17. **If live 3D misses its frame-time or memory limits (P3 or M1),** is the baked sprite fallback acceptable, given its larger download (4–12 MB of sheets) and fixed set of patron looks?
+None. Every question has been answered.
