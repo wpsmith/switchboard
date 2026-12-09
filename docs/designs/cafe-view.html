@@ -231,6 +231,16 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
 .seg button + button { border-left: 1px solid var(--chip-line); }
 .seg button[aria-pressed="true"] { background: var(--teal-soft); color: var(--teal); font-weight: 600; }
 
+/* the note on the door for a signed-out machine */
+.mnote { position: absolute; left: 0; top: 0; pointer-events: auto; display: grid; gap: 1px; text-align: left; max-width: 190px; padding: 5px 9px 6px; border: 1px solid #C9B48F; border-radius: 3px;
+  background: #FFF8E4; color: #2B211C; font-size: 11.5px; line-height: 1.3; box-shadow: 0 3px 8px rgba(0,0,0,.25); rotate: -2deg; }
+.mnote::before { content: ""; position: absolute; top: -5px; left: 50%; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #B4493F; box-shadow: 0 1px 2px rgba(0,0,0,.4); }
+.mnote b { font-size: 12px; } .mnote span { color: #6A5A50; }
+.mnote:hover { background: #FFF2CC; }
+.mute { position: absolute; z-index: 6; right: 12px; bottom: 10px; display: inline-flex; gap: 5px; align-items: center; border-radius: 999px; border: 1px solid var(--chip-line); background: var(--panel); padding: 3px 10px 3px 8px; font-size: 11.5px; color: var(--ink-2); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.mute .off, .mute[aria-pressed="true"] .on { display: none; } .mute[aria-pressed="true"] .off { display: inline; }
+.demo label.num { display: inline-flex; gap: 6px; align-items: center; } .demo label.num input { width: 44px; font: inherit; padding: 2px 4px; border: 1px solid var(--chip-line); border-radius: 6px; background: var(--field); color: var(--ink); }
+
 /* layout key */
 .key text { font: 600 10.5px var(--mono); fill: #fff; paint-order: stroke; stroke: rgba(20,20,30,.85); stroke-width: 3.5px; }
 .key .pt { fill: #fff; stroke: #1D2228; stroke-width: 2; }
@@ -293,6 +303,7 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
       <button class="chip" data-do="archive">Archive</button>
       <button class="chip" data-do="back" title="The first archived agent comes back in">Come back</button>
       <button class="chip" data-do="end">End</button>
+      <button class="chip" data-do="signout" title="Signs a machine out of AWS: its agents go offline and a note goes up on the door">Sign out ec2-builder</button>
       <span class="sep"></span>
       <span class="seg" role="group" aria-label="Line order (Home's sort)"><button data-sort="oldest" aria-pressed="true">by Oldest</button><button data-sort="newest" aria-pressed="false">by Newest</button></span>
       <span class="sep"></span>
@@ -306,9 +317,12 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
       <button class="chip" data-tog="rm" aria-pressed="false">Reduced motion</button>
       <button class="chip" data-tog="dark" aria-pressed="false">Dark</button>
       <button class="chip" data-tog="whole" aria-pressed="false" title="Off, the camera follows you; on, it shows the whole café">Whole café</button>
-      <button class="chip" data-tog="ambient" aria-pressed="false" title="Keeps idle and working clips looping, so the canvas renders all the time; off, they play for a moment and then hold still">Ambient loops</button>
+      <span class="sep"></span>
+      <label class="num" title="Stands in for the beta.cafeArchivedShown setting: how many of the most recently archived agents wait outside the window; 0 hides them">Archived shown <input type="number" id="archShown" min="0" max="5" value="5"></label>
       <span class="sep"></span>
       <span class="frames" id="frames" title="Canvas frames rendered in the last 10 seconds; 0 means nothing is running">frames/10 s: 0</span>
+      <span class="sep"></span>
+      <span class="hint" id="saved" title="Your position, the session-to-character map, mute and Archived shown are kept in localStorage, standing in for settings. Reset clears them.">Saving: on (Reset clears)</span>
       <span class="sep"></span>
       <span class="hint" id="acting"></span>
       <span class="sep"></span>
@@ -336,6 +350,7 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
           <canvas id="gl" aria-hidden="true"></canvas>
           <div class="layer chars" id="chars" role="group" aria-label="People in the café">
             <button type="button" class="qsign" id="qsign"><svg viewBox="0 0 40 50" aria-hidden="true"><path d="M8 50L16 2h8l8 48" fill="none" stroke="#6B4129" stroke-width="3"/><rect x="3" y="6" width="34" height="34" rx="3" fill="#2D3532" stroke="#6B4129" stroke-width="2.5"/><text x="20" y="16" text-anchor="middle" font-size="7.5" font-weight="700" class="chalktxt" letter-spacing=".5">LINE</text></svg><span class="n" id="qn">0</span></button>
+            <button type="button" class="mnote" id="mnote" hidden></button>
           </div>
           <svg class="layer key" id="key" aria-hidden="true" focusable="false" hidden></svg>
           <button type="button" class="questbtn" id="questbtn" aria-expanded="false" aria-controls="quests">Quests <b id="qcount">0</b><kbd>Q</kbd></button>
@@ -343,6 +358,7 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
           <button type="button" class="more" id="more" hidden aria-expanded="false" aria-controls="morelist"></button>
           <div class="morelist" id="morelist" hidden></div>
           <div class="dlg" id="dlg" role="dialog" aria-modal="false" aria-labelledby="dlg-name" hidden></div>
+          <button type="button" class="mute" id="mute" aria-pressed="false" aria-label="Mute the café's sounds"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z" fill="currentColor"/><path class="on" d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path class="off" d="M11 6l3.5 4M14.5 6L11 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span class="w">Sound</span></button>
           <div class="hint3d" aria-hidden="true"><kbd>WASD</kbd> or arrows to walk (the camera follows) · click the floor to go there · <kbd>Space</kbd> to talk · <kbd>Q</kbd> quests</div>
           <div class="loading" id="loading">Setting up the café…</div>
           <div class="toast" id="toast" role="status"></div>
@@ -364,7 +380,9 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
     <li>Placement runs in this order: anyone holding a spot for a moment (thanking you), your table's guest seat, the line, then everyone else keeps the spot they have if it still fits their state, then the rest take the first free spot in their state's list, with their character's habit (counter, couch, table) first.</li>
     <li>The line's order follows Home's sort: blocked asks first, then the ones that went ahead, by Oldest or by Newest within each. The quest log uses the same order.</li>
     <li>At most 25 agents on screen. Anyone without a spot (past 25, or the line past 8) is listed in the "+N more inside" chip; the line count, the quest log and the screen-reader text still include them.</li>
-    <li>Everyone comes in from <code>street.enter</code> through <code>door</code>, and leaves the same way to <code>street.leave</code>. Archived agents walk out and wait on the pavement by the window, faded.</li>
+    <li>Everyone comes in from <code>street.enter</code> through <code>door</code>, and leaves the same way to <code>street.leave</code>. Archived agents walk out and wait on the pavement by the window, faded; only the most recent few (the <code>beta.cafeArchivedShown</code> setting, 5 by default, 0 hides them) stay in view.</li>
+    <li>A signed-out machine pins a note over the door (<code>door.note</code>); its agents fade and show "offline". The note is a quest too.</li>
+    <li>Talking to someone away from your table, you walk over, and walk back to your table when the dialogue ends. Calling the first in line brings them to your table instead.</li>
   </ul>
   <pre id="json" aria-label="The layout data"></pre>
   <p class="credits">Models: Kenney Furniture Kit 2.0 and Kenney Mini Characters 2.0, both CC0 (kenney.nl), and three.js 0.187.0 (MIT), all shipped next to this page under <code>cafe/</code>; see <code>cafe/CREDITS.md</code>.</p>

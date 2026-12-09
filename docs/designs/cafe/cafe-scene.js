@@ -10,15 +10,24 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const hash = (s) => { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const D2R = Math.PI / 180;
+/* Settings stand-ins: localStorage here, Switchboard's settings in the app. Lavish's sandbox has no storage, so there
+   they last only for the visit. */
+const mem = {};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('cafe.' + k); return v == null ? d : JSON.parse(v); } catch { return k in mem ? mem[k] : d; } },
+  set(k, v) { try { localStorage.setItem('cafe.' + k, JSON.stringify(v)); } catch { mem[k] = v; } },
+  clear() { try { for (const k of Object.keys(localStorage)) if (k.startsWith('cafe.')) localStorage.removeItem(k); } catch { for (const k in mem) delete mem[k]; } },
+  get works() { try { localStorage.setItem('cafe.t', '1'); localStorage.removeItem('cafe.t'); return true; } catch { return false; } },
+};
 
 /* ---------- The theme: its set and its named spots (deliverable 3), in Furniture Kit floor tiles ---------- */
 const LAYOUT = {
   units: 'Furniture Kit floor tiles: x across from the left wall (0 to 9), z from the back wall (0) towards the camera (6); negative z is the street. Feet points; rot is the way they face (0 = towards the camera, 90 = right).',
   room: { w: 9, d: 6, wallH: 1.29, backH: 0.62 }, // the back wall is cut down, set-style, so the street shows over it
-  camera: { yaw: 38, pitch: 36, pad: 0.12 },
-  door: { x: 8.5, z: 0.35 },
+  camera: { yaw: 27, pitch: 37, followZoom: 0.78 }, // following shows 78% of the café's span, centred on you
+  door: { x: 8.5, z: 0.35, note: { x: 8.5, y: 0.86, z: 0.02 } }, // the note for a signed-out machine hangs over the door
   street: { enter: { x: 10.2, z: -1.3 }, leave: { x: 10.6, z: -1.3 } },
-  window: { x0: 1, x1: 4, spots: [{ x: 1.3, z: -1.05, rot: 20, pose: 'idle' }, { x: 2.15, z: -1.35, rot: 0, pose: 'sit', seat: 0.17 }, { x: 2.75, z: -1.35, rot: 0, pose: 'sit', seat: 0.17 }, { x: 3.7, z: -1.05, rot: -20, pose: 'idle' }] },
+  window: { x0: 1, x1: 4, spots: [{ x: 1.3, z: -1.05, rot: 20, pose: 'idle' }, { x: 2.15, z: -1.35, rot: 0, pose: 'sit', seat: 0.17 }, { x: 2.75, z: -1.35, rot: 0, pose: 'sit', seat: 0.17 }, { x: 3.6, z: -1.05, rot: -20, pose: 'idle' }, { x: 4.35, z: -0.95, rot: -35, pose: 'idle' }], shownDefault: 5 },
   queue: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ x: 2.32, z: 4.4 - i * 0.5, rot: 0 })), // the line runs back from your table, so its bubbles step up the screen
   myTable: { x: 1.65, z: 5.0, host: { x: 1.08, z: 5.0, rot: 90, seat: 0.17 }, guest: { x: 2.22, z: 5.0, rot: 270, seat: 0.17 }, sign: { x: 2.78, z: 4.75 } },
   seats: [], // filled from TABLES below: two per table, facing each other
@@ -90,7 +99,11 @@ console.assert(md('a\n\n- b\n\n| h |\n|---|\n| d |').includes('<li>b</li>') && m
 
 /* ---------- State ---------- */
 const agents = [];
-let atTable = null, selected = null, sortOrder = 'oldest', view = 'cafe', ambient = false;
+let atTable = null, selected = null, sortOrder = 'oldest', view = 'cafe';
+const ambient = false; // clips play for a moment and then hold; the `…` marker is the busy loop
+let archShown = store.get('archShown', L.window.shownDefault);
+const machinesOut = new Map(); // signed-out machine -> since (ms)
+const fadeFor = (a) => (a.state === 'archived' || machinesOut.has(a.machine) ? 0.5 : 1);
 const byId = (id) => agents.find((a) => a.id === id);
 const POOL = ['cli-tools', 'payments-ui', 'notif-worker', 'graph-api', 'etl-nightly', 'design-tokens', 'queue-relay', 'pdf-render', 'geo-lookup', 'feature-flags',
   'chat-bot', 'sync-daemon', 'img-resize', 'report-gen', 'audit-log', 'rate-limiter', 'sdk-python', 'cache-warmer', 'webhooks', 'i18n-strings',
@@ -101,19 +114,22 @@ const reduced = () => document.documentElement.classList.contains('rm');
 
 /* Stable characters: the regulars first (by hash, stepping past ones on screen), then patrons seeded by the session id.
    In the app this map is saved, keyed on the session id, so a session keeps its character across restarts. */
-const castOf = new Map();
+const castOf = new Map(), castSaved = store.get('cast', {});
 function characterFor(id) {
   if (castOf.has(id)) return castOf.get(id);
   const live = agents.filter((a) => a.state !== 'gone' && a.char), used = new Set(live.map((a) => a.char.id)), R = CAST ? CAST.regulars : [];
+  const was = castSaved[id];
+  if (was && CAST) { const c = was.r ? R.find((r) => r.id === was.r) : CAST.patron(id, was.p || []); if (c) { castOf.set(id, c); return c; } }
   let c = null;
   for (let k = 0; k < R.length && !c; k++) { const r = R[(hash(id) + k) % R.length]; if (!used.has(r.id)) c = r; }
   c = c || (CAST ? CAST.patron(id, live.map((a) => a.char.name)) : { id: 'p-' + id, name: id.slice(2, 6), personality: 'A passing patron', voice: 'Short and sweet.', role: 'Patron' });
   castOf.set(id, c);
+  castSaved[id] = R.includes(c) ? { r: c.id } : { p: live.map((a) => a.char.name) }; store.set('cast', castSaved);
   return c;
 }
 function addAgent(name, machine, state, o = {}) {
   const id = 's-' + hash(name).toString(16).slice(0, 6);
-  const a = { id, name, machine, state, ask: o.ask != null ? makeAsk(o.ask, o.mins || 0) : null, spot: null, n: agents.length, fresh: !!o.fresh, hold: false, say: null };
+  const a = { id, name, machine, state, archivedAt: o.archivedAt ?? (state === 'archived' ? Date.now() : 0), ask: o.ask != null ? makeAsk(o.ask, o.mins || 0) : null, spot: null, n: agents.length, fresh: !!o.fresh, hold: false, say: null };
   a.char = characterFor(id);
   agents.push(a);
   return a;
@@ -132,7 +148,10 @@ function plan() {
   for (const a of agents) if (a.hold && a.spot && a.state !== 'gone') give(a, a.spot.k, a.spot.i);
   if (atTable && !out.has(atTable)) give(byId(atTable), 'table', 0);
   queueOrder().forEach((a, i) => { if (!out.has(a.id) && i < L.queue.length) give(a, 'queue', i); });
-  const rest = agents.filter((a) => !out.has(a.id) && PREFS[a.state]);
+  const outside = agents.filter((a) => a.state === 'archived').sort((x, y) => y.archivedAt - x.archivedAt).slice(0, Math.min(archShown, L.window.spots.length));
+  for (const a of outside) if (a.spot?.k === 'window') give(a, 'window', a.spot.i);
+  for (const a of outside) if (!out.has(a.id)) { const i = L.window.spots.findIndex((_, j) => !taken.has('window' + j)); if (i >= 0) give(a, 'window', i); }
+  const rest = agents.filter((a) => !out.has(a.id) && PREFS[a.state] && a.state !== 'archived');
   for (const a of rest) if (a.spot && prefsOf(a).includes(a.spot.k)) give(a, a.spot.k, a.spot.i);
   for (const a of rest) if (!out.has(a.id)) for (const k of prefsOf(a)) { const i = spotsOf(k).findIndex((_, j) => !taken.has(k + j)); if (i >= 0 && give(a, k, i)) break; }
   return out;
@@ -179,44 +198,47 @@ function applyLights() {
 }
 /* The three-quarter camera: orthographic, from the front right, fitted to the set whatever the window size. */
 let fit = null, camMode = 'follow', camFocus = null, camLook = null;
-const FOLLOW_ZOOM = 0.58; // following, the view shows a bit over half the café
 function fitCamera() {
   if (!renderer) return;
   const r = $('#scene').getBoundingClientRect(); if (!r.width) return;
   renderer.setSize(r.width, r.height, false);
-  const c = L.camera, y = c.yaw * D2R, p = c.pitch * D2R, tgt = new THREE.Vector3(L.room.w / 2, 0.3, L.room.d / 2 - 0.4);
+  const c = L.camera, y = c.yaw * D2R, p = c.pitch * D2R, tgt = new THREE.Vector3(L.room.w / 2, 0, L.room.d / 2);
   const dir = new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p));
   camera.position.copy(tgt).addScaledVector(dir, 30); camera.lookAt(tgt); camera.updateMatrixWorld();
+  // the café's footprint, walls and the strip of street behind: the view never shows more than this
   const pts = [];
-  for (const x of [0, L.room.w]) for (const z of [-2.1, L.room.d]) for (const yy of [0, L.room.wallH]) pts.push(new THREE.Vector3(x, yy, z));
+  for (const x of [-0.15, L.room.w + 0.1]) for (const z of [-1.7, L.room.d + 0.15]) pts.push(new THREE.Vector3(x, 0, z));
+  for (const z of [0, L.room.d]) pts.push(new THREE.Vector3(0, L.room.wallH, z));
   const inv = camera.matrixWorldInverse; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const v of pts) { v.applyMatrix4(inv); x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
-  const pad = c.pad, w = x1 - x0 + pad * 2, h = y1 - y0 + pad * 2, asp = r.width / r.height;
-  const hw = Math.max(w, h * asp) / 2;
-  fit = { tgt, dir, hw, asp, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+  fit = { x0, x1, y0, y1, asp: r.width / r.height };
   applyCamera();
 }
-/* Whole café: the fixed fit. Following: the same three-quarter angle, closer, centred on where I am (or on whoever has focus). */
+/* Whole café: the café fitted to the view, with the street round it filling the rest. Following: the same angle,
+   closer, the window centred on me (or on whoever has keyboard focus) but kept inside the café's bounds. */
 function applyCamera() {
   if (!fit) return;
-  if (camMode === 'whole' || !camFocus) {
-    camera.position.copy(fit.tgt).addScaledVector(fit.dir, 30); camera.lookAt(fit.tgt);
-    const hh = fit.hw / fit.asp; Object.assign(camera, { left: fit.cx - fit.hw, right: fit.cx + fit.hw, top: fit.cy + hh, bottom: fit.cy - hh });
-  } else {
-    camera.position.copy(camFocus).addScaledVector(fit.dir, 30); camera.lookAt(camFocus);
-    const hw = fit.hw * FOLLOW_ZOOM, hh = hw / fit.asp; Object.assign(camera, { left: -hw, right: hw, top: hh, bottom: -hh });
+  const { x0, x1, y0, y1, asp } = fit, w = x1 - x0, h = y1 - y0;
+  let hw = Math.max(w / 2, (h / 2) * asp);
+  let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  if (camMode === 'follow' && camFocus) {
+    hw = Math.min(w / 2, (h / 2) * asp) * L.camera.followZoom; const hh = hw / asp;
+    cx = w / 2 > hw ? Math.min(x1 - hw, Math.max(x0 + hw, camFocus.x)) : cx;
+    cy = h / 2 > hh ? Math.min(y1 - hh, Math.max(y0 + hh, camFocus.y)) : cy;
   }
-  camera.updateProjectionMatrix(); camera.updateMatrixWorld(); dirty = true; kick();
+  const hh = hw / asp;
+  Object.assign(camera, { left: cx - hw, right: cx + hw, top: cy + hh, bottom: cy - hh });
+  camera.updateProjectionMatrix(); dirty = true; kick();
 }
-const camGoal = new THREE.Vector3();
+const camGoal = new THREE.Vector3(), camV = new THREE.Vector2();
 function camStep(dt) { // eases towards the player; stops asking for frames once it has caught up
   if (camMode !== 'follow' || !fit) return false;
   const w = camLook || player; if (!w?.obj) return false;
-  camGoal.set(Math.min(7.3, Math.max(1.7, w.x)), 0.3, Math.min(5.3, Math.max(0.2, w.z)));
-  if (!camFocus) { camFocus = camGoal.clone(); applyCamera(); return false; }
-  const d = camFocus.distanceTo(camGoal); if (d < 0.003) return false;
-  camFocus.lerp(camGoal, reduced() ? 1 : 1 - Math.exp(-dt * 4.5)); applyCamera();
-  return camFocus.distanceTo(camGoal) >= 0.003;
+  camGoal.set(w.x, 0.35, w.z).applyMatrix4(camera.matrixWorldInverse); camV.set(camGoal.x, camGoal.y);
+  if (!camFocus) { camFocus = camV.clone(); applyCamera(); return false; }
+  if (camFocus.distanceTo(camV) < 0.003) return false;
+  camFocus.lerp(camV, reduced() ? 1 : 1 - Math.exp(-dt * 4.5)); applyCamera();
+  return camFocus.distanceTo(camV) >= 0.003;
 }
 
 /* ---------- The set: floor, walls, street, furniture, signs ---------- */
@@ -257,6 +279,25 @@ async function buildSet() {
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 1.3, 10), mat(0x3b3f4a)); post.position.set(5.6, 0.65, -1.95); post.castShadow = true;
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffe9b8 })); bulb.position.set(5.6, 1.33, -1.95);
   scene.add(pave, kerb, road, post, bulb);
+  // it's a corner café: pavement and a road down the left side and along the front too, with trees and lamps
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(40, 0.04, 40), mat(0xc2b9a8)); ground.position.set(4.5, -0.08, 3); ground.receiveShadow = true;
+  const roadL = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.04, 40), mat(0x6d6b66)); roadL.position.set(-3.1, -0.06, 3); roadL.receiveShadow = true;
+  const roadF = new THREE.Mesh(new THREE.BoxGeometry(40, 0.04, 2.2), mat(0x6d6b66)); roadF.position.set(4.5, -0.06, 9.0); roadF.receiveShadow = true;
+  const kerbL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 40), mat(0x8e8c86)); kerbL.position.set(-1.98, -0.03, 3);
+  const kerbF = new THREE.Mesh(new THREE.BoxGeometry(40, 0.07, 0.08), mat(0x8e8c86)); kerbF.position.set(4.5, -0.03, 7.88);
+  scene.add(ground, roadL, roadF, kerbL, kerbF);
+  for (let k = -6; k < 16; k += 1.1) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.01, 0.06), mat(0xe9e2d0)); d.position.set(k, -0.035, 9.0); scene.add(d); }
+  const tree = (x, z, s = 1) => {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * s, 0.07 * s, 0.7 * s, 8), mat(0x6b4a33)); t.position.set(x, 0.35 * s, z); t.castShadow = true;
+    const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42 * s, 0), new THREE.MeshStandardMaterial({ color: 0x6f9a55, roughness: 0.9, flatShading: true })); c.position.set(x, 0.95 * s, z); c.castShadow = true;
+    scene.add(t, c);
+  };
+  tree(-1.1, 1.2); tree(-1.15, 4.4, 1.1); tree(1.4, 7.25, 0.95); tree(6.6, 7.3); tree(10.3, 5.6, 1.05); tree(10.4, 1.9, 0.9);
+  for (const [x, z] of [[-1.25, 2.8], [4.0, 7.35], [10.1, 3.7]]) {
+    const pp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 1.3, 10), mat(0x3b3f4a)); pp.position.set(x, 0.65, z); pp.castShadow = true;
+    const bb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffe9b8 })); bb.position.set(x, 1.33, z); scene.add(pp, bb);
+  }
+  jobs.push(place('benchCushion', -1.2, 3.55, 90, { solid: false }), place('benchCushion', 8.4, 7.2, 0, { solid: false }), place('pottedPlant', 9.5, 6.7, 0, { solid: false, s: 1.3 }), place('pottedPlant', -0.6, 6.9, 0, { solid: false, s: 1.3 }));
   // window glass (tinted by the theme), and a front lip so the set reads as a set
   glass = new THREE.MeshBasicMaterial({ color: 0xbfe3f2, transparent: true, opacity: 0.18, depthWrite: false });
   const k = L.room.backH / L.room.wallH, gl = new THREE.Mesh(new THREE.PlaneGeometry(L.window.x1 - L.window.x0, 0.55 * k), glass); gl.position.set((L.window.x0 + L.window.x1) / 2, 0.66 * k, -0.03); scene.add(gl);
@@ -288,6 +329,7 @@ function buildGrid() {
   mark(-1, -0.14, 8.05, 0.06); mark(8.95, -0.14, 9.2, 0.06);           // back wall, with the doorway at x 8 to 9 open
   mark(-1, -0.14, 0.08, L.room.d);                                       // left wall
   mark(9.15, 0.06, 20, L.room.d);                                         // beyond the open right side of the room
+  mark(10.9, -5, 20, 0.06);                                              // the end of the street strip
   mark(-1, L.room.d - 0.1, 20, L.room.d + 2);                            // the front edge
   mark(-1, -5, 20, -2.0);                                                // the kerb: stay on the pavement
 }
@@ -384,6 +426,26 @@ function stepActor(w, dt) {
 }
 function fadeTo(w, v) { return new Promise((res) => { if (!w.obj || reduced()) { setOpacity(w, v); res(); return; } w.fadeTo = v; w.onFaded = res; kick(); }); }
 
+/* ---------- Sounds: made with WebAudio, so there are no files. A door chime, a soft blip for a new ask, a dialogue
+   tick. Muting is remembered. Nothing plays before you've touched the page, while it's hidden, or in another view;
+   reduced motion drops the typing tick. The OS volume and mute apply as for any sound. */
+let ac = null, heard = false, muted = store.get('muted', false);
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { heard = true; ac?.resume?.(); }, { capture: true });
+function tone(notes) {
+  if (muted || !heard || document.hidden || view !== 'cafe') return;
+  try { ac = ac || new AudioContext(); } catch { return; }
+  const t0 = ac.currentTime + 0.01;
+  for (const n of notes) {
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = n.type || 'sine'; o.frequency.value = n.f;
+    g.gain.setValueAtTime(0.0001, t0 + n.t); g.gain.exponentialRampToValueAtTime(n.g, t0 + n.t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + n.t + n.d);
+    o.connect(g).connect(ac.destination); o.start(t0 + n.t); o.stop(t0 + n.t + n.d + 0.05);
+  }
+}
+const chime = () => tone([{ f: 1318.5, t: 0, d: 0.6, g: 0.06 }, { f: 1046.5, t: 0.16, d: 0.8, g: 0.05 }]);
+const blip = () => tone([{ f: 784, t: 0, d: 0.14, g: 0.04, type: 'triangle' }, { f: 1175, t: 0.07, d: 0.16, g: 0.035, type: 'triangle' }]);
+const tick = () => { if (!reduced()) tone([{ f: 1500, t: 0, d: 0.03, g: 0.012, type: 'square' }]); };
+function setMuted(v) { muted = v; store.set('muted', v); const b = $('#mute'); b.setAttribute('aria-pressed', String(v)); b.title = v ? 'Sound off (click to turn on)' : 'Sound on (click to mute)'; b.querySelector('.w').textContent = v ? 'Muted' : 'Sound'; }
+
 /* ---------- The render loop: only while something moves ---------- */
 const keys = new Set();
 let inFrame = false;
@@ -412,13 +474,14 @@ function stepPlayer(dt) {
   if (keys.has('up')) { dx += fwd[0]; dz += fwd[1]; } if (keys.has('down')) { dx -= fwd[0]; dz -= fwd[1]; }
   if (keys.has('right')) { dx += right[0]; dz += right[1]; } if (keys.has('left')) { dx -= right[0]; dz -= right[1]; }
   const d = Math.hypot(dx, dz); if (!d) return false;
-  player.path = null; player.walkTok++; camLook = null;
+  player.path = null; player.walkTok++; camLook = null; player.goHome = false;
   const s = 1.6 * dt, nx = player.x + dx / d * s, nz = player.z + dz / d * s;
   if (freeAt(nx, nz)) { player.x = nx; player.z = nz; } else if (freeAt(nx, player.z)) player.x = nx; else if (freeAt(player.x, nz)) player.z = nz;
   player.obj.position.set(player.x, 0, player.z); player.goalRot = Math.atan2(dx, dz); player.seated = false; setPose(player, 'walk'); player.animLeft = Infinity;
   return true;
 }
-function stopPlayer() { if (player?.obj && player.pose === 'walk' && !player.path) { setPose(player, 'idle'); } }
+function savePlayer() { if (player?.obj) store.set('me', { x: +player.x.toFixed(2), z: +player.z.toFixed(2), seated: !!player.seated }); }
+function stopPlayer() { if (player?.obj && player.pose === 'walk' && !player.path) { setPose(player, 'idle'); savePlayer(); } }
 const near = (w, r = 0.75) => agents.filter((a) => a.obj && a.state !== 'gone' && Math.hypot(a.x - w.x, a.z - w.z) < r).sort((p, q) => Math.hypot(p.x - w.x, p.z - w.z) - Math.hypot(q.x - w.x, q.z - w.z))[0];
 async function goTalk(a) {
   camLook = null;
@@ -427,11 +490,18 @@ async function goTalk(a) {
     const [i, j] = nearestFree(a.x + Math.sin(a.rot) * 0.45, a.z + Math.cos(a.rot) * 0.45), p = centre(i, j);
     player.seated = false;
     const ok = await walkTo(player, p, { speed: 1.6 }); if (!ok) return;
+    savePlayer();
   }
   player.goalRot = Math.atan2(a.x - player.x, a.z - player.z); setPose(player, 'idle');
   talk(a);
 }
-function sitAtMyTable() { player.seated = true; walkTo(player, { ...L.myTable.host }, { speed: 1.6, then: () => setPose(player, 'sit') }); }
+function sitAtMyTable() { player.seated = true; player.goHome = false; walkTo(player, { ...L.myTable.host }, { speed: 1.6, then: () => { setPose(player, 'sit'); savePlayer(); } }); }
+async function goMachine(m) { // walk to the note over the door, then read it
+  camLook = null;
+  if (player?.obj && Math.hypot(player.x - L.door.x, player.z - (L.door.z + 0.5)) > 0.5) { player.seated = false; const ok = await walkTo(player, { x: L.door.x, z: L.door.z + 0.6 }, { speed: 1.6 }); if (!ok) return; }
+  if (player?.obj) { player.goalRot = Math.PI; setPose(player, 'idle'); }
+  talkMachine(m);
+}
 
 /* ---------- Moving agents to their planned spots ---------- */
 async function go(a) {
@@ -439,18 +509,18 @@ async function go(a) {
   const s = a.spot;
   if (!a.obj) { if (a.loading) return; a.loading = true; await makeActor(a, a.char); a.loading = false;
     if (a.state === 'gone') { scene.remove(a.obj); return; }
-    if (a.fresh) { putAt(a, L.street.enter); setOpacity(a, 0); a.fresh = false; await fadeTo(a, 1); }
-    else if (a.spot) { const p = spotOf(a.spot, a); putAt(a, p); setPose(a, p.pose); setOpacity(a, a.state === 'archived' ? 0.55 : 1); decorate(a); return; } }
+    if (a.fresh) { putAt(a, L.street.enter); setOpacity(a, 0); a.fresh = false; chime(); await fadeTo(a, 1); }
+    else if (a.spot) { const p = spotOf(a.spot, a); putAt(a, p); setPose(a, p.pose); setOpacity(a, fadeFor(a)); decorate(a); return; } }
   if (!ok()) return;
   if (!s) { await fadeTo(a, 0); if (ok()) a.obj.visible = false; return; }
-  a.obj.visible = true; if (a.opacity < 0.5) await fadeTo(a, 1);
+  a.obj.visible = true; if (a.opacity < 0.45) await fadeTo(a, fadeFor(a));
   const p = spotOf(s, a);
   const done = await walkTo(a, p); if (!done || !ok()) return;
-  setPose(a, a.say === 'thanks' ? 'wave' : p.pose); setOpacity(a, a.state === 'archived' ? 0.55 : 1); decorate(a); kick();
+  setPose(a, a.say === 'thanks' ? 'wave' : p.pose); setOpacity(a, fadeFor(a)); decorate(a); kick();
 }
 async function leave(a) {
   a.goTok = (a.goTok || 0) + 1; const tok = a.goTok;
-  if (a.obj) { setOpacity(a, 1); const ok = await walkTo(a, L.street.leave); if (!ok || a.goTok !== tok) return; await fadeTo(a, 0); scene.remove(a.obj); a.obj = null; }
+  if (a.obj) { setOpacity(a, 1); const ok = await walkTo(a, L.street.leave); if (!ok || a.goTok !== tok) return; chime(); await fadeTo(a, 0); scene.remove(a.obj); a.obj = null; }
   a.btn?.remove(); a.btn = null; overlay();
 }
 
@@ -488,6 +558,7 @@ function decorate(a) {
     mk.innerHTML = `${rank >= 0 ? `<i class="rk">${rank + 1}</i>` : ''}<span class="bang">!</span>${esc(k.short)}<span class="w">· ${m ? m + 'm' : 'now'}</span>`;
     label += `, ${k.long}, ${k.why}, waiting ${m} minute${m === 1 ? '' : 's'}. Press Enter to ${rank === 0 ? 'call it to your table' : 'walk over and talk'}.`;
   }
+  else if (machinesOut.has(a.machine)) { mk.classList.add('away'); mk.textContent = 'offline'; label += `, offline: ${a.machine} is signed out`; }
   else if (a.state === 'busy') { mk.classList.add('busy'); mk.innerHTML = '<span></span><span></span><span></span>'; }
   else if (a.state === 'idle') { mk.classList.add('idle'); mk.textContent = 'z'; }
   else if (a.state === 'archived') { mk.classList.add('away'); mk.textContent = 'away'; }
@@ -512,6 +583,9 @@ function overlay() {
     const f = project(player.x, 0, player.z), h = project(player.x, 0.82 * CHAR_K, player.z), ht = f.y - h.y, w = ht * 0.62;
     b.style.cssText = `width:${w}px;height:${ht}px;transform:translate(${f.x - w / 2}px,${f.y - ht}px);z-index:${Math.round(f.y)}`;
   }
+  const mn = $('#mnote'), mOut = [...machinesOut.keys()];
+  mn.hidden = !mOut.length;
+  if (mOut.length) { const np = project(L.door.note.x, L.door.note.y, L.door.note.z); mn.style.transform = `translate(${np.x}px, ${np.y}px) translate(-50%, -100%)`; mn.style.zIndex = Math.round(np.y) + 2; }
   const sp = project(L.myTable.sign.x, 0, L.myTable.sign.z), sh = project(L.myTable.sign.x, 0.42, L.myTable.sign.z), k = (sp.y - sh.y) / 44;
   qsign.style.transform = `translate(${sp.x - 17}px, ${sp.y - 44}px) scale(${k.toFixed(3)})`; qsign.style.zIndex = Math.round(sp.y);
   if (!$('#key').hasAttribute('hidden')) drawKey();
@@ -534,11 +608,17 @@ function sync(note) {
     a.spot = s;
     if (moved) go(a); else decorate(a);
   }
-  reorder(); renderSign(); renderMore(); renderSide(); renderQuests(); renderControls(); overlay();
-  if (dlgFor && !byId(dlgFor)) closeDlg();
+  renderNote(); reorder(); renderSign(); renderMore(); renderSide(); renderQuests(); renderControls(); overlay();
+  if (dlgFor && !dlgFor.startsWith('m:') && !byId(dlgFor)) closeDlg();
   if (note) lastNote = note;
   clearTimeout(liveTimer); liveTimer = setTimeout(renderLive, 350);
   kick();
+}
+function renderNote() {
+  const mOut = [...machinesOut]; if (!mOut.length) return;
+  const [m, since] = mOut[0], n = agents.filter((a) => a.machine === m && a.state !== 'gone').length, w = Math.max(0, Math.round((Date.now() - since) / 60000));
+  $('#mnote').innerHTML = `<b>${esc(m)}</b> signed out<span>${w}m · ${n} agent${n === 1 ? '' : 's'} can't be read</span>`;
+  $('#mnote').setAttribute('aria-label', `A note on the door: ${m} is signed out, ${w} minutes. ${n} agent${n === 1 ? '' : 's'} can't be read. Press Enter to walk over and sign in.`);
 }
 function renderSign() {
   const line = queueOrder(), first = line[0];
@@ -548,11 +628,12 @@ function renderSign() {
 function summary() {
   const line = queueOrder();
   const parts = [line.length ? `${line.length} waiting in line: ${line.map((a) => `${a.name}, ${kindOf(a.ask).short.toLowerCase()}`).join('; ')}.` : 'Nobody in line.'];
+  for (const m of machinesOut.keys()) parts.push(`${m} is signed out; a note is on the door.`);
   if (atTable) parts.push(`At your table: ${byId(atTable).name}.`);
   const n = (st) => agents.filter((a) => a.state === st).length;
-  const bits = [[n('busy'), 'working'], [n('idle'), 'relaxing'], [n('archived'), 'outside']].filter(([c]) => c).map(([c, w]) => `${c} ${w}`);
+  const bits = [[n('busy'), 'working'], [n('idle'), 'relaxing'], [n('archived'), `outside (${Math.min(n('archived'), archShown, L.window.spots.length)} by the window)`]].filter(([c]) => c).map(([c, w]) => `${c} ${w}`);
   if (bits.length) parts.push(bits.join(', ') + '.');
-  const more = agents.filter((a) => a.state !== 'gone' && !a.spot).length;
+  const more = agents.filter((a) => a.state !== 'gone' && a.state !== 'archived' && !a.spot).length;
   if (more) parts.push(`${more} more inside, out of view.`);
   return parts.join(' ');
 }
@@ -561,7 +642,7 @@ function renderLive() {
   $('#live').textContent = text; $('#said').innerHTML = `<b>Screen reader hears:</b> ${esc(text)}`;
 }
 function renderMore() {
-  const rest = agents.filter((a) => a.state !== 'gone' && !a.spot), b = $('#more');
+  const rest = agents.filter((a) => a.state !== 'gone' && a.state !== 'archived' && !a.spot), b = $('#more');
   b.hidden = !rest.length; b.textContent = `+${rest.length} more inside`;
   if (!rest.length) toggleMore(false);
   $('#morelist').innerHTML = `<h3>More inside, out of view (${rest.length})</h3><ul>${rest.map((a) => `<li><b>${esc(a.name)}</b><span class="mach">${esc(a.machine)}</span><span class="s">${esc(a.char.name)} · ${esc(doing(a))}</span>${a.state === 'ask' ? `<button class="chip" data-talk="${a.id}">Talk</button>` : ''}</li>`).join('')}</ul>`;
@@ -570,7 +651,8 @@ function toggleMore(open) { $('#more').setAttribute('aria-expanded', String(open
 function renderSide() {
   const asks = [...(atTable ? [byId(atTable)] : []), ...queueOrder()], live = agents.filter((a) => a.state !== 'gone');
   const word = { busy: 'Working', idle: 'Idle', ask: 'Needs you', archived: 'Archived' };
-  $('#side').innerHTML = `<div class="grp"><span>Needs you</span><span class="cnt">${asks.length}</span></div>` +
+  $('#side').innerHTML = `<div class="grp"><span>Needs you</span><span class="cnt">${asks.length + machinesOut.size}</span></div>` +
+    [...machinesOut].map(([m, t]) => `<div class="item"><div class="top"><span class="dot ask"></span><span class="name">${esc(m)}</span><span class="end">${Math.round((Date.now() - t) / 60000)}m</span></div><div class="snip">Machine signed out</div></div>`).join('') +
     asks.map((a) => `<div class="item"><div class="top"><span class="dot ask"></span><span class="name">${esc(a.name)}</span><span class="end">${waitMin(a.ask)}m</span></div><div class="snip">${esc(kindOf(a.ask).long)}${a.id === atTable ? ' · at your table' : ''}</div></div>`).join('') +
     `<div class="grp"><span>Agents</span><span class="cnt">${live.length}</span></div>` +
     live.slice(0, 14).map((a) => `<div class="item"><div class="top"><span class="dot ${a.state}"></span><span class="name">${esc(a.name)}</span><span class="end">${word[a.state]}</span></div></div>`).join('') +
@@ -580,8 +662,9 @@ function renderSide() {
 /* ---------- The quest log: my open asks, in the line's order ---------- */
 function renderQuests() {
   const list = [...(atTable ? [byId(atTable)] : []), ...queueOrder()];
-  $('#qcount').textContent = list.length;
-  $('#quests').innerHTML = `<h3>Quests <span>· ${list.length} open · blocked first, then by ${sortOrder === 'oldest' ? 'Oldest' : 'Newest'}</span></h3>` + (list.length ? `<ol>${list.map((a, i) => {
+  const ms = [...machinesOut];
+  $('#qcount').textContent = list.length + ms.length;
+  $('#quests').innerHTML = `<h3>Quests <span>· ${list.length + ms.length} open · blocked first, then by ${sortOrder === 'oldest' ? 'Oldest' : 'Newest'}</span></h3>` + (list.length + ms.length ? `<ol>${ms.map(([m, t]) => `<li><button type="button" data-mquest="${esc(m)}"><span class="n">!</span><b>${esc(m)}</b><span class="t">${Math.round((Date.now() - t) / 60000)}m</span><span class="k">Machine signed out: its agents can't be read. The note is on the door.</span></button></li>`).join('')}${list.map((a, i) => {
     const k = kindOf(a.ask);
     return `<li class="${a.ask.blocked ? '' : 'ahead'}"><button type="button" data-quest="${a.id}"><span class="n">${a.id === atTable ? '★' : i + (atTable ? 0 : 1)}</span><b>${esc(a.name)}</b><span class="t">${waitMin(a.ask)}m</span><span class="k">${esc(k.long)}: ${esc(a.ask.q.replace(/`/g, ''))}</span></button></li>`;
   }).join('')}</ol>` : '<p class="none">Nothing waiting on you. Enjoy your coffee.</p>');
@@ -618,7 +701,7 @@ function choicesFor(a) {
   } else {
     c.push({ label: 'Open thread', act: () => say(`Would open ${a.name}'s thread (mockup).`) });
     if (a.state === 'archived') c.push({ label: 'Come back inside', act: () => { closeDlg(); a.state = 'busy'; sync(`${a.name} came back in.`); } });
-    else c.push({ label: 'Archive', act: () => { closeDlg(); a.state = 'archived'; sync(`${a.name} stepped outside (archived).`); } });
+    else c.push({ label: 'Archive', act: () => { closeDlg(); a.state = 'archived'; a.archivedAt = Date.now(); sync(`${a.name} stepped outside (archived).`); } });
     c.push({ label: 'Bye', act: () => closeDlg(), ghost: true });
   }
   return c;
@@ -628,35 +711,55 @@ function smallTalk(a) {
   if (a.state === 'archived') return 'Just getting some air. Bring me back in whenever you need me.';
   return `All done for now on ${a.name}. Having a coffee, nothing waiting on you.`;
 }
-function talk(a) {
-  if (!a || a.state === 'gone') return;
-  dlgFor = a.id; clearInterval(typing);
-  const k = a.ask && kindOf(a.ask), late = a.ask && isLate(a.ask), text = a.ask ? a.ask.q.replace(/`/g, '') : smallTalk(a);
-  dlg.innerHTML = `<div class="por" id="dlg-por" aria-hidden="true">${esc(a.char.name[0])}</div>
+function openDlg(o) {
+  dlgFor = o.id; clearInterval(typing);
+  dlg.innerHTML = `<div class="por" id="dlg-por" aria-hidden="true">${o.por}</div>
     <div class="main">
-      <div class="plate"><h2 id="dlg-name">${esc(a.char.name)}</h2><span class="who"><b>${esc(a.name)}</b><span class="mach">${esc(a.machine)}</span></span><button class="x" data-x>Close <kbd>Esc</kbd></button></div>
-      ${a.ask ? `<div class="kind${late ? ' l' : ''}">! ${esc(k.long)}<span class="why">· ${esc(k.why)} · ${waitMin(a.ask)}m</span></div>` : ''}
-      <div class="say"><span class="sr">${esc(text)}</span><span aria-hidden="true" class="typed"></span><span class="caret" aria-hidden="true"></span><span class="skip" aria-hidden="true">any key to skip</span></div>
-      <div class="rest" hidden>${a.ask ? `${a.char.sample && a.ask.kind === 'permission' ? `<div class="voice">“${esc(a.char.sample)}”</div>` : ''}<div class="md">${md(a.ask.md)}</div>` : `<div class="voice" title="${esc(a.char.voice)}">${esc(a.char.role || '')}${a.char.personality ? ' · ' + esc(a.char.personality) : ''}</div>`}
-        <ol class="choices" aria-label="Choices">${choicesFor(a).map((c, i) => `<li><button type="button" data-c="${i}" data-n="${i + 1}" class="${c.pri ? 'pri' : ''}${c.ghost ? ' ghost' : ''}">${esc(c.label)}</button></li>`).join('')}</ol>
-        <div class="reply" hidden><textarea rows="1" aria-label="Reply to ${esc(a.name)}" placeholder="Reply to ${esc(a.name)}. Enter to send, Shift+Enter for a new line"></textarea><button class="send" data-send>Send</button></div>
+      <div class="plate"><h2 id="dlg-name">${esc(o.title)}</h2><span class="who">${o.who}</span><button class="x" data-x>Close <kbd>Esc</kbd></button></div>
+      ${o.kind || ''}
+      <div class="say"><span class="sr">${esc(o.text)}</span><span aria-hidden="true" class="typed"></span><span class="caret" aria-hidden="true"></span><span class="skip" aria-hidden="true">any key to skip</span></div>
+      <div class="rest" hidden>${o.rest || ''}
+        <ol class="choices" aria-label="Choices">${o.choices.map((c, i) => `<li><button type="button" data-c="${i}" data-n="${i + 1}" class="${c.pri ? 'pri' : ''}${c.ghost ? ' ghost' : ''}">${esc(c.label)}</button></li>`).join('')}</ol>
+        ${o.reply ? `<div class="reply" hidden><textarea rows="1" aria-label="Reply to ${esc(o.reply)}" placeholder="Reply to ${esc(o.reply)}. Enter to send, Shift+Enter for a new line"></textarea><button class="send" data-send>Send</button></div>` : ''}
       </div>
     </div>
-    <div class="voicebar"><button class="mic" disabled aria-label="Talk out loud (voice mode, later)" title="Voice mode comes later">🎙</button><span class="talkind" aria-hidden="true"><i></i><i></i><i></i></span><span>Voice mode comes later: a mic and a talking indicator go here.</span></div>`;
-  dlg.hidden = false; dlg._choices = choicesFor(a);
-  portrait(a).then((src) => { if (src && dlgFor === a.id) $('#dlg-por').innerHTML = `<img alt="" src="${src}">`; });
-  const typed = dlg.querySelector('.typed');
+    <div class="voicebar"><button class="mic" disabled aria-label="Talk out loud (voice mode, later)" title="Voice mode comes later"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="5.5" y="1.8" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.3 7.6a4.7 4.7 0 0 0 9.4 0M8 12.3v2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg></button><span class="talkind" aria-hidden="true"><i></i><i></i><i></i></span><span>Voice mode comes later: a mic and a talking indicator go here.</span></div>`;
+  dlg.hidden = false; dlg._choices = o.choices;
+  if (player?.obj) player.goHome = !player.seated; // talking away from my table: walk back when it's over
+  const typed = dlg.querySelector('.typed'), text = o.text;
   const finish = () => { clearInterval(typing); typing = 0; typed.textContent = text; dlg.querySelector('.caret')?.remove(); dlg.querySelector('.skip')?.remove(); dlg.querySelector('.rest').hidden = false; dlg.querySelector('.choices button')?.focus({ preventScroll: true }); };
   dlg._finish = finish;
-  if (reduced()) finish(); else { let n = 0; typing = setInterval(() => { n += 2; typed.textContent = text.slice(0, n); if (n >= text.length) finish(); }, 28); dlg.focus?.(); dlg.querySelector('.x').focus({ preventScroll: true }); }
-  if (player?.obj) a.goalRot = Math.atan2(player.x - a.x, player.z - a.z);
+  if (reduced()) finish(); else { let n = 0; typing = setInterval(() => { n += 2; typed.textContent = text.slice(0, n); if (n % 6 === 0) tick(); if (n >= text.length) finish(); }, 28); dlg.querySelector('.x').focus({ preventScroll: true }); }
   kick(); overlay();
+}
+function talk(a) {
+  if (!a || a.state === 'gone') return;
+  const k = a.ask && kindOf(a.ask), late = a.ask && isLate(a.ask);
+  openDlg({ id: a.id, title: a.char.name, por: esc(a.char.name[0]), reply: a.name,
+    who: `<b>${esc(a.name)}</b><span class="mach">${esc(a.machine)}</span>`,
+    kind: a.ask ? `<div class="kind${late ? ' l' : ''}">! ${esc(k.long)}<span class="why">· ${esc(k.why)} · ${waitMin(a.ask)}m</span></div>` : '',
+    text: a.ask ? a.ask.q.replace(/`/g, '') : smallTalk(a),
+    rest: a.ask ? `${a.char.sample && a.ask.kind === 'permission' ? `<div class="voice">“${esc(a.char.sample)}”</div>` : ''}<div class="md">${md(a.ask.md)}</div>` : `<div class="voice" title="${esc(a.char.voice)}">${esc(a.char.role || '')}${a.char.personality ? ' · ' + esc(a.char.personality) : ''}</div>`,
+    choices: choicesFor(a) });
+  portrait(a).then((src) => { if (src && dlgFor === a.id) $('#dlg-por').innerHTML = `<img alt="" src="${src}">`; });
+  if (player?.obj) a.goalRot = Math.atan2(player.x - a.x, player.z - a.z);
+}
+function talkMachine(m) {
+  if (!machinesOut.has(m)) return;
+  const n = agents.filter((a) => a.machine === m && a.state !== 'gone').map((a) => a.name);
+  openDlg({ id: 'm:' + m, title: m, who: '<span class="mach">AWS SSM</span><span>a note on the door</span>',
+    por: '<svg viewBox="0 0 16 16" width="54" height="54" aria-hidden="true"><path d="M6 2.5v3M10 2.5v3M4.5 5.5h7v2a3.5 3.5 0 0 1-7 0zM8 11v2.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    kind: `<div class="kind">! Machine signed out<span class="why">· its agents can't be read · ${Math.round((Date.now() - machinesOut.get(m)) / 60000)}m</span></div>`,
+    text: `${m} is signed out of AWS. ${n.length ? `${n.join(', ')} can't be read until you sign in.` : 'Sign in to read its agents.'}`,
+    choices: [{ label: 'Sign in to AWS', pri: true, act: () => { closeDlg(); say(`Would open the AWS sign-in for ${m} (mockup); signing in…`); setTimeout(() => signIn(m), 1400); } },
+      { label: "I've signed in", act: () => { closeDlg(); signIn(m); } }, { label: 'Later', ghost: true, act: () => closeDlg() }] });
 }
 function openReply(a) { const r = dlg.querySelector('.reply'); r.hidden = false; r.querySelector('textarea').focus(); }
 function closeDlg() {
   if (!dlgFor) return; const a = byId(dlgFor); dlgFor = null; clearInterval(typing); dlg.hidden = true;
   if (a?.btn && dlg.contains(document.activeElement)) a.btn.focus({ preventScroll: true }); else if (dlg.contains(document.activeElement)) $('#scene').focus({ preventScroll: true });
   if (a?.spot) { const p = spotOf(a.spot, a); if (p.rot != null) a.goalRot = p.rot * D2R; }
+  if (player?.goHome) { player.goHome = false; setTimeout(() => { if (!dlgFor && !keys.size && !player.seated) sitAtMyTable(); }, 350); }
   overlay(); kick();
 }
 dlg.addEventListener('click', (e) => {
@@ -676,24 +779,27 @@ const DO = {
     const old = agents.find((a) => a.name === name); if (old) agents.splice(agents.indexOf(old), 1);
     addAgent(name, MACHINES[hash(name) % 3], 'busy', { fresh: true }); sync(`${name} walked in.`);
   },
-  newAsk() { const a = target('ask'); if (!a) return; a.state = 'ask'; a.ask = makeAsk(askTurn++, 0); sync(`${a.name} joined the line: ${kindOf(a.ask).short.toLowerCase()}.`); },
+  newAsk() { const a = target('ask'); if (!a) return; a.state = 'ask'; a.ask = makeAsk(askTurn++, 0); blip(); sync(`${a.name} joined the line: ${kindOf(a.ask).short.toLowerCase()}.`); },
   ack() { const a = queueOrder()[0]; if (a) acknowledge(a); },
   answer() { const a = byId(dlgFor) || byId(atTable); if (a?.ask) answer(a, a.ask.options[0] || 'Sounds good, carry on.'); },
-  archive() { const a = target('archive'); if (!a) return; a.state = 'archived'; if (selected === a.id) selected = null; if (dlgFor === a.id) closeDlg(); sync(`${a.name} stepped outside (archived).`); },
+  archive() { const a = target('archive'); if (!a) return; a.state = 'archived'; a.archivedAt = Date.now(); if (selected === a.id) selected = null; if (dlgFor === a.id) closeDlg(); sync(`${a.name} stepped outside (archived).`); },
   back() { const a = target('back'); if (!a) return; a.state = 'busy'; sync(`${a.name} came back in.`); },
   end() { const a = target('end'); if (!a) return; a.state = 'gone'; a.spot = null; if (selected === a.id) selected = null; if (dlgFor === a.id) closeDlg(); leave(a); sync(`${a.name} ended and left.`); },
   fill() {
     let i = 0;
     const step = () => { const name = POOL.find((n) => !agents.some((a) => a.name === n)); if (!name || i++ >= 16) return;
-      const st = ['busy', 'idle', 'ask', 'busy'][i % 4]; addAgent(name, MACHINES[i % 3], st, { fresh: true, ask: st === 'ask' ? i : null, mins: i }); sync(`${name} walked in.`); setTimeout(step, 220); };
+      const st = ['busy', 'idle', 'ask', 'busy'][i % 4]; addAgent(name, MACHINES[i % 3], st, { fresh: true, ask: st === 'ask' ? i : null, mins: i }); if (st === 'ask') blip(); sync(`${name} walked in.`); setTimeout(step, 220); };
     step();
   },
   story() {
     const steps = ['newAgent', 'newAsk', 'ack', 'answer', 'archive', 'back', 'end'], b = $('[data-do="story"]'); b.disabled = true;
     steps.forEach((s, i) => setTimeout(() => { DO[s](); if (i === steps.length - 1) b.disabled = false; }, i * 2600));
   },
-  reset() { location.reload(); },
+  signout() { const m = 'ec2-builder'; if (machinesOut.has(m)) return signIn(m); machinesOut.set(m, Date.now()); blip(); refade(m); sync(`${m} signed out; a note went up on the door.`); },
+  reset() { store.clear(); location.reload(); },
 };
+function signIn(m) { if (!machinesOut.delete(m)) return; refade(m); if (dlgFor === 'm:' + m) closeDlg(); sync(`${m} signed back in; its agents can be read again.`); }
+function refade(m) { for (const a of agents) if (a.machine === m && a.obj && a.state !== 'gone') { setOpacity(a, fadeFor(a)); decorate(a); } kick(); }
 function acknowledge(a) {
   atTable = a.id; selected = null; sync(`${a.name} came to your table.`);
   if (player?.obj && !player.seated) sitAtMyTable();
@@ -723,7 +829,10 @@ chars.addEventListener('focusin', (e) => { const el = e.target.closest('.ch:not(
 chars.addEventListener('click', (e) => { const el = e.target.closest('.ch:not(.me)'); if (el) onChar(byId(el.dataset.id)); });
 qsign.addEventListener('click', () => DO.ack());
 $('#questbtn').addEventListener('click', () => toggleQuests());
-$('#quests').addEventListener('click', (e) => { const b = e.target.closest('[data-quest]'); if (!b) return; toggleQuests(false); const a = byId(b.dataset.quest); a.id === atTable ? talk(a) : goTalk(a); });
+$('#mnote').addEventListener('click', () => { const m = [...machinesOut.keys()][0]; if (m) goMachine(m); });
+$('#mute').addEventListener('click', () => setMuted(!muted));
+$('#archShown').addEventListener('change', (e) => { archShown = Math.max(0, Math.min(L.window.spots.length, +e.target.value || 0)); e.target.value = archShown; store.set('archShown', archShown); sync(`Showing ${archShown} archived outside.`); });
+$('#quests').addEventListener('click', (e) => { const mb = e.target.closest('[data-mquest]'); if (mb) { toggleQuests(false); goMachine(mb.dataset.mquest); return; } const b = e.target.closest('[data-quest]'); if (!b) return; toggleQuests(false); const a = byId(b.dataset.quest); a.id === atTable ? talk(a) : goTalk(a); });
 $('#more').addEventListener('click', () => toggleMore($('#morelist').hidden));
 $('#morelist').addEventListener('click', (e) => { const b = e.target.closest('[data-talk]'); if (b) { toggleMore(false); acknowledge(byId(b.dataset.talk)); } });
 const ray = new THREE.Raycaster(), floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -734,7 +843,7 @@ canvas.addEventListener('click', (e) => { // click the floor to walk there
   if (!ray.ray.intersectPlane(floorPlane, p)) return;
   const host = L.myTable.host;
   if (Math.hypot(p.x - host.x, p.z - host.z) < 0.3) return sitAtMyTable();
-  camLook = null; player.seated = false; walkTo(player, { x: p.x, z: p.z }, { speed: 1.6, then: () => setPose(player, 'idle') });
+  camLook = null; player.seated = false; player.goHome = false; walkTo(player, { x: p.x, z: p.z }, { speed: 1.6, then: () => { setPose(player, 'idle'); savePlayer(); } });
 });
 const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', W: 'up', S: 'down', A: 'left', D: 'right' };
 const inField = (t) => t.matches?.('textarea, input');
@@ -773,9 +882,9 @@ document.querySelector('.demo').addEventListener('click', (e) => {
   if (t === 'rm') { document.documentElement.classList.toggle('rm', on); for (const w of [...agents, player]) if (w?.obj && w.path) { putAt(w, w.path[w.path.length - 1]); w.path = []; w.arrive?.(); } }
   if (t === 'dark') { document.documentElement.dataset.theme = on ? 'dark' : 'light'; themePinned = true; applyLights(); }
   if (t === 'whole') { camMode = on ? 'whole' : 'follow'; applyCamera(); }
-  if (t === 'ambient') { ambient = on; for (const w of [...agents, player]) if (w?.obj) w.animLeft = on ? Infinity : Math.min(w.animLeft, 0.5); kick(); }
 });
 function renderControls() {
+  $('[data-do="signout"]').textContent = machinesOut.has('ec2-builder') ? 'ec2-builder signs in' : 'Sign out ec2-builder';
   const dis = { newAsk: !target('ask'), ack: !queueOrder().length, answer: !(byId(dlgFor)?.ask || atTable), archive: !target('archive'), back: !target('back'), end: !target('end') };
   for (const [k, v] of Object.entries(dis)) $(`[data-do="${k}"]`).disabled = v;
   const s = byId(selected);
@@ -797,7 +906,8 @@ function setView(v) {
 }
 document.querySelector('.views').addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
 document.addEventListener('keydown', (e) => { if (view !== 'cafe' && (e.metaKey || e.ctrlKey) && /^[1-4]$/.test(e.key)) { e.preventDefault(); setView(['home', 'overview', 'focus', 'cafe'][e.key - 1]); } });
-document.addEventListener('visibilitychange', setPaused);
+document.addEventListener('visibilitychange', () => { setPaused(); if (document.hidden) savePlayer(); });
+addEventListener('pagehide', savePlayer);
 let themePinned = false;
 const darkMq = matchMedia('(prefers-color-scheme: dark)');
 const applyTheme = () => { if (themePinned) return; document.documentElement.dataset.theme = darkMq.matches ? 'dark' : 'light'; $('[data-tog="dark"]').setAttribute('aria-pressed', String(darkMq.matches)); applyLights(); };
@@ -844,7 +954,8 @@ function spec() {
     ['seats[0..7]', '8', 'Busy agents (…), at the four tables with laptops.'],
     ['couch[0..2]', '3', 'Idle agents (z), relaxing. Idle overflow goes to the counter, then the tables.'],
     ['counter[0..3]', '4', 'Idle overflow (a coffee), then busy overflow.'],
-    ['window.spots[0..3]', '4', 'Archived agents, out on the pavement and the bench by the window, faded.'],
+    ['window.spots[0..4]', '5', 'The most recently archived agents (beta.cafeArchivedShown, 5 by default), out on the pavement and the bench by the window, faded.'],
+    ['door.note', '—', 'A signed-out machine: a note over the door, a quest, and its agents shown offline.'],
     ['door, street.enter, street.leave', '—', 'Everyone comes in from the street through the door, and leaves the same way.'],
   ];
   $('#spots tbody').innerHTML = rows.map(([a, b, c]) => `<tr><td><code>${a}</code></td><td>${b}</td><td>${esc(c)}</td></tr>`).join('');
@@ -862,7 +973,8 @@ async function start() {
   spec();
   player = { id: 'me', rot: 90 * D2R, seated: true, walkTok: 0 };
   await makeActor(player, CAST?.player || { id: 'me', name: 'You' });
-  putAt(player, L.myTable.host); setPose(player, 'sit');
+  const me = store.get('me', null); // where I was last time
+  if (me && !me.seated && freeAt(me.x, me.z)) { player.seated = false; putAt(player, { x: me.x, z: me.z }); setPose(player, 'idle'); } else { putAt(player, L.myTable.host); setPose(player, 'sit'); }
   meRing = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.26, 40), new THREE.MeshBasicMaterial({ color: 0x0e7c74, transparent: true, opacity: 0.85 })); // you: the cast sheet's select ring
   meRing.rotation.x = -Math.PI / 2; meRing.position.set(player.x, 0.012, player.z); scene.add(meRing);
   addAgent('acme-api', 'This Mac', 'busy');
@@ -873,13 +985,16 @@ async function start() {
   addAgent('web-frontend', 'This Mac', 'idle');
   addAgent('data-etl', 'gpu-runner', 'idle');
   addAgent('mobile-app', 'This Mac', 'busy');
-  addAgent('search-index', 'devbox', 'archived');
+  addAgent('search-index', 'devbox', 'archived', { archivedAt: Date.now() - 60000 });
+  [['legacy-cron', 'devbox', 5], ['spike-graphql', 'This Mac', 12], ['old-dashboards', 'devbox', 25], ['tmp-migration', 'This Mac', 40], ['hackday-bot', 'gpu-runner', 90]]
+    .forEach(([n, m, mins]) => addAgent(n, m, 'archived', { archivedAt: Date.now() - mins * 60000 })); // six archived: the oldest stays out of sight
+  addAgent('etl-nightly', 'ec2-builder', 'busy'); machinesOut.set('ec2-builder', Date.now() - 7 * 60000);
   addAgent('old-prototype', 'devbox', 'idle');
   const t = addAgent('auth-gateway', 'This Mac', 'ask', { ask: 2, mins: 6 });
   atTable = t.id;
   sync();
   await Promise.all(agents.map((a) => new Promise((res) => { const w = () => (a.obj ? res() : setTimeout(w, 50)); w(); })));
-  $('#loading').remove(); sync(); kick();
+  $('#loading').remove(); setMuted(muted); $('#archShown').value = archShown; if (!store.works) $('#saved').textContent = 'Saving: off here (Lavish\'s sandbox has no storage)'; sync(); kick();
   setTimeout(() => DO.newAgent(), 1200);
   setTimeout(() => { const a = agents.find((x) => x.name === 'old-prototype'); a.state = 'gone'; a.spot = null; leave(a); sync('old-prototype ended and left.'); }, 2600);
 }
