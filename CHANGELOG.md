@@ -2,6 +2,17 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.108.0] - 2026-12-09
+
+### Added
+
+- **cafe:** Add Kenney Mini Characters 2.0, Furniture Kit 2.0 and generated Café sounds (all CC0) for Corner Café
+
+### Fixed
+
+- **cafe:** The lockfile records three 0.187.0 and @types/three 0.187.0 with their integrity and @types/three's dependencies
+- **cafe:** Add impact-map coverage for asset files and pins-scroll spec
+
 ## [0.107.0] - 2026-12-09
 
 ### Fixed
