@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.103.0] - 2026-12-08
+
+### Fixed
+
+- **thread:** The find bar's buttons take clicks again and the status icon is back before the bell: the summary panel sits inside the pins, not as a row of its own
+
 ## [0.102.0] - 2026-12-08
 
 ### Fixed
