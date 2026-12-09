@@ -20,6 +20,8 @@ extraResources:
     to: bin
   - from: resources/schemas
     to: schemas
+  - from: resources/THIRD-PARTY-NOTICES.md
+    to: THIRD-PARTY-NOTICES.md
 electronDist: node_modules/electron/dist
 # The app is English only: keep Electron's en locale and drop the rest.
 electronLanguages:
