@@ -4,6 +4,14 @@ Date: 2026-12-09. Draft for the first user's review. Revised the same day:
 - The Café plays like an RPG.
 - The line follows Home's sort setting (Q1, answered).
 - The Café is 3D, built from CC0 models and rendered live with three.js on demand. Pre-rendered sprite sheets are the fallback.
+- The first user's answers to the open questions are applied (§9 marks each one). The changes:
+  - no ambient loop;
+  - the character map and the player's place are remembered;
+  - the table guest is swapped back into line;
+  - you walk to agents and back;
+  - only real dependencies block;
+  - the Café can become `view.default` after beta;
+  - the archived-shown count, sounds with a mute button, and "Your character" are settings.
 
 The brief is `docs/designs/2026-12-09-cafe-view-prompt.md`, including its "It plays like an RPG" section and its "Look" bullet. This spec covers:
 - the beta flag;
@@ -96,16 +104,32 @@ The mockup (`docs/designs/cafe-view.html`), the characters (`docs/designs/cafe/c
 - **`src/shared/types.ts`**, in `Settings`:
   ```ts
   /** Beta features (cafe spec 3): off until turned on in Settings → Beta. */
-  beta: { cafe: boolean; cafeTheme: string };
+  beta: {
+    cafe: boolean;
+    cafeTheme: string;
+    /** How many archived agents stand outside the window, the most recently archived first; 0 hides them (Q7). */
+    cafeArchivedShown: number;
+    /** The Café's sounds; the mute button in the Café's own controls flips it (Q6). */
+    cafeSounds: boolean;
+    /** Your character (3.4): a cast model id, and colour per slot ('skin', 'hair', 'top', …) → '#rrggbb'. '' and {} use the theme's own player. */
+    cafePlayer: { model: string; colours: Record<string, string> };
+  };
   ```
-- **`src/shared/defaults.ts`:** `beta: { cafe: false, cafeTheme: 'corner-cafe' }`.
-- **`src/main/config/schema.ts`**, two lines in a new `'Beta'` category:
+- **`src/shared/defaults.ts`:** `beta: { cafe: false, cafeTheme: 'corner-cafe', cafeArchivedShown: 5, cafeSounds: true, cafePlayer: { model: '', colours: {} } }`.
+- **`src/main/config/schema.ts`**, six lines in a new `'Beta'` category:
   ```ts
   spec('beta.cafe', 'boolean', 'Beta', 'Show The Café: a fourth view (⌘4), a little 3D game where agents are characters in a coffeehouse. Beta: it may change or go away.'),
   spec('beta.cafeTheme', 'string', 'Beta', "The Café's scene: corner-cafe. An unknown id uses corner-cafe."),
+  { ...spec('beta.cafeArchivedShown', 'number', 'Beta', 'How many archived agents stand outside the Café window, the most recently archived first. 0 hides them.'), min: 0, max: 10 },
+  spec('beta.cafeSounds', 'boolean', 'Beta', "The Café's sounds: the door, the line, thank-yous and dialogue. The mute button in the Café turns them off and on."),
+  spec('beta.cafePlayer.model', 'string', 'Beta', "Your character in the Café: a model from the scene's cast. Empty uses the scene's own."),
+  spec('beta.cafePlayer.colours', 'map', 'Beta', "Your character's colours, by part (skin, hair, top, …), as #rrggbb.", undefined,
+    { additionalProperties: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } }),
   ```
   - `cafeTheme` is a `string`, not an `enum`, for the same reason `appearance.palette` is one: a later theme's id must read cleanly. An unknown id falls back to `corner-cafe`.
   - With one theme, an enum would be a picker with one choice.
+  - `cafeArchivedShown` is also capped by the theme's `outside` cells: Corner Café has 5. A larger value shows as many as fit.
+  - `cafePlayer` is checked against the chosen theme when it's read. An unknown model, or a slot the model doesn't have, falls back to the theme's player, or to that slot's own colour. So a theme change never breaks it.
 - **Generated copies.** The JSON Schema copies in `resources/schemas/` must be regenerated (`UPDATE_SCHEMAS=1`). The settings-complete test then passes with no other change.
 - **Old fixtures.** The window reads the flags with optional chaining, `snap.settings.beta?.cafe === true`, because old fixtures and databases have no `beta` (the same as `view?.default` in `views/home.ts:72`).
 - **No points-and-levels setting yet.** It waits on Q10.
@@ -115,10 +139,28 @@ The mockup (`docs/designs/cafe-view.html`), the characters (`docs/designs/cafe/c
 - **A new screen,** `{ kind: 'beta' }`, in `src/renderer/views/beta.ts`. It's added to `View` in `router.ts`, to `SCREENS` after Appearance and before Keyboard shortcuts, and to `SCREEN_ARG` as `beta`, so `settings.open { screen: 'beta' }` works.
 - **What it shows:**
   - A switch, **The Café**: "A playful fourth view: a little 3D game where your agents are characters in a coffeehouse. ⌘4 opens it." It's followed by a "Beta" tag and the line "Beta features may change or go away."
-  - **Scene**, a `<select>` of the built-in themes by name. It shows only while The Café is on and more than one theme exists. With one theme, it's the line "Scene: Corner Café".
-  - **About the art**, a link to the chosen theme's credits (4.7).
-- **Writes** go through `window.inbox.updateSettings({ beta: { cafe } })`, as every other screen does.
-- **All settings** lists both settings under "Beta" with no extra work.
+  - While it's on, a **The Café** group below the switch holds:
+    - **Scene**, a `<select>` of the built-in themes by name. It shows only when more than one theme exists. With one theme, it's the line "Scene: Corner Café".
+    - **Sounds**, a switch for `beta.cafeSounds`. It's the same setting as the Café's mute button (5.13).
+    - **Archived agents outside**, a number field from 0 to 10 for `beta.cafeArchivedShown`, with the hint "The most recently archived stand outside the window. 0 hides them."
+    - **Your character** (3.4).
+    - **About the art**, a link to the chosen theme's credits (4.7).
+- **Writes** go through `window.inbox.updateSettings({ beta: { … } })`, as every other screen does.
+- **All settings** lists every `beta.*` setting under "Beta" with no extra work.
+
+### 3.4 Your character
+
+The first user picks their own character from the cast pack.
+
+- **The model.** A row of buttons, one per model in `cast.models`, each showing that model's portrait (5.10) and named by the model's label, such as "Model 3: short hair, round face".
+  - The regulars' models are offered too.
+  - Model and colours identical to a regular's are refused with "That's Mo's look; change a colour", so you never look like an agent.
+- **The colours.** For each slot the chosen model has (`cast.slots[model]`: skin, hair, top, bottom, shoes, and so on), a row of named swatches from `cast.swatches[slot]`. Each swatch is a radio button named by its colour word ("Hair: auburn"), not only shown by its colour.
+- **A preview** portrait updates as you pick.
+- **Saving.** Each pick writes `beta.cafePlayer` at once. The Café, if it's open, swaps the player's model or recolours it in place, with no reload.
+- **Reset** clears it back to the theme's own player.
+- **The portraits** come from the Café's lazy chunk (4.6), which loads only when this group opens. While it loads, the buttons show their labels alone.
+- **The regulars don't change.** The eight regulars, their looks and their names stay exactly as in the characters deliverable (`docs/designs/cafe-characters.html`). Noor stays as drawn, without a hijab. The picker only ever changes your own character.
 
 ### 3.3 The switcher button, `view.cafe` and ⌘4
 
@@ -135,7 +177,11 @@ The mockup (`docs/designs/cafe-view.html`), the characters (`docs/designs/cafe/c
   - `Mode` becomes `'home' | 'overview' | 'focus' | 'cafe'`.
   - `NAME.cafe = 'The Café'`, `COMMAND_MODE['view.cafe'] = 'cafe'`.
   - `renderers.cafe` is a small stub that `import()`s the Café's chunk (4.6) and shows "Opening the café…" until it's ready.
-  - Like Focus, the Café isn't remembered: `showHome` already remembers only Home and Overview. `view.default` gets no `cafe` value while it's beta (Q3).
+  - Like Focus, the Café isn't remembered: `showHome` already remembers only Home and Overview.
+- **The default view (Q3, answered).** The Café can be the view the app opens on, once it's out of beta. While it's beta, `view.default` has no `cafe` value. Leaving beta adds three things:
+  - `['cafe', 'The Café: your agents as characters in a coffeehouse.']` to `view.default`'s enum (`schema.ts`) and to its `Settings` type;
+  - a matching case in `launch()` (`views/home.ts:71`);
+  - a fallback, so that `view.default: 'cafe'` with the Café unavailable (WebGL off, 4.4) opens `home.lastFeedMode`.
 - **Guards.**
   - `runHomeCommand('view.cafe')` with the flag off does nothing. This covers `switchboard --command view.cafe`, which skips `when`.
   - If the flag turns off while the Café shows, the next render shows `home.lastFeedMode`.
@@ -261,28 +307,45 @@ export interface CastMember {
   personality: string;      // one line, for the character sheet
   voice: string;            // a one-line voice for when it talks: "Right, so here's the thing…"
   model: string;            // a key of cast.models
-  variant: string;          // a key of cast.variants
+  variant: Variant;         // its colours and extras on that model
   scale: number;            // 1 = the model's own size
+  role?: string;            // flavour from the character sheet: "The storyteller"
+  habit?: string;           // flavour: what it does when idle, in words (no clip)
+  /** Its own clips, replacing cast.clips by name: a wheelchair user's sit and walk. */
+  clips?: Partial<Clips>;
 }
 
-/** A look on top of a model: a texture swap, or tints for named materials. Never new geometry. */
-export interface Variant { texture?: string; tint?: Record<string, string> }
+/**
+ * A look on top of a model, never new geometry. Kenney's Mini Characters use one material over one 512×512 palette
+ * texture (16 × 4 colour cells), so colours are cell swaps, 'col,row' → '#rrggbb', keeping each cell's shading.
+ */
+export interface Variant {
+  swaps?: Record<string, string>;
+  accessories?: string[];   // keys of cast.accessories, attached to the head bone
+  wheelchair?: boolean;     // attaches cast.accessories.wheelchair to the root, with the member's own clips
+}
 
 /** Patrons are picked from these lists by seed (4.3). Data, not a function. */
 export interface PatronPool {
   models: string[];
-  variants: string[];
+  /** For each slot, the swatches patrons draw from (keys of cast.swatches[slot]). */
+  colours: Record<string, string[]>;
   names: string[];
   scale: [min: number, max: number];
 }
 
 export interface Cast {
-  /** Character model id → asset path. One family only (2). */
-  models: Record<string, string>;
-  variants: Record<string, Variant>;
-  /** About 8 hand-picked regulars, each distinct in model and colours, not only in colour. */
+  /** Character model id → asset path, and a label for the "Your character" picker (3.4). One family only (2). */
+  models: Record<string, { file: string; label: string }>;
+  /** For each model, which palette cell is which part: { skin: '3,1', hair: '7,0', top: '10,2', … }. */
+  slots: Record<string, Record<string, string>>;
+  /** Named colours per part, for patrons and the picker: { hair: [{ name: 'auburn', hex: '#8a3b1f' }, …] }. */
+  swatches: Record<string, { name: string; hex: string }[]>;
+  /** Extra models attached to a character: glasses, hearing aid, wheelchair, each with its asset and offset. */
+  accessories: Record<string, { file: string; pos: [number, number, number] }>;
+  /** The 8 regulars, as in the characters deliverable, each distinct in model and colours, not only in colour. */
   regulars: CastMember[];
-  /** Me. Its name shows as "You". */
+  /** Me, the café's host. Its name shows as "You". beta.cafePlayer overrides its model and colours (3.4). */
   player: Omit<CastMember, 'personality' | 'voice'>;
   patrons: PatronPool;
   clips: Clips;
@@ -320,14 +383,16 @@ export interface CafeTheme {
   cast: Cast;
   copy: Copy;
   credits: Credit[];
-  /** Optional, assets/ files only. Not played before phase 4 (8). */
+  /** assets/ files only (5.13). door: someone comes or goes; bell: someone joins the line; thanks: the thank-you beat; blip: the dialogue's text. */
   sounds?: Partial<Record<'door' | 'bell' | 'thanks' | 'blip', string>>;
   /** Placed models that only look right moving (a ceiling fan), held still under reduced motion: placement indices. */
   reducedMotion?: { still: number[] };
 }
 ```
 
-- **The cast contract.** The scene sees the cast as `{ regulars, player, patron(seed), clips }`, the shape `characters.js` uses. Here `patron(seed)` is the app's `patronOf(theme.cast.patrons, seed)` (4.3), not a function in the theme, so the theme stays JSON.
+- **The cast contract.** The scene sees the cast as `{ regulars, player, patron(seed, takenNames?), clips }`, the shape `characters.js` uses.
+  - `patron` is the app's `patronOf(theme.cast.patrons, seed, takenNames)` (4.3), not a function in the theme, so the theme stays JSON.
+  - `characters.js`'s `recolor` and `build` helpers become the app's `threeRig` code (4.4).
 - **What a theme must hold** (checked by a unit test, 7.1):
   - `theme.json` round-trips through `JSON.parse(JSON.stringify(…))` unchanged, so it's data only;
   - every model, variant, texture, sound and credit file it names exists in `assets/`, and every file in `assets/` is named by some credit;
@@ -338,18 +403,28 @@ export interface CafeTheme {
   - no two spots share a cell;
   - at least one seat in each area;
   - at least `25 − queue.length − 1` seats plus standing cells, so 25 characters always fit;
-  - every character model has every clip in `clips`;
+  - every character model has every clip in `clips`, and every member's own `clips`;
+  - every swap names a cell in the 16 × 4 palette, every slot names a model in `cast.models`, and every accessory exists;
+  - no patron colour combination equals a regular's look;
   - unique ids;
   - `regulars.length ≥ 1`.
 - **Corner Café** (from the scene mockup's layout deliverable) is a small café in one fixed view.
   - Its nav grid is about 24 × 16 cells of 0.5 m, a 12 m × 8 m room including the street strip.
-  - Its props are from Kenney's Furniture Kit, and its people are from one CC0 character family (4.7).
+  - Its props are from Kenney's Furniture Kit, and its people are from Kenney's Mini Characters 2.0 (4.7).
+  - It has 5 `outside` cells, matching `beta.cafeArchivedShown`'s default.
   - Its camera is 45° yaw, about 35° pitch, orthographic, framing the whole room, so it never scrolls or follows the player (Q12).
 
 ### 4.3 How the app reads a theme
 
 - **The nav grid.** The blocked cells are `nav.blocked`, plus each placement's `footprint`, rotated by `rot` and offset by `cell`: a pure function (`cafe/nav.ts`), so collision is data, and the tests and the scene agree.
-- **Patrons.** `patronOf(pool, seed)` takes `models[seed % n]`, `variants[⌊seed / n⌋ % m]` and `names[⌊seed / (n·m)⌋ % k]`. Its scale is `min + (seed % 1000) / 1000 · (max − min)`, and its id is `patron-<seed hex>`. It's pure, so the same session gets the same patron after a restart. Its `personality` and `voice` come from a small pool in the app's copy.
+- **Patrons.** `patronOf(pool, seed, takenNames)` uses a small seeded generator (mulberry32 on `seed`, about 6 lines) to pick:
+  - a model;
+  - one swatch per slot from `pool.colours`;
+  - a name not in `takenNames`, trying the next name when it's taken;
+  - a scale in `pool.scale`.
+  
+  Its id is `patron-<seed hex>`. It's pure, so the same session gets the same patron after a restart (the names on screen are part of its input). Its `personality` and `voice` come from a small pool in the app's copy.
+- **Your character.** The player is `cast.player`, with `beta.cafePlayer`'s model and colours over it (3.1, 3.4). Its colours become `swaps` through `cast.slots[model]`.
 - **What a theme never gets:** the Snapshot, agent names, messages or `window.inbox`. It has no code to receive them with. The app draws every agent fact itself: the head marks, name tags, dialogue and quest log, all in the DOM.
 
 ### 4.4 The art boundary: rigs
@@ -374,7 +449,7 @@ export interface Rig {
   talking(on: boolean): void;
   /** Offline: drawn faded (opacity 0.4, desaturated), with its clip held still. */
   faded(on: boolean): void;
-  /** True while it has anything to animate: a path, a cross-fade, a beat, a fade or talking (or a working loop while ambient is on, 5.12). */
+  /** True while it has anything to animate: a path, a cross-fade, a beat, a fade or talking. Never because its agent is working (5.12). */
   awake(): boolean;
   /** Advance by dt seconds. The scene calls it only while awake(). */
   update(dt: number): void;
@@ -386,12 +461,13 @@ export type MakeRig = (member: CastMember, scene: CafeScene) => Rig;
 ```
 
 - **v1: `threeRig`** (`src/renderer/cafe/rigs/three.ts`).
-  - **Cloning.** The model's GLB loads once per visit into the scene's asset cache. Each character is `SkeletonUtils.clone(gltf.scene)`, so skinned meshes get their own skeleton, with the variant's texture or tints on cloned materials.
+  - **Cloning.** The model's GLB loads once per visit into the scene's asset cache. Each character is `SkeletonUtils.clone(gltf.scene)`, so skinned meshes get their own skeleton.
+  - **Colours and extras.** A variant's `swaps` recolour a copy of the palette texture, cached per distinct swap set (the `recolor` step in `characters.js`), on a cloned material. Accessories attach to the head bone, and the wheelchair to the root.
   - **Animation.** Each rig has one `AnimationMixer`, with an action per clip, and `crossFadeTo` between them. `work` adds its prop model in front of the seat.
   - **Walking** moves the root at 2 m/s (4 cells a second) and turns at up to 540° a second. A path that would take over 6 s is walked faster, so no walk takes longer than 6 s.
-  - **Settling.** Once a cross-fade ends on a looping clip, the rig holds that pose and reports itself asleep. Its mixer isn't updated again until it has something new to do. With ambient on, a working rig is the exception (5.12).
+  - **Settling.** Once a cross-fade ends on a looping clip, the rig holds that pose and reports itself asleep. Its mixer isn't updated again until it has something new to do. A working agent is drawn seated with its laptop, held still: the `…` over its head says it's working (Q11, answered).
   - **Screen positions.** `box` and `head` come from projecting the root and a head-height point with the fixed orthographic camera. That's linear, and recomputed only when the rig moves or the canvas resizes.
-- **Fallback: `spriteRig`** (`rigs/sprite.ts`), used only if live 3D can't meet section 6 (Q11), or where WebGL is unavailable.
+- **Fallback: `spriteRig`** (`rigs/sprite.ts`), used only if live 3D can't meet section 6 (Q17), or where WebGL is unavailable.
   - **Baking.** `scripts/bake-cafe.ts` (dev only) renders each character model, variant and clip from the theme's own camera, at 8 directions and 12 frames a second, in Playwright's Chromium. It writes WebP sheets plus a frame table into the build, so the theme doesn't change.
   - **Drawing.** The rig draws its frames into a 2D canvas with the same calls. The overlay, input, model and moves don't change.
   - **The cost.** No three.js at run time. The art comparison estimates 4–12 MB of sheets, with patron variety limited to the baked pool.
@@ -405,15 +481,15 @@ export type MakeRig = (member: CastMember, scene: CafeScene) => Rig;
 - **Why no code.** The game runs in the main window, which holds `window.inbox`. That object can answer asks and send text to agents: the `asks.answer` and `agents.send` capabilities the plugin spec guards (§5.6–5.7). Any theme script in that window would get those powers. With no code in themes, a built-in theme and an external one are the same format, and neither needs a code review rule.
 - **The file rule** (a unit test, and a check at load for external themes later). A theme folder holds only:
   - `theme.json`;
-  - `assets/*.glb`, `assets/*.png` and `assets/*.ogg`;
+  - `.glb`, `.png` and `.ogg` files anywhere under `assets/` (the Mini Characters keep their palette in `assets/…/Textures/`);
   - licence text files.
 - **GLB rules,** checked by reading each GLB's JSON chunk:
   - glTF 2.0 binary only;
-  - no `uri` on any buffer or image, so everything is embedded and nothing can point at a file or the network;
+  - a buffer or image `uri` is allowed only as a relative path to a file in the same `assets/` tree: no scheme, no leading `/`, no `..`. The file must exist and be credited. Kenney's Mini Characters reference their palette as `Textures/colormap.png` this way. Nothing can point outside the theme or at the network;
   - no `KHR_draco_mesh_compression` or `EXT_meshopt_compression`, because both need WebAssembly decoders the CSP blocks;
   - no `KHR_materials_variants`, because variants are the theme's own `Variant`s;
   - no cameras or lights, because the theme's `camera` and `lighting` are the only ones.
-- **No network.** The CSP already blocks it (`index.html:6`), and the no-`uri` rule makes an attempt fail a test.
+- **No network.** The CSP already blocks it (`index.html:6`), and the relative-`uri` rule makes an attempt fail a test.
 - **No movement outside the app.** A GLB's own animations play only when a rig chooses a clip, so pausing (5.12) and reduced motion (6.3) can't be bypassed.
 - **No agent data in, so no agent data out.** A theme can't read or leak what an agent wrote, because it's never given any (4.3).
 
@@ -434,16 +510,18 @@ export type MakeRig = (member: CastMember, scene: CafeScene) => Rig;
   - **(b)** if it doesn't, the Café decodes embedded images itself, with `createImageBitmap` on the buffer view's bytes and no URL at all, through GLTFLoader's `parser.loadImageSource` hook (a few lines);
   - **(c)** only if (b) fails, add `blob:` to `img-src` and `connect-src`, which is the first user's call.
   
-  Kenney's kits use a single small palette texture, so this is one image per model family.
+  Kenney's kits use a single small palette texture, so this is one image per model family. The Mini Characters 2.0 GLBs chosen for the cast reference that texture as an external file, which loads as a plain same-origin image with no `blob:` URL (the characters deliverable). The risk is left only for embedded textures, such as the furniture's if they are embedded.
 - **The notices file.** three.js's MIT licence asks for its copyright notice in copies, so the app gains `resources/THIRD-PARTY-NOTICES.md`, shipped with the bundle. It also covers Monaco (MIT), which needs the same and has none today.
 
 ### 4.7 The assets in the repo: size, credits and CC0
 
 - **Which packs:**
   - **Props:** Kenney Furniture Kit (CC0).
-  - **People:** one CC0 character family that matches it. The first choice is Kenney's animated Mini Characters, because they're the same studio and style as the furniture, and low-poly.
-  - **Fallback:** Quaternius Universal Base Characters with the Universal Animation Library. But they're about 13k triangles each, so 25 of them would break 6.1's budget unless decimated. Their free portion must include the walk and sit clips, and their style clashes with Kenney's.
-  - **Phase 1's spike checks** that the chosen family has idle, walk, sit and wave (or an emote) as free CC0 clips (Q14).
+  - **People:** Kenney Mini Characters 2.0 (CC0), as the characters deliverable uses them, and the lineup the first user kept (Q14). They're the same studio and style as the furniture, and low-poly.
+  - **Clips.** The pack has idle, walk and sit, and `emote-yes` stands in for wave. Work is sit plus a laptop. A wheelchair user has their own clips. Phase 1's spike confirms them in the files.
+  - **Accessories.** The pack's glasses, sunglasses, hearing aid and wheelchair models are used as is.
+  - **Sounds:** a few short CC0 clips (Kenney's audio packs, such as Interface Sounds) for the door, the bell, thanks and the dialogue blip, each under 50 KB, credited like the models.
+  - **If the pack ever falls short,** Quaternius Universal Base Characters is the alternative. They're about 13k triangles each, so 25 would break 6.1's budget unless decimated. Only part of the pack is free, and the style clashes with Kenney's. It isn't planned.
 - **Only what's used.** Only the props and characters the theme places go into `assets/`, not the whole kits. No source files (`.blend`, `.fbx`) are committed; the credits say where they came from. Each file is the pack's own GLB, unedited where possible, so a later pack update can be compared. Any edit (a merged café GLB, a decimated model) is noted in its credit's `title`.
 - **Size budget** (a unit test over `assets/`, raw bytes, because Electron ships files uncompressed):
   - **Corner Café's assets: at most 8 MB.** The rough estimate is 1–2 MB of props plus 2–4 MB of characters, to be measured in phase 1.
@@ -471,7 +549,10 @@ From the Snapshot: `sessions`, `asks`, `machines`, and `settings.home.sortOrder`
 - `talkingTo`: the session whose dialogue is open, or null.
 - `home.visit`: this visit's receipts, which `answer` and `handle` already fill.
 - `shown`: the view is on screen and `document.visibilityState === 'visible'`.
-- The player's cell. It's at `myTable.player` at the start of each visit, and is never stored (Q12).
+- **The player's place,** remembered between visits (Q12, answered).
+  - It's kept in `localStorage['cafe.player.<themeId>']` as `{ cell, face }`, written when a walk ends, never per step.
+  - On entering, a remembered cell that's no longer free or reachable (a theme change, a moved prop) is replaced by `myTable.player`. So is a cell with no entry.
+- `dependencies`: who is really waiting on whom, as a map from session id to session id (5.14). It's always empty today, because Switchboard has no such data yet.
 
 ### 5.2 One state per session, first match wins
 
@@ -481,7 +562,8 @@ From the Snapshot: `sessions`, `asks`, `machines`, and `settings.home.sortOrder`
 | 2 | `s` has an open ask (from `openNeeds`), and its first ask (5.3) is `seated` | `atTable` | `myTable.guest`, `sit`, facing me; dialogue open; `!` |
 | 3 | `s` has an open ask | `queued` | `queue[i]`, i from 5.3, `idle` facing my table; `!` |
 | 4 | `s.status === 'ended'` | `gone` | walks out the door (and walks back in if it resumes) |
-| 5 | `s.archivedAt != null` | `outside` | an `outside` street cell, seen through the window; no mark |
+| 5 | `s.archivedAt != null`, and it's among the `beta.cafeArchivedShown` most recently archived (by `archivedAt`), capped by the theme's `outside` cells | `outside` | an `outside` street cell, seen through the window; no mark |
+| 5b | `s.archivedAt != null`, beyond that count (or the setting is 0) | `away` | no character; listed under "Outside" in the "+N more" chip's list |
 | 6 | `s.status === 'busy'` | `working` | a `table` seat, `work` (sitting, laptop in front); `…` |
 | 7 | `s.status === 'idle'` | `resting` | a `couch` or `counter` seat, `sit`; `z` |
 
@@ -492,6 +574,7 @@ From the Snapshot: `sessions`, `asks`, `machines`, and `settings.home.sortOrder`
 | `!online(s)` (its machine isn't connected) | `rig.faded(true)` where it was. Its name tag and accessible name say "devbox offline". In line, it keeps its `!`, and the dialogue's choices are disabled exactly as the card's are, with `cantReply(s)` as the reason. |
 | `pendingAsk(s)` (Ask for status sent, no reply yet) | A small thought bubble over its head instead of `…` or `z`. |
 | The ask is `blocked` | Its `!` is drawn bold with a burst outline, and "blocked on you" is in its accessible name, not only its colour. |
+| `dependencies.get(s.id)` names another session on screen (5.14) | It waits one cell behind that character, `idle` and facing it, instead of at its seat. A link mark over its head, and its name tag and accessible name, say "waiting on ‹name›". |
 | A queued character, on hover, focus, or when the player stands next to it | A small bubble with the first ask's `kindOf` icon and words ("Permission prompt"), plus "+1" when it has more. |
 
 Head marks, name tags and bubbles are DOM in the overlay (6.3), placed at `rig.head`. They're crisp at every size, cost the GPU nothing, and move only when their character moves.
@@ -502,6 +585,8 @@ Head marks, name tags and bubbles are DOM in the overlay (6.3), placed at `rig.h
 - **Ended agents with an open ask queue too,** for the same reason: Home still shows the ask.
 - **Machine asks** (`sessionId === null`, kind `machine`) have no character. They pin a note to the `noticeboard`, "devbox is signed out". Talking to the noticeboard (5.10) opens that ask's dialogue, so Sign in to AWS and I've signed in work as they do in Home. The quest log and the text equivalent list them.
 - **The table holds one guest.** `seated` names an ask, not a session, so a second ask from the same agent waits its turn.
+- **Calling someone new sends the guest back.** If someone else is called to the table (5.10) while a guest sits there, the guest walks back to its place in the line, its order unchanged, and the new one sits. `seated` names only the new ask.
+- **A guest stays until it's replaced or its ask closes.** Closing the dialogue (Bye or Escape) leaves it seated, so talking to it again from your seat reopens the dialogue.
 
 ### 5.3 The line's order follows Home's sort setting
 
@@ -525,7 +610,10 @@ Q1 is answered: the line uses Home's sort setting, not Focus's fixed order.
 
 - **The seed.** `seed = fnv1a32(session.id)`: FNV-1a over the id's UTF-16 code units, 32-bit unsigned, about 5 lines in `model.ts`.
 - **Regulars are claimed, and the claim is remembered.**
-  - `localStorage['cafe.cast.<themeId>']` maps session id → regular id, the same way the palette and the sidebar keep window-only state.
+  - `localStorage['cafe.cast.<themeId>']` maps session id → regular id.
+  - That follows the existing precedent for window-only state: the palette's recent commands (`views/palette.ts:81`, `switchboard.recentCommands`) and the sidebar's collapsed sections (`views/sidebar.ts:84`).
+  - Electron keeps the window's `localStorage` in the app's profile folder (`<userData>/Local Storage`), so **the map survives restarts and updates**. It's lost only if that folder is deleted, and then assignment starts again from the seeds.
+  - It isn't a setting: it's app state, like the sidebar's, and doesn't belong in settings.json.
   - A new session, with no entry yet, tries regular `seed % n`, then the next ones in order, and takes the first that no live session holds.
   - With all regulars held, it's a patron.
   - The entry is pruned when the session leaves the Snapshot.
@@ -539,8 +627,8 @@ Q1 is answered: the line uses Home's sort setting, not Focus's fixed order.
 - **The cap.** At most 25 agent characters are drawn, plus the player. The order is:
   1. `atTable`;
   2. `queued`, in line order, up to the line's capacity;
-  3. `working`, then `resting`, then `outside`, each by `lastActivity`, newest first, until 25 or until the spots run out.
-- **The chip.** The rest go to one chip, `copy.moreInside` (e.g. "+6 more inside"), on the noticeboard. It opens a list of buttons: agent name, state word, machine chip. Each one opens that agent's thread.
+  3. `working`, then `resting`, each by `lastActivity`, newest first, then `outside`, by `archivedAt`, newest first. This runs until 25, or until the spots run out.
+- **The chip.** The rest go to one chip, `copy.moreInside` (e.g. "+6 more inside"), on the noticeboard. It opens a list of buttons: agent name, state word, machine chip. Each one opens that agent's thread. `away` agents (5b) are listed there too, under "Outside", and aren't counted in the chip's number.
 - **Joining and leaving the 25.** A character that moves into or out of the 25 fades in or out where it stands. It doesn't walk, so a busy morning isn't a parade.
 
 ### 5.6 Seats
@@ -558,7 +646,10 @@ Q1 is answered: the line uses Home's sort setting, not Focus's fixed order.
 | (none) → any | `enter`: appear at `door.outside`, walk in through `door.inside` to its spot. Only if every *walk-in condition* below holds; otherwise `place`. |
 | `working` ↔ `resting`, or a seat change | `walk` |
 | any → `queued`; the line moving up; the line reordering after a sort change (5.3) | `walk` to its queue cell |
-| `queued` → `atTable` | `walk` (on acknowledge, 5.10) |
+| `queued` → `atTable` | `walk` (when called to the table, 5.10) |
+| `atTable` → `queued`, because someone new was called | `walk` back to its queue cell, at the same time as the new guest walks in |
+| `outside` → `away`, or `away` → `outside` (a newer archive pushes it past `beta.cafeArchivedShown`, or the setting changes) | `fade` where it stands |
+| a `dependencies` entry appears or goes (5.14) | `walk` to the cell behind the blocker, or back to its seat |
 | `queued` or `atTable` → `working`, `resting` or `outside`, because its ask closed (answered, handled or answered in the terminal) | `thank`, then `walk` to its seat |
 | any → `outside` | `walk` to `door.inside`, out to `door.outside`, then along the street to its `outside` cell |
 | `outside` → anything | `walk` back along the street to `door.outside`, then `enter` |
@@ -612,16 +703,26 @@ Q1 is answered: the line uses Home's sort setting, not Focus's fixed order.
 
 - **Breadth-first search on the 4-connected nav grid** (`path.ts`, about 25 lines). Every step costs the same, so BFS finds a shortest path, and a 24 × 16 grid is 384 cells: well under a millisecond.
 - **The rig smooths the turns,** so walks don't look like a grid.
-- **Blocked cells** come from `nav.ts` (4.3). Characters don't block paths (Q13): depth sorting in 3D lets one pass another. A destination already taken (a seat, a queue cell) is decided by the model, not the path-finder.
+- **Blocked cells** come from `nav.ts` (4.3). Characters don't block each other's paths (Q13, answered): depth sorting in 3D lets one pass another. A destination already taken (a seat, a queue cell) is decided by the model, not the path-finder.
+- **The one exception is a real dependency** (5.14). An agent that is truly waiting on another stands behind it. That's a place the model chooses, not a collision the path-finder knows about.
 - **No path.** An unreachable target, which 4.2's checks rule out for spots, gives the nearest reachable cell by Manhattan distance, ties broken by row then column, so the result is stable.
 
 ### 5.10 Talking, and the dialogue box
 
 **Starting a talk:**
 
-- **From my table, Space or Enter on the first in line** is the acknowledge. `seated` is set to its ask. The character walks to `myTable.guest` and sits, and the dialogue opens.
-- **Talking to anyone else** opens the dialogue where they stand: by walking up to them, clicking them, choosing them in the quest log, or Enter on their overlay button. A queued agent talked to away from the table stays in line (Q2).
-- **The noticeboard** opens a machine ask's dialogue, or the "+N more inside" list.
+- **From your seat, Space or Enter on the first in line calls it to your table.** `seated` is set to its ask. The character walks to `myTable.guest` and sits, and the dialogue opens.
+  - If a guest is already sitting there, it walks back to its place in the line, and the new one takes the seat (5.2).
+  - Space or Enter facing the guest reopens its dialogue.
+- **Talking to anyone else, you walk to them; they don't come to you** (Q2, answered). You start the talk by:
+  - clicking them;
+  - choosing them in the quest log;
+  - Enter on their overlay button;
+  - walking up with the keys and pressing Space or Enter.
+  
+  In each case the player walks to the nearest free cell next to them, faces them, and the dialogue opens where they stand. A queued agent stays in line; the table's guest stays seated.
+- **When a talk away from the table ends** (Bye, Escape, or its ask closing), the player walks back to `myTable.player` and sits. Under reduced motion, it jumps there. A walk you start yourself during the talk's closing beat cancels the walk back.
+- **The noticeboard** works the same way: you walk to it, and it opens a machine ask's dialogue or the "+N more inside" list.
 
 **The box.** The dialogue is real DOM (`<section class="cafe-dlg" role="region">`, labelled "Talking with ‹agent name›"), docked at the bottom of the game, over the scene:
 
@@ -656,7 +757,7 @@ Q1 is answered: the line uses Home's sort setting, not Focus's fixed order.
 **Keys in the box:**
 
 - ↑ and ↓ move between choices (a roving `tabindex`), and Enter or Space picks.
-- Escape closes the box and returns focus to `.cafe-map`. If the agent was seated, it goes back to its place in line.
+- Escape closes the box and returns focus to `.cafe-map`. A seated guest stays seated (5.2). Away from the table, you walk back to your seat.
 - Focus goes to the first choice when the box opens.
 
 **When the ask closes anywhere** (here, Home, a panel or the terminal):
@@ -664,7 +765,8 @@ Q1 is answered: the line uses Home's sort setting, not Focus's fixed order.
 - the character plays `thank`;
 - the box closes;
 - focus returns to `.cafe-map`;
-- if the player is at the table, the next in line steps up. It isn't seated until you talk to it.
+- a seated guest walks to its seat, and the next in line steps up. It isn't seated until you call it;
+- away from the table, you walk back to your seat.
 
 **Drafts.** The game's DOM is built once per visit and updated in place, so it can't use `paint()`, which rewrites the whole root. The box's subtree is written with the same draft-keeping logic: factor `paint`'s body into `paintInto(el, html)` (`views/home.ts:23`), used by both, so a reply draft survives a Snapshot.
 
@@ -682,7 +784,7 @@ A voice mode adds input and output, not a new way to answer.
 - **Its order is the line's, and Home's.** It's `needsOrder(openNeeds(asks, sessions), homePrefs(settings).sortOrder)`, the same list and order as Home's "Needs you", minus this visit's answers (5.3).
 - **The toggle.** The panel's header carries Home's own by Oldest / by Newest toggle, `sortToggle()` (`cards.ts:120`). Its `data-h="sort"` button already works inside `.hpane` (`cards.ts:336`). Flipping it reorders the log in place and the line by walking (5.3).
 - **Each quest** is a button: the `kindOf` icon and words, the agent's name and character, the question's first line, and its waiting clock (`clock(a.since)`). A blocked quest says "Blocked".
-- **Choosing a quest** closes the log, walks the player to that agent (or the noticeboard), and opens its dialogue on arrival. Under reduced motion, the player jumps there. An agent past the 25 has no character, so its quest opens its thread instead.
+- **Choosing a quest** closes the log, walks the player to that agent (or the noticeboard), and opens its dialogue on arrival. When the talk ends, you walk back to your seat (5.10). Under reduced motion, the player jumps there and back. An agent past the 25 has no character, so its quest opens its thread instead.
 - **It's also the screen reader's list** of everything waiting, in the same words Home uses.
 
 ### 5.12 The rendering loop: on demand
@@ -696,14 +798,48 @@ A voice mode adds input and output, not a new way to answer.
   - Each frame calls `update(dt)` on the awake rigs and the walking player only. Asleep rigs' mixers aren't touched, so their bones stay as they were. Then it renders once, and updates the overlay positions of rigs that moved.
   - When no rig is awake and nothing else asked, no next frame is requested. **A still scene renders nothing and runs nothing.**
   - Other causes of a single render: a Snapshot whose moves change anything, a resize, a mode change, a portrait render, and a fade's last step.
-- **Ambient (working characters' loop).** While at least one working character is on screen, the window is focused and visible, and reduced motion is off, the working rigs stay awake at a **capped 10 frames a second**. A `setTimeout` chain asks for frames, and between ticks nothing runs. Everyone else is still. If P2 can't be met on the development Mac, ambient is off: working characters hold their sitting pose with the laptop, and the `…` mark says they're working (Q11).
+- **Working agents don't animate** (Q11, answered). A busy agent sits still with its laptop, and the `…` over its head is the whole signal. There's no ambient loop and no timer for it, so a café full of working agents costs the same as an empty one (P2).
+- **An ambient loop is documented as off and not built.** If it's ever wanted, it would be a setting, off by default. It would keep working rigs awake at a capped 10 frames a second, only while the window is focused and visible and motion is allowed, with P2's old budget (renderer ≤ 2 points and GPU ≤ 3 points above Home). Nothing in v1 depends on it.
 - **Paused when hidden.**
-  - On `visibilitychange` to hidden, the scene cancels the pending frame and the ambient timer, finishes the typing text, and drops held keys.
-  - On `blur`, ambient stops, but walks finish.
+  - On `visibilitychange` to hidden, the scene cancels the pending frame, finishes the typing text, stops any sound, and drops held keys.
+  - On `blur`, walks finish.
   - On becoming visible, every rig is placed at its target, with no catch-up, and one frame is rendered.
 - **Leaving the view** disposes everything: every rig, the asset cache's geometries, materials and textures, and `renderer.dispose()`. The canvas is removed. The next visit loads the assets again, from disk, which is fast (6.2).
 - **Context loss** (`webglcontextlost`): the scene stops, shows "The café is taking a break…" over the canvas, and rebuilds on `webglcontextrestored`. After 2 s without one, it shows the 4.4 notice. The overlay, the quest log and the dialogue keep working throughout.
 - **A test hook** that costs nothing per frame: the canvas element carries plain JS properties, `cafeFrames` (frames rendered) and `cafeInfo` (the last `renderer.info.render` calls and triangles), read with `page.evaluate`. They never write to the DOM.
+
+### 5.13 Sounds
+
+Sounds are on (Q6, answered), with a mute button in the Café's own controls.
+
+- **Which sounds,** from the theme's `sounds`, all short CC0 clips (4.7):
+  - `door`: someone comes in or goes out;
+  - `bell`: someone joins the line;
+  - `thanks`: the thank-you beat;
+  - `blip`: the dialogue's text starting to type, once per message, not per letter.
+- **When they play.** Only while `beta.cafeSounds` is on and the Café is shown, focused and visible. At most one sound every 2 s; one that comes sooner is dropped, not queued. Never for a `place` move, so a visit's first draw, a reconnect or a return from hidden makes no noise.
+- **The mute button** sits in the Café's header, next to Quests: a `<button aria-pressed>` with a speaker icon, labelled "Sounds" and titled "Sounds on (click to mute)" or "Sounds off". It writes `beta.cafeSounds` with `updateSettings`, the same setting as Settings → Beta's Sounds switch (3.2), so both always agree.
+- **How they play.** Each file is decoded once per visit into an `AudioBuffer` and played through one `AudioContext` at a modest gain. The context is created on the first sound after a user gesture in the Café, and closed when the view is left. The files are same-origin, so the CSP's `default-src 'self'` covers them.
+- **Reduced motion doesn't mute sounds**; `beta.cafeSounds` does. Sounds never carry information on their own: everything they mark is also on screen and in the text equivalent.
+
+### 5.14 Real dependencies between agents
+
+Characters pass each other freely (5.9), unless one agent really is blocking another (Q13, answered). Switchboard has no such data today, so this is designed as **shown only when a real dependency is known**: `dependencies(snap)` returns an empty map until a source exists.
+
+- **What could supply it later** (Q16):
+  - **(a) Parent and subagent sessions.** A session started by another (an orchestrator, a team lead, the Task tool running a separate session) would be recorded on `Session` as a parent id, from the hook or the transcript. The parent waits on its open children only while it's idle with no open ask of its own.
+  - **(b) An ask that names another session.** An ask whose text names another live session as the thing it waits on ("waiting for ingest-4c to finish") would be recorded as a fact on the `Ask`. That needs an exact session-name match, and a classifier `waitsOn` field that's off by default. A loose mention ("like docs-91 did") never counts.
+  - **(c) Your own link.** You mark "A waits on B" from an agent's menu. That's the most reliable, and the most work for you.
+  
+  Whatever the source, it becomes `Snapshot` facts. The Café only reads them, never guesses.
+- **How it looks:**
+  - the waiting character stands one cell behind the blocker (the free cell nearest the blocker's back), `idle` and facing it, instead of at its seat;
+  - a small chain-link mark over its head, and a thin dashed line on the floor between the two;
+  - its name tag and accessible name say "waiting on ‹blocker's name›".
+  
+  When the dependency ends, it walks back to its seat. If the blocker isn't on screen (gone, `away`, past the 25), the waiter stays at its seat, and its name says "waiting on ‹name› (not in the café)".
+- **Precedence.** An open ask beats a dependency: an agent waiting on you is in the line, not behind someone. It also doesn't apply to `outside`, `gone` or `atTable`.
+- **Cycles** (A waits on B, B waits on A) are shown at their seats, with both names saying "waiting on each other". Nobody walks.
 
 ## 6. Requirements (each one testable)
 
@@ -711,15 +847,11 @@ A voice mode adds input and output, not a new way to answer.
 
 Every CPU figure is measured against Home on the same fixture, in the same run, with `app.getAppMetrics()`, for both the renderer process and the GPU process. A relative measure survives a loaded Mac.
 
-- **P1. A still scene costs nothing.** With the Café shown, nobody walking, ambient off or no working characters, no typing text, and no Snapshot changes:
+- **P1. A still scene costs nothing.** With the Café shown, nobody walking, no typing text, and no Snapshot changes:
   - 0 frames are rendered over 5 s, including across a 30 s clock redraw;
   - no Café timer is pending;
   - the renderer's average `percentCPUUsage` is within **0.5 points of Home's**, and the GPU process's within **0.5 points**.
-- **P2. The ambient limit.** With 25 characters, 12 of them working, and ambient on:
-  - at most 101 frames are rendered over 10 s (10 frames a second);
-  - the renderer's average CPU is at most **2 points above Home's**, and the GPU process's at most **3 points above**.
-  
-  If this fails, ambient is off by default (5.12). If P3 or M1 fails too, the sprite rig takes over (4.4).
+- **P2. Working agents are free.** With 25 characters, 12 of them working, and no Snapshot changes, P1 holds exactly: 0 frames over 5 s, and within 0.5 points of Home for both processes. Busy agents don't animate (5.12). The documented-but-off ambient loop would have its own budget, if it's ever built.
 - **P3. Moving is bounded.** With 25 characters walking at once:
   - the 95th percentile of a frame's CPU time (rig updates, overlay, and render submission, `performance.measure`) is at most **6 ms** on the development Mac;
   - a frame is at most **150 draw calls** and **250,000 triangles** (`renderer.info`);
@@ -733,12 +865,12 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
 ### 6.2 Memory and size
 
 - **M1. While shown,** with 25 characters, the Café adds at most **150 MB** to the renderer's working set and at most **200 MB** to the GPU process's (`app.getAppMetrics()` memory), compared with Home before entering.
-  - Characters share geometry and textures through the asset cache. Only materials (for variants and fading) and skeletons are per character.
+  - Characters share geometry through the asset cache. Only materials, skeletons and recoloured palette textures (one per distinct swap set, 512 × 512) are per character. Patrons draw from a small swatch pool, so 25 characters stay under 25 textures.
   - Textures are at most 1024 px a side.
 - **M2. After leaving,** within 30 s, both processes are back within **30 MB** of their working set before entering. That's checked after three enter-and-leave cycles, so a leak shows as growth.
 - **M3. Size.**
   - The three.js chunk is at most **800 KB** raw, and it's not in the entry chunk.
-  - Corner Café's `assets/` is at most **8 MB** raw.
+  - Corner Café's `assets/`, sounds included, is at most **8 MB** raw.
   - The repo holds no source art files.
 
 ### 6.3 Accessibility and keyboard
@@ -751,7 +883,7 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
 - **A2. Tab order:** `.cafe-map`, the Quests button, then the groups: the line, the table, the room, outside, and the noticeboard. The arrow keys move within a group (a roving `tabindex`), so 25 characters are at most 7 Tab stops.
 - **A3. Accessible names.**
   - Each character's button is named "‹agent name›, ‹state words›, on ‹machine label›. ‹character name›".
-  - The state words are: "first in line, blocked on you, permission prompt"; "at your table"; "working"; "relaxing"; "outside (archived)"; "offline".
+  - The state words are: "first in line, blocked on you, permission prompt"; "at your table"; "working"; "relaxing"; "outside (archived)"; "offline"; "waiting on docs-91" (5.14).
   - The name tag (agent name and machine chip) shows on hover and focus.
 - **A4. Every action without walking.**
   - Enter or Space on a character's button does what walking up and talking does: the player walks there (or jumps there under reduced motion), and the dialogue opens.
@@ -768,7 +900,6 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
 - **A7. Reduced motion.** Under `prefers-reduced-motion: reduce`:
   - every `walk` (agents' and the player's), including the line reordering, is a 150 ms fade at the destination;
   - clips snap rather than cross-fade;
-  - ambient is off;
   - `reducedMotion.still` props hold still;
   - the dialogue's text shows whole;
   - `thank` is a held wave pose with its line.
@@ -793,7 +924,9 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
     - trashed with an open ask → `gone`;
     - archived with an open ask → `queued`;
     - ended with an open ask → `queued`;
-    - a machine ask makes no character but a noticeboard note.
+    - a machine ask makes no character but a noticeboard note;
+    - only the `beta.cafeArchivedShown` most recent archives are `outside`, the rest `away`, and 0 makes them all `away`;
+    - a `dependencies` entry places the waiter behind its blocker, loses to an open ask, and is ignored for a blocker not on screen. A cycle stays at its seats.
   - The line's order equals `needsOrder` with `'oldest'` and with `'newest'`, with one entry per session, blocked first in both. The quest log's order is the same, on the home e2e fixture's asks.
   - The 25 cap and the chip's list, and the line's overflow.
   - Seat choice is stable when other characters come and go.
@@ -802,6 +935,8 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
   - Each walk-in condition alone turns `enter` into `place`: the first output, hidden, reconnect, importing, more than 5.
   - Gone and closed in one diff → `exit`, with no `thank`.
   - Flipping `sortOrder` gives only `walk`s within the line, none for the seated guest, and none counted by the burst guard.
+  - Calling a new guest walks the old one back to its unchanged place in line.
+  - A talk away from the table ends with the player's walk back to `myTable.player`.
 - **`tests/unit/renderer/cafe-path.test.ts`** (also covers `nav.ts`)
   - Footprints are rotated and offset correctly.
   - A shortest path around furniture.
@@ -821,8 +956,9 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
   - Probing on a collision.
   - Release on trash, on leaving the Snapshot, and on being ended and stale for over a day.
   - Reclaiming the remembered regular.
-  - The `localStorage` round trip.
-  - `patronOf` is deterministic for 1000 seeds, and its picks are spread across the pool.
+  - The `localStorage` round trip for the character map and for the player's place, including a remembered cell that's no longer free.
+  - `patronOf` is deterministic for 1000 seeds, and its picks are spread across the pool. No two patrons on screen share a name.
+  - `beta.cafePlayer`: an unknown model or slot falls back, and a look equal to a regular's is refused.
 - **`tests/unit/renderer/cafe-rig.test.ts`.** `threeRig`'s logic in Node: three's `Object3D`, `AnimationClip` and `AnimationMixer` need no WebGL, so it uses a tiny skinned model built in the test.
   - `walk` follows the path and resolves.
   - `awake()` is false once a cross-fade settles.
@@ -844,7 +980,7 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
   - The theme's assets are emitted.
   - `resources/THIRD-PARTY-NOTICES.md` names three.js and Monaco.
 - **Config**
-  - `settings-complete.test.ts` and `json-schemas.test.ts` cover the two new settings once the schema copies are regenerated.
+  - `settings-complete.test.ts` and `json-schemas.test.ts` cover the six new settings once the schema copies are regenerated.
   - `keybindings.test.ts` checks that `cmd+4 → view.cafe` has `when: 'betaCafe'`.
 
 ### 7.2 End to end (Playwright on FakeCore)
@@ -864,10 +1000,15 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
   - Picking option 1 makes FakeCore record `asks.answerOption`.
   - Patching the ask closed plays `thank`, closes the box, and returns focus to the map.
   - Reply…, typing (including arrows and WASD, which don't move the player), Enter-to-send, Mark handled and Escape all work.
-- **The quest log:** Q opens it in Home's order. Choosing a quest walks to that agent and opens its dialogue.
+- **The quest log:** Q opens it in Home's order. Choosing a quest walks to that agent and opens its dialogue, and Bye walks the player back to its seat.
+- **The guest swap:** with a guest seated, Space on the new first in line sends the guest back to its place in line and seats the new one.
+- **Remembered:** after walking somewhere, leaving the Café and relaunching the app, the player is in the same cell, and every agent has the same character.
+- **Archived:** with 7 archived agents and the default setting, 5 stand outside. Setting `beta.cafeArchivedShown` to 0 empties the street, and the chip lists all 7 under Outside.
+- **Sounds:** the mute button flips `beta.cafeSounds` and Settings → Beta's switch follows. With sounds on, a stubbed `AudioContext` records `door` on an `enter` and nothing on a `place`.
+- **Your character:** picking a model and a hair swatch in Settings → Beta writes `beta.cafePlayer`, and the open Café's player changes in place.
 - **A draft survives a Snapshot** while the box is open.
 - **The text equivalent's** sentence is right, and the game's root is `aria-live="off"`.
-- **Reduced motion:** `page.emulateMedia({ reducedMotion: 'reduce' })` gives fades, no ambient frames and whole text.
+- **Reduced motion:** `page.emulateMedia({ reducedMotion: 'reduce' })` gives fades and whole text, and the walk to a far agent and back are jumps.
 - **Pause:** `BrowserWindow.hide()` through `app.evaluate` stops `cafeFrames`. Showing the window again adds exactly one frame and plays no move.
 - **No parade:** reloading the window, and patching a machine from unreachable to connected, both log no `enter`.
 - **No WebGL:** launching with `--disable-gpu --disable-software-rasterizer`, or a forced context loss, shows the notice, and the quest log still answers an ask.
@@ -886,45 +1027,64 @@ Each phase merges on its own behind the flag.
 
 0. **Approval.** The first user approves `three` (and `@types/three` if needed) as devDependencies (4.6), and the asset packs (4.7). Nothing is installed before that.
 1. **Flag, shell and spike.**
-   - The two settings, Settings → Beta (with About the art), the 4th button, `view.cafe`, ⌘4 and `betaCafe`.
+   - The six settings, Settings → Beta (with The Café group and About the art), the 4th button, `view.cafe`, ⌘4 and `betaCafe`.
    - The lazy chunk, with the Corner Café room rendered once (props, lighting, the camera) and no characters.
    - The text equivalent, and the chip listing every agent.
-   - The spike settles three things: the GLB texture path under the CSP (4.6 a/b/c), the character family's clips (Q14), and first P1, P6 and M1 numbers.
+   - The spike settles three things: the GLB texture path under the CSP (4.6 a/b/c), the Mini Characters' clips in the files (4.7), and first P1, P6 and M1 numbers.
    
    Done when the e2e flag-off and flag-on cases pass, and the spike's results are written into this spec.
 2. **Model and still game.**
    - `model.ts` with 5.1–5.6, the line in Home's order, the cast and seats, and `patronOf`.
    - `threeRig` placing characters with `pose` only, and the asset cache and disposal.
-   - The DOM overlay and its names (A1–A3, A6, A8–A10).
+   - The DOM overlay and its names (A1–A3, A6, A8–A10), the archived count (5.2), and `dependencies` wired to an empty source (5.14).
+   - The character map and the player's place in `localStorage`, and Your character (3.4).
    - The dialogue box with `needCard`, `paintInto` and portraits, and the quest log with the sort toggle.
    - Talking only through the overlay buttons and the quest log, with the player fixed at the table.
    
    This is the reduced-motion experience, and it's fully usable. Done with 7.1 (but the moves and the path-finder) and the e2e state, sort, talking, quest, draft, text and no-WebGL cases.
-3. **The player and motion.** `path.ts` and `nav.ts`, keys and click-to-walk (5.8–5.9), walking, `moves()` and 5.7 (including the line reordering on a sort change), the thank-you beat, the typing text, the on-demand loop with ambient, pausing and context loss (5.12), and the no-parade rules (P1–P5, M1–M2, A4, A5, A7). Done with the path, keys, moves and rig unit tests, and the e2e walking, reduced-motion, pause, no-parade and perf cases. If P2 fails, ambient ships off. If P3 or M1 fails, phase 3b builds the sprite rig and its bake script (4.4) before phase 4.
-4. **Polish.** The final cast (the 8 regulars' models, variants, names and voices; the patron pool), the dark-mode lighting, the optional sounds (played only with `notify.soundsOn`, while shown and focused, at most one every 2 s), `/demo/patch`, and a recorded demo.
+3. **The player and motion.** `path.ts` and `nav.ts`, keys and click-to-walk (5.8–5.9), walking, `moves()` and 5.7 (including the line reordering on a sort change), the thank-you beat, the typing text, the on-demand loop, pausing and context loss (5.12), the walk to an agent and back (5.10), and the guest swap (5.2), and the no-parade rules (P1–P5, M1–M2, A4, A5, A7). Done with the path, keys, moves and rig unit tests, and the e2e walking, reduced-motion, pause, no-parade and perf cases. If P3 or M1 fails, phase 3b builds the sprite rig and its bake script (4.4) before phase 4.
+4. **Polish.** The cast as in the characters deliverable (the 8 regulars unchanged; the patron pool and swatches), the dark-mode lighting, sounds and the mute button (5.13), `/demo/patch`, and a recorded demo.
 5. **Later, not planned:**
    - external themes loaded from `~/.switchboard/themes` (4.1), and `contributes.cafeThemes` once plugins exist;
    - voice mode, through the hook in 5.10;
    - a second built-in theme (the bar), as the proof that a theme is just a folder;
-   - points and levels, if Q10 says yes.
+   - points and levels, if Q10 says yes;
+   - a source for real dependencies (5.14, Q16);
+   - `cafe` in `view.default`, when the Café leaves beta (3.3).
 
 ## 9. Open questions for the first user
 
+### Answered
+
 1. ~~**Which order should the line use?**~~ **Answered:** Home's sort setting (`home.sortOrder`, by Oldest / by Newest), with blocked asks first, as on Home. The quest log uses the same order. When the setting changes, people swap places by walking, or by a fade under reduced motion (5.3).
-2. **Should talking to someone in line away from the table pull them to your table?** This spec seats an agent only when you're at your table and talk to the first in line. Anyone else is talked to where they stand and stays in line.
-3. **Should `view.default` offer The Café** as the view the app opens on, once it leaves beta? Not while it's beta.
+2. ~~**Should talking to someone away from the table pull them to your table?**~~ **Answered:** no. You walk to them, and when the talk ends you walk back to your table. Calling someone new to your table sends the current guest back in line (5.2, 5.10).
+3. ~~**Should `view.default` offer The Café?**~~ **Answered:** yes, once it's out of beta (3.3).
+6. ~~**Sounds?**~~ **Answered:** yes, with a mute button in the Café's own controls, kept in `beta.cafeSounds` (3.1, 5.13).
+7. ~~**Archived agents outside?**~~ **Answered:** only the 5 most recently archived, set by `beta.cafeArchivedShown` (default 5, 0 hides them) (3.1, 5.2).
+8. ~~**Signed-out machines?**~~ **Answered:** a note by the door, on the noticeboard (5.2).
+11. ~~**Ambient?**~~ **Answered:** no ambient loop. The `…` marker is enough, and working characters don't animate. The loop stays documented as off (5.12, P2). The sprite-fallback half of this question is now Q17.
+12. ~~**Should your position persist?**~~ **Answered:** yes, it's remembered between visits (5.1). The camera half of this question stays open, as Q12 below.
+13. ~~**Should characters block each other's paths?**~~ **Answered:** no, unless one agent really is blocking another. That's shown only when a real dependency is known (5.14). Its data source is Q16.
+14. ~~**Which CC0 character family?**~~ **Answered** by the lineup the first user kept: Kenney Mini Characters 2.0, as in the characters deliverable (4.7).
+- ~~**Is the session-to-character map kept?**~~ **Answered:** saved, so it survives restarts, in the window's `localStorage`, the precedent the palette and the sidebar set (5.4).
+- ~~**Can you choose your own character?**~~ **Answered:** yes. Settings → Beta → The Café → Your character picks a model and colours from the cast pack, saved in `beta.cafePlayer` (3.4). The regulars' lineup stays as it is, and Noor stays without a hijab.
+
+### Still open
+
 4. **When does an ended session give up its regular?** This spec says after 24 h idle. A week? Never, so a regular is only ever freed by removal?
 5. **May the plugin spec's "Themes as plugins" non-goal be lifted later,** for data-only themes (4.1)? Or should external themes stay out entirely?
-6. **Sounds:** wanted at all, such as a door bell or a dialogue blip? If so, do they need their own setting, or is `notify.soundsOn` enough?
-7. **Should archived agents show outside on the street at all?** The sidebar can hold many of them. If they show, are a few street cells plus the "+N more" chip enough?
-8. **Signed-out machines on the noticeboard by the door** (5.2): right, or should they stay out of the Café entirely?
 9. **Would you ever allow WebAssembly in the window?** It would allow Draco-compressed models, or a Rive or dotLottie rig. It needs `'wasm-unsafe-eval'` in the window's CSP, which applies to the whole window, plus an approved runtime dependency (4.4–4.5). This spec assumes never.
-10. **Points and levels** (off by default): should answering asks earn anything?
-    - If yes, the cheapest honest version derives everything from asks closed today (`closedAt`) and stores nothing. For example, a "regular's favourite" badge for the fastest answers. It would sit behind a `beta.cafePoints` setting, off by default.
-    - The risk is rewarding speed over care, or making Mark handled feel like cheating.
-    - This spec builds none of it until you say.
-11. **Ambient:** keep the working characters' 10 frames-a-second loop, if it fits P2's budget? Or keep the scene fully still unless someone walks (P1's budget all the time)? If live 3D misses P3 or M1, is the baked sprite fallback acceptable, given its larger download?
-12. **Should the camera stay fixed** with the whole café in view (proposed), or follow the player in a bigger café? And should the player's position persist across visits (proposed: no, you start at your table)?
-13. **Should characters block each other's paths?** Proposed: no. They pass each other, which avoids jams in a crowded café and lets the line reorder freely.
-14. **Which CC0 character family?** Proposed: Kenney's animated Mini Characters, to match the Furniture Kit, if the spike finds idle, walk, sit and wave clips in them. The alternative is Quaternius's base characters, but they're heavier, only partly free, and in a different style.
+10. **Points and levels** (off by default). The first user asked what this means, and the lead is explaining. The idea is that answering asks could earn something game-like: points, a level, a badge. If wanted:
+    - the cheapest honest version derives everything from asks closed today (`closedAt`) and stores nothing, for example a "regular's favourite" badge for quick answers;
+    - it would sit behind a `beta.cafePoints` setting, off by default;
+    - the risk is rewarding speed over care, or making Mark handled feel like cheating.
+    
+    Nothing is built until the first user decides.
+12. **Should the camera stay fixed** with the whole café in view (proposed), or follow the player in a bigger café?
 15. **Do you approve `three` (pinned, MIT, about 748 KB in the app, lazy-loaded) as a devDependency bundled like Monaco, and the Kenney packs (CC0) in the repo?** (8, phase 0.)
+16. **Where should real dependencies between agents come from** (5.14)?
+    - (a) Parent and subagent sessions, recorded on `Session`.
+    - (b) An ask that names another live session as what it waits on, with an exact name match.
+    - (c) A link you set yourself from an agent's menu.
+    - Or none for now, so nobody ever waits behind anyone.
+17. **If live 3D misses its frame-time or memory limits (P3 or M1),** is the baked sprite fallback acceptable, given its larger download (4–12 MB of sheets) and fixed set of patron looks?
