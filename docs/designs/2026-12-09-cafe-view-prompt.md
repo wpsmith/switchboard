@@ -22,9 +22,11 @@ a playful, top-down RPG-style game where my agents are personified as characters
 
 ## It plays like an RPG
 
-- **Look:** an original top-down 2D pixel-art scene in the classic RPG style: a tile map
-  (32 px tiles), characters as small pixel sprites (32x48) with 4-direction walk cycles, and
-  dialogue portraits. Don't copy any existing game's sprites, tiles, UI, characters or music.
+- **Look:** 3D, built from open-source CC0 assets (Kenney's Furniture Kit and character packs,
+  or matching CC0 sets such as Quaternius or KayKit): a low-poly café seen from an angled
+  three-quarter (isometric-style) camera, rendered live with three.js. The models are original
+  CC0 assets; don't copy any existing game's look, characters, UI or music. Record each asset's
+  source and licence in a credits file.
 - **Me:** I'm a character too. I move with the arrow keys or WASD, or click a tile to walk
   there (path-finding around furniture). I can also just stay at my table.
 - **Over each agent's head:** `!` means it needs me (an open ask), `…` means it's working, `z`
@@ -39,7 +41,7 @@ a playful, top-down RPG-style game where my agents are personified as characters
   walks me to that agent.
 - **Points and levels:** off by default. It's an open question whether answering asks should earn
   anything.
-- **Running cost:** the canvas only redraws while something moves. When everything is still,
+- **Running cost:** the 3D canvas renders on demand, only while something moves. When everything is still,
   nothing runs; it pauses when the window is hidden or the view isn't shown.
 - **Accessibility:** a DOM overlay keeps every character focusable and named, and the dialogue box
   is real DOM (not canvas text), so screen readers and the keyboard work.
@@ -98,8 +100,8 @@ a playful, top-down RPG-style game where my agents are personified as characters
 2. A character sheet for the 8 regulars, plus examples of generated patrons.
 3. The café layout, with its named spots.
 4. The theme plugin interface (what a theme provides), as a short spec section.
-5. A one-page comparison of art approaches for the final pixel art: agent-drawn procedural pixel
-   sprites, free (CC0) RPG tile and character packs, or a human pixel artist. Cover the look, the effort, who has to author
+5. A one-page comparison of art approaches: CC0 3D packs rendered live with three.js, the same
+   models pre-rendered to sprite sheets, and the alternatives (Rive, vector art, a human artist). Cover the look, the effort, who has to author
    the art, the CPU cost and the app dependency.
 6. Open questions for me, kept to a list at the end.
 
