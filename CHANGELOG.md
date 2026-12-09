@@ -2,6 +2,12 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.106.0] - 2026-12-09
+
+### Added
+
+- **demo:** The browser demo wears the Mac window: traffic lights where main puts them, rounded corners and a 1 px edge; ?chrome=none leaves it off
+
 ## [0.105.0] - 2026-12-09
 
 ### Added
