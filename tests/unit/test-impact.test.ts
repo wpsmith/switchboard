@@ -38,7 +38,8 @@ describe('map rules', () => {
     for (const f of ['src/renderer/home/cards.ts', 'src/renderer/views/home.ts']) {
       const p = run(f);
       const ask = f === 'src/renderer/home/cards.ts' ? ['ask-status-all.spec.ts', 'ask-status-home.spec.ts'] : []; // the feed's Ask for status, and Ask all running's running agents
-      expect(names(p.e2e)).toEqual([...ask, 'home-card-markdown.spec.ts', 'home-feed.spec.ts', 'home-focus.spec.ts', 'home-overview.spec.ts', 'home-parity.spec.ts', 'home-permission-outcome.spec.ts', 'home-shell.spec.ts', 'idle-redraw.spec.ts']); // the last: no redraw for the same Snapshot
+      const cafe = f === 'src/renderer/views/home.ts' ? ['cafe-flag.spec.ts'] : []; // the cafe button and guards (separate rule)
+      expect(names(p.e2e)).toEqual([...ask, ...cafe, 'home-card-markdown.spec.ts', 'home-feed.spec.ts', 'home-focus.spec.ts', 'home-overview.spec.ts', 'home-parity.spec.ts', 'home-permission-outcome.spec.ts', 'home-shell.spec.ts', 'idle-redraw.spec.ts']); // the last: no redraw for the same Snapshot
       expect(names(p.accept)).toEqual(['home-feed.accept.spec.ts']);
       expect(p.build).toBe(true);
     }

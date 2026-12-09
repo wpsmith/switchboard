@@ -2,7 +2,7 @@
 // The view is this pane's state, not a router kind, so the switcher, the title and ⌘1 to ⌘3 redraw in place.
 import type { Snapshot } from '../../shared/types';
 import { currentView, navigate, refresh, registerView, snapshot } from '../router';
-import { home, homePrefs, resetVisit, type Mode } from '../home/state';
+import { home, homePrefs, resetVisit, type Mode, cafeOn } from '../home/state';
 import { feedGroups, feedHtml, grow, homeHead, sortToggle } from '../home/cards';
 import { dayStarts } from '../home/order';
 import { renderOverview } from '../home/overview';
@@ -10,8 +10,8 @@ import { removed } from './trash';
 import { renderFocus } from '../home/focus';
 import { redraw } from '../home/tip';
 
-const NAME: Record<Mode, string> = { home: 'Home', overview: 'Overview', focus: 'Focus' };
-const COMMAND_MODE: Record<string, Mode> = { 'view.home': 'home', 'view.overview': 'overview', 'view.focus': 'focus' };
+const NAME: Record<Mode, string> = { home: 'Home', overview: 'Overview', focus: 'Focus', cafe: 'The Café' };
+const COMMAND_MODE: Record<string, Mode> = { 'view.home': 'home', 'view.overview': 'overview', 'view.focus': 'focus', 'view.cafe': 'cafe' };
 
 const head = (mode: Mode): string => `<div class="head hhead"><span class="name">${NAME[mode]}</span></div>`;
 
@@ -58,11 +58,40 @@ export function fetchFeed(): void {
 const feedView = (mode: Mode) => (root: HTMLElement): void =>
   paint(root, `<div class="hpane">${homeHead(NAME[mode], sortToggle())}<div class="feed">${feedHtml(feedGroups())}</div></div>`);
 
+let cafeToken = 0;
+let cafeModule: { mountCafe(root: HTMLElement): void; unmountCafe(): void } | null = null;
+let wasCafe = false;
+
+function renderCafe(root: HTMLElement): void {
+  const token = ++cafeToken;
+  wasCafe = true;
+  paint(root, '<div class="hpane cafe"><p class="cafe-wait">Opening the café…</p></div>');
+  import('../cafe/cafe').then((m) => {
+    if (token !== cafeToken) return; // different visit
+    if (currentView()?.kind !== 'home' || home.mode !== 'cafe') return; // no longer showing
+    cafeModule = m;
+    m.mountCafe(root);
+  }, console.error);
+}
+
+/** Leaves the Café: bumps the token, unmounts, and clears painted (R20). */
+function leaveCafe(): void {
+  if (!wasCafe) return; // never was in cafe, so nothing to clean up
+  wasCafe = false;
+  cafeToken++;
+  if (cafeModule) {
+    cafeModule.unmountCafe();
+    cafeModule = null;
+  }
+  painted = ''; // R20: repaint Home after the Café
+}
+
 /** Each view's renderer: Home is the feed, Overview adds the tiles, Focus shows one waiting item at a time. */
 export const renderers: Record<Mode, (root: HTMLElement) => void> = {
   home: feedView('home'),
   overview: renderOverview,
-  focus: renderFocus
+  focus: renderFocus,
+  cafe: renderCafe
 };
 
 // Launch opens view.default, or with 'last' the remembered view (spec 5.2); read once, from the first Snapshot.
@@ -77,12 +106,12 @@ function launch(): void {
   home.mode = d === 'last' ? remembered : d;
 }
 
-/** Shows the home pane in `mode`. Home and Overview are remembered; Focus isn't. */
+/** Shows the home pane in `mode`. Home and Overview are remembered; Focus and cafe aren't. */
 export function showHome(mode: Mode): void {
   launch();
   launched = true; // chosen before the first Snapshot: the choice beats the remembered view
   home.mode = mode;
-  if (mode !== 'focus') {
+  if (mode === 'home' || mode === 'overview') {
     home.lastFeedMode = mode;
     void window.inbox.updateSettings({ home: { view: mode } }).catch(console.error);
   }
@@ -93,14 +122,20 @@ export function showHome(mode: Mode): void {
 /** The pressed view, while the home pane shows; none while an agent (or anything else) is open. */
 export function paintSwitcher(): void {
   const on = currentView()?.kind === 'home';
-  for (const b of document.querySelectorAll<HTMLButtonElement>('.views [data-mode]')) b.setAttribute('aria-pressed', String(on && b.dataset.mode === home.mode));
+  const snap = snapshot();
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.views [data-mode]')) {
+    b.setAttribute('aria-pressed', String(on && b.dataset.mode === home.mode));
+    if (b.dataset.mode === 'cafe') b.hidden = !cafeOn(snap.settings);
+  }
 }
 
 /** Runs a home command; runRendererCommand (commands.ts) calls it. False when `id` isn't one. */
 export function runHomeCommand(id: string): boolean {
   const mode = COMMAND_MODE[id];
-  if (mode) showHome(mode);
-  else if (id === 'home.markAllSeen') void window.inbox.updateSettings({ homeSeenAt: Date.now() }).catch(console.error);
+  if (mode) {
+    if (mode === 'cafe' && !cafeOn(snapshot().settings)) return true; // guard: flag off does nothing
+    showHome(mode);
+  } else if (id === 'home.markAllSeen') void window.inbox.updateSettings({ homeSeenAt: Date.now() }).catch(console.error);
   else if (id === 'home.toggleSort') {
     const sortOrder = homePrefs(snapshot().settings).sortOrder === 'oldest' ? 'newest' : 'oldest';
     void window.inbox.updateSettings({ home: { sortOrder } }).catch(console.error);
@@ -120,6 +155,13 @@ let feedTimer: ReturnType<typeof setTimeout> | undefined;
 registerView('home', (root) => {
   launch();
   const snap = snapshot();
+
+  // Guard: flag turned off while cafe shows
+  if (home.mode === 'cafe' && !cafeOn(snap.settings)) {
+    home.mode = home.lastFeedMode;
+    leaveCafe();
+  }
+
   if (!root.querySelector('.hpane')) {
     resetVisit(); // the router emptied the pane: a new visit
     fetchFeed();
@@ -131,9 +173,14 @@ registerView('home', (root) => {
     }, 1000);
   }
   fedSnap = snap;
+
   if (noAgents(snap)) {
+    leaveCafe();
     paint(root, `<div class="hpane">${head(home.mode)}<div class="hnone"><p>No agents yet</p><button type="button" class="chip pri" data-hnew>New session</button></div></div>`);
-  } else renderers[home.mode](root);
+  } else {
+    if (home.mode !== 'cafe') leaveCafe();
+    renderers[home.mode](root);
+  }
   paintSwitcher();
 });
 

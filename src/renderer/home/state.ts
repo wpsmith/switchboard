@@ -6,7 +6,7 @@ import type { Ask, FeedEntry, Settings } from '../../shared/types';
 import { hhmm } from '../format';
 import { refresh } from '../router';
 
-export type Mode = 'home' | 'overview' | 'focus';
+export type Mode = 'home' | 'overview' | 'focus' | 'cafe';
 
 export const home = {
   mode: 'overview' as Mode,
@@ -32,6 +32,9 @@ export const home = {
 
 /** `settings.home` with missing fields filled in: old fixtures and databases have no `home`. */
 export const homePrefs = (s: Settings): Settings['home'] => ({ ...DEFAULT_SETTINGS.home, ...s.home });
+
+/** True when the Café flag is on. */
+export const cafeOn = (s: Settings): boolean => s.beta?.cafe === true;
 
 export function resetVisit(): void {
   home.visit.clear();
