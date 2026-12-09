@@ -1,7 +1,7 @@
 # Prompt: The Café, a playful beta view
 
 Using Lavish, design (design only, no app wiring yet) a new beta view for Switchboard: **The Café**,
-a playful, animated scene where my agents are personified as characters in a cosy coffeehouse.
+a playful, top-down RPG-style game where my agents are personified as characters in a cosy coffeehouse.
 
 ## Where it lives
 
@@ -20,6 +20,30 @@ a playful, animated scene where my agents are personified as characters in a cos
   theme ("Corner Café"), and show the theme interface, so a second theme (a neighbourhood bar, say)
   is just another theme folder. Theme choice lives in Settings → Beta.
 
+## It plays like an RPG
+
+- **Look:** an original top-down 2D pixel-art scene in the classic RPG style: a tile map
+  (32 px tiles), characters as small pixel sprites (32x48) with 4-direction walk cycles, and
+  dialogue portraits. Don't copy any existing game's sprites, tiles, UI, characters or music.
+- **Me:** I'm a character too. I move with the arrow keys or WASD, or click a tile to walk
+  there (path-finding around furniture). I can also just stay at my table.
+- **Over each agent's head:** `!` means it needs me (an open ask), `…` means it's working, `z`
+  means idle, and a faded sprite means it's offline.
+- **Talking:** walk up to an agent and press Space or Enter, or click them. A classic dialogue
+  box opens at the bottom, with the agent's portrait and name, and the text types out (any key
+  skips the typing). An ask's options become the dialogue choices, a permission request becomes
+  Yes or No, and "Reply…" opens a text field in the box. "Open thread" and "Mark handled" are
+  choices too.
+- **Quest log:** my open asks are my quests (a toggleable panel, in the same order as the line,
+  which follows Home's sort setting). Choosing one
+  walks me to that agent.
+- **Points and levels:** off by default. It's an open question whether answering asks should earn
+  anything.
+- **Running cost:** the canvas only redraws while something moves. When everything is still,
+  nothing runs; it pauses when the window is hidden or the view isn't shown.
+- **Accessibility:** a DOM overlay keeps every character focusable and named, and the dialogue box
+  is real DOM (not canvas text), so screen readers and the keyboard work.
+
 ## Characters
 
 - Each agent gets a character: first from the theme's cast of about 8 original, distinct regulars
@@ -37,7 +61,7 @@ a playful, animated scene where my agents are personified as characters in a cos
 | new session | walks in the door, finds a seat |
 | busy / working | at a table, working (laptop, notebook), with a subtle loop |
 | idle | relaxing on the couch or at the counter |
-| an open ask (blocked first, then went-ahead; oldest first, matching Home's order) | joins the line to my table; a speech bubble shows the ask's kind |
+| an open ask (blocked first, then went-ahead, then ordered by Home's sort setting: by Oldest or by Newest) | joins the line to my table; a speech bubble shows the ask's kind |
 | I acknowledge it (click, Enter or Space on the first in line) | sits at my table; a conversation panel opens |
 | ask answered or handled | thanks me, goes back to a seat |
 | archived | steps outside (visible through the window), comes back in on activity |
@@ -57,7 +81,8 @@ a playful, animated scene where my agents are personified as characters in a cos
   - `prefers-reduced-motion` swaps walking for fades.
   - Colour isn't the only signal.
 - Cheap to run:
-  - Built with CSS/SVG (or one canvas).
+  - Built with one canvas for the tile map and sprites, plus DOM for the dialogue, the quest log
+    and the accessibility overlay.
   - Animations pause when the window is hidden or the view isn't shown.
   - It idles near 0% CPU (Switchboard has had a 100%-CPU renderer bug before).
 - Works in dark and light themes, and at 1280×800 up to large screens.
@@ -66,15 +91,15 @@ a playful, animated scene where my agents are personified as characters in a cos
 
 ## Deliverables for this pass
 
-1. An interactive HTML mockup, reviewed with `lavish-axi`, saved at `docs/designs/cafe-view.html`.
-   It has a live scene with about 10 fake agents in every state, and controls to trigger each
-   transition (new ask, acknowledge, answer, archive, end). Characters can be simple SVG
-   placeholders for now.
+1. A playable HTML mockup, reviewed with `lavish-axi`, saved at `docs/designs/cafe-view.html`.
+   It has the tile-map café, my movable character, about 10 fake agents in every state, the
+   dialogue box, the quest log, and controls to trigger each transition (new ask, answer,
+   archive, end).
 2. A character sheet for the 8 regulars, plus examples of generated patrons.
 3. The café layout, with its named spots.
 4. The theme plugin interface (what a theme provides), as a short spec section.
-5. A one-page comparison of art approaches for the final characters: agent-drawn SVG, a free (CC0)
-   character pack, or Rive state-machine animations. Cover the look, the effort, who has to author
+5. A one-page comparison of art approaches for the final pixel art: agent-drawn procedural pixel
+   sprites, free (CC0) RPG tile and character packs, or a human pixel artist. Cover the look, the effort, who has to author
    the art, the CPU cost and the app dependency.
 6. Open questions for me, kept to a list at the end.
 
