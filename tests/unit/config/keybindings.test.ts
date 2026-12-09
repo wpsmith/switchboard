@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings, SEARCH_KEYBINDINGS } from '../../../src/main/config/keybindings';
 import { CLAUDE_KEYBINDINGS } from '../../../src/main/commands/claude';
-import { HOME_KEYBINDINGS } from '../../../src/main/commands/home';
+import { HOME_COMMANDS, HOME_KEYBINDINGS } from '../../../src/main/commands/home';
+import { resolveKey } from '../../../src/renderer/keys';
 
 let dir: string;
 let file: string;
@@ -76,5 +77,12 @@ describe('keybindings.json', () => {
     expect(text).toContain('// my keys');
     expect(text).toContain('// jump');
     expect(loadKeybindings(file, []).bindings).toEqual([{ key: 'cmd+j', command: 'app.focus' }, { key: 'cmd+shift+l', command: 'asks.next' }]);
+  });
+
+  test('cmd+4 opens The Café only while beta.cafe is on', () => {
+    expect(DEFAULT_KEYBINDINGS).toContainEqual({ key: 'cmd+4', command: 'view.cafe', when: 'betaCafe' });
+    expect(HOME_COMMANDS).toContainEqual({ id: 'view.cafe', title: 'Show The Café', category: 'View', runsIn: 'renderer', when: 'betaCafe' });
+    expect(resolveKey(['cmd+4'], DEFAULT_KEYBINDINGS, { betaCafe: false })).toBeNull();
+    expect(resolveKey(['cmd+4'], DEFAULT_KEYBINDINGS, { betaCafe: true })).toEqual({ command: 'view.cafe' });
   });
 });

@@ -27,7 +27,7 @@ export function openAgent(): string | undefined {
 }
 
 /** A field has focus. Monaco types through an EditContext on a plain div with role=textbox, so that counts too (Review Focus 3). */
-const typing = (el: Element | null): boolean =>
+export const typing = (el: Element | null): boolean =>
   el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && (el.isContentEditable || el.getAttribute('role') === 'textbox'));
 
 // The ask asks.next/previous last went to; askSelected while it's still open and on screen.
@@ -46,7 +46,8 @@ export function context(): Record<string, boolean> {
     undoRemoveAvailable: undoAvailable(),
     trashNotEmpty: snap.sessions.some(removed),
     jsonEditorFocus: jsonEditorFocus() || allJsonFocus(),
-    searchMarks: !!findState()
+    searchMarks: !!findState(),
+    betaCafe: snap.settings.beta?.cafe === true
   };
 }
 
