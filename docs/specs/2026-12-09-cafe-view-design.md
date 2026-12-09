@@ -111,14 +111,17 @@ The mockup (`docs/designs/cafe-view.html`), the characters (`docs/designs/cafe/c
     cafeArchivedShown: number;
     /** The Café's sounds; the mute button in the Café's own controls flips it (Q6). */
     cafeSounds: boolean;
-    /** Your character (3.4): a cast model id, and colour per slot ('skin', 'hair', 'top', …) → '#rrggbb'. '' and {} use the theme's own player. */
-    cafePlayer: { model: string; colours: Record<string, string> };
+    /**
+     * Your character (3.4): a cast model id; colour per slot ('skin', 'hair', 'top', …) → '#rrggbb'; accessories
+     * from 'glasses' | 'sunglasses' | 'hearing' (none is []); and whether you use a wheelchair. '' and {} use the theme's own player.
+     */
+    cafePlayer: { model: string; colours: Record<string, string>; accessories: string[]; wheelchair: boolean };
     /** Points and levels (5.16): the daily tally, badges and levels. Off hides them and pauses counting. */
     cafePoints: boolean;
   };
   ```
-- **`src/shared/defaults.ts`:** `beta: { cafe: false, cafeTheme: 'corner-cafe', cafeArchivedShown: 5, cafeSounds: true, cafePlayer: { model: '', colours: {} }, cafePoints: true }`.
-- **`src/main/config/schema.ts`**, seven lines in a new `'Beta'` category:
+- **`src/shared/defaults.ts`:** `beta: { cafe: false, cafeTheme: 'corner-cafe', cafeArchivedShown: 5, cafeSounds: true, cafePlayer: { model: '', colours: {}, accessories: [], wheelchair: false }, cafePoints: true }`.
+- **`src/main/config/schema.ts`**, nine lines in a new `'Beta'` category:
   ```ts
   spec('beta.cafe', 'boolean', 'Beta', 'Show The Café: a fourth view (⌘4), a little 3D game where agents are characters in a coffeehouse. Beta: it may change or go away.'),
   spec('beta.cafeTheme', 'string', 'Beta', "The Café's scene: corner-cafe. An unknown id uses corner-cafe."),
@@ -127,12 +130,15 @@ The mockup (`docs/designs/cafe-view.html`), the characters (`docs/designs/cafe/c
   spec('beta.cafePlayer.model', 'string', 'Beta', "Your character in the Café: a model from the scene's cast. Empty uses the scene's own."),
   spec('beta.cafePlayer.colours', 'map', 'Beta', "Your character's colours, by part (skin, hair, top, …), as #rrggbb.", undefined,
     { additionalProperties: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } }),
+  spec('beta.cafePlayer.accessories', 'list', 'Beta', "Your character's accessories: glasses, sunglasses, hearing (a hearing aid). Empty for none.", undefined,
+    { items: { enum: ['glasses', 'sunglasses', 'hearing'] }, uniqueItems: true }),
+  spec('beta.cafePlayer.wheelchair', 'boolean', 'Beta', 'Your character uses a wheelchair, with its own sit and move clips.'),
   spec('beta.cafePoints', 'boolean', 'Beta', "The Café's points and levels: a daily tally of your answers, badges and levels. Off hides them and stops counting; what was counted stays."),
   ```
   - `cafeTheme` is a `string`, not an `enum`, for the same reason `appearance.palette` is one: a later theme's id must read cleanly. An unknown id falls back to `corner-cafe`.
   - With one theme, an enum would be a picker with one choice.
   - `cafeArchivedShown` is also capped by the theme's `outside` cells: Corner Café has 5. A larger value shows as many as fit.
-  - `cafePlayer` is checked against the chosen theme when it's read. An unknown model, or a slot the model doesn't have, falls back to the theme's player, or to that slot's own colour. So a theme change never breaks it.
+  - `cafePlayer` is checked against the chosen theme when it's read. An unknown model, or a slot the model doesn't have, falls back to the theme's player, or to that slot's own colour. An accessory the theme's `cast.accessories` lacks is skipped. A wheelchair on a theme without one is drawn without it, with the standard clips. So a theme change never breaks it.
 - **Generated copies.** The JSON Schema copies in `resources/schemas/` must be regenerated (`UPDATE_SCHEMAS=1`). The settings-complete test then passes with no other change.
 - **Old fixtures.** The window reads the flags with optional chaining, `snap.settings.beta?.cafe === true`, because old fixtures and databases have no `beta` (the same as `view?.default` in `views/home.ts:72`).
 - **Points and levels** are on by default, because the first user wants them (Q10, 5.16).
@@ -160,9 +166,11 @@ The first user picks their own character from the cast pack.
   - The regulars' models are offered too.
   - Model and colours identical to a regular's are refused with "That's Mo's look; change a colour", so you never look like an agent.
 - **The colours.** For each slot the chosen model has (`cast.slots[model]`: skin, hair, top, bottom, shoes, and so on), a row of named swatches from `cast.swatches[slot]`. Each swatch is a radio button named by its colour word ("Hair: auburn"), not only shown by its colour.
-- **A preview** portrait updates as you pick.
-- **Saving.** Each pick writes `beta.cafePlayer` at once. The Café, if it's open, swaps the player's model or recolours it in place, with no reload.
-- **Reset** clears it back to the theme's own player.
+- **Accessories.** A group of choices, None, Glasses, Sunglasses and Hearing aid, from `cast.accessories`. None clears the others. Glasses and sunglasses replace each other, and a hearing aid can go with either.
+- **Wheelchair.** A switch, "Uses a wheelchair". It attaches `cast.accessories.wheelchair` and uses the wheelchair clips, as the regular who uses one does (4.2).
+- **A preview** portrait updates as you pick. Picks stay in the form and aren't written on every click, as in the approved design.
+- **Save** writes the whole `beta.cafePlayer` (model, colours, accessories, wheelchair) in one `updateSettings`. It's disabled until something changed, and refused, with the reason shown, for a look equal to a regular's. On Save, the Café, if it's open, swaps the player's model or recolours it in place, with no reload. Before Save, nothing in the Café changes.
+- **Reset** puts the form back to the theme's own player. Like any pick, that takes Save to write it. Leaving the group with unsaved picks drops them, with no prompt.
 - **The portraits** come from the Café's lazy chunk (4.6), which loads only when this group opens. While it loads, the buttons show their labels alone.
 - **The regulars don't change.** The eight regulars, their looks and their names stay exactly as in the characters deliverable (`docs/designs/cafe-characters.html`). Noor stays as drawn, without a hijab. The picker only ever changes your own character.
 
@@ -418,7 +426,7 @@ export interface CafeTheme {
   - Its nav grid is about 24 × 16 cells of 0.5 m, a 12 m × 8 m room including the street strip.
   - Its props are from Kenney's Furniture Kit, and its people are from Kenney's Mini Characters 2.0 (4.7).
   - It has 5 `outside` cells, matching `beta.cafeArchivedShown`'s default.
-  - Its camera is 45° yaw, about 35° pitch, orthographic. It follows the player with about 7 m × 4.5 m in view, and "Whole café" frames the whole room (5.15, Q12).
+  - Its camera follows the approved design (`docs/designs/cafe/cafe-scene.js`: `yaw: 27, pitch: 37, followZoom: 0.78`), not true isometric's 45° and 35.264°: orthographic, at 27° yaw and 37° pitch. Following shows 78% of the café's span centred on the player, so `camera.follow.frame` is 0.78 × `camera.frame`. "Whole café" frames the whole room (5.15, Q12).
 
 ### 4.3 How the app reads a theme
 
@@ -430,7 +438,7 @@ export interface CafeTheme {
   - a scale in `pool.scale`.
   
   Its id is `patron-<seed hex>`. It's pure, so the same session gets the same patron after a restart (the names on screen are part of its input). Its `personality` and `voice` come from a small pool in the app's copy.
-- **Your character** (approved 2026-12-09). The player is `cast.player`, with `beta.cafePlayer`'s model and colours over it (3.1, 3.4). Its colours become `swaps` through `cast.slots[model]`.
+- **Your character** (approved 2026-12-09). The player is `cast.player`, with `beta.cafePlayer`'s model, colours, accessories and wheelchair over it (3.1, 3.4). Its colours become `swaps` through `cast.slots[model]`.
 - **What a theme never gets:** the Snapshot, agent names, messages or `window.inbox`. It has no code to receive them with. The app draws every agent fact itself: the head marks, name tags, dialogue and quest log, all in the DOM.
 
 ### 4.4 The art boundary: rigs
@@ -1218,7 +1226,7 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
 - **Remembered:** after walking somewhere, leaving the Café and relaunching the app, the player is in the same cell, and every agent has the same character.
 - **Archived:** with 7 archived agents and the default setting, 5 stand outside. Setting `beta.cafeArchivedShown` to 0 empties the street, and the chip lists all 7 under Outside.
 - **Sounds:** the mute button flips `beta.cafeSounds` and Settings → Beta's switch follows. With sounds on, a stubbed `AudioContext` records `door` on an `enter` and nothing on a `place`.
-- **Your character:** picking a model and a hair swatch in Settings → Beta writes `beta.cafePlayer`, and the open Café's player changes in place.
+- **Your character:** picking a model, a hair swatch, glasses and the wheelchair writes nothing until Save. Save writes all four to `beta.cafePlayer`, and the open Café's player changes in place. Reset then Save restores the theme's player.
 - **A draft survives a Snapshot** while the box is open.
 - **The text equivalent's** sentence is right, and the game's root is `aria-live="off"`.
 - **Reduced motion:** `page.emulateMedia({ reducedMotion: 'reduce' })` gives fades and whole text, and the walk to a far agent and back are jumps.
