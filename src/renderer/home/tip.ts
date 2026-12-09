@@ -115,3 +115,27 @@ document.addEventListener('focusout', hide);
 document.addEventListener('keydown', (e) => e.key === 'Escape' && hide());
 // Only a scroll that moves the element hides its tooltip (the sidebar scrolling a row into view doesn't).
 document.addEventListener('scroll', (e) => shownEl && (e.target as Node).contains?.(shownEl) && hide(), true);
+
+const slots = new WeakMap<Element, string>();
+
+/**
+ * Redraws a slot (the header, the status card, a pinned ask) only when its HTML changed, so focus, scroll and a text
+ * selection inside it survive Snapshots. A redraw replaces its elements: each scrolled box keeps its place (matched by
+ * its class and order), keyboard focus goes to the replacement with the same first data-* attribute, and a tooltip
+ * showing follows its element.
+ */
+export function draw(el: HTMLElement, html: string): void {
+  if (slots.get(el) === html) return;
+  const a = document.activeElement, key = a && el.contains(a) ? [...a.attributes].find((x) => x.name.startsWith('data-')) : undefined;
+  const tid = tipId();
+  const tops = [...el.querySelectorAll<HTMLElement>('*')].filter((x) => x.scrollTop && x.className)
+    .map((x) => [x.className, [...el.getElementsByClassName(x.className)].indexOf(x), x.scrollTop] as const);
+  slots.set(el, html);
+  el.innerHTML = html;
+  for (const [c, i, top] of tops) {
+    const n = el.getElementsByClassName(c)[i];
+    if (n) n.scrollTop = top;
+  }
+  if (key) el.querySelector<HTMLElement>(`[${key.name}="${CSS.escape(key.value)}"]`)?.focus();
+  syncTip(el, tid);
+}

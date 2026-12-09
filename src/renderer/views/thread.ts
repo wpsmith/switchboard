@@ -16,7 +16,7 @@ import { execute } from '../commands';
 import { GEAR } from './claude-settings';
 import { askIcon, pinnedCard, UPD } from './status';
 import { cloudMark } from './sidebar';
-import { syncTip, tipId } from '../home/tip';
+import { draw } from '../home/tip';
 import { cards, clearFind, findBar, findKey, findState, markCurrent, markThread, txCard } from '../search/find';
 
 // The thread shown: its newest page, refetched whenever a new Snapshot arrives (the store changed), after any earlier
@@ -199,23 +199,6 @@ function loadEarlier(root: HTMLElement): void {
     thread.loading = false;
     paintThread(root, true);
   });
-}
-
-const drawn = new WeakMap<Element, string>();
-
-/**
- * Redraws a slot (the header, the status card) only when its HTML changed, so focus and scroll inside it survive
- * Snapshots. A redraw replaces its buttons: keyboard focus goes to the replacement with the same first data-*
- * attribute, and a tooltip showing follows its element.
- */
-function draw(el: HTMLElement, html: string): void {
-  if (drawn.get(el) === html) return;
-  const a = document.activeElement, key = a && el.contains(a) ? [...a.attributes].find((x) => x.name.startsWith('data-')) : undefined;
-  const tid = tipId();
-  drawn.set(el, html);
-  el.innerHTML = html;
-  if (key) el.querySelector<HTMLElement>(`[${key.name}="${CSS.escape(key.value)}"]`)?.focus();
-  syncTip(el, tid);
 }
 
 registerView('session', (root, v) => {
