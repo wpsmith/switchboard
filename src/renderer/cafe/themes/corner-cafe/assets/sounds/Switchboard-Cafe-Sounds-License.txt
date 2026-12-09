@@ -1,0 +1,14 @@
+Café sounds (generated from the mockup's tones)
+
+	Author: Switchboard
+	License: CC0 1.0 Universal
+
+	You may use these assets in personal and commercial projects.
+	Credit (Switchboard) is not required but appreciated.
+
+	Source: scripts/cafe-sounds.sh
+	Generated from the approved mockup's WebAudio synthesis parameters
+	(docs/designs/cafe/cafe-scene.js:437-447)
+
+	CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+	https://creativecommons.org/publicdomain/zero/1.0/
