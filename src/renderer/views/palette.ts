@@ -8,6 +8,7 @@ import { esc, hhmm } from '../format';
 import { refresh, snapshot } from '../router';
 import { context, execute, runRendererCommand } from '../commands';
 import { fuzzyScore } from '../fuzzy';
+import { markPlain } from '../markdown';
 import { effective, formatKey, keyOf, resolveKey } from '../keys';
 import { agentOrder } from './trash';
 import { parseTokens, queryWords } from '../../shared/search-match';
@@ -179,17 +180,11 @@ function searchItems(): Item[] {
 
 const SNIP_QUICK = 90; // characters of snippet `%` shows (plan Global Constraints)
 
-/** The snippet cut to `max` characters, its matches as <mark>, "…" where text was cut. */
+/** The snippet cut to `max` characters as plain text (markPlain), its matches as <mark>, "…" where text was cut. */
 function snipHtml(sn: SearchHit['snippet'], max: number): string {
-  const text = sn.text.slice(0, max);
-  let out = sn.before ? '… ' : '', pos = 0;
-  for (const [a, b] of sn.ranges) {
-    if (a >= text.length || a < pos) continue;
-    const end = Math.min(b, text.length);
-    out += `${esc(text.slice(pos, a))}<mark>${esc(text.slice(a, end))}</mark>`;
-    pos = end;
-  }
-  return out + esc(text.slice(pos)) + (sn.after || sn.text.length > max ? ' …' : '');
+  const text = sn.text.slice(0, max), ranges: [number, number][] = [];
+  for (const [a, b] of sn.ranges) if (a < text.length && a >= (ranges.at(-1)?.[1] ?? 0)) ranges.push([a, Math.min(b, text.length)]);
+  return (sn.before ? '… ' : '') + markPlain(text, ranges) + (sn.after || sn.text.length > max ? ' …' : '');
 }
 
 /** True when text starting with "%" searches messages. */

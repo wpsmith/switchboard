@@ -8,33 +8,13 @@ import { rows as buildRows, recent, getState, setFilters } from './state.js';
 import { DEFAULT_FILTERS } from '../../shared/search.js';
 import { queryWords } from '../../shared/search-match.js';
 import { where } from '../views/sidebar.js';
+import { markPlain } from '../markdown.js';
 
 const SNIPPET_LENGTHS: Record<SearchForm, number> = {
   full: 160,
   compact: 110,
   flat: 90,
 };
-
-function renderMark(text: string, ranges: [number, number][]): string {
-  if (ranges.length === 0) return esc(text);
-
-  let html = '';
-  let pos = 0;
-
-  for (const [start, end] of ranges) {
-    if (start > pos) {
-      html += esc(text.slice(pos, start));
-    }
-    html += `<mark>${esc(text.slice(start, end))}</mark>`;
-    pos = end;
-  }
-
-  if (pos < text.length) {
-    html += esc(text.slice(pos));
-  }
-
-  return html;
-}
 
 function renderSnippet(hit: SearchHit, maxLen: number): string {
   const { text, ranges, before, after } = hit.snippet;
@@ -45,7 +25,7 @@ function renderSnippet(hit: SearchHit, maxLen: number): string {
 
   let html = '';
   if (before) html += '… ';
-  html += renderMark(truncated, truncRanges);
+  html += markPlain(truncated, truncRanges); // as plain text: no Markdown symbols, no table pipes
   if (after || text.length > maxLen) html += ' …';
 
   return html;

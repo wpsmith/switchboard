@@ -151,14 +151,21 @@ export function renderMarkdown(text: string): string {
   return out.join('\n');
 }
 
-/** The text with its block syntax (headings, quotes, list markers, fences, table rules) taken off each line. */
-const withoutBlocks = (text: string): string =>
-  text
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .filter((l) => !FENCE.test(l) && !ALIGN.test(l) && !HR.test(l))
-    .map((l) => l.replace(/^\s*(?:#{1,6}\s+|>\s?|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?)/, ''))
-    .join('\n');
+/**
+ * The text with its block syntax (headings, quotes, list markers, fences, rules) taken off each line, and each table
+ * row as its cells' text: a table's rows, and any line that starts with a pipe (a snippet may begin past the header).
+ */
+function withoutBlocks(text: string): string {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n'), out: string[] = [];
+  let row = false; // in a table: its header and the rows under it
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!;
+    row = isTable(lines, i) || (row && !!l.trim() && l.includes('|'));
+    if (FENCE.test(l) || ALIGN.test(l) || HR.test(l)) continue;
+    out.push(row || /^\s*\|/.test(l) ? cells(l).filter(Boolean).join(' · ') : l.replace(/^\s*(?:#{1,6}\s+|>\s?|(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?)/, ''));
+  }
+  return out.join('\n');
+}
 
 /** Inline formatting only (bold, italic, code, links), for the small panels. */
 export const renderInline = (text: string): string => inline(withoutBlocks(text));
@@ -170,4 +177,19 @@ export function stripMarkdown(text: string): string {
     .replace(LINK, '$1');
   for (const [re] of EMPHASIS) s = s.replace(re, '$1');
   return s.replace(BACKSLASH, '$1');
+}
+
+const [OPEN, CLOSE] = ['\uE000', '\uE001']; // private-use marks around the ranges, through stripMarkdown
+
+/** A search snippet as HTML: stripMarkdown's text, with `ranges` (offsets into the raw text) as <mark>. */
+export function markPlain(text: string, ranges: [number, number][]): string {
+  let s = '', pos = 0, open = false;
+  for (const [a, b] of ranges) (s += text.slice(pos, a) + OPEN + text.slice(a, b) + CLOSE), (pos = b);
+  // A range on a line stripMarkdown drops loses a mark: each is kept only where it opens or closes one
+  const html = esc(stripMarkdown(s + text.slice(pos))).replace(/[\uE000\uE001]/g, (c) => {
+    if ((c === OPEN) === open) return '';
+    open = !open;
+    return open ? '<mark>' : '</mark>';
+  });
+  return open ? `${html}</mark>` : html;
 }

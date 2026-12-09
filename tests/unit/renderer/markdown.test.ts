@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { renderInline, renderMarkdown, stripMarkdown } from '../../../src/renderer/markdown';
+import { markPlain, renderInline, renderMarkdown, stripMarkdown } from '../../../src/renderer/markdown';
 
 /** Drops the newlines between block tags, so expectations read as one line. */
 const md = (s: string): string => renderMarkdown(s).replace(/\n/g, '');
@@ -158,5 +158,22 @@ describe('inline-only and plain forms', () => {
     expect(stripMarkdown('**x** and _y_ and `z` and [link](https://e.com)')).toBe('x and y and z and link');
     expect(stripMarkdown('# Title\n- [ ] task\n> quote\n```ts\ncode\n```')).toBe('Title\ntask\nquote\ncode');
     expect(stripMarkdown('my_var_name')).toBe('my_var_name');
+  });
+
+  test('stripMarkdown drops a table\'s alignment row and gives each row as its cells\' text', () => {
+    expect(stripMarkdown('Before\n| Table | Rows |\n|:--|--:|\n| **a** | `b` |\n| c \\| d |  |\nAfter')).toBe('Before\nTable · Rows\na · b\nc | d\nAfter');
+    expect(stripMarkdown('Step | Owner\n--- | ---\nShip | me')).toBe('Step · Owner\nShip · me'); // no outer pipes
+    expect(stripMarkdown('| 2 | rows |\n| 3 | more |')).toBe('2 · rows\n3 · more'); // a snippet that starts past the header
+    expect(stripMarkdown('use a | b here')).toBe('use a | b here'); // a pipe in prose stays
+  });
+
+  test('markPlain marks the ranges in the stripped text, escaped', () => {
+    const t = 'The **`GET /invoices`** route | <x>';
+    const a = t.indexOf('invoices');
+    expect(markPlain(t, [[a, a + 8]])).toBe('The GET /<mark>invoices</mark> route | &lt;x&gt;');
+    const tbl = '| Name | Status |\n|---|---|\n| api | done |', d = tbl.indexOf('done');
+    expect(markPlain(tbl, [[2, 6], [d, d + 4]])).toBe('<mark>Name</mark> · Status\napi · <mark>done</mark>');
+    expect(markPlain('```ts\nx', [[3, 5]])).toBe('x'); // a range on a dropped line leaves no stray mark
+    expect(markPlain('plain', [])).toBe('plain');
   });
 });
