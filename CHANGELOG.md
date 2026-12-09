@@ -2,6 +2,18 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.105.0] - 2026-12-09
+
+### Added
+
+- **demo:** ?theme=dark|light sets the browser demo's appearance through Settings, kept for the tab; Copy shows Copied; /panel takes ?reset
+
+### Fixed
+
+- **thread:** A pinned ask keeps its whole height and its answer buttons under the summary, before and after a send: .pins isn't a scroll box the grid can squeeze, and the summary's Copy and Refresh sit on its header line, with only its text scrolling
+- **markdown:** To-dos and search snippets show a table as its cells' text, without pipes or alignment rows, and search snippets drop the Markdown symbols, keeping their matches marked
+- **thread:** A long pinned ask scrolls its message inside the ask, so its question and buttons stay in view and the pins stay bounded
+
 ## [0.104.0] - 2026-12-09
 
 ### Added
