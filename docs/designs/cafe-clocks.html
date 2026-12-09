@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Café: when do the waiting clocks update?</title>
+<style>
+:root {
+  --bg: #181B20; --ink: #E9ECEF; --ink-2: #A9B1BA; --ink-3: #7D8690;
+  --teal: #3DBDB0; --amber: #C48509;
+  --card: #20242A; --card-2: #272C33; --line: #333A42;
+  --floor: #2A2621; --wall: #2E3238; --counter: #4A3A2C;
+  --ui: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--ui); }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 48px; }
+h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -.01em; }
+h2 { font-size: 18px; margin: 0 0 8px; }
+p { margin: 0 0 10px; }
+.lede { color: var(--ink-2); max-width: 860px; }
+.answer { border-left: 3px solid var(--teal); padding: 8px 14px; background: var(--card); margin: 14px 0 18px; max-width: 860px; }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 18px; }
+.bar button { font: 600 14px var(--ui); color: var(--bg); background: var(--teal); border: 0; border-radius: 7px; padding: 7px 14px; cursor: pointer; }
+.bar button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.bar button:focus-visible, .agent:focus-visible, .qbtn:focus-visible, select:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.clock { font: 600 20px var(--mono); }
+.muted { color: var(--ink-3); font-size: 13px; }
+
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.opt { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.opt.rec { border-color: var(--teal); }
+.tag { display: inline-block; font: 600 12px var(--ui); padding: 2px 8px; border-radius: 99px; margin-left: 6px; vertical-align: 2px; }
+.tag.now { background: var(--card-2); color: var(--ink-2); }
+.tag.pick { background: var(--teal); color: var(--bg); }
+.opt > p { color: var(--ink-2); font-size: 14px; min-height: 10.5em; }
+
+.counters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.counter { background: var(--card-2); border-radius: 8px; padding: 8px 12px; min-width: 0; }
+.counter b { display: block; font: 700 26px var(--mono); }
+.counter.frames b { color: var(--teal); }
+.counter span { font-size: 12px; color: var(--ink-2); }
+
+/* The flat café stand-in */
+.cafe { position: relative; height: 270px; border-radius: 10px; overflow: hidden; background: var(--floor); border: 1px solid var(--line); }
+.cafe::before { content: ""; position: absolute; inset: 0 0 62% 0; background: var(--wall); }
+.cafe .counterbar { position: absolute; left: 6%; right: 6%; top: 30%; height: 18px; background: var(--counter); border-radius: 4px; }
+.cafe .head { position: absolute; top: 8px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: center; z-index: 3; }
+.cafe .head .canvaslabel { font: 12px var(--mono); color: var(--ink-3); }
+.qbtn { font: 600 13px var(--ui); color: var(--ink); background: rgba(24,27,32,.85); border: 1px solid var(--line); border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+.qbtn[aria-expanded="true"] { border-color: var(--teal); color: var(--teal); }
+
+.line { position: absolute; left: 0; right: 0; bottom: 34px; display: flex; justify-content: space-around; }
+.agent { position: relative; width: 70px; height: 92px; background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; }
+.agent .body { position: absolute; left: 17px; bottom: 16px; width: 36px; height: 44px; border-radius: 14px 14px 6px 6px; }
+.agent .face { position: absolute; left: 22px; bottom: 56px; width: 26px; height: 26px; border-radius: 50%; background: #E7C9A5; }
+.agent .name { position: absolute; left: -10px; right: -10px; bottom: 0; font: 11px var(--mono); color: var(--ink-2); text-align: center; }
+.agent .mark { position: absolute; left: 27px; bottom: 86px; width: 16px; height: 20px; border-radius: 5px; background: var(--amber); color: var(--bg); font: 800 14px/20px var(--ui); text-align: center; }
+.bubble { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); white-space: nowrap; background: var(--ink); color: var(--bg); font: 600 12px var(--ui); padding: 4px 8px; border-radius: 7px; z-index: 2; }
+.bubble[hidden] { display: none; }
+.bubble .stale { display: block; font: 600 11px var(--ui); color: #8A5A00; }
+.player { position: absolute; bottom: 20px; width: 22px; height: 22px; border-radius: 50%; background: var(--teal); border: 3px solid var(--bg); z-index: 1; }
+
+.log { margin-top: 8px; background: var(--card-2); border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; }
+.log[hidden] { display: none; }
+.log h3 { font-size: 13px; margin: 0 0 6px; color: var(--ink-2); }
+.log ol { list-style: none; margin: 0; padding: 0; }
+.log li { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 0; border-top: 1px solid var(--line); }
+.log li:first-child { border-top: 0; }
+.log .w { font-family: var(--mono); color: var(--amber); }
+.log .stale { color: #E0A84A; font-size: 11px; }
+
+.near { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--ink-2); }
+select { font: 13px var(--ui); background: var(--card-2); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+.rules { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: var(--ink-2); }
+
+.recommend { margin-top: 22px; background: var(--card); border: 1px solid var(--teal); border-radius: 12px; padding: 16px 18px; }
+.recommend ul { margin: 6px 0 10px; padding-left: 20px; }
+.recommend .fine { color: var(--ink-2); font-size: 13px; }
+code { font: 13px var(--mono); background: var(--card-2); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Will the clocks move while the quest log is closed?</h1>
+  <p class="lede">The app rewrites "waiting 14m" clocks every 30 s, so they stay current. The Café's rule is that a still scene draws 0 3D frames. Here are two ways for the Café's clocks to follow that tick. Each panel below has three agents waiting in line. Each has a <b>!</b> over its head, and a bubble with its kind and wait when you hover or focus it, or when the player (the teal dot) stands next to it.</p>
+  <div class="answer"><b>Short answer:</b> in neither option does anything animate. A clock's minutes just step from "14m" to "15m", as on Home. The difference is only <i>which</i> clock texts get rewritten on the tick. In both options, "3D frames drawn" stays at 0.</div>
+
+  <div class="bar" role="group" aria-label="Time controls">
+    <button id="play" type="button" aria-pressed="true">Pause</button>
+    <button id="step" type="button" class="ghost">Tick now</button>
+    <div><span class="muted">Fake time</span> <span class="clock" id="now">10:00:00</span></div>
+    <div class="muted">Sped up 10×: one 30 s tick every 3 s. Tick <span id="ticks">0</span>.</div>
+  </div>
+
+  <div class="grid">
+    <section class="opt" id="A" aria-labelledby="hA">
+      <h2 id="hA">Option A: update when looked at <span class="tag now">the plan's current ruling</span></h2>
+      <p>The quest log's clocks update only while it's open. They're recomputed the moment you open it, so the log is never stale. The bubbles over the agents' heads ignore the 30 s tick. A bubble's wait is worked out when it appears (hover, focus, or the player stepping next to it), and then it stays put. So a bubble you keep standing next to falls behind: watch the middle agent's bubble below, which says "stale" once the log would show a different number.</p>
+    </section>
+    <section class="opt rec" id="B" aria-labelledby="hB">
+      <h2 id="hB">Option B: update on the tick, like Home <span class="tag pick">recommended</span></h2>
+      <p>Every clock text you can see, the shown bubbles and the open quest log, is rewritten on the 30 s tick, the same way Home's cards are. It's a text change in the page and nothing more. The 3D canvas is never asked to draw, so it still renders 0 frames, and CPU stays near 0. One rule covers every clock, so the bubbles and the log always agree.</p>
+    </section>
+  </div>
+
+  <div class="recommend">
+    <h2>Recommendation: Option B</h2>
+    <ul>
+      <li><b>It costs no 3D frames.</b> The tick changes a few words of DOM text. The canvas never renders, so P1 ("0 frames over 5 s, including across a 30 s clock redraw") holds.</li>
+      <li><b>Every clock is current wherever you look.</b> A bubble you're standing next to can't disagree with the quest log.</li>
+      <li><b>It's simpler.</b> One rule, "the tick rewrites visible clocks", instead of a separate refresh trigger for each surface.</li>
+    </ul>
+    <p class="fine">P5's "0 DOM mutations" is about an unchanged Snapshot, not the clock tick, so B doesn't break it. If you pick B, the spec's wording would be clarified to say so: the 30 s tick may change clock text in the overlay and the quest log, and it never renders a frame.</p>
+  </div>
+</main>
+
+<script>
+(function () {
+  var START = Date.UTC(2026, 11, 9, 10, 0, 0);
+  var TICK_MS = 30000;   // one app tick, in fake time
+  var REAL_MS = 3000;    // 10x: a tick every 3 real seconds
+  var now = START;
+  var tickCount = 0;
+  var timer = null;
+
+  var asks = [
+    { name: 'api-tests', kind: 'Question', since: START - 14 * 60000, color: '#5B7FA6', ask: 'Which port for the stub?' },
+    { name: 'docs-sweep', kind: 'Permission prompt', since: START - 6 * 60000 - 20000, color: '#8E5A9E', ask: 'Run npm install?' },
+    { name: 'release', kind: 'Plan to approve', since: START - 2 * 60000 - 40000, color: '#4E8A5C', ask: 'Ship 0.84.0?' }
+  ];
+
+  // Same shape as Home's clock(): whole minutes, then hours.
+  function clock(since) {
+    var m = Math.floor((now - since) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + 'm';
+    return Math.floor(m / 60) + 'h ' + (m % 60) + 'm';
+  }
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function showNow() {
+    var d = new Date(now);
+    document.getElementById('now').textContent = pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds());
+    document.getElementById('ticks').textContent = tickCount;
+  }
+
+  function makePanel(id) {
+    var root = document.getElementById(id);
+    var state = { id: id, frames: 0, texts: 0, logOpen: false, near: 1, hover: -1, bubbles: [], logWaits: [] };
+
+    var counters = document.createElement('div');
+    counters.className = 'counters';
+    counters.innerHTML =
+      '<div class="counter frames"><b data-c="frames">0</b><span>3D frames drawn</span></div>' +
+      '<div class="counter"><b data-c="texts">0</b><span>text updates (clock texts that changed)</span></div>';
+    root.appendChild(counters);
+    state.framesEl = counters.querySelector('[data-c="frames"]');
+    state.textsEl = counters.querySelector('[data-c="texts"]');
+
+    var cafe = document.createElement('div');
+    cafe.className = 'cafe';
+    cafe.innerHTML =
+      '<div class="counterbar"></div>' +
+      '<div class="head"><span class="canvaslabel">3D canvas (asleep)</span>' +
+      '<button type="button" class="qbtn" aria-expanded="false">Quests (3)</button></div>' +
+      '<div class="line"></div>' +
+      '<div class="player" aria-hidden="true"></div>';
+    root.appendChild(cafe);
+    var log = document.createElement('aside');
+    log.className = 'log';
+    log.setAttribute('aria-label', 'Quests');
+    log.hidden = true;
+    log.innerHTML = '<h3>Quests, by oldest</h3><ol></ol>';
+    root.appendChild(log);
+
+    var line = cafe.querySelector('.line');
+    asks.forEach(function (a, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'agent';
+      b.setAttribute('aria-label', a.name + ', ' + a.kind);
+      b.innerHTML =
+        '<span class="bubble" hidden></span>' +
+        '<span class="mark" aria-hidden="true">!</span>' +
+        '<span class="face"></span><span class="body" style="background:' + a.color + '"></span>' +
+        '<span class="name">' + a.name + '</span>';
+      line.appendChild(b);
+      var bubble = b.querySelector('.bubble');
+      state.bubbles.push({ el: bubble, shown: false, text: '', agent: b });
+      function enter() { state.hover = i; refreshShown(state); }
+      function leave() { if (state.hover === i) state.hover = -1; refreshShown(state); }
+      b.addEventListener('pointerenter', enter);
+      b.addEventListener('pointerleave', leave);
+      b.addEventListener('focus', enter);
+      b.addEventListener('blur', leave);
+    });
+
+    var ol = log.querySelector('ol');
+    asks.forEach(function (a) {
+      var li = document.createElement('li');
+      li.innerHTML = '<span>' + a.name + ' · ' + a.kind + '</span><span class="w"></span>';
+      ol.appendChild(li);
+      state.logWaits.push({ el: li.querySelector('.w'), text: '' });
+    });
+
+    state.log = log;
+    state.qbtn = cafe.querySelector('.qbtn');
+    state.player = cafe.querySelector('.player');
+    state.qbtn.addEventListener('click', function () {
+      state.logOpen = !state.logOpen;
+      state.log.hidden = !state.logOpen;
+      state.qbtn.setAttribute('aria-expanded', String(state.logOpen));
+      if (state.logOpen) state.logWaits.forEach(function (w, i) { setText(state, w, clock(asks[i].since)); });
+      markStale(state);
+    });
+    root.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && state.logOpen) state.qbtn.click();
+    });
+
+    var near = document.createElement('label');
+    near.className = 'near';
+    near.innerHTML = 'Player stands next to <select>' +
+      '<option value="-1">nobody</option>' +
+      asks.map(function (a, i) { return '<option value="' + i + '"' + (i === 1 ? ' selected' : '') + '>' + a.name + '</option>'; }).join('') +
+      '</select>';
+    root.appendChild(near);
+    near.querySelector('select').addEventListener('change', function (e) {
+      state.near = Number(e.target.value);
+      refreshShown(state);
+    });
+
+    var rules = document.createElement('ul');
+    rules.className = 'rules';
+    rules.innerHTML = id === 'A'
+      ? '<li>On the tick: the quest log, if it\'s open. Bubbles: no.</li><li>On opening the log or showing a bubble: recompute it once.</li>'
+      : '<li>On the tick: every shown bubble and the open quest log.</li><li>On opening the log or showing a bubble: recompute it once.</li>';
+    root.appendChild(rules);
+
+    refreshShown(state);
+    return state;
+  }
+
+  // Only writes when the text really changes, and counts those writes.
+  function setText(state, item, text) {
+    if (item.text === text) return;
+    item.text = text;
+    var node = item.el.firstChild && item.el.firstChild.nodeType === 3 ? item.el.firstChild : null;
+    if (node) node.nodeValue = text; else item.el.insertBefore(document.createTextNode(text), item.el.firstChild);
+    state.texts++;
+    state.textsEl.textContent = state.texts;
+  }
+
+  function bubbleText(i) { return asks[i].kind + ' · ' + clock(asks[i].since); }
+
+  function refreshShown(state) {
+    var line = state.bubbles[0].agent.parentNode;
+    state.bubbles.forEach(function (b, i) {
+      var shown = state.hover === i || state.near === i;
+      if (shown && !b.shown) setText(state, b, bubbleText(i)); // computed the moment it appears
+      b.shown = shown;
+      b.el.hidden = !shown;
+    });
+    if (state.near >= 0) {
+      var a = state.bubbles[state.near].agent;
+      state.player.style.display = '';
+      state.player.style.left = (a.offsetLeft + a.offsetWidth + 2) + 'px';
+    } else {
+      state.player.style.display = 'none';
+    }
+    markStale(state);
+  }
+
+  // Shows the cost of A: a shown bubble that no longer matches the true wait.
+  function markStale(state) {
+    state.bubbles.forEach(function (b, i) {
+      var s = b.el.querySelector('.stale');
+      var stale = b.shown && b.text !== bubbleText(i);
+      if (stale && !s) { s = document.createElement('span'); s.className = 'stale'; b.el.appendChild(s); }
+      if (stale) s.textContent = 'stale: really ' + clock(asks[i].since);
+      else if (s) s.remove();
+    });
+  }
+
+  var A = makePanel('A');
+  var B = makePanel('B');
+
+  function tick() {
+    now += TICK_MS;
+    tickCount++;
+    showNow();
+    // Option A: the open log only.
+    if (A.logOpen) A.logWaits.forEach(function (w, i) { setText(A, w, clock(asks[i].since)); });
+    markStale(A);
+    // Option B: every visible clock text.
+    B.bubbles.forEach(function (b, i) { if (b.shown) setText(B, b, bubbleText(i)); });
+    if (B.logOpen) B.logWaits.forEach(function (w, i) { setText(B, w, clock(asks[i].since)); });
+    markStale(B);
+    // Neither option calls a render here: frames stay at 0.
+    A.framesEl.textContent = A.frames;
+    B.framesEl.textContent = B.frames;
+  }
+
+  var play = document.getElementById('play');
+  function start() { timer = setInterval(tick, REAL_MS); play.textContent = 'Pause'; play.setAttribute('aria-pressed', 'true'); }
+  function stop() { clearInterval(timer); timer = null; play.textContent = 'Play'; play.setAttribute('aria-pressed', 'false'); }
+  play.addEventListener('click', function () { timer ? stop() : start(); });
+  document.getElementById('step').addEventListener('click', tick);
+  window.addEventListener('resize', function () { refreshShown(A); refreshShown(B); });
+
+  showNow();
+  start();
+})();
+</script>
+</body>
+</html>
