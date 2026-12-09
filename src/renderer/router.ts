@@ -13,6 +13,7 @@ export type View =
   | { kind: 'asks' }
   | { kind: 'hook' }
   | { kind: 'setup' } // Setup (setup spec 4)
+  | { kind: 'beta' } // Beta features (cafe spec 3.2)
   | { kind: 'review'; id: string }
   | { kind: 'signin'; machine: string }
   | { kind: 'claude'; path?: string; project?: string }
@@ -23,7 +24,7 @@ export type View =
 type Render = (root: HTMLElement, v: View) => void;
 
 /** The settings screens. They open in the Settings modal, over the main pane, which keeps what it showed. */
-export const SETTINGS_KINDS = ['setup', 'all', 'asks', 'notif', 'appearance', 'keys', 'claude', 'hook'] as const;
+export const SETTINGS_KINDS = ['setup', 'all', 'asks', 'notif', 'appearance', 'beta', 'keys', 'claude', 'hook'] as const;
 type SettingsKind = (typeof SETTINGS_KINDS)[number];
 const isSettings = (k: View['kind']): k is SettingsKind => (SETTINGS_KINDS as readonly string[]).includes(k);
 

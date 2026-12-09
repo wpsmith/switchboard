@@ -44,7 +44,7 @@ test('the gear opens Settings on All settings, lists every screen, and Esc close
   await gear(w).click();
   await expect(modal(w)).toBeVisible();
   await expect(gear(w)).toHaveAttribute('aria-expanded', 'true');
-  await expect(screens(w)).toHaveText(['Setup', 'All settings', 'Model settings', 'Notifications', 'Appearance', 'Keyboard shortcuts', 'Claude settings', 'Claude Code hook']);
+  await expect(screens(w)).toHaveText(['Setup', 'All settings', 'Model settings', 'Notifications', 'Appearance', 'Beta', 'Keyboard shortcuts', 'Claude settings', 'Claude Code hook']);
   await expect(screens(w).nth(1)).toHaveAttribute('aria-current', 'page'); // the gear opens All settings, the second
   await expect(screens(w).nth(1)).toBeFocused();
   await expect(title(w)).toHaveText('All settings');
