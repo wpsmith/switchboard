@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from './vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from './vendor/three/examples/jsm/utils/SkeletonUtils.js';
 
+if (window.CAFE_URL) THREE.DefaultLoadingManager.setURLModifier(window.CAFE_URL); // the asset pack's blob: URLs, in Lavish
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const hash = (s) => { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -18,8 +19,8 @@ const LAYOUT = {
   door: { x: 8.5, z: 0.35 },
   street: { enter: { x: 10.2, z: -1.3 }, leave: { x: 10.6, z: -1.3 } },
   window: { x0: 1, x1: 4, spots: [{ x: 1.3, z: -1.05, rot: 20, pose: 'idle' }, { x: 2.15, z: -1.35, rot: 0, pose: 'sit', seat: 0.17 }, { x: 2.75, z: -1.35, rot: 0, pose: 'sit', seat: 0.17 }, { x: 3.7, z: -1.05, rot: -20, pose: 'idle' }] },
-  queue: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ x: 2.85 + i * 0.56, z: 5.0, rot: 270 })),
-  myTable: { x: 1.65, z: 5.0, host: { x: 1.08, z: 5.0, rot: 90, seat: 0.17 }, guest: { x: 2.22, z: 5.0, rot: 270, seat: 0.17 }, sign: { x: 2.62, z: 5.55 } },
+  queue: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ x: 2.32, z: 4.4 - i * 0.5, rot: 0 })), // the line runs back from your table, so its bubbles step up the screen
+  myTable: { x: 1.65, z: 5.0, host: { x: 1.08, z: 5.0, rot: 90, seat: 0.17 }, guest: { x: 2.22, z: 5.0, rot: 270, seat: 0.17 }, sign: { x: 2.78, z: 4.75 } },
   seats: [], // filled from TABLES below: two per table, facing each other
   couch: [{ x: 0.5, z: 1.95, rot: 90, seat: 0.13 }, { x: 0.5, z: 2.5, rot: 90, seat: 0.13 }, { x: 0.5, z: 3.05, rot: 90, seat: 0.13 }],
   counter: [4.75, 5.35, 5.95, 6.55].map((x) => ({ x, z: 0.66, rot: 180, seat: 0.3 })),
@@ -462,7 +463,7 @@ function decorate(a) {
   else if (a.state === 'busy') { mk.classList.add('busy'); mk.innerHTML = '<span></span><span></span><span></span>'; }
   else if (a.state === 'idle') { mk.classList.add('idle'); mk.textContent = 'z'; }
   else if (a.state === 'archived') { mk.classList.add('away'); mk.textContent = 'away'; }
-  b.className = `ch${s?.k === 'queue' && s.i % 3 ? ` q${s.i % 3}` : ''}${selected === a.id ? ' sel' : ''}`;
+  b.className = `ch${selected === a.id ? ' sel' : ''}`;
   if (selected === a.id) label += ' Selected for the mockup controls.';
   b.setAttribute('aria-label', label);
 }
