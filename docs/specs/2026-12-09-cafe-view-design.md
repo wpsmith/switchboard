@@ -617,13 +617,34 @@ Q1 is answered: the line uses Home's sort setting, not Focus's fixed order.
   - That follows the existing precedent for window-only state: the palette's recent commands (`views/palette.ts:81`, `switchboard.recentCommands`) and the sidebar's collapsed sections (`views/sidebar.ts:84`).
   - Electron keeps the window's `localStorage` in the app's profile folder (`<userData>/Local Storage`), so **the map survives restarts and updates**. It's lost only if that folder is deleted, and then assignment starts again from the seeds.
   - It isn't a setting: it's app state, like the sidebar's, and doesn't belong in settings.json.
-  - A new session, with no entry yet, tries regular `seed % n`, then the next ones in order, and takes the first that no live session holds.
+  - A new session, with no entry yet, tries regular `seed % n`, then the next ones in order, and takes the first that no session holds (who holds one is below).
   - With all regulars held, it's a patron.
-  - The entry is pruned when the session leaves the Snapshot.
-- **Live** means in the Snapshot, not trashed, and not (`ended` with `lastActivity` over 24 h ago). That keeps old ended sessions from holding every regular for weeks (`retentionDays`). A session that comes back reclaims its remembered regular if it's free (Q4).
+- **Who holds a regular** (Q4, answered). A session holds its regular while it's in the Snapshot, not trashed, and its history is still on disk. An ended session keeps its regular, however long it has been idle, until its history is deleted from `~/.claude/`, that is, until its transcript is gone. The 24-hour rule is dropped.
+- **How Switchboard learns a transcript is gone.** Today it doesn't. What the code does:
+  - **Sessions are never deleted.** The repo has no `DELETE FROM sessions`. At launch, core loads every stored session (`repo.listSessions()`, `src/main/core.ts:579`) into the map the Snapshot lists (`core.ts:758`). So an ended session stays in the Snapshot for good, and "leaves the Snapshot" never happens in practice.
+  - **Retention keeps the row.** It runs at launch and daily (`core.ts:570-574`, `:600`). `pruneRetention` (`src/main/store/retention.ts:6`) calls `repo.pruneInactive` (`src/main/store/repo.ts:422`), which deletes the old thread items and closed asks of inactive sessions, and never the session row. It never looks at the transcript file either.
+  - **Followers only watch live sessions.** The session registry follows only sessions `claude agents --json` lists (`src/main/sessions/registry.ts:128-143`).
+    - A local follower whose watch errors, as when the file is deleted while followed, stops and calls `onStopped` (`src/main/transcript/follow.ts:49-53`, `registry.ts:142`). That's treated as "stopped", not "deleted".
+    - A remote follower runs `tail -F` (`follow.ts:103`), which outlives a deletion.
+  - **Removing a session keeps its files.** `trashedAt`'s own comment says its `~/.claude` files stay (`src/shared/types.ts:55`).
+- **The smallest signal to add, in main and never in the window or a theme:** `Session.historyGone?: number`, the time main found the transcript missing.
+  - It's Snapshot-only, like `waitingFor` and `activity`, and never stored: launch checks again.
+  - **Where it's set.** In the retention pass, at launch and daily (`core.ts:570-600`), for each session that isn't live, `fs.stat(transcriptPath)` sets it on `ENOENT` only. Any other error, or an empty `transcriptPath`, means "unknown", and the session keeps its regular.
+  - **Remote machines.** One batched `test -e` over the machine's runner, only while it's connected. A machine that's offline leaves it unknown.
+  - **A fast path:** when a local follower's watch errors and `stat` then says `ENOENT`, it's set at once.
+  - **It can be cleared.** A transcript that reappears (restored from a backup) clears it on the next pass.
+  - That's about 30 lines in core, plus a unit test with a temporary folder.
+- **Release.** When `historyGone` is set, the session's entry is deleted from the map, and the regular is free for the next new session. An ended session isn't drawn anyway (5.2, row 4), so nothing on screen changes.
+- **Remove (trash) still releases, and that's consistent.**
+  - A trashed session isn't drawn (5.2, row 1), so it can't hold a place in the café. Its regular is free for live agents.
+  - Its map entry is kept, though, so **Restore** (or ⌘Z) reclaims the same regular if it's still free. If it's been taken meanwhile, it gets a patron.
+  - The user's rule is about ended sessions, which stay visible. Remove is the user hiding one, so the two don't conflict.
+- **A session that comes back** (an ended one resuming) still holds its regular, because it never let go.
+- **The cost:** ended sessions can hold all 8 regulars for as long as their transcripts exist, so new agents become patrons. That's the user's choice, and it keeps who's who stable.
+- **Pruning.** A map entry is also deleted if its session is ever absent from the Snapshot, which is a safety net. Today it never happens.
 - **Patrons** are `patronOf(pool, seed)` (4.3). They're pure, so they need no storage.
 - **The player** is always `cast.player`, never assigned to an agent.
-- **The result:** the same session gets the same character across redraws, Snapshot order, reconnects and restarts. The only exception is a regular that was given away while its first holder was gone for over a day.
+- **The result:** the same session gets the same character across redraws, Snapshot order, reconnects and restarts, for as long as its history exists. The only exception is a trashed session whose regular was taken before it was restored.
 
 ### 5.5 The 25 on screen
 
@@ -977,7 +998,16 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
 - **`tests/unit/renderer/cafe-cast.test.ts`**
   - The same assignment for shuffled `sessions` orders.
   - Probing on a collision.
-  - Release on trash, on leaving the Snapshot, and on being ended and stale for over a day.
+  - Release on trash, with the entry kept, so Restore reclaims the regular if it's free, and a patron if it's not.
+  - Release on `historyGone`, with the entry deleted.
+  - An ended session idle for weeks with its transcript present keeps its regular.
+  - An unknown `historyGone` (an offline machine, or a non-ENOENT error) keeps it too.
+- **`tests/unit/core.history-gone.test.ts`.** On a temporary `~/.claude` folder:
+  - deleting an ended session's transcript sets `historyGone` on the next retention pass;
+  - `EACCES` leaves it unset;
+  - a live session isn't checked;
+  - a transcript put back clears it;
+  - the follower's watch error with `ENOENT` sets it at once.
   - Reclaiming the remembered regular.
   - The `localStorage` round trip for the character map and for the player's place, including a remembered cell that's no longer free.
   - `patronOf` is deterministic for 1000 seeds, and its picks are spread across the pool. No two patrons on screen share a name.
@@ -1093,12 +1123,12 @@ Each phase merges on its own behind the flag.
 14. ~~**Which CC0 character family?**~~ **Answered:** the first user approved the cast on 2026-12-09: Kenney Mini Characters 2.0, the 8 regulars as on the cast sheet, the patron generator and Your character (4.7).
 5. ~~**May external themes be allowed later?**~~ **Answered:** yes, external themes are allowed later, as data only. The plugin spec's "Themes as plugins" non-goal is to be lifted for data-only themes. Loading them stays phase 5, and isn't planned now (4.1, 4.5).
 9. ~~**Would you ever allow WebAssembly in the window?**~~ **Answered:** WebAssembly is not allowed now. The CSP stays without `'wasm-unsafe-eval'`, so there's no Draco, meshopt, Rive or dotLottie for now (4.4, 4.5).
+4. ~~**When does an ended session give up its regular?**~~ **Answered:** it keeps its regular until its history is deleted from `~/.claude/` (its transcript is gone), not after 24 h idle. Switchboard has no such signal today, so main adds a Snapshot-only `historyGone`, set by a transcript check in the retention pass (5.4). Remove still releases it, and Restore reclaims it if it's free.
 - ~~**Is the session-to-character map kept?**~~ **Answered:** saved, so it survives restarts, in the window's `localStorage`, the precedent the palette and the sidebar set (5.4).
 - ~~**Can you choose your own character?**~~ **Answered:** yes. Settings → Beta → The Café → Your character picks a model and colours from the cast pack, saved in `beta.cafePlayer` (3.4). The regulars' lineup stays as it is, and Noor stays without a hijab.
 
 ### Still open
 
-4. **When does an ended session give up its regular?** This spec says after 24 h idle. A week? Never, so a regular is only ever freed by removal?
 10. **Points and levels** (off by default). The first user asked what this means, and the lead is explaining. The idea is that answering asks could earn something game-like: points, a level, a badge. If wanted:
     - the cheapest honest version derives everything from asks closed today (`closedAt`) and stores nothing, for example a "regular's favourite" badge for quick answers;
     - it would sit behind a `beta.cafePoints` setting, off by default;
