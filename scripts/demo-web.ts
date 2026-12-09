@@ -22,6 +22,9 @@ export const METHODS = (Object.keys(CHANNELS) as (keyof CoreApi)[]).filter((k): 
 /** What only Electron serves (the review tab's web view, the Claude settings editor): each call rejects in the browser. */
 export const ELECTRON_ONLY = [...Object.keys(REVIEW_CHANNELS), ...Object.keys(CLAUDE_CHANNELS)];
 
+type Mode = Settings['appearance']['mode'];
+const THEMES: Mode[] = ['dark', 'light', 'system'];
+
 const css = (s: Settings): string => {
   const a = appearanceOf(s);
   return paletteCss(resolvePalette(a), a.markFollowsAccent);
@@ -29,19 +32,44 @@ const css = (s: Settings): string => {
 
 /** The page's stand-in for src/preload/index.ts and panel.ts, run before the renderer's own script. */
 export const SHIM = `(() => {
+  // ?theme=dark|light|system sets Settings' mode; the tab keeps it, and sends it again on each load (a reset's too)
+  const q = new URLSearchParams(location.search);
+  if (q.get('theme')) sessionStorage.setItem('demo-theme', q.get('theme'));
+  else if (sessionStorage.getItem('demo-theme')) q.set('theme', sessionStorage.getItem('demo-theme'));
   const x = new XMLHttpRequest(); // synchronous, like the preload's sendSync: the palette and clock are in before the page paints
-  x.open('GET', '/demo/boot' + location.search, false);
+  x.open('GET', '/demo/boot?' + q, false);
   x.send();
   const boot = JSON.parse(x.responseText);
+  if (boot.error) throw new Error(boot.error); // say, ?theme=<not a mode>
   // The fixture's clock (the site shots pin theirs the same way): its morning, moving on from page load.
   const off = boot.now - Date.now(), RealDate = Date;
   window.Date = class extends RealDate {
     constructor(...a) { a.length ? super(...a) : super(RealDate.now() + off); }
     static now() { return RealDate.now() + off; }
   };
+  // nativeTheme.themeSource's stand-in: Settings' mode decides the style sheets' prefers-color-scheme rules, as
+  // Electron's does; 'system' leaves them to the browser's colour scheme. Each sheet's rules keep their own media text.
+  let mode = boot.mode;
+  const own = new WeakMap();
+  const scheme = () => {
+    for (const sh of document.styleSheets) {
+      if (!own.has(sh)) {
+        let rules = [];
+        try { rules = [...sh.cssRules]; } catch {} // another origin's sheet: not ours to read
+        own.set(sh, rules.filter((r) => /prefers-color-scheme/.test(r.media?.mediaText)).map((r) => [r, r.media.mediaText]));
+      }
+      for (const [r, m] of own.get(sh)) r.media.mediaText = mode === 'system' ? m : mode === 'dark' ? 'all' : 'not all';
+    }
+    document.documentElement.style.colorScheme = mode === 'system' ? '' : mode;
+  };
+  document.addEventListener('DOMContentLoaded', scheme); // styles.css is in by then: it blocks the module script
   const style = document.createElement('style');
-  style.textContent = boot.css + 'html.panel body{width:440px;margin:24px auto}';
+  const paint = (css) => ((style.textContent = css + 'html.panel body{width:440px;margin:24px auto}'), scheme());
   document.head.append(style);
+  paint(boot.css);
+  // Copy shows "Copied" even where the recording browser won't write the clipboard (no focus, no permission)
+  const clip = navigator.clipboard, write = clip?.writeText.bind(clip);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: Object.assign(clip ?? {}, { writeText: (t) => (write ? write(t) : Promise.resolve()).catch(() => {}) }) });
   const call = (m, args) => {
     while (args.length && args[args.length - 1] === undefined) args.pop(); // JSON would make it null
     return fetch('/demo/invoke/' + m, { method: 'POST', body: JSON.stringify(args) }).then((r) => r.json())
@@ -52,8 +80,12 @@ export const SHIM = `(() => {
   new EventSource('/demo/events').onmessage = (e) => {
     const { kind, data } = JSON.parse(e.data);
     if (kind === 'reset') location.reload();
-    else if (kind === 'css') style.textContent = data;
-    else subs[kind]?.forEach((cb) => cb(data));
+    else if (kind === 'css') paint(data);
+    else {
+      const m = kind === 'snapshot' ? data.settings.appearance?.mode ?? 'system' : mode;
+      if (m !== mode) (mode = m), scheme();
+      subs[kind]?.forEach((cb) => cb(data));
+    }
   };
   const api = {};
   for (const m of boot.methods) api[m] = (...a) => call(m, a);
@@ -93,6 +125,14 @@ export function bridge(fixture = 'demo') {
   };
   reset();
 
+  /** ?reset (or another ?fixture=) starts over on that page load, then ?theme=dark|light|system sets Settings' mode. */
+  const onLoad = async (q: URLSearchParams): Promise<void> => {
+    const name = q.get('fixture'), theme = q.get('theme');
+    if (q.has('reset') || (name && name !== fixture)) reset(name ?? fixture);
+    if (theme && !THEMES.includes(theme as never)) throw new Error(`No theme "${theme}": ${THEMES.join(', ')}`);
+    if (theme && appearanceOf((await f.api.getSnapshot()).settings).mode !== theme) await f.api.updateSettings({ appearance: { mode: theme as Mode } });
+  };
+
   const body = async (req: IncomingMessage): Promise<any> => {
     let s = '';
     for await (const c of req) s += c;
@@ -113,20 +153,30 @@ export function bridge(fixture = 'demo') {
     const url = new URL(req.url ?? '/', 'http://x'), q = url.searchParams;
     const [, top, what] = url.pathname.split('/');
     if (top === 'panel' && !what) {
-      // A floating panel as its own page: /panel?ask=<ask id> shows that ask's notification.
+      // A floating panel as its own page: /panel?ask=<ask id> shows that ask's notification (?reset and ?theme as on /).
+      try {
+        await onLoad(q);
+      } catch (e) {
+        return json(res, { error: (e as Error).message }, 400);
+      }
       const s = await f.api.getSnapshot(), a = s.asks.find((x) => x.id === q.get('ask'));
       if (!a) return json(res, { error: `No ask "${q.get('ask')}"` }, 404);
       const name = s.sessions.find((x) => x.id === a.sessionId)?.name ?? a.machine;
       const v: PanelView = { event: a.blocked ? 'blocked' : 'went-ahead', sessionId: a.sessionId, askId: a.id, title: name, body: a.question, options: a.options, closeMs: null };
-      return void res.writeHead(302, { location: `/panel.html?n=${encodeURIComponent(JSON.stringify(v))}` }).end();
+      const theme = q.get('theme') ? `&theme=${encodeURIComponent(q.get('theme')!)}` : ''; // the page's shim keeps it for the tab
+      return void res.writeHead(302, { location: `/panel.html?n=${encodeURIComponent(JSON.stringify(v))}${theme}` }).end();
     }
     if (top !== 'demo') return next();
     if (what === 'shim.js') return void res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' }).end(SHIM);
     if (what === 'boot') {
-      const name = q.get('fixture');
-      if (q.has('reset') || (name && name !== fixture)) reset(name ?? fixture);
-      shownCss = css((await f.api.getSnapshot()).settings);
-      return json(res, { methods: METHODS, electronOnly: ELECTRON_ONLY, now: now + Date.now() - started, css: shownCss });
+      try {
+        await onLoad(q);
+      } catch (e) {
+        return json(res, { error: (e as Error).message }, 400);
+      }
+      const settings = (await f.api.getSnapshot()).settings;
+      shownCss = css(settings);
+      return json(res, { methods: METHODS, electronOnly: ELECTRON_ONLY, now: now + Date.now() - started, css: shownCss, mode: appearanceOf(settings).mode });
     }
     if (what === 'events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' }).write('\n');

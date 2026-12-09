@@ -35,7 +35,17 @@ Every take should start the same:
 
 - `http://localhost:4400/?reset` restarts FakeCore from its fixture on that page load. Use it as the film's app URL.
 - `?fixture=site` switches fixtures (and starts over).
+- `/panel?reset&ask=<id>` starts over too, for a take that opens on a panel.
 - `curl -X POST localhost:4400/demo/reset` (optionally `?fixture=<name>`) starts over and reloads every open page.
+
+## Light and dark
+
+`?theme=dark` or `?theme=light` sets Settings > Appearance's mode, as the Mode buttons do, and the page follows it the
+way Electron's window does: the shim stands in for `nativeTheme.themeSource`, so the style sheets' dark rules apply
+or not whatever the browser's own scheme (the recording Chromium's is light). `?theme=system` hands it back to the
+browser. The tab keeps the choice across reloads, `?reset` and `POST /demo/reset`, and sends it again on each load;
+a new tab starts without one. It works on `/panel` too. The Mode buttons in Settings work as well, until the tab's
+next load puts its `?theme` back.
 
 ## Notification panels
 
@@ -50,6 +60,6 @@ panel's 440 px width. Its answer buttons and Reply answer the ask through FakeCo
   Summarize, Archive, Remove), which do work.
 - The tray, the Dock icon and badge, and panels floating over the window or other apps: no browser can show them.
 - The review tab's web view and the Claude settings editor: both are served by main, not Core; their calls reject.
-- Light and dark follow the browser's colour scheme, not Settings, since only Electron can set the page's.
+- The clipboard: Copy always says "Copied", but the recording browser may not let the page write it.
 - Transcript search across machines: FakeCore serves only the stored messages here.
 - Words like "Loading" on screen make the toolkit wait for them to go, so the demo fixture's activities avoid them.
