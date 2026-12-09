@@ -198,7 +198,7 @@ The first user picks their own character from the cast pack.
 - **Collecting them.** `src/renderer/cafe/themes.ts` collects them with `import.meta.glob('./themes/*/theme.json', { eager: true })`, and the assets with `import.meta.glob('./themes/*/assets/*', { query: '?url', import: 'default' })`. Vite copies the assets into the build with hashed names, and the theme's paths resolve to those URLs. That's the `import.meta.glob` pattern `main.ts` uses for views.
 - **A second theme,** such as a neighbourhood bar, is one more folder. No other file changes.
 - **Choosing.** `themeFor(id)` returns the theme with that id, else `corner-cafe`. The id is `beta.cafeTheme`.
-- **Later, external themes** use exactly this format, because built-in themes are already data only (4.5). Loading one from `~/.switchboard/themes/<id>/` needs main to serve its files under the window's origin. That isn't designed here (8, phase 5). The plugin spec's stage-2 views can't carry a theme, because those run in a separate sandboxed page, and the game must share the window's focus, live region and ask card handlers. A plugin could later point at a theme folder (`contributes.cafeThemes`), but only once the plugin spec's "Themes as plugins" non-goal is lifted (Q5).
+- **Later, external themes** use exactly this format, because built-in themes are already data only (4.5). Loading one from `~/.switchboard/themes/<id>/` needs main to serve its files under the window's origin. That isn't designed here (8, phase 5). The plugin spec's stage-2 views can't carry a theme, because those run in a separate sandboxed page, and the game must share the window's focus, live region and ask card handlers. External themes are allowed later, as data only (Q5, answered). The plugin spec's "Themes as plugins" non-goal (§2) is to be lifted for data-only themes, and only for them: a plugin may point at a theme folder (`contributes.cafeThemes`), which is loaded with the same rules as a folder in `~/.switchboard/themes/`. Loading external themes stays phase 5, and isn't planned now.
 
 ### 4.2 The manifest
 
@@ -474,11 +474,11 @@ export type MakeRig = (member: CastMember, scene: CafeScene) => Rig;
   - **Drawing.** The rig draws its frames into a 2D canvas with the same calls. The overlay, input, model and moves don't change.
   - **The cost.** No three.js at run time. The art comparison estimates 4–12 MB of sheets, with patron variety limited to the baked pool.
 - **Where WebGL is unavailable** (the context can't be made, or is lost and not restored within 2 s), and no sprite sheets ship, the Café shows a still notice: "The café needs 3D graphics, which aren't available right now." The quest log and the dialogue still work, because they're DOM (5.10–5.11).
-- **Rive or dotLottie** would be another rig behind the same boundary. Both need WebAssembly, so `'wasm-unsafe-eval'` in the window's CSP, which applies to the whole window, plus an approved dependency (Q9). Neither is planned.
+- **Rive or dotLottie: not now** (Q9, answered). Either would be another rig behind the same boundary, but both need WebAssembly, and WebAssembly is not allowed for now. The CSP stays without `'wasm-unsafe-eval'`, so there's no Rive and no dotLottie rig. Revisiting that is a new decision for the first user.
 
 ### 4.5 What a theme may not do, and why
 
-**The line:** a theme is data. It holds JSON, GLB models, PNG textures, audio files and licence files, and no code at all, built-in or external. The cast contract's one function, `patron(seed)`, is the app's, built from the theme's `patrons` lists (4.3).
+**The line:** a theme is data. It holds JSON, GLB models, PNG textures, audio files and licence files, and no code at all, built-in or external. External themes are allowed later on exactly these terms (Q5, answered; 4.1). A theme folder from `~/.switchboard/themes/` or a plugin's `contributes.cafeThemes` gets the same file, GLB and credit checks at load, and is refused whole if any fails. The cast contract's one function, `patron(seed)`, is the app's, built from the theme's `patrons` lists (4.3).
 
 - **Why no code.** The game runs in the main window, which holds `window.inbox`. That object can answer asks and send text to agents: the `asks.answer` and `agents.send` capabilities the plugin spec guards (§5.6–5.7). Any theme script in that window would get those powers. With no code in themes, a built-in theme and an external one are the same format, and neither needs a code review rule.
 - **The file rule** (a unit test, and a check at load for external themes later). A theme folder holds only:
@@ -488,7 +488,7 @@ export type MakeRig = (member: CastMember, scene: CafeScene) => Rig;
 - **GLB rules,** checked by reading each GLB's JSON chunk:
   - glTF 2.0 binary only;
   - a buffer or image `uri` is allowed only as a relative path to a file in the same `assets/` tree: no scheme, no leading `/`, no `..`. The file must exist and be credited. Kenney's Mini Characters reference their palette as `Textures/colormap.png` this way. Nothing can point outside the theme or at the network;
-  - no `KHR_draco_mesh_compression` or `EXT_meshopt_compression`, because both need WebAssembly decoders the CSP blocks;
+  - no `KHR_draco_mesh_compression` or `EXT_meshopt_compression`, because both need WebAssembly decoders, and WebAssembly is not allowed for now (Q9, answered). The CSP stays without `'wasm-unsafe-eval'`, so there's no Draco or meshopt for now;
   - no `KHR_materials_variants`, because variants are the theme's own `Variant`s;
   - no cameras or lights, because the theme's `camera` and `lighting` are the only ones.
 - **No network.** The CSP already blocks it (`index.html:6`), and the relative-`uri` rule makes an attempt fail a test.
@@ -1069,7 +1069,7 @@ Each phase merges on its own behind the flag.
 3. **The player and motion.** `path.ts` and `nav.ts`, keys and click-to-walk (5.8–5.9), walking, `moves()` and 5.7 (including the line reordering on a sort change), the thank-you beat, the typing text, the on-demand loop, pausing and context loss (5.12), the walk to an agent and back (5.10), and the guest swap (5.2), and the no-parade rules (P1–P5, M1–M2, A4, A5, A7). Done with the path, keys, moves and rig unit tests, and the e2e walking, reduced-motion, pause, no-parade and perf cases. If P3 or M1 fails, phase 3b builds the sprite rig and its bake script (4.4) before phase 4.
 4. **Polish.** The cast as in the characters deliverable (the 8 regulars unchanged; the patron pool and swatches), the dark-mode lighting, sounds and the mute button (5.13), `/demo/patch`, and a recorded demo.
 5. **Later, not planned:**
-   - external themes loaded from `~/.switchboard/themes` (4.1), and `contributes.cafeThemes` once plugins exist;
+   - external themes (data only, Q5) loaded from `~/.switchboard/themes` (4.1), and `contributes.cafeThemes` once plugins exist. This needs the plugin spec's "Themes as plugins" non-goal lifted for data-only themes, as an edit to that spec;
    - voice mode, through the hook in 5.10;
    - a second built-in theme (the bar), as the proof that a theme is just a folder;
    - points and levels, if Q10 says yes;
@@ -1091,14 +1091,14 @@ Each phase merges on its own behind the flag.
 15. ~~**Do you approve `three` and the Kenney packs?**~~ **Answered:** installs for Switchboard are pre-approved. Name what's installed when it happens (4.6, 8 phase 0).
 13. ~~**Should characters block each other's paths?**~~ **Answered:** no, unless one agent really is blocking another. That's shown only when a real dependency is known (5.14). Its data source is Q16.
 14. ~~**Which CC0 character family?**~~ **Answered:** the first user approved the cast on 2026-12-09: Kenney Mini Characters 2.0, the 8 regulars as on the cast sheet, the patron generator and Your character (4.7).
+5. ~~**May external themes be allowed later?**~~ **Answered:** yes, external themes are allowed later, as data only. The plugin spec's "Themes as plugins" non-goal is to be lifted for data-only themes. Loading them stays phase 5, and isn't planned now (4.1, 4.5).
+9. ~~**Would you ever allow WebAssembly in the window?**~~ **Answered:** WebAssembly is not allowed now. The CSP stays without `'wasm-unsafe-eval'`, so there's no Draco, meshopt, Rive or dotLottie for now (4.4, 4.5).
 - ~~**Is the session-to-character map kept?**~~ **Answered:** saved, so it survives restarts, in the window's `localStorage`, the precedent the palette and the sidebar set (5.4).
 - ~~**Can you choose your own character?**~~ **Answered:** yes. Settings → Beta → The Café → Your character picks a model and colours from the cast pack, saved in `beta.cafePlayer` (3.4). The regulars' lineup stays as it is, and Noor stays without a hijab.
 
 ### Still open
 
 4. **When does an ended session give up its regular?** This spec says after 24 h idle. A week? Never, so a regular is only ever freed by removal?
-5. **May the plugin spec's "Themes as plugins" non-goal be lifted later,** for data-only themes (4.1)? Or should external themes stay out entirely?
-9. **Would you ever allow WebAssembly in the window?** It would allow Draco-compressed models, or a Rive or dotLottie rig. It needs `'wasm-unsafe-eval'` in the window's CSP, which applies to the whole window, plus an approved runtime dependency (4.4–4.5). This spec assumes never.
 10. **Points and levels** (off by default). The first user asked what this means, and the lead is explaining. The idea is that answering asks could earn something game-like: points, a level, a badge. If wanted:
     - the cheapest honest version derives everything from asks closed today (`closedAt`) and stores nothing, for example a "regular's favourite" badge for quick answers;
     - it would sit behind a `beta.cafePoints` setting, off by default;
