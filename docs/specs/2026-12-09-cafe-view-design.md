@@ -268,13 +268,15 @@ export interface Spots {
 }
 
 export interface Camera {
-  /** A fixed three-quarter (isometric-style) view. Orthographic, so sizes don't shrink with depth and DOM overlays line up. */
+  /** A three-quarter (isometric-style) view at a fixed angle. Orthographic, so sizes don't shrink with depth and DOM overlays line up. */
   kind: 'orthographic';
-  yaw: number;              // degrees around the vertical axis; 45 for isometric
+  yaw: number;              // degrees around the vertical axis; 45 for isometric. It never changes, so the keys' directions don't either.
   pitch: number;            // degrees down from horizontal; 35.264 for true isometric
-  target: V3;               // the point it looks at
-  /** World metres that must fit the pane. The app fits them to the pane and never crops them. */
+  /** "Whole café": the point it looks at, and the world metres that must fit the pane, never cropped. */
+  target: V3;
   frame: { w: number; h: number };
+  /** Following the player (the default, 5.15): the metres in view, and the dead zone, as a fraction of the view, where the player moves without the camera moving. */
+  follow: { frame: { w: number; h: number }; deadZone: number };
 }
 
 export interface Light { color: string; intensity: number }
@@ -412,7 +414,7 @@ export interface CafeTheme {
   - Its nav grid is about 24 × 16 cells of 0.5 m, a 12 m × 8 m room including the street strip.
   - Its props are from Kenney's Furniture Kit, and its people are from Kenney's Mini Characters 2.0 (4.7).
   - It has 5 `outside` cells, matching `beta.cafeArchivedShown`'s default.
-  - Its camera is 45° yaw, about 35° pitch, orthographic, framing the whole room, so it never scrolls or follows the player (Q12).
+  - Its camera is 45° yaw, about 35° pitch, orthographic. It follows the player with about 7 m × 4.5 m in view, and "Whole café" frames the whole room (5.15, Q12).
 
 ### 4.3 How the app reads a theme
 
@@ -466,7 +468,7 @@ export type MakeRig = (member: CastMember, scene: CafeScene) => Rig;
   - **Animation.** Each rig has one `AnimationMixer`, with an action per clip, and `crossFadeTo` between them. `work` adds its prop model in front of the seat.
   - **Walking** moves the root at 2 m/s (4 cells a second) and turns at up to 540° a second. A path that would take over 6 s is walked faster, so no walk takes longer than 6 s.
   - **Settling.** Once a cross-fade ends on a looping clip, the rig holds that pose and reports itself asleep. Its mixer isn't updated again until it has something new to do. A working agent is drawn seated with its laptop, held still: the `…` over its head says it's working (Q11, answered).
-  - **Screen positions.** `box` and `head` come from projecting the root and a head-height point with the fixed orthographic camera. That's linear, and recomputed only when the rig moves or the canvas resizes.
+  - **Screen positions.** `box` and `head` come from projecting the root and a head-height point with the orthographic camera. That's linear, and recomputed only when the rig or the camera moves, or the canvas resizes.
 - **Fallback: `spriteRig`** (`rigs/sprite.ts`), used only if live 3D can't meet section 6 (Q17), or where WebGL is unavailable.
   - **Baking.** `scripts/bake-cafe.ts` (dev only) renders each character model, variant and clip from the theme's own camera, at 8 directions and 12 frames a second, in Playwright's Chromium. It writes WebP sheets plus a frame table into the build, so the theme doesn't change.
   - **Drawing.** The rig draws its frames into a 2D canvas with the same calls. The overlay, input, model and moves don't change.
@@ -496,7 +498,7 @@ export type MakeRig = (member: CastMember, scene: CafeScene) => Rig;
 ### 4.6 The new dependency: three.js
 
 - **What:** `three`, pinned to an exact version (`0.187.0` as measured), MIT. Also `@types/three` (MIT), for TypeScript, unless the pinned `three` ships its own types.
-- **This needs the first user's approval before it's installed** (the plugin spec's rule, §3).
+- **Approved** (Q15, answered). The first user has pre-approved installs for Switchboard, which meets the plugin spec's rule (§3). Whoever installs `three`, `@types/three` if it's needed, and the CC0 Kenney packs names each one, with its version, when it's installed: in the commit message and to the first user.
 - **How, as an npm devDependency rather than vendored.** It follows Monaco's precedent:
   - it's a `devDependency` that Vite bundles into the renderer;
   - `package-lock.json` records its integrity hash;
@@ -550,7 +552,7 @@ From the Snapshot: `sessions`, `asks`, `machines`, and `settings.home.sortOrder`
 - `home.visit`: this visit's receipts, which `answer` and `handle` already fill.
 - `shown`: the view is on screen and `document.visibilityState === 'visible'`.
 - **The player's place,** remembered between visits (Q12, answered).
-  - It's kept in `localStorage['cafe.player.<themeId>']` as `{ cell, face }`, written when a walk ends, never per step.
+  - It's kept in `localStorage['cafe.player.<themeId>']` as `{ cell, face, whole }` (`whole`: the Whole café toggle, 5.15), written when a walk ends or the toggle flips, never per step.
   - On entering, a remembered cell that's no longer free or reachable (a theme change, a moved prop) is replaced by `myTable.player`. So is a cell with no entry.
 - `dependencies`: who is really waiting on whom, as a map from session id to session id (5.14). It's always empty today, because Switchboard has no such data yet.
 
@@ -790,13 +792,14 @@ A voice mode adds input and output, not a new way to answer.
 ### 5.12 The rendering loop: on demand
 
 - **One canvas,** one `WebGLRenderer` with `antialias: true`. Its pixel ratio is `min(devicePixelRatio, 2)`, and it's sized to the pane by a `ResizeObserver`.
-  - The fixed orthographic camera fits `camera.frame` to the pane, and a resize renders one frame.
+  - The camera fits its current frame (follow or whole, 5.15) to the pane, and a resize renders one frame.
   - There are no shadow maps; characters and props get blob shadows (`lighting.blobShadows`).
   - Light and dark switch the lights and the background, then render one frame.
 - **Render only when asked.** The scene keeps a `needsRender` flag and a set of awake rigs:
   - `scene.wake()` requests one `requestAnimationFrame` if none is pending. Nothing uses `setAnimationLoop` with a callback, and there's no free-running loop.
-  - Each frame calls `update(dt)` on the awake rigs and the walking player only. Asleep rigs' mixers aren't touched, so their bones stay as they were. Then it renders once, and updates the overlay positions of rigs that moved.
-  - When no rig is awake and nothing else asked, no next frame is requested. **A still scene renders nothing and runs nothing.**
+  - Each frame calls `update(dt)` on the awake rigs, the walking player and a moving camera only. Asleep rigs' mixers aren't touched, so their bones stay as they were. Then it renders once, and updates the overlay positions of rigs that moved.
+  - While the camera moves, every on-screen overlay button is repositioned in that frame. It's still one transform each, and only until the camera settles.
+  - When no rig is awake, the camera is settled, and nothing else asked, no next frame is requested. **A still scene renders nothing and runs nothing.**
   - Other causes of a single render: a Snapshot whose moves change anything, a resize, a mode change, a portrait render, and a fade's last step.
 - **Working agents don't animate** (Q11, answered). A busy agent sits still with its laptop, and the `…` over its head is the whole signal. There's no ambient loop and no timer for it, so a café full of working agents costs the same as an empty one (P2).
 - **An ambient loop is documented as off and not built.** If it's ever wanted, it would be a setting, off by default. It would keep working rigs awake at a capped 10 frames a second, only while the window is focused and visible and motion is allowed, with P2's old budget (renderer ≤ 2 points and GPU ≤ 3 points above Home). Nothing in v1 depends on it.
@@ -840,6 +843,24 @@ Characters pass each other freely (5.9), unless one agent really is blocking ano
   When the dependency ends, it walks back to its seat. If the blocker isn't on screen (gone, `away`, past the 25), the waiter stays at its seat, and its name says "waiting on ‹name› (not in the café)".
 - **Precedence.** An open ask beats a dependency: an agent waiting on you is in the line, not behind someone. It also doesn't apply to `outside`, `gone` or `atTable`.
 - **Cycles** (A waits on B, B waits on A) are shown at their seats, with both names saying "waiting on each other". Nobody walks.
+
+### 5.15 The camera: following you, or the whole café
+
+The view is a "true 3D RPG" (Q12, answered): by default, the camera follows the player. A **Whole café** toggle zooms out to the fixed view of the whole room.
+
+- **Following.**
+  - The camera keeps `camera.follow.frame` in view, centred on the player.
+  - While the player stays inside the dead zone (the middle `deadZone` of the view, such as 0.5), the camera doesn't move.
+  - When the player leaves the dead zone, the camera eases after it, critically damped, settling in about 0.3 s. It's clamped so it never shows past the room's walls or the street.
+  - The angle (yaw and pitch) never changes, only the position, so ↑ always walks the same way on screen.
+- **Whole café** is a toggle button in the Café's header, next to Quests and Sounds: `aria-pressed`, labelled "Whole café", titled "Off: the camera follows you. On: it shows the whole café."
+  - On, the camera eases (0.4 s) to `camera.target` and `camera.frame` and stays fixed there, as the earlier design was.
+  - Off, it eases back to the player.
+  - The choice is remembered with the player's place, as `whole` in `localStorage['cafe.player.<themeId>']` (5.1).
+- **Keeping everything reachable** (A4). Characters out of the follow view keep their overlay buttons and stay in the Tab order. Focusing one, or choosing its quest, pans the camera to show it, and the quest walk follows. The text equivalent and the quest log never depend on what's in view.
+- **The loop.** A moving camera is awake (5.12), and it sleeps once it settles. A still player with a settled camera renders nothing, so P1 holds in both modes.
+- **Reduced motion:** the camera jumps instead of easing, and following moves it only when the player leaves the dead zone, in one step.
+- **The pure part** is `cameraGoal(player, room, follow, whole)` → target and frame, with the dead zone and clamping, in `cafe/camera.ts`, unit-tested (7.1).
 
 ## 6. Requirements (each one testable)
 
@@ -912,7 +933,7 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
 - **A9. Contrast.** Name tags, marks, the dialogue box, the quest log and chips use the app's palette and meet 4.5:1, checked with the contrast helper the palette tests use. Marks have a 1 px outline, so they read over any part of the scene.
 - **A10. Modes and sizes.**
   - Dark mode uses `lighting.dark` and `scene.background.dark`, and the DOM parts follow the app's palette under `prefers-color-scheme`.
-  - The orthographic camera fits the whole café to any pane from 1280 × 800 with the sidebar open up to large screens, and nothing is cropped.
+  - From 1280 × 800 with the sidebar open up to large screens, the follow view fits its frame to the pane, and "Whole café" fits the whole room with nothing cropped.
   - The dialogue and the quest log are DOM text, legible at every size.
 
 ## 7. Testing
@@ -943,6 +964,7 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
   - Blocked targets → the nearest reachable cell, with stable tie-breaking.
   - Next-to-a-character targets.
   - A 64 × 64 grid under 1 ms.
+- **`tests/unit/renderer/cafe-camera.test.ts`.** `cameraGoal`: no move inside the dead zone, clamped at the walls, and "whole" returns `camera.target` and `frame`.
 - **`tests/unit/renderer/cafe-keys.test.ts`.** The pure `mapKey(e, ctx, camera)` → `walk(dir)`, `talk`, `quests` or null:
   - bare arrows and WASD walk, mapped through the camera's yaw;
   - any key with ⌘, ⌃ or ⌥ → null;
@@ -1001,6 +1023,7 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
   - Patching the ask closed plays `thank`, closes the box, and returns focus to the map.
   - Reply…, typing (including arrows and WASD, which don't move the player), Enter-to-send, Mark handled and Escape all work.
 - **The quest log:** Q opens it in Home's order. Choosing a quest walks to that agent and opens its dialogue, and Bye walks the player back to its seat.
+- **The camera:** walking past the dead zone moves the camera, and it settles, after which `cafeFrames` stops. "Whole café" shows every character, and is still on after a relaunch. Tab to a character out of view pans to it.
 - **The guest swap:** with a guest seated, Space on the new first in line sends the guest back to its place in line and seats the new one.
 - **Remembered:** after walking somewhere, leaving the Café and relaunching the app, the player is in the same cell, and every agent has the same character.
 - **Archived:** with 7 archived agents and the default setting, 5 stand outside. Setting `beta.cafeArchivedShown` to 0 empties the street, and the chip lists all 7 under Outside.
@@ -1025,7 +1048,7 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
 
 Each phase merges on its own behind the flag.
 
-0. **Approval.** The first user approves `three` (and `@types/three` if needed) as devDependencies (4.6), and the asset packs (4.7). Nothing is installed before that.
+0. **Install.** This is pre-approved (Q15). Install `three` pinned (and `@types/three` if needed) as devDependencies (4.6), and add the CC0 Kenney packs' files (4.7). Name each one, with its version, in the commit and to the first user.
 1. **Flag, shell and spike.**
    - The six settings, Settings → Beta (with The Café group and About the art), the 4th button, `view.cafe`, ⌘4 and `betaCafe`.
    - The lazy chunk, with the Corner Café room rendered once (props, lighting, the camera) and no characters.
@@ -1063,7 +1086,8 @@ Each phase merges on its own behind the flag.
 7. ~~**Archived agents outside?**~~ **Answered:** only the 5 most recently archived, set by `beta.cafeArchivedShown` (default 5, 0 hides them) (3.1, 5.2).
 8. ~~**Signed-out machines?**~~ **Answered:** a note by the door, on the noticeboard (5.2).
 11. ~~**Ambient?**~~ **Answered:** no ambient loop. The `…` marker is enough, and working characters don't animate. The loop stays documented as off (5.12, P2). The sprite-fallback half of this question is now Q17.
-12. ~~**Should your position persist?**~~ **Answered:** yes, it's remembered between visits (5.1). The camera half of this question stays open, as Q12 below.
+12. ~~**Should your position persist, and should the camera stay fixed?**~~ **Answered:** your position is remembered between visits (5.1). The camera follows the player, "true 3D RPG" as in the mockup, and "Whole café" zooms out to the fixed view (5.15).
+15. ~~**Do you approve `three` and the Kenney packs?**~~ **Answered:** installs for Switchboard are pre-approved. Name what's installed when it happens (4.6, 8 phase 0).
 13. ~~**Should characters block each other's paths?**~~ **Answered:** no, unless one agent really is blocking another. That's shown only when a real dependency is known (5.14). Its data source is Q16.
 14. ~~**Which CC0 character family?**~~ **Answered** by the lineup the first user kept: Kenney Mini Characters 2.0, as in the characters deliverable (4.7).
 - ~~**Is the session-to-character map kept?**~~ **Answered:** saved, so it survives restarts, in the window's `localStorage`, the precedent the palette and the sidebar set (5.4).
@@ -1080,8 +1104,6 @@ Each phase merges on its own behind the flag.
     - the risk is rewarding speed over care, or making Mark handled feel like cheating.
     
     Nothing is built until the first user decides.
-12. **Should the camera stay fixed** with the whole café in view (proposed), or follow the player in a bigger café?
-15. **Do you approve `three` (pinned, MIT, about 748 KB in the app, lazy-loaded) as a devDependency bundled like Monaco, and the Kenney packs (CC0) in the repo?** (8, phase 0.)
 16. **Where should real dependencies between agents come from** (5.14)?
     - (a) Parent and subagent sessions, recorded on `Session`.
     - (b) An ask that names another live session as what it waits on, with an exact name match.
