@@ -1,9 +1,9 @@
 // No Testcontainers: pure functions. Grids are built in the test.
 import { describe, test, expect } from 'vitest';
-import { footprintCells, navGrid, idx } from '../../../src/renderer/cafe/nav';
+import { footprintCells, navGrid, idx, type Grid } from '../../../src/renderer/cafe/nav';
 import { findPath, nearestReachable, besideCell } from '../../../src/renderer/cafe/path';
 import { fnv1a32, mulberry32 } from '../../../src/renderer/cafe/seed';
-import type { Grid, Nav, Placement } from '../../../src/renderer/cafe/theme';
+import type { Nav, Placement } from '../../../src/renderer/cafe/theme';
 
 function grid(rows: string[]): Grid {
   const cols = rows[0].length;
