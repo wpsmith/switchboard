@@ -698,7 +698,12 @@ Q1 is answered: the line uses Home's sort setting, not Focus's fixed order.
 - Switching to the Café from another view is a new visit (rule 1). The pane is emptied, as `resetVisit` handles today.
 - Coming back from a hidden or minimized window places everyone at their targets and doesn't replay what happened (rule 2).
 - A machine reconnecting places its agents (rule 3).
-- A Snapshot equal to the last one, or the 30 s clock redraw, makes no moves, renders no frame and writes no DOM (6.1).
+- A Snapshot equal to the last one makes no moves, renders no frame and writes no DOM (6.1).
+- **The 30 s clock redraw** (`setInterval(refresh, CLOCK_TICK_MS)`, `src/renderer/main.ts:51`) makes no moves and renders no frame. It writes only the text of the clocks that are shown, as Home's do (Option B, `docs/designs/cafe-clocks.html`). A shown clock is:
+  - a queued character's `!` bubble, while it's open on hover, on focus, or with the player next to it;
+  - a row of the quest log, while the log is open.
+  
+  Each is a `<span data-since>` whose text is `clock(since)` (`src/renderer/format.ts:42`), written only when the text differs. Clocks that aren't shown aren't updated, and they're computed fresh when shown.
 
 ### 5.8 Input: keys, focus and the clash check
 
@@ -812,7 +817,7 @@ A voice mode adds input and output, not a new way to answer.
 - **What it is.** A toggleable DOM panel (`<aside class="cafe-quests" aria-label="Quests">`). It opens with the "Quests (N)" button in the Café's header, or Q on the map, and closes with Escape. N is the count of open asks.
 - **Its order is the line's, and Home's.** It's `needsOrder(openNeeds(asks, sessions), homePrefs(settings).sortOrder)`, the same list and order as Home's "Needs you", minus this visit's answers (5.3).
 - **The toggle.** The panel's header carries Home's own by Oldest / by Newest toggle, `sortToggle()` (`cards.ts:120`). Its `data-h="sort"` button already works inside `.hpane` (`cards.ts:336`). Flipping it reorders the log in place and the line by walking (5.3).
-- **Each quest** is a button: the `kindOf` icon and words, the agent's name and character, the question's first line, and its waiting clock (`clock(a.since)`). A blocked quest says "Blocked".
+- **Each quest** is a button: the `kindOf` icon and words, the agent's name and character, the question's first line, and its waiting clock (`clock(a.since)`). A blocked quest says "Blocked". While the log is open, the 30 s tick rewrites each row's clock text, and nothing else (5.7). Closed, it isn't touched, and opening it computes every clock fresh.
 - **Choosing a quest** closes the log, walks the player to that agent (or the noticeboard), and opens its dialogue on arrival. When the talk ends, you walk back to your seat (5.10). Under reduced motion, the player jumps there and back. An agent past the 25 has no character, so its quest opens its thread instead.
 - **It's also the screen reader's list** of everything waiting, in the same words Home uses.
 
@@ -1011,7 +1016,7 @@ CREATE TABLE badges (
 Every CPU figure is measured against Home on the same fixture, in the same run, with `app.getAppMetrics()`, for both the renderer process and the GPU process. A relative measure survives a loaded Mac.
 
 - **P1. A still scene costs nothing.** With the Café shown, nobody walking, no typing text, and no Snapshot changes:
-  - 0 frames are rendered over 5 s, including across a 30 s clock redraw;
+  - 0 frames are rendered over 5 s, including across a 30 s clock redraw, which changes DOM text only (5.7);
   - no Café timer is pending;
   - the renderer's average `percentCPUUsage` is within **0.5 points of Home's**, and the GPU process's within **0.5 points**.
 - **P2. Working agents are free.** With 25 characters, 12 of them working, and no Snapshot changes, P1 holds exactly: 0 frames over 5 s, and within 0.5 points of Home for both processes. Busy agents don't animate (5.12). The documented-but-off ambient loop would have its own budget, if it's ever built.
@@ -1020,7 +1025,10 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
   - a frame is at most **150 draw calls** and **250,000 triangles** (`renderer.info`);
   - the loop stops within one frame of the last arrival.
 - **P4. Paused when not seen.** While `document.visibilityState === 'hidden'`, no frame is rendered and no Café timer is pending (`cafeFrames` is unchanged over 5 s). Showing the window again renders exactly one frame and plays no move.
-- **P5. Unchanged Snapshots are free.** A Snapshot that changes nothing the model reads causes 0 frames and 0 DOM mutations under the game's root (a `MutationObserver` count). One that moves one character mutates only that character's overlay elements.
+- **P5. Unchanged Snapshots are free.**
+  - A Snapshot that changes nothing the model reads causes 0 frames and 0 DOM mutations under the game's root (a `MutationObserver` count).
+  - One that moves one character mutates only that character's overlay elements.
+  - The 30 s clock tick is the one other writer. It may change only the text nodes of shown clocks (`[data-since]`), and with no clock shown it changes nothing. It never renders a frame.
 - **P6. Opening is quick and only when asked.**
   - From ⌘4 to the first frame is at most **1.5 s** on the development Mac, including the lazy three.js chunk and every GLB.
   - With `beta.cafe` off, no Café chunk or asset is ever requested (a build test, and an e2e check of loaded URLs).
@@ -1204,6 +1212,7 @@ Every CPU figure is measured against Home on the same fixture, in the same run, 
   - The You panel lists First cup after the first response.
   - A regular's name tag shows its badge's name once FakeCore's `points_sessions` passes 10 quick responses.
   - Turning `beta.cafePoints` off hides the tally, the panel button and the badges.
+- **The clock tick:** with a bubble and the quest log open, advancing the window's clock 30 s leaves `cafeFrames` unchanged. A `MutationObserver` on the game's root sees only `characterData` or `childList` changes inside `[data-since]` elements. With neither open, it sees none.
 - **Teams:** patching `parentId` on a session whose parent is idle walks the parent behind the child, with "waiting on ‹name›"; patching the child to idle walks it back.
 - **The guest swap:** with a guest seated, Space on the new first in line sends the guest back to its place in line and seats the new one.
 - **Remembered:** after walking somewhere, leaving the Café and relaunching the app, the player is in the same cell, and every agent has the same character.
