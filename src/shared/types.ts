@@ -293,6 +293,22 @@ export interface Settings {
     markFollowsAccent: boolean;
     customPalettes: CustomPalette[];
   };
+  /** Beta features (cafe spec 3): off until turned on in Settings → Beta. */
+  beta: {
+    cafe: boolean;
+    cafeTheme: string;
+    /** How many archived agents stand outside the window, the most recently archived first; 0 hides them (Q7). */
+    cafeArchivedShown: number;
+    /** The Café's sounds; the mute button in the Café's own controls flips it (Q6). */
+    cafeSounds: boolean;
+    /**
+     * Your character (3.4): a cast model id; colour per slot ('skin', 'hair', 'top', …) → '#rrggbb'; accessories
+     * from 'glasses' | 'sunglasses' | 'hearing' (none is []); and whether you use a wheelchair. '' and {} use the theme's own player.
+     */
+    cafePlayer: { model: string; colours: Record<string, string>; accessories: string[]; wheelchair: boolean };
+    /** Points and levels (5.16): the daily tally, badges and levels. Off hides them and pauses counting. */
+    cafePoints: boolean;
+  };
 }
 
 /** An API key kept with safeStorage in the data folder, never in settings.json (spec 6.4.1). */

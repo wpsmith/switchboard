@@ -143,7 +143,18 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
     items: { type: 'object', required: ['id', 'name', 'basedOn'], properties: { id: { type: 'string' }, name: { type: 'string' }, basedOn: { type: 'string' } } }
   }),
   spec('setup.checkUpdates', 'boolean', 'Setup', 'Look for newer versions of tmux, herdr, gh, Ollama, its model and Claude Code. Only Claude Code updates on its own (setup.autoUpdateClaude).'),
-  spec('setup.autoUpdateClaude', 'boolean', 'Setup', "Run Claude Code's own `claude update` in the background when a newer Claude Code is out. Needs setup.checkUpdates.")
+  spec('setup.autoUpdateClaude', 'boolean', 'Setup', "Run Claude Code's own `claude update` in the background when a newer Claude Code is out. Needs setup.checkUpdates."),
+  spec('beta.cafe', 'boolean', 'Beta', 'Show The Café: a fourth view (⌘4), a little 3D game where agents are characters in a coffeehouse. Beta: it may change or go away.'),
+  spec('beta.cafeTheme', 'string', 'Beta', "The Café's scene: corner-cafe. An unknown id uses corner-cafe."),
+  { ...spec('beta.cafeArchivedShown', 'number', 'Beta', 'How many archived agents stand outside the Café window, the most recently archived first. 0 hides them.'), min: 0, max: 10 },
+  spec('beta.cafeSounds', 'boolean', 'Beta', "The Café's sounds: the door, the line, thank-yous and dialogue. The mute button in the Café turns them off and on."),
+  spec('beta.cafePlayer.model', 'string', 'Beta', "Your character in the Café: a model from the scene's cast. Empty uses the scene's own."),
+  spec('beta.cafePlayer.colours', 'map', 'Beta', "Your character's colours, by part (skin, hair, top, …), as #rrggbb.", undefined,
+    { additionalProperties: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } }),
+  spec('beta.cafePlayer.accessories', 'list', 'Beta', "Your character's accessories: glasses, sunglasses, hearing (a hearing aid). Empty for none.", undefined,
+    { items: { enum: ['glasses', 'sunglasses', 'hearing'] }, uniqueItems: true }),
+  spec('beta.cafePlayer.wheelchair', 'boolean', 'Beta', 'Your character uses a wheelchair, with its own sit and move clips.'),
+  spec('beta.cafePoints', 'boolean', 'Beta', "The Café's points and levels: a daily tally of your answers, badges and levels. Off hides them and stops counting; what was counted stays.")
 ];
 
 /** Each setting's value in `s`, by id; unset ones are left out. */

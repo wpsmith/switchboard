@@ -682,6 +682,65 @@
       "type": "boolean",
       "description": "Run Claude Code's own `claude update` in the background when a newer Claude Code is out. Needs setup.checkUpdates.",
       "default": true
+    },
+    "beta.cafe": {
+      "type": "boolean",
+      "description": "Show The Café: a fourth view (⌘4), a little 3D game where agents are characters in a coffeehouse. Beta: it may change or go away.",
+      "default": false
+    },
+    "beta.cafeTheme": {
+      "type": "string",
+      "description": "The Café's scene: corner-cafe. An unknown id uses corner-cafe.",
+      "default": "corner-cafe"
+    },
+    "beta.cafeArchivedShown": {
+      "type": "number",
+      "description": "How many archived agents stand outside the Café window, the most recently archived first. 0 hides them.",
+      "default": 5,
+      "minimum": 0,
+      "maximum": 10
+    },
+    "beta.cafeSounds": {
+      "type": "boolean",
+      "description": "The Café's sounds: the door, the line, thank-yous and dialogue. The mute button in the Café turns them off and on.",
+      "default": true
+    },
+    "beta.cafePlayer.model": {
+      "type": "string",
+      "description": "Your character in the Café: a model from the scene's cast. Empty uses the scene's own.",
+      "default": ""
+    },
+    "beta.cafePlayer.colours": {
+      "type": "object",
+      "description": "Your character's colours, by part (skin, hair, top, …), as #rrggbb.",
+      "default": {},
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^#[0-9a-fA-F]{6}$"
+      }
+    },
+    "beta.cafePlayer.accessories": {
+      "type": "array",
+      "description": "Your character's accessories: glasses, sunglasses, hearing (a hearing aid). Empty for none.",
+      "default": [],
+      "items": {
+        "enum": [
+          "glasses",
+          "sunglasses",
+          "hearing"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "beta.cafePlayer.wheelchair": {
+      "type": "boolean",
+      "description": "Your character uses a wheelchair, with its own sit and move clips.",
+      "default": false
+    },
+    "beta.cafePoints": {
+      "type": "boolean",
+      "description": "The Café's points and levels: a daily tally of your answers, badges and levels. Off hides them and stops counting; what was counted stays.",
+      "default": true
     }
   },
   "additionalProperties": true

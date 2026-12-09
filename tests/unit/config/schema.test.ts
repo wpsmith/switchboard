@@ -117,4 +117,19 @@ describe('settings schema', () => {
     const mode = BUILTIN_SETTINGS.find((s) => s.id === 'appearance.mode');
     expect(mode?.enum).toEqual(['system', 'light', 'dark']);
   });
+
+  test('the Beta settings (cafe spec 3.1)', () => {
+    const by = (id: string) => BUILTIN_SETTINGS.find((s) => s.id === id);
+    const ids = ['beta.cafe', 'beta.cafeTheme', 'beta.cafeArchivedShown', 'beta.cafeSounds', 'beta.cafePlayer.model', 'beta.cafePlayer.colours', 'beta.cafePlayer.accessories', 'beta.cafePlayer.wheelchair', 'beta.cafePoints'];
+    expect(ids.map((id) => by(id)?.category)).toEqual(Array(9).fill('Beta'));
+    expect(by('beta.cafePlayer.accessories')).toMatchObject({ type: 'list', default: [], json: { items: { enum: ['glasses', 'sunglasses', 'hearing'] }, uniqueItems: true } });
+    expect(by('beta.cafePlayer.wheelchair')).toMatchObject({ type: 'boolean', default: false });
+    expect(by('beta.cafePoints')).toMatchObject({ type: 'boolean', default: true });
+    expect(by('beta.cafe')).toMatchObject({ type: 'boolean', default: false });
+    expect(by('beta.cafeTheme')).toMatchObject({ type: 'string', default: 'corner-cafe' });
+    expect(by('beta.cafeArchivedShown')).toMatchObject({ type: 'number', default: 5, min: 0, max: 10 });
+    expect(by('beta.cafeSounds')).toMatchObject({ type: 'boolean', default: true });
+    expect(by('beta.cafePlayer.model')).toMatchObject({ type: 'string', default: '' });
+    expect(by('beta.cafePlayer.colours')).toMatchObject({ type: 'map', default: {}, json: { additionalProperties: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } } });
+  });
 });

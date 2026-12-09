@@ -82,7 +82,16 @@ const EFFECT_TESTS: Record<string, string[]> = {
   'appearance.customPalettes': ['tests/unit/appearance.test.ts :: custom id in list'],
   // Setup's checklist (setup plan T3) reads it before each lookup of the latest versions.
   'setup.checkUpdates': ['tests/unit/setup/checklist.test.ts :: setup.checkUpdates off: no lookups of the latest versions'],
-  'setup.autoUpdateClaude': ['tests/unit/setup/checklist.test.ts :: setup.autoUpdateClaude off: never by itself']
+  'setup.autoUpdateClaude': ['tests/unit/setup/checklist.test.ts :: setup.autoUpdateClaude off: never by itself'],
+  'beta.cafe': ['tests/unit/config/schema.test.ts :: the Beta settings (cafe spec 3.1)'],
+  'beta.cafeTheme': ['tests/unit/config/schema.test.ts :: the Beta settings (cafe spec 3.1)'],
+  'beta.cafeArchivedShown': ['tests/unit/config/schema.test.ts :: the Beta settings (cafe spec 3.1)'],
+  'beta.cafeSounds': ['tests/unit/config/schema.test.ts :: the Beta settings (cafe spec 3.1)'],
+  'beta.cafePlayer.model': ['tests/unit/config/schema.test.ts :: the Beta settings (cafe spec 3.1)'],
+  'beta.cafePlayer.colours': ['tests/unit/config/schema.test.ts :: the Beta settings (cafe spec 3.1)'],
+  'beta.cafePlayer.accessories': ['tests/unit/config/schema.test.ts :: the Beta settings (cafe spec 3.1)'],
+  'beta.cafePlayer.wheelchair': ['tests/unit/config/schema.test.ts :: the Beta settings (cafe spec 3.1)'],
+  'beta.cafePoints': ['tests/unit/config/schema.test.ts :: the Beta settings (cafe spec 3.1)']
 };
 
 test('every setting in the registry lists a test that proves its effect, and nothing else is listed', () => {

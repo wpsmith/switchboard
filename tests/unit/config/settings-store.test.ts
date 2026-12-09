@@ -254,6 +254,7 @@ describe('movePreferences', () => {
       status: { prompt: 'Status, briefly?', reuseWithinMin: 10 },
       send: { autoResend: 3 },
       appearance: { palette: 'paper', mode: 'dark', markFollowsAccent: false, customPalettes: [{ id: 'custom:test', name: 'Test', basedOn: 'slate', light: {}, dark: {}, overrides: { light: [], dark: [] } }] },
+      beta: { cafe: true, cafeTheme: 'custom-theme', cafeArchivedShown: 3, cafeSounds: false, cafePlayer: { model: 'male-a', colours: { hair: '#000000' }, accessories: ['glasses'], wheelchair: true }, cafePoints: false },
       setup: { checkUpdates: false, autoUpdateClaude: false },
       hooksOffered: true,
       setupOffered: true,
