@@ -241,6 +241,7 @@
     { "files": ["src/main/search/search-worker.ts"], "unit": ["tests/unit/build-scan-worker.test.ts"] },
     { "files": ["src/main/transcript/images.ts", "src/renderer/images.ts", "src/renderer/views/image-preview.ts", "src/renderer/views/thread.ts", "src/renderer/home/focus.ts", "src/renderer/styles.css", "tests/helpers/png.ts"], "e2e": ["tests/e2e/thread-images.spec.ts"] },
     { "files": ["src/renderer/cafe/themes/**", "tests/helpers/glb.ts"], "unit": ["tests/unit/renderer/cafe-assets.test.ts"] },
-    { "files": ["src/renderer/views/pins.ts", "src/renderer/home/tip.ts"], "e2e": ["tests/e2e/pins-scroll.spec.ts"] }
+    { "files": ["src/renderer/views/pins.ts", "src/renderer/home/tip.ts"], "e2e": ["tests/e2e/pins-scroll.spec.ts"] },
+    { "files": ["src/renderer/cafe/**", "src/renderer/views/beta.ts"], "unit": ["tests/unit/renderer/cafe-*.test.ts"] }
   ]
 }
