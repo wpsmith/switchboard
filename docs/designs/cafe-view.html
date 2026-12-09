@@ -156,7 +156,6 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
 .mk.away { font-weight: 600; font-size: 11px; color: var(--ink-3); opacity: .8; }
 @keyframes talk { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } }
 @keyframes zz { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
-.q1 .over { bottom: calc(100% + 26px); } .q2 .over { bottom: calc(100% + 52px); } /* the line's bubbles step up, so neighbours don't cover each other */
 .qsign { position: absolute; left: 0; top: 0; width: 34px; height: 44px; border: 0; padding: 0; background: none; pointer-events: auto; border-radius: 6px; transform-origin: 50% 100%; }
 .qsign svg { width: 100%; height: 100%; display: block; }
 .qsign .n { position: absolute; left: 0; right: 0; top: 16px; text-align: center; font: 700 13px var(--ui); color: #F1ECE0; }
@@ -370,6 +369,21 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
 
 <script src="./cafe/characters.js"></script>
 <script type="importmap">{ "imports": { "three": "./cafe/vendor/three/build/three.module.js" } }</script>
-<script type="module" src="./cafe/cafe-scene.js"></script>
+<script src="./cafe/cafe-pack.js"></script>
+<script>
+// Lavish shows this page in a sandbox with no origin, which blocks module scripts and fetches of local files.
+// cafe/cafe-pack.js (built by cafe/pack.mjs) carries them as text, and here they become blob: URLs. Without the pack,
+// the page loads the files as usual (any static server).
+(() => {
+  const P = window.CAFE_PACK, base = new URL('./', document.baseURI).href;
+  if (!P) { import('./cafe/cafe-scene.js'); return; }
+  const urls = {}, bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  for (const [k, v] of Object.entries(P.bin)) urls[k] = URL.createObjectURL(new Blob([bytes(v)], { type: k.endsWith('.png') ? 'image/png' : 'model/gltf-binary' }));
+  const resolve = (from, spec) => (spec === 'three' ? 'cafe/vendor/three/build/three.module.js' : new URL(spec, base + from).href.slice(base.length));
+  for (const k of P.order) urls[k] = URL.createObjectURL(new Blob([P.mods[k].replace(/(from\s*|import\s*\(?\s*)(['"])([^'"\n]+)\2/g, (m, pre, q, spec) => { const t = urls[resolve(k, spec)]; return t ? pre + q + t + q : m; })], { type: 'text/javascript' }));
+  window.CAFE_URL = (u) => urls[new URL(u, document.baseURI).href.slice(base.length).split('?')[0]] || u;
+  import(urls['cafe/cafe-scene.js']).catch((e) => { document.getElementById('loading').textContent = 'The café could not load: ' + e.message; });
+})();
+</script>
 </body>
 </html>
