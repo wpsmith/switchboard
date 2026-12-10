@@ -35,6 +35,11 @@ function decodePng(data: Buffer): { width: number; height: number; pixels: Uint8
       height = chunkData.readUInt32BE(4);
       bitDepth = chunkData[8];
       colorType = chunkData[9];
+      const interlace = chunkData[12];
+      // Validate: only bitDepth 8, RGB (2) or RGBA (6), no interlace
+      if (bitDepth !== 8) throw new Error(`Unsupported PNG bitDepth: ${bitDepth}`);
+      if (colorType !== 2 && colorType !== 6) throw new Error(`Unsupported PNG colorType: ${colorType}`);
+      if (interlace !== 0) throw new Error(`Interlaced PNGs not supported`);
     } else if (type === 'IDAT') {
       idatChunks.push(chunkData);
     } else if (type === 'IEND') {
@@ -217,37 +222,77 @@ for (const s of STATES) {
 
         // For room-whole and follow: check dead space (DA2)
         if (s.id === 'room-whole' || s.id === 'follow') {
-          // Background color for Corner Café stage: light #F3E2CA → #E9D2B4 → #DCC2A0, dark #0D1014 (--page)
-          const bg: [number, number, number] = mode === 'light' ? [243, 226, 202] : [13, 16, 20];
+          // Dark-mode checks are @p4: the app's stage is tan until T4.1 lands dark lighting (ruling 5).
+          if (mode === 'light') {
+            const bg: [number, number, number] = [243, 226, 202]; // Light stage gradient midpoint
 
-          // Left 4% columns
-          const leftDead = deadSpace(appShot, bg, { x: 0, y: 0, w: Math.floor(w * 0.04), h });
-          expect(leftDead, `${s.id} ${w}x${h} ${mode} app: left 4% dead space`).toBeLessThan(0.5);
+            // Left 4% columns
+            const leftDead = deadSpace(appShot, bg, { x: 0, y: 0, w: Math.floor(w * 0.04), h });
+            expect(leftDead, `${s.id} ${w}x${h} ${mode} app: left 4% dead space`).toBeLessThan(0.5);
 
-          // Top-left 12% × 12% box
-          const topLeftDead = deadSpace(appShot, bg, { x: 0, y: 0, w: Math.floor(w * 0.12), h: Math.floor(h * 0.12) });
-          expect(topLeftDead, `${s.id} ${w}x${h} ${mode} app: top-left 12% dead space`).toBeLessThan(0.5);
+            // Top-left 12% × 12% box
+            const topLeftDead = deadSpace(appShot, bg, { x: 0, y: 0, w: Math.floor(w * 0.12), h: Math.floor(h * 0.12) });
+            expect(topLeftDead, `${s.id} ${w}x${h} ${mode} app: top-left 12% dead space`).toBeLessThan(0.5);
 
-          // Bottom 4% rows
-          const bottomDead = deadSpace(appShot, bg, { x: 0, y: Math.floor(h * 0.96), w, h: Math.floor(h * 0.04) });
-          expect(bottomDead, `${s.id} ${w}x${h} ${mode} app: bottom 4% dead space`).toBeLessThan(0.5);
+            // Bottom 4% rows
+            const bottomDead = deadSpace(appShot, bg, { x: 0, y: Math.floor(h * 0.96), w, h: Math.floor(h * 0.04) });
+            expect(bottomDead, `${s.id} ${w}x${h} ${mode} app: bottom 4% dead space`).toBeLessThan(0.5);
 
-          // Same checks on design
-          const leftDeadDesign = deadSpace(designShot, bg, { x: 0, y: 0, w: Math.floor(w * 0.04), h });
-          expect(leftDeadDesign, `${s.id} ${w}x${h} ${mode} design: left 4% dead space`).toBeLessThan(0.5);
+            // Same checks on design
+            const leftDeadDesign = deadSpace(designShot, bg, { x: 0, y: 0, w: Math.floor(w * 0.04), h });
+            expect(leftDeadDesign, `${s.id} ${w}x${h} ${mode} design: left 4% dead space`).toBeLessThan(0.5);
 
-          const topLeftDeadDesign = deadSpace(designShot, bg, { x: 0, y: 0, w: Math.floor(w * 0.12), h: Math.floor(h * 0.12) });
-          expect(topLeftDeadDesign, `${s.id} ${w}x${h} ${mode} design: top-left 12% dead space`).toBeLessThan(0.5);
+            const topLeftDeadDesign = deadSpace(designShot, bg, { x: 0, y: 0, w: Math.floor(w * 0.12), h: Math.floor(h * 0.12) });
+            expect(topLeftDeadDesign, `${s.id} ${w}x${h} ${mode} design: top-left 12% dead space`).toBeLessThan(0.5);
 
-          const bottomDeadDesign = deadSpace(designShot, bg, { x: 0, y: Math.floor(h * 0.96), w, h: Math.floor(h * 0.04) });
-          expect(bottomDeadDesign, `${s.id} ${w}x${h} ${mode} design: bottom 4% dead space`).toBeLessThan(0.5);
+            const bottomDeadDesign = deadSpace(designShot, bg, { x: 0, y: Math.floor(h * 0.96), w, h: Math.floor(h * 0.04) });
+            expect(bottomDeadDesign, `${s.id} ${w}x${h} ${mode} design: bottom 4% dead space`).toBeLessThan(0.5);
+          }
         }
       });
     }
   }
 }
 
-test('deadSpace measures a flat strip as 1 and a busy one as 0', () => {
+// Dark-mode dead-space checks (ruling 5: dark is compared from @p4, when T4.1 lands dark lighting)
+for (const s of STATES.filter(st => st.id === 'room-whole' || st.id === 'follow')) {
+  for (const [w, h] of [[1280, 800], [1600, 900]] as const) {
+    test(`${s.id} ${w}x${h} dark dead-space`, { tag: '@p4' }, async () => {
+      const appPath = path.join(SHOTS_DIR, `${s.id}-${w}x${h}-dark-app.png`);
+      const designPath = path.join(SHOTS_DIR, `${s.id}-${w}x${h}-dark-design.png`);
+
+      if (!fs.existsSync(appPath) || !fs.existsSync(designPath)) {
+        throw new Error(`Dark shots missing: run @p${s.phase} first`);
+      }
+
+      const appShot = fs.readFileSync(appPath);
+      const designShot = fs.readFileSync(designPath);
+      const bg: [number, number, number] = [13, 16, 20]; // Dark --page background
+
+      // App checks
+      const leftDead = deadSpace(appShot, bg, { x: 0, y: 0, w: Math.floor(w * 0.04), h });
+      expect(leftDead, `${s.id} ${w}x${h} dark app: left 4% dead space`).toBeLessThan(0.5);
+
+      const topLeftDead = deadSpace(appShot, bg, { x: 0, y: 0, w: Math.floor(w * 0.12), h: Math.floor(h * 0.12) });
+      expect(topLeftDead, `${s.id} ${w}x${h} dark app: top-left 12% dead space`).toBeLessThan(0.5);
+
+      const bottomDead = deadSpace(appShot, bg, { x: 0, y: Math.floor(h * 0.96), w, h: Math.floor(h * 0.04) });
+      expect(bottomDead, `${s.id} ${w}x${h} dark app: bottom 4% dead space`).toBeLessThan(0.5);
+
+      // Design checks
+      const leftDeadDesign = deadSpace(designShot, bg, { x: 0, y: 0, w: Math.floor(w * 0.04), h });
+      expect(leftDeadDesign, `${s.id} ${w}x${h} dark design: left 4% dead space`).toBeLessThan(0.5);
+
+      const topLeftDeadDesign = deadSpace(designShot, bg, { x: 0, y: 0, w: Math.floor(w * 0.12), h: Math.floor(h * 0.12) });
+      expect(topLeftDeadDesign, `${s.id} ${w}x${h} dark design: top-left 12% dead space`).toBeLessThan(0.5);
+
+      const bottomDeadDesign = deadSpace(designShot, bg, { x: 0, y: Math.floor(h * 0.96), w, h: Math.floor(h * 0.04) });
+      expect(bottomDeadDesign, `${s.id} ${w}x${h} dark design: bottom 4% dead space`).toBeLessThan(0.5);
+    });
+  }
+}
+
+test('deadSpace measures a flat strip as 1 and a busy one as 0', { tag: '@p1' }, () => {
   // Synthetic PNG: 100×100 of solid color [100, 150, 200]
   const flat = png(100, 100, [100, 150, 200]);
   const flatScore = deadSpace(flat, [100, 150, 200], { x: 0, y: 0, w: 100, h: 100 });
