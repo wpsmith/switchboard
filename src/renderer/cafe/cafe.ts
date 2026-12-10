@@ -1,7 +1,8 @@
 // The Café's lazy chunk (spec 4.6, 5.1-5.6, 5.10, 5.11, 5.12, 6.3): mount and unmount, the room and its characters, the
 // overlay, the pills, the text equivalent, the chips, the dialogue and the quest log. views/home.ts import()s this
-// module; everything three.js touches is behind it. Phase 2 has no motion: every character is placed where the model
-// says (ruling 14), and talking to anyone opens the dialogue where they are, the player staying at your table (A4).
+// module; everything three.js touches is behind it. Each Snapshot's moves (5.7) are played by the director: walk-ins,
+// thank-yous, the line moving and leaving. Talking to anyone opens the dialogue where they are, the player staying at
+// your table (A4) until T3.8 walks it.
 import './cafe.css';
 import type { Ask, Session, Snapshot } from '../../shared/types';
 import { esc } from '../format';
@@ -13,9 +14,11 @@ import { pendingAsk } from '../views/status';
 import { clipsOf, createAssetCache, freeCharacter, swapKey, type AssetCache } from './assets';
 import { assignCast, castKey, placeKey, playerOf, readStored, restorePlace, type CastMap, type Place } from './cast';
 import { createDialogue, type Dialogue, type Talk } from './dialogue';
+import { createDirector, type Director } from './director';
 import { createHeader, type Header } from './header';
 import { BREAK } from './copy';
 import { cafeModel, dependencies, type CafeModel } from './model';
+import { moves, type Move } from './moves';
 import { cellCentre, navGrid, type Grid } from './nav';
 import { createOverlay, type Overlay, type OverlayInfo } from './overlay';
 import { createPortraits, type Portraits } from './portrait';
@@ -25,7 +28,7 @@ import { threeRig } from './rigs/three';
 import { createScene, type CafeScene } from './scene';
 import type { CafeTheme, CastMember, Cell, Dir, Rig, Seat } from './theme';
 import { themeFor } from './themes';
-import { cafeSentence, chipLabel } from './words';
+import { cafeSentence, chipLabel, thanksLine } from './words';
 
 const NO_WEBGL = "The café needs 3D graphics, which aren't available right now.";
 /** The player's key among the rigs: no session id is empty. */
@@ -60,6 +63,7 @@ interface Visit {
   quests: Quests;
   dialogue: Dialogue;
   scene: CafeScene | null;
+  director: Director | null;
   listHtml: string;
   inlineHtml: string;
   gone: boolean;
@@ -73,6 +77,13 @@ interface Visit {
   rigs: Map<string, Rig>;
   place: Place;
   slots: Map<string, Slot>;
+  // what the last write saw, for the next one's moves (5.7)
+  /** The Café was shown (on screen and visible). */
+  shown: boolean;
+  /** The connected machines' ids. */
+  connected: Set<string>;
+  /** The open asks: ask id to session id. */
+  open: Map<string, string>;
 }
 let visit: Visit | null = null;
 
@@ -152,8 +163,8 @@ function open(pane: HTMLElement): Visit {
         if (!ae || ae === document.body || stage.querySelector('.cafe-dlg')!.contains(ae)) v.map.focus({ preventScroll: true });
       }
     }),
-    scene: null, listHtml: '', inlineHtml: '', gone: false,
-    model: null, seated: null, talk: null, members: new Map(), rigs: new Map(), slots: new Map(),
+    scene: null, director: null, listHtml: '', inlineHtml: '', gone: false,
+    model: null, seated: null, talk: null, members: new Map(), rigs: new Map(), slots: new Map(), shown: false, connected: new Set(), open: new Map(),
     place: restorePlace(readStored(localStorage, placeKey(theme.manifest.id)), grid, theme.spots)
   };
   const g = globalThis as { cafeCache?: AssetCache; cafePortraits?: Portraits };
@@ -198,6 +209,17 @@ async function start(v: Visit): Promise<void> {
     const scene = await createScene(canvas, v.theme, v.cache, { dark, onDrawn: (moved) => placeAll(v, moved), onContext: (s) => context(v, s) });
     if (v.gone) return scene.dispose();
     v.scene = scene;
+    v.director = createDirector({
+      scene, grid: v.grid, spots: v.theme.spots, rigs: v.rigs,
+      onClosesTalk: () => v.dialogue.close('closed'),
+      land: (id, animate) => {
+        const rig = v.rigs.get(id), slot = v.slots.get(id);
+        if (!rig || !slot) return false;
+        (animate ? arrived : posed)(rig, slot);
+        return true;
+      },
+      thanks: (id, on) => v.overlay.thanks(id, on ? thanksLine(v.members.get(id)?.id ?? id, v.theme.copy.thanks) : null)
+    });
     (globalThis as { cafeScene?: CafeScene }).cafeScene = scene; // the e2e hook, as cafeCache is
     scene.onHide(() => {
       v.dialogue.finishTyping();
@@ -224,6 +246,7 @@ function context(v: Visit, s: 'lost' | 'restored' | 'gone'): void {
   } else {
     v.scene?.dispose(); // the asset cache with it
     v.scene = null;
+    v.director = null;
     v.rigs.clear();
     v.slots.clear();
     delete (globalThis as { cafeScene?: CafeScene }).cafeScene;
@@ -256,6 +279,7 @@ function write(v: Visit, snap: Snapshot): void {
   // The guest's ask closed, here or anywhere: the table is free, and nobody is seated until you call them (5.10)
   if (v.seated && !isOpen(snap, v.seated)) v.seated = null;
 
+  const prev = v.model;
   const model = (v.model = cafeModel({
     sessions, asks: snap.asks, sortOrder: homePrefs(snap.settings).sortOrder, archivedShown: snap.settings.beta?.cafeArchivedShown ?? 5,
     seated: v.seated, visit: home.visit, dependencies: dependencies(snap), prevSeats: v.model?.seats ?? new Map(),
@@ -275,7 +299,18 @@ function write(v: Visit, snap: Snapshot): void {
   want.set(ME, { member: me, spot: { anim: 'sit', face: mySeat.face, cell: mySeat, seat: mySeat, offline: false } });
   setAttr(v.map, 'data-player-cell', `${mySeat.x},${mySeat.z}`);
   setAttr(v.map, 'data-player-look', swapKey(me.model, me.variant.swaps));
-  if (v.scene) characters(v, want);
+  // The moves from the last write's model to this one (5.7), with what that write saw
+  const shown = document.visibilityState === 'visible', openNow = new Set(snap.asks.filter((a) => a.state === 'open').map((a) => a.id));
+  const ms = moves(prev, model, {
+    shownBoth: v.shown && shown, importing: !!snap.importing, spots: t.spots,
+    talkingTo: v.talk && 'id' in v.talk ? v.talk.id : null,
+    prevOnline: (id) => v.connected.has(byId.get(id)?.machine ?? ''),
+    closed: new Set([...v.open].filter(([a]) => !openNow.has(a)).map(([, sid]) => sid))
+  });
+  v.shown = shown;
+  v.connected = new Set(snap.machines.filter((m) => m.state === 'connected').map((m) => m.id));
+  v.open = new Map(snap.asks.filter((a) => a.state === 'open' && a.sessionId).map((a) => [a.id, a.sessionId!]));
+  const play = v.scene ? characters(v, want, ms) : [];
 
   // The overlay, the pills, the sign, the sentence and the chip
   const info: OverlayInfo = {
@@ -284,6 +319,7 @@ function write(v: Visit, snap: Snapshot): void {
   };
   v.overlay.update(model, info);
   v.overlay.tick();
+  v.director?.play(play); // after the overlay, so a thanks mark is drawn on its new button
   v.header.update({ open: model.quests.length, questsOpen: v.quests.isOpen() });
   v.quests.update(questRows(v, model, byId, machine), sortToggle());
   v.quests.tick();
@@ -399,42 +435,59 @@ const toggle = (b: HTMLElement, list: HTMLElement, show: boolean) => {
   setAttr(b, 'aria-expanded', String(show));
 };
 
-/** Dresses new characters, re-poses moved ones and removes gone ones; the scene renders once for all of it. */
-function characters(v: Visit, want: Map<string, { member: CastMember; spot: Spot }>): void {
-  const scene = v.scene!;
-  for (const [id, slot] of v.slots) {
+/**
+ * Dresses new characters, re-poses changed ones and removes gone ones; the scene renders once for all of it. Returns the
+ * moves for the director to play: a new character's enter plays once it's built, and an exit's rig stays until it's out.
+ */
+function characters(v: Visit, want: Map<string, { member: CastMember; spot: Spot }>, ms: Move[]): Move[] {
+  const scene = v.scene!, byId = new Map(ms.map((m) => [m.id, m])), fresh = new Set<string>();
+  for (const id of v.slots.keys()) {
     if (want.has(id)) continue;
     v.slots.delete(id);
+    if (byId.has(id)) continue; // the director walks it out (exit) or takes it away (fade), then removes it
     v.rigs.delete(id);
     scene.removeRig(id);
   }
   for (const [id, { member, spot }] of want) {
-    const look = lookOf(member), pose = JSON.stringify([spot.anim, spot.face, spot.cell.x, spot.cell.z, spot.seat?.id, spot.offline]);
+    const look = lookOf(member), pose = poseKey(spot);
     let slot = v.slots.get(id);
     if (!slot || slot.look !== look) {
       // a new character, or a new look (Your character changed): built afresh, the old one gone when it's ready
       slot = { look, pose: '', spot };
       v.slots.set(id, slot);
-      const mine = slot;
+      fresh.add(id);
+      const mine = slot, enter = byId.get(id)?.kind === 'enter' ? byId.get(id)! : null;
       void scene.load(v.cache.character(member).then((b) => {
         if (v.gone || v.slots.get(id) !== mine || !b.object.children.length) return freeCharacter(b);
         const rig = threeRig(member, scene.host, b, clipsOf(v.theme, member));
         v.rigs.set(id, rig);
         scene.addRig(id, rig);
-        posed(rig, mine);
+        if (enter && v.director) v.director.play([enter]);
+        else posed(rig, mine);
       }, console.error));
       continue;
     }
     slot.spot = spot;
     const rig = v.rigs.get(id);
-    if (rig && slot.pose !== pose) posed(rig, slot);
+    if (rig && slot.pose !== pose && !byId.has(id)) posed(rig, slot); // a move lands it where it's going
   }
+  return ms.filter((m) => !fresh.has(m.id));
 }
 
-/** Puts a rig where its slot says, at once (ruling 14), faded when offline. */
+const poseKey = (s: Spot) => JSON.stringify([s.anim, s.face, s.cell.x, s.cell.z, s.seat?.id, s.offline]);
+
+/** Settles a rig that walked to its slot's spot: into its seat and clip, cross-fading. */
+function arrived(rig: Rig, slot: Slot): void {
+  const s = slot.spot;
+  slot.pose = poseKey(s);
+  rig.pose(s.anim, s.face, { animate: true, seat: s.seat });
+  rig.faded(s.offline);
+}
+
+/** Puts a rig where its slot says, at once (a first draw, hidden, reduced motion: a jump with a fade), faded when offline. */
 function posed(rig: Rig, slot: Slot): void {
   const s = slot.spot;
-  slot.pose = JSON.stringify([s.anim, s.face, s.cell.x, s.cell.z, s.seat?.id, s.offline]);
+  slot.pose = poseKey(s);
   if (s.seat) rig.pose(s.anim, s.face, { animate: false, seat: s.seat });
   else {
     void rig.walk([s.cell], { animate: false });

@@ -2,7 +2,7 @@
 // Pure placement and DOM updates, no three.js. Every write is skipped when its value is already there, so an
 // unchanged model writes nothing (P5).
 import './overlay.css';
-import type { CafeModel } from './model';
+import type { CafeModel, Character } from './model';
 import type { Session, Ask } from '../../shared/types';
 import type { CastMember, Rig } from './theme';
 import { markHtml, stateWords, accessibleName } from './words';
@@ -25,6 +25,8 @@ export interface OverlayInfo {
 export interface Overlay {
   update(m: CafeModel, info: OverlayInfo): void;
   place(id: string, box: Rig['box'], head: Rig['head']): void;
+  /** The thanks mark over `id`'s head with `line` (a beat, 4.4), in place of its state mark; null puts that back. */
+  thanks(id: string, line: string | null): void;
   tick(): void;
   dispose(): void;
 }
@@ -38,6 +40,8 @@ interface CharButton {
   html: string;
   at: string;
   size: string;
+  /** Its z-index: the feet's screen y, so a nearer character stacks over a farther one (the DOM order is the Tab order). */
+  z: string;
 }
 
 /** A2: the Tab order of the groups, each one Tab stop. */
@@ -60,6 +64,9 @@ export function createOverlay(
   const buttons = new Map<string, CharButton>();
   /** Each group's roving Tab stop (A2), by button id. */
   const current = new Map<string, string>();
+  /** The thanks lines over heads, by id, and the last update's input, to redraw them with. */
+  const thanking = new Map<string, string>();
+  let last: { m: CafeModel; info: OverlayInfo } | null = null;
 
   function groupFor(state: string): string {
     if (state === 'queued') return 'line';
@@ -81,7 +88,7 @@ export function createOverlay(
       for (const ev of ['mouseenter', 'focus']) b.addEventListener(ev, () => bubble(b, true));
       for (const ev of ['mouseleave', 'blur']) b.addEventListener(ev, () => bubble(b, false));
       root.appendChild(b);
-      btn = { el: b, id, group: '', rank: 0, html: '', at: '', size: '' };
+      btn = { el: b, id, group: '', rank: 0, html: '', at: '', size: '', z: '' };
       buttons.set(id, btn);
     }
     return btn;
@@ -89,6 +96,7 @@ export function createOverlay(
 
   function update(m: CafeModel, info: OverlayInfo): void {
     const seen = new Set<string>(), now = Date.now();
+    last = { m, info };
 
     for (const [i, c] of m.characters.entries()) {
       seen.add(c.id);
@@ -107,7 +115,8 @@ export function createOverlay(
       const late = !!c.ask?.blocked && now - c.ask.since >= LATE_MS;
       // the bubble's clock is empty here, so the HTML doesn't change with the time; bubble() fills it when it opens
       const bub = c.ask && kind ? `<div class="bubble" hidden>${info.kindIcon?.(c.ask) ?? ''}${esc(kind)}${c.more ? ` +${c.more}` : ''} · <span data-since="${c.ask.since}"></span></div>` : '';
-      const html = `<div class="over">${bub}${markHtml(c, kind, late)}<div class="tag"><span class="cn">${esc(member.name)}</span><span class="an">${esc(name)}</span><span class="mach">${esc(c.offline ? `${label} offline` : label)}</span></div></div>`;
+      const line = thanking.get(c.id), mark = line ? markHtml({ ...c, thanking: true } as Character, kind, late, line) : markHtml(c, kind, late);
+      const html = `<div class="over">${bub}${mark}<div class="tag"><span class="cn">${esc(member.name)}</span><span class="an">${esc(name)}</span><span class="mach">${esc(c.offline ? `${label} offline` : label)}</span></div></div>`;
       if (btn.html !== html) {
         btn.el.innerHTML = btn.html = html; // in place, so a focused button keeps focus (M4)
         if (btn.el.matches(':hover, :focus')) bubble(btn.el, true);
@@ -185,12 +194,21 @@ export function createOverlay(
     if (!btn) return;
     // one transform, and the size only when it changed; nothing when neither did
     const at = `translate(${box.x}px, ${box.y}px)`, size = `${box.w}x${box.h}`;
+    const z = String(Math.round(box.y + box.h));
     if (btn.at !== at) btn.el.style.transform = btn.at = at;
+    if (btn.z !== z) btn.el.style.zIndex = btn.z = z;
     if (btn.group !== 'noticeboard' && btn.size !== size) { // a note sizes to its text
       btn.size = size;
       btn.el.style.width = `${box.w}px`;
       btn.el.style.height = `${box.h}px`;
     }
+  }
+
+  function thanks(id: string, line: string | null): void {
+    if ((thanking.get(id) ?? null) === line) return;
+    if (line) thanking.set(id, line);
+    else thanking.delete(id);
+    if (last) update(last.m, last.info);
   }
 
   function tick(): void {
@@ -216,9 +234,11 @@ export function createOverlay(
   function dispose(): void {
     root.remove();
     buttons.clear();
+    thanking.clear();
+    last = null;
   }
 
-  return { update, place, tick, dispose };
+  return { update, place, thanks, tick, dispose };
 }
 
 function esc(text: string): string {

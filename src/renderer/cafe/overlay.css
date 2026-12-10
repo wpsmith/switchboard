@@ -25,6 +25,11 @@
   outline-offset: 2px;
 }
 
+/* The inline z-index is depth (nearer over farther); the one hovered or focused, with its bubble, goes over all */
+.ch:hover, .ch:focus-visible {
+  z-index: 100000 !important;
+}
+
 .ch.sel {
   outline: 2px dashed var(--teal);
   outline-offset: 2px;

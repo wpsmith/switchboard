@@ -467,6 +467,19 @@ describe('moves', () => {
     expect(moves(model, model, CTX)).toEqual([]);
   });
 
+  test('the model names every session’s state, gone and away included: moves() reads `states` (T3.2 ruling)', () => {
+    const model = run({ sessions: [session('s1', { status: 'busy' }), session('s2', { status: 'ended' })] });
+    expect(model.states).toEqual([{ id: 's1', state: 'working' }, { id: 's2', state: 'gone' }]);
+  });
+
+  test('a session absent from `sessions` exits through the door (M14)', () => {
+    const prev = run({ sessions: [session('s1', { status: 'idle' })] });
+    const next = run({ sessions: [] });
+    expect(moves(prev, next, { ...CTX, talkingTo: 's1' })).toEqual([
+      { id: 's1', kind: 'exit', via: [SPOTS.door.inside, SPOTS.door.outside], to: SPOTS.door.outside, closesTalk: true }
+    ]);
+  });
+
   test('talkEndMove: player walks back to table if away, null if already there', () => {
     expect(talkEndMove(SPOTS, { x: 9, z: 3 })).toEqual({
       id: 'player',

@@ -48,8 +48,8 @@ export interface CafeModel {
   notes: Ask[];
   counts: { working: number; resting: number; outside: number };
   seats: Map<string, string>;
-  /** For testing: all determined states including gone/away */
-  _allStates?: Array<{ id: string; state: CharState }>;
+  /** Every session's state, gone and away included (5.2): moves() reads it to tell leaving from fading. */
+  states: Array<{ id: string; state: CharState }>;
 }
 
 const OPPOSITE: Record<Dir, Dir> = { north: 'south', south: 'north', east: 'west', west: 'east' };
@@ -594,6 +594,6 @@ export function cafeModel(i: ModelInput): CafeModel {
     notes,
     counts,
     seats,
-    _allStates: allStates
+    states: allStates
   };
 }

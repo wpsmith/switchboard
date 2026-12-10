@@ -104,11 +104,7 @@ function run(over: Partial<ModelInput> = {}): CafeModel {
 }
 
 function stateOf(m: CafeModel, id: string): CharState | undefined {
-  // Check _allStates for complete state info (including gone/away)
-  if (m._allStates) {
-    return m._allStates.find(s => s.id === id)?.state;
-  }
-  return m.characters.find(c => c.id === id)?.state;
+  return m.states.find(s => s.id === id)?.state; // gone and away included
 }
 
 function firstAsks(asks: Ask[], sessions: Session[], sortOrder: 'oldest' | 'newest'): Ask[] {

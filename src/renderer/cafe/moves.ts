@@ -32,26 +32,15 @@ function findChar(chars: Character[], id: string): Character | undefined {
 export function moves(prev: CafeModel | null, next: CafeModel, ctx: MoveCtx): Move[] {
   const result: Move[] = [];
 
-  // Build maps including _allStates for complete state tracking (gone/away)
-  const prevStates = new Map<string, CharState>();
-  const nextStates = new Map<string, CharState>();
-
-  if (prev?._allStates) {
-    for (const s of prev._allStates) {
-      prevStates.set(s.id, s.state);
-    }
-  }
-  if (next._allStates) {
-    for (const s of next._allStates) {
-      nextStates.set(s.id, s.state);
-    }
-  }
+  // Every session's state, gone and away included
+  const prevStates = new Map<string, CharState>(prev?.states.map(s => [s.id, s.state]));
+  const nextStates = new Map<string, CharState>(next.states.map(s => [s.id, s.state]));
 
   // Track characters in prev and next
   const prevChars = new Map(prev?.characters.map(c => [c.id, c]) || []);
   const nextChars = new Map(next.characters.map(c => [c.id, c]));
 
-  // Find all character IDs (from both characters and _allStates)
+  // Find all character IDs (from both models' states)
   const allIds = new Set([...prevStates.keys(), ...nextStates.keys()]);
 
   // First pass: collect candidate enter moves for burst guard
@@ -88,7 +77,7 @@ export function moves(prev: CafeModel | null, next: CafeModel, ctx: MoveCtx): Mo
 
     // Character went from present to gone/away/off-screen (disappeared from screen)
     if (p && !n) {
-      // C1/C2: any → gone or absent from _allStates = exit
+      // C1/C2: any → gone or absent from states = exit
       if (nextState === 'gone' || !nextState) {
         const closesTalk = ctx.talkingTo === id;
         result.push({

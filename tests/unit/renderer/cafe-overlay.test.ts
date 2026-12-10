@@ -374,3 +374,33 @@ test('A2: a reordered line reorders the DOM and the arrow keys, by the model’s
   expect(ids()).toEqual(['q2:-1', 'q1:0', 'w1:0']);
   overlay.dispose();
 });
+
+// ---------- T3.7: the thanks mark and the depth order of moving characters ----------
+
+test('thanks(id, line) shows the thanks mark with that line over the head; thanks(id, null) puts the state mark back', () => {
+  const overlay = createOverlay(document.getElementById('scene')!, { onTalk: vi.fn(), onNote: vi.fn(), onOpen: vi.fn() });
+  overlay.update(modelOf([chr('w1', 'working')]), infoOf());
+  const mk = () => document.querySelector('[data-id="w1"] .over .mk')!;
+  expect(mk().className).toBe('mk busy');
+  overlay.thanks('w1', 'Cheers, boss!');
+  expect(mk().className).toBe('mk thanks');
+  expect(mk().textContent).toBe('Cheers, boss!');
+  overlay.update(modelOf([chr('w1', 'working')]), infoOf()); // a Snapshot mid-beat keeps it
+  expect(mk().className).toBe('mk thanks');
+  overlay.thanks('w1', null);
+  expect(mk().className).toBe('mk busy');
+  overlay.dispose();
+});
+
+test('depth: a character lower on screen (nearer) stacks over a farther one; the DOM order stays the Tab order', () => {
+  const overlay = createOverlay(document.getElementById('scene')!, { onTalk: vi.fn(), onNote: vi.fn(), onOpen: vi.fn() });
+  overlay.update(modelOf([chr('q1', 'queued', { queueIndex: 0 }), chr('w1', 'working')]), infoOf());
+  const z = (id: string) => Number(document.querySelector<HTMLElement>(`[data-id="${id}"]`)!.style.zIndex);
+  overlay.place('q1', { x: 0, y: 100, w: 20, h: 40 }, { x: 0, y: 0 }); // feet at 140
+  overlay.place('w1', { x: 0, y: 150, w: 20, h: 40 }, { x: 0, y: 0 }); // feet at 190: nearer
+  expect(z('w1')).toBeGreaterThan(z('q1'));
+  overlay.place('q1', { x: 0, y: 200, w: 20, h: 40 }, { x: 0, y: 0 }); // q1 walks past it, towards the camera
+  expect(z('q1')).toBeGreaterThan(z('w1'));
+  expect(ids()).toEqual(['q1:0', 'w1:0']);
+  overlay.dispose();
+});
