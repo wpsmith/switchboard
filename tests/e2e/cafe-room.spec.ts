@@ -176,3 +176,17 @@ test('leaving before it loads leaves nothing behind (Review Focus 1)', async () 
   await expect(w.locator('canvas')).toHaveCount(0);
   expect(await w.evaluate(() => (window as unknown as { cafeRenderers?: number }).cafeRenderers ?? 0)).toBe(0);
 });
+
+test('Settings over the Café keeps it: the same canvas, no rebuild', async () => {
+  f = await launchCafe();
+  const w = f.window;
+  await w.keyboard.press('Meta+4');
+  await expect.poll(() => frames(w), { timeout: 15_000 }).toBe(1);
+  await w.evaluate(() => ((document.querySelector('.cafe canvas') as HTMLCanvasElement & { mark?: number }).mark = 7));
+  await w.locator('.bar .gear').click();
+  await expect(w.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  await patchSnapshot(f.app, { reviews: [] }); // a Snapshot while the modal is open redraws the pane behind it
+  await w.waitForTimeout(500);
+  expect(await w.evaluate(() => (document.querySelector('.cafe canvas') as (HTMLCanvasElement & { mark?: number }) | null)?.mark)).toBe(7);
+  expect(await w.evaluate(() => (window as unknown as { cafeRenderers?: number }).cafeRenderers)).toBe(1);
+});

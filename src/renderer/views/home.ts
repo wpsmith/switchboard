@@ -1,7 +1,7 @@
 // The home pane (home feed spec 5.1, 5.2): the main pane whenever no agent is open, in one of three views.
 // The view is this pane's state, not a router kind, so the switcher, the title and ⌘1 to ⌘3 redraw in place.
 import type { Snapshot } from '../../shared/types';
-import { currentView, navigate, refresh, registerView, snapshot } from '../router';
+import { currentView, mainView, navigate, refresh, registerView, snapshot } from '../router';
 import { home, homePrefs, resetVisit, type Mode, cafeOn } from '../home/state';
 import { feedGroups, feedHtml, grow, homeHead, sortToggle } from '../home/cards';
 import { dayStarts } from '../home/order';
@@ -122,6 +122,7 @@ export function showHome(mode: Mode): void {
 /** The pressed view, while the home pane shows; none while an agent (or anything else) is open. */
 export function paintSwitcher(): void {
   const on = currentView()?.kind === 'home';
+  if (mainView()?.kind !== 'home' || home.mode !== 'cafe') leaveCafe(); // the Café isn't showing (Settings over it still is)
   const snap = snapshot();
   for (const b of document.querySelectorAll<HTMLButtonElement>('.views [data-mode]')) {
     b.setAttribute('aria-pressed', String(on && b.dataset.mode === home.mode));

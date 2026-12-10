@@ -23,7 +23,6 @@ interface Visit {
   notice: HTMLElement;
   cache: AssetCache;
   scene: CafeScene | null;
-  watch: MutationObserver;
   listHtml: string;
   gone: boolean;
 }
@@ -38,7 +37,7 @@ export function mountCafe(root: HTMLElement): void {
   if (!pane) return;
   if (visit?.pane !== pane) {
     unmountCafe();
-    visit = open(root, pane);
+    visit = open(pane);
   }
   write(visit, snapshot());
 }
@@ -49,13 +48,12 @@ export function unmountCafe(): void {
   if (!v) return;
   visit = null;
   v.gone = true;
-  v.watch.disconnect();
   v.cache.dispose(); // a scene still loading resolves at once, and is disposed when it does
   v.scene?.dispose();
   v.pane.querySelector('canvas')?.remove();
 }
 
-function open(root: HTMLElement, pane: HTMLElement): Visit {
+function open(pane: HTMLElement): Visit {
   const theme = themeFor(snapshot().settings.beta?.cafeTheme);
   pane.setAttribute('aria-live', 'off'); // overrides the main pane's polite region (A6)
   pane.innerHTML = `<div class="cafe-head"></div>
@@ -73,13 +71,8 @@ function open(root: HTMLElement, pane: HTMLElement): Visit {
   const $ = <T extends HTMLElement>(s: string) => pane.querySelector<T>(s)!;
   const v: Visit = {
     pane, theme, live: $('.cafe-live'), more: $('.cafe-more'), list: $('.cafe-morelist'), notice: $('.cafe-notice'),
-    cache: createAssetCache(theme), scene: null, listHtml: '', gone: false,
-    // Opening an agent (or any other view) replaces the pane without views/home.ts hearing of it: leave then too
-    watch: new MutationObserver(() => {
-      if (!pane.isConnected && visit === v) unmountCafe();
-    })
+    cache: createAssetCache(theme), scene: null, listHtml: '', gone: false
   };
-  v.watch.observe(root, { childList: true });
   pane.addEventListener('click', (e) => {
     const t = e.target as Element;
     if (t.closest('.cafe-more')) {

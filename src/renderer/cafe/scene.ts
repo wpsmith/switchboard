@@ -2,8 +2,8 @@
 // Ported from the approved design's buildSet, applyLights and fitCamera (docs/designs/cafe/cafe-scene.js:176-218,
 // :255-323), without its shadow map (D7) or free-running loop (D10).
 import {
-  Box3, BoxGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardMaterial,
-  OrthographicCamera, PointLight, Scene, Vector3, WebGLRenderer, type Material, type Object3D
+  Box3, BoxGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  OrthographicCamera, PlaneGeometry, PointLight, Scene, Vector3, WebGLRenderer, type Material, type Object3D
 } from 'three';
 import type { AssetCache } from './assets';
 import { cellCentre } from './nav';
@@ -112,7 +112,11 @@ export async function createScene(el: HTMLCanvasElement, theme: CafeTheme, cache
     }
     const placed = await Promise.all(theme.scene.place.map((p) => cache.prop(p.model).then((obj) => put(p, obj, theme.nav), (e) => console.error(e))));
     for (const obj of placed) if (obj) scene.add(obj);
-    if (L.glass) tintGlass(scene, L.glass);
+    const glass = L.glass && glassPlane(theme, L.glass);
+    if (glass) {
+      own.push(glass);
+      scene.add(glass);
+    }
   } catch (e) {
     dispose();
     throw e;
@@ -138,7 +142,7 @@ export async function createScene(el: HTMLCanvasElement, theme: CafeTheme, cache
  * the model's footprint is centred there, standing on the floor, as the design's place() does; anchor 'origin' keeps
  * the kit's own corner origin there instead, as placeRaw() does for walls and floor tiles.
  */
-function put(p: Placement, obj: Object3D, nav: Nav): Object3D | null {
+export function put(p: Placement, obj: Object3D, nav: Nav): Object3D | null {
   if (!obj.children.length) return null; // the cache was disposed: nothing to place
   const at = p.at ?? cellCentre(nav, p.cell), s = p.scale ?? 1;
   let holder = obj;
@@ -154,13 +158,17 @@ function put(p: Placement, obj: Object3D, nav: Nav): Object3D | null {
   return holder;
 }
 
-/** The window glass takes the theme's tint (lighting.glass): every material the kit names 'glass'. */
-function tintGlass(scene: Scene, glass: { color: string; opacity: number }): void {
-  scene.traverse((o) => {
-    const m = (o as Mesh).material as MeshStandardMaterial | undefined;
-    if (!(o as Mesh).isMesh || m?.name !== 'glass') return;
-    m.color.set(glass.color);
-    m.opacity = glass.opacity;
-    m.transparent = true;
-  });
+/**
+ * The theme's tinted pane over the window wall (lighting.glass), on top of the kit's own glass, which stays as it
+ * is (cafe-scene.js:304-305). It spans the wallWindow placements, each a 1 m kit tile, at their height scale k.
+ * ponytail: assumes the window wall faces the camera (rot 0), as Corner Café's does; a theme rule when one doesn't.
+ */
+export function glassPlane(theme: CafeTheme, glass: { color: string; opacity: number }): Mesh<PlaneGeometry, MeshBasicMaterial> | null {
+  const wins = theme.scene.place.filter((p) => p.model === 'wallWindow' && p.at);
+  if (!wins.length) return null;
+  const xs = wins.map((p) => p.at!.x), x0 = Math.min(...xs), x1 = Math.max(...xs) + 1;
+  const k = typeof wins[0].scale === 'number' ? wins[0].scale : wins[0].scale?.[1] ?? 1;
+  const m = new Mesh(new PlaneGeometry(x1 - x0, 0.55 * k), new MeshBasicMaterial({ color: glass.color, transparent: true, opacity: glass.opacity, depthWrite: false }));
+  m.position.set((x0 + x1) / 2, 0.66 * k, wins[0].at!.z - 0.03);
+  return m;
 }
