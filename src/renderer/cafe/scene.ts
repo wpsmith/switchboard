@@ -2,17 +2,18 @@
 // Ported from the approved design's buildSet, applyLights and fitCamera (docs/designs/cafe/cafe-scene.js:176-218,
 // :255-323), without its shadow map (D7) or free-running loop (D10).
 import {
-  Box3, BoxGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  OrthographicCamera, PlaneGeometry, PointLight, Scene, Vector3, WebGLRenderer, type Material, type Object3D
+  Box3, BoxGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  OrthographicCamera, Plane, PlaneGeometry, PointLight, Raycaster, RingGeometry, Scene, Vector2, Vector3, WebGLRenderer, type Material, type Object3D
 } from 'three';
 import { countRenderer, type AssetCache } from './assets';
-import { fitFrame, type CameraGoal } from './camera';
-import { cellCentre } from './nav';
-import type { CafeTheme, Lighting, Nav, Placement, Rig, RigHost } from './theme';
+import { fitFrame, playerRing, type CameraGoal } from './camera';
+import { cellAt, cellCentre } from './nav';
+import type { CafeTheme, Cell, Lighting, Nav, Placement, Rig, RigHost } from './theme';
 
 export type CafeCanvas = HTMLCanvasElement & {
   cafeFrames: number;
-  cafeInfo: { calls: number; triangles: number; textures: number };
+  /** `ring`: the player ring's world position (DA10), tracking data-player-cell; null before the player is placed. */
+  cafeInfo: { calls: number; triangles: number; textures: number; ring: { x: number; z: number } | null };
   cafeTimers: number;
   cafeMoves: { id: string; kind: string }[];
   cafeSounds: string[];
@@ -34,6 +35,14 @@ export interface CafeScene {
   wake(): void;
   /** A stepper (the player, say): called with dt each frame, it returns true while it still moves. Returns its remover. */
   onFrame(fn: (dt: number) => boolean): () => void;
+  /** The player's live world position (5.14, DA10): host.player() returns it, the ring sits there, cafeInfo.ring reports it. */
+  setPlayer(at: { x: number; z: number }): void;
+  /** The nav cell under a client point, by raycasting the floor plane only (5.8); null when the ray misses the grid. */
+  floorCell(clientX: number, clientY: number): Cell | null;
+  /** The camera's current eased target, for cameraGoal's dead zone. */
+  viewTarget(): { x: number; z: number };
+  /** The pane's current aspect ratio (width / height), for fitFrame. */
+  viewAspect(): number;
   /** Eases the camera to `goal` (critically damped, within 1% in `settle` s), or jumps there with animate: false or reduced motion. */
   setCamera(goal: CameraGoal, o: { animate: boolean; settle: number }): void;
   /** The Café's only timer: counted in cafeTimers; pausing and dispose() clear it, and none starts while hidden. */
@@ -82,7 +91,7 @@ export async function createScene(
     onContext?(state: 'lost' | 'restored' | 'gone'): void;
   }
 ): Promise<CafeScene> {
-  const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0 }, cafeTimers: 0, cafeMoves: [], cafeSounds: [], cafeRigs: 0, cafeBuilt: 0, cafeSettled: false }) as CafeCanvas;
+  const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0, ring: null }, cafeTimers: 0, cafeMoves: [], cafeSounds: [], cafeRigs: 0, cafeBuilt: 0, cafeSettled: false }) as CafeCanvas;
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   countRenderer(1);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -121,6 +130,22 @@ export async function createScene(
   // Where the camera is and where it's going (5.15): its target's x and z and its frame, each eased on its own
   let goal: CameraGoal = { target: { x: c.target.x, z: c.target.z }, frame: c.frame }, settleIn = 0.3, easing = false;
   const cam = { x: { x: goal.target.x, v: 0 }, z: { x: goal.target.z, v: 0 }, w: { x: goal.frame.w, v: 0 }, h: { x: goal.frame.h, v: 0 } };
+
+  // The player ring (DA10): a flat teal disc under the player's feet. `playerAt` is the player's live world position
+  // (host.player, 5.14), set by setPlayer each step; null means the player hasn't been placed, so cafeInfo.ring is null.
+  let playerAt: { x: number; z: number } | null = null;
+  const rspec = playerRing();
+  const ringGeo = new RingGeometry(rspec.inner, rspec.outer, 32);
+  const ringMat = new MeshBasicMaterial({ color: rspec.color, transparent: true, opacity: rspec.opacity, depthWrite: false, side: DoubleSide });
+  const ring = new Mesh(ringGeo, ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.02;
+  ring.visible = false;
+  own.push({ geometry: ringGeo, material: ringMat });
+  scene.add(ring);
+  // The floor raycast (5.8): one plane, no skinned meshes, so a click is one cheap intersection.
+  const raycaster = new Raycaster();
+  const floorPlane = new Plane(new Vector3(0, 1, 0), 0);
   /** Puts the camera where `cam` says, its frame fitted to the pane. Only the position moves: yaw and pitch never change. */
   const aim = () => {
     camera.position.set(cam.x.x, c.target.y, cam.z.x).add(back);
@@ -164,7 +189,7 @@ export async function createScene(
     for (const s of [...steppers]) more = s(dt) || more;
     renderer.render(scene, camera);
     canvas.cafeFrames++;
-    canvas.cafeInfo = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures };
+    canvas.cafeInfo = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, ring: playerAt };
     o.onDrawn?.(all ? null : moved);
     all = false;
     last = more ? t : 0;
@@ -330,7 +355,24 @@ export async function createScene(
     },
     wake,
     reduced: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
-    player: () => cellCentre(theme.nav, theme.spots.myTable.player)
+    player: () => playerAt ?? cellCentre(theme.nav, theme.spots.myTable.player)
+  };
+  const setPlayer = (at: { x: number; z: number }) => {
+    playerAt = at;
+    ring.position.set(at.x, 0.02, at.z);
+    ring.visible = true;
+    wake();
+  };
+  const floorCell = (clientX: number, clientY: number): Cell | null => {
+    const r = stage.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const ndc = new Vector2(((clientX - r.left) / r.width) * 2 - 1, -(((clientY - r.top) / r.height) * 2 - 1));
+    raycaster.setFromCamera(ndc, camera);
+    const hit = raycaster.ray.intersectPlane(floorPlane, new Vector3());
+    if (!hit) return null;
+    const c = cellAt(theme.nav, hit.x, hit.z);
+    if (c.x < 0 || c.x >= theme.nav.cols || c.z < 0 || c.z >= theme.nav.rows) return null;
+    return c;
   };
   const removeRig = (id: string) => {
     const r = rigs.get(id);
@@ -366,7 +408,7 @@ export async function createScene(
     onHides.add(fn);
     return () => void onHides.delete(fn);
   };
-  return { canvas, host, addRig, removeRig, wake, onFrame, setCamera, later, onHide, load, resize, dispose };
+  return { canvas, host, addRig, removeRig, wake, onFrame, setCamera, later, onHide, load, resize, dispose, setPlayer, floorCell, viewTarget: () => ({ x: cam.x.x, z: cam.z.x }), viewAspect: () => aspect };
 }
 
 /**

@@ -27,6 +27,8 @@ export interface Overlay {
   place(id: string, box: Rig['box'], head: Rig['head']): void;
   /** The thanks mark over `id`'s head with `line` (a beat, 4.4), in place of its state mark; null puts that back. */
   thanks(id: string, line: string | null): void;
+  /** The `.near` tag on the one character the player stands beside (5.14, A4); null clears it from all. */
+  near(id: string | null): void;
   tick(): void;
   dispose(): void;
 }
@@ -211,6 +213,10 @@ export function createOverlay(
     if (last) update(last.m, last.info);
   }
 
+  function near(id: string | null): void {
+    for (const [bid, btn] of buttons) btn.el.classList.toggle('near', bid === id);
+  }
+
   function tick(): void {
     // Update shown clocks (data-since elements): Option B, R19
     // Only rewrite text when it differs, hidden bubbles untouched
@@ -238,7 +244,7 @@ export function createOverlay(
     last = null;
   }
 
-  return { update, place, thanks, tick, dispose };
+  return { update, place, thanks, near, tick, dispose };
 }
 
 function esc(text: string): string {

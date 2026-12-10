@@ -208,15 +208,15 @@ test('Tab order: the map, the line, the table, the room, outside and the noticeb
   const w = await open(fixture(), 11);
   await w.locator('.cafe-map').focus();
   const stops: string[] = [];
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 7; i++) {
     await w.keyboard.press('Tab');
     stops.push(await w.evaluate(() => {
       const e = document.activeElement as HTMLElement;
       return e.dataset.id ?? e.className;
     }));
   }
-  // ruling 17: the map through the noticeboard is 5 stops here (no one at the table), then Quests and the chip
-  expect(stops).toEqual(['ml-pipeline', 'web-b8', 'pdf-render', 'note-k-devbox', 'cafe-questbtn', 'cafe-more']);
+  // ruling 17: the map through the noticeboard is 5 stops here (no one at the table), then Quests, Whole café (T3.8) and the chip
+  expect(stops).toEqual(['ml-pipeline', 'web-b8', 'pdf-render', 'note-k-devbox', 'cafe-questbtn', 'cafe-whole', 'cafe-more']);
   // the arrow keys move within a group (a roving tabindex)
   await w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]').focus();
   await w.keyboard.press('ArrowRight');
@@ -281,8 +281,9 @@ test('D1: the Quests pill is top-left and the chip top-right, each 12 px across 
   expect(r).toEqual({ q: [12, 10], m: [12, 10] });
   await expect(w.locator('.cafe .cafe-questbtn')).toHaveText('Quests 4Q');
   await expect(w.locator('.cafe .cafe-questbtn')).toHaveAttribute('aria-expanded', 'false');
-  // ruling 17: the mute pill's position is T4.2's; phase 2 draws no Sounds or Whole café button
-  await expect(w.locator('.cafe .cafe-sounds, .cafe .cafe-whole')).toHaveCount(0);
+  // ruling 17: the mute pill's position is T4.2's; the Whole café toggle is T3.8's (D1)
+  await expect(w.locator('.cafe .cafe-sounds')).toHaveCount(0);
+  await expect(w.locator('.cafe .cafe-whole')).toHaveCount(1);
 });
 
 test('0 frames when still: an unchanged Snapshot draws nothing and writes nothing under the Café', async () => {

@@ -19,7 +19,10 @@ import { createHeader, type Header } from './header';
 import { BREAK } from './copy';
 import { cafeModel, dependencies, type CafeModel } from './model';
 import { moves, type Move } from './moves';
-import { cellCentre, navGrid, type Grid } from './nav';
+import { mapKey, screenDirs } from './keys';
+import { createPlayer, type Player } from './player';
+import { cellCentre, idx, navGrid, step as stepCell, type Grid } from './nav';
+import { typing } from '../commands';
 import { createOverlay, type Overlay, type OverlayInfo } from './overlay';
 import { createPortraits, type Portraits } from './portrait';
 import type { QuestRow } from './quest-rows';
@@ -64,6 +67,12 @@ interface Visit {
   dialogue: Dialogue;
   scene: CafeScene | null;
   director: Director | null;
+  /** The player (5.8-5.10, 5.15): created once the ME rig is built, re-made when its look changes. */
+  player: Player | null;
+  /** The current talk made the player walk away from the table, so closing it walks the player home (5.10). */
+  away: boolean;
+  /** Bumped per talk, so a walk-up that finishes after the talk was abandoned doesn't open a stale box. */
+  talkSeq: number;
   listHtml: string;
   inlineHtml: string;
   gone: boolean;
@@ -151,19 +160,24 @@ function open(pane: HTMLElement): Visit {
       onNote: (askId) => talkNote(v, askId),
       onOpen: (id) => navigate({ kind: 'session', id, tab: 'thread' })
     }),
-    header: createHeader($('.cafe-head'), { onQuests: () => showQuests(v, !v.quests.isOpen()) }),
+    header: createHeader($('.cafe-head'), { onQuests: () => showQuests(v, !v.quests.isOpen()), onWhole: (on) => setWhole(v, on) }),
     quests: createQuests(stage, { onChoose: (askId) => chooseQuest(v, askId) }),
     dialogue: createDialogue(stage, {
       // no scene (no WebGL, or still loading): no portrait, and the box keeps the character's initial
       portrait: (m) => (v.scene ? portraits.of(m) : Promise.reject(new Error('no 3D yet'))), bye: theme.copy.bye,
       onClose: () => {
         v.talk = null;
+        v.talkSeq++; // a walk-up still in flight must not open a stale box
+        const away = v.away;
+        v.away = false;
         // focus comes back to the map from the box, or from nowhere (a rewrite took it); never from elsewhere
         const ae = document.activeElement;
         if (!ae || ae === document.body || stage.querySelector('.cafe-dlg')!.contains(ae)) v.map.focus({ preventScroll: true });
+        // away from the table, the player walks home (5.10); a walk the user starts meanwhile cancels it (player.hold)
+        if (away) void v.player?.home();
       }
     }),
-    scene: null, director: null, listHtml: '', inlineHtml: '', gone: false,
+    scene: null, director: null, player: null, away: false, talkSeq: 0, listHtml: '', inlineHtml: '', gone: false,
     model: null, seated: null, talk: null, members: new Map(), rigs: new Map(), slots: new Map(), shown: false, connected: new Set(), open: new Map(),
     place: restorePlace(readStored(localStorage, placeKey(theme.manifest.id)), grid, theme.spots)
   };
@@ -182,14 +196,34 @@ function open(pane: HTMLElement): Visit {
       talkTo(v, talker.dataset.talk!);
     }
   });
-  // the map's keys (5.8, 5.10): Space or Enter calls the first in line, Q opens the quest log. ponytail: T3.8 replaces
-  // this listener with the walking one (ruling 18)
+  // The map's keys (5.8): WASD/arrows walk (held keeps walking, repeats ignored), Space/Enter talks, Q opens the quests.
+  // The listener is on the map only and preventDefault's when it acts, so every ⌘ binding passes through untouched.
   v.map.addEventListener('keydown', (e) => {
-    if (e.target !== v.map || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
-    if (e.key === ' ' || e.key === 'Enter') callFirst(v);
-    else if (e.key === 'q' || e.key === 'Q') showQuests(v, !v.quests.isOpen());
-    else return;
+    const act = mapKey(e, { map: v.map, typing: typing(document.activeElement) }, screenDirs(v.theme.camera.yaw));
+    if (!act) return;
     e.preventDefault();
+    if ('walk' in act) {
+      if (!e.repeat) v.player?.hold(act.walk); // held from keydown to keyup; OS auto-repeats are ignored
+    } else if ('talk' in act) onTalkKey(v);
+    else showQuests(v, !v.quests.isOpen());
+  });
+  v.map.addEventListener('keyup', (e) => {
+    const act = mapKey(e, { map: v.map, typing: false }, screenDirs(v.theme.camera.yaw));
+    if (act && 'walk' in act) v.player?.release(act.walk);
+  });
+  // Held keys are dropped when focus leaves the map or the window hides (5.8, 5.12), so the player never walks on.
+  v.map.addEventListener('blur', () => v.player?.clear());
+  // Click-to-walk: a click on the map raycasts the floor plane only and walks there by the path-finder (5.8).
+  v.map.addEventListener('click', (e) => {
+    const c = v.scene?.floorCell(e.clientX, e.clientY);
+    if (c) void v.player?.walkTo(c);
+  });
+  // Focusing a character's overlay button out of the follow view pans the camera to it (5.15, A4).
+  $('.cafe-chars').addEventListener('focusin', (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('.ch[data-cell]');
+    if (!b || !v.player) return;
+    const [x, z] = b.dataset.cell!.split(',').map(Number);
+    v.player.focus({ x, z });
   });
   // Escape in the quest log closes it, and focus goes back to the map
   stage.addEventListener('keydown', (e) => {
@@ -223,7 +257,7 @@ async function start(v: Visit): Promise<void> {
     (globalThis as { cafeScene?: CafeScene }).cafeScene = scene; // the e2e hook, as cafeCache is
     scene.onHide(() => {
       v.dialogue.finishTyping();
-      // ponytail: seams for what doesn't exist yet: T4.x stops any sound here, and T3.8 drops its held keys (5.12)
+      v.player?.clear(); // drop held keys (5.12); ponytail: T4.x stops any sound here too
     });
     v.notice.hidden = true;
     write(v, snapshot()); // now the characters can be dressed
@@ -247,6 +281,7 @@ function context(v: Visit, s: 'lost' | 'restored' | 'gone'): void {
     v.scene?.dispose(); // the asset cache with it
     v.scene = null;
     v.director = null;
+    v.player = null; // the rig is gone; a fresh scene re-creates it
     v.rigs.clear();
     v.slots.clear();
     delete (globalThis as { cafeScene?: CafeScene }).cafeScene;
@@ -296,8 +331,17 @@ function write(v: Visit, snap: Snapshot): void {
     want.set(c.id, { member: cast.members.get(c.id)!, spot: { anim: c.anim, face: c.face, cell: c.cell, seat, offline: c.offline } });
   }
   const me = playerOf(t.cast, snap.settings.beta?.cafePlayer), mySeat = t.spots.myTable.player;
-  want.set(ME, { member: me, spot: { anim: 'sit', face: mySeat.face, cell: mySeat, seat: mySeat, offline: false } });
-  setAttr(v.map, 'data-player-cell', `${mySeat.x},${mySeat.z}`);
+  // Where ME stands now: the player's live cell once it owns the rig, else the remembered place (5.1). A fresh build is
+  // placed there; the player drives it from then on, so write() never re-poses ME (it would jump a walk).
+  const pcell = v.player ? v.player.cell : v.place.cell, pface = v.player ? v.player.face : v.place.face;
+  const atHome = pcell.x === mySeat.x && pcell.z === mySeat.z;
+  want.set(ME, {
+    member: me,
+    spot: atHome
+      ? { anim: 'sit', face: mySeat.face, cell: mySeat, seat: mySeat, offline: false }
+      : { anim: 'idle', face: pface, cell: { x: pcell.x, z: pcell.z }, offline: false }
+  });
+  if (!v.player) setAttr(v.map, 'data-player-cell', `${pcell.x},${pcell.z}`); // once it exists, the player writes it per step
   setAttr(v.map, 'data-player-look', swapKey(me.model, me.variant.swaps));
   // The moves from the last write's model to this one (5.7), with what that write saw
   const shown = document.visibilityState === 'visible', openNow = new Set(snap.asks.filter((a) => a.state === 'open').map((a) => a.id));
@@ -319,8 +363,9 @@ function write(v: Visit, snap: Snapshot): void {
   };
   v.overlay.update(model, info);
   v.overlay.tick();
+  if (v.player) near(v, v.player.cell, v.player.face); // a character that moved may now be beside the player, or not
   v.director?.play(play); // after the overlay, so a thanks mark is drawn on its new button
-  v.header.update({ open: model.quests.length, questsOpen: v.quests.isOpen() });
+  v.header.update({ open: model.quests.length, questsOpen: v.quests.isOpen(), whole: v.place.whole });
   v.quests.update(questRows(v, model, byId, machine), sortToggle());
   v.quests.tick();
   setText(v.sign.querySelector('.n')!, String(model.line.length));
@@ -372,14 +417,88 @@ function talkFor(v: Visit, snap: Snapshot, byId: Map<string, Session>, t: NonNul
   return ask && isOpen(snap, ask.id) ? { kind: 'agent', session, member, ask } : null;
 }
 
-/** Opens the dialogue with an agent, on `askId` or its first open ask (none: its status and thread). */
+/**
+ * Talks to an agent (5.10): a drawn character the player isn't already beside, the player walks up to (and faces) first,
+ * then the box opens where it stands; otherwise it opens at once. Without a scene (no WebGL) it opens at once.
+ */
 function talkTo(v: Visit, id: string, askId?: string): void {
+  const c = v.model?.characters.find((x) => x.id === id), p = v.player;
+  if (!p || !v.scene || !c || beside(p.cell, c.cell)) return openTalk(v, id, askId, false);
+  const my = ++v.talkSeq;
+  void p.walkBeside(c.cell, takenCells(v, id)).then(() => {
+    if (!v.gone && v.talkSeq === my) openTalk(v, id, askId, true);
+  });
+}
+
+/** Opens the box on `askId` or the agent's first open ask (none: its status and thread); `away` means a walk-up (5.10). */
+function openTalk(v: Visit, id: string, askId: string | undefined, away: boolean): void {
   const snap = snapshot(), byId = new Map(snap.sessions.map((s) => [s.id, s]));
   const first = v.model?.characters.find((c) => c.id === id)?.ask ?? v.model?.line.find((a) => a.sessionId === id);
   const t = { id, askId: askId ?? first?.id ?? null, ended: byId.get(id)?.status === 'ended' }, talk = talkFor(v, snap, byId, t);
   if (!talk) return;
   v.talk = t;
+  v.away = away;
   v.dialogue.open(talk);
+}
+
+/** True when `a` is the same cell as `b` or one step from it: the player can talk without walking. */
+const beside = (a: Cell, b: Cell): boolean => Math.abs(a.x - b.x) + Math.abs(a.z - b.z) <= 1;
+
+/** The cells other drawn characters stand on, for besideCell to avoid (the player stops one short, 5.10). */
+function takenCells(v: Visit, exclude: string): ReadonlySet<number> {
+  const s = new Set<number>();
+  for (const c of v.model?.characters ?? []) if (c.id !== exclude) s.add(idx(v.grid, c.cell));
+  return s;
+}
+
+/** Space/Enter on the map (5.8): from your seat, call the first in line; walked up to someone, talk to the one you face. */
+function onTalkKey(v: Visit): void {
+  const p = v.player, seat = v.theme.spots.myTable.player;
+  if (!p || (p.cell.x === seat.x && p.cell.z === seat.z)) return callFirst(v);
+  const chars = v.model?.characters ?? [], f = stepCell(p.cell, p.face);
+  const near1 = (c: Cell) => Math.abs(c.x - p.cell.x) + Math.abs(c.z - p.cell.z) === 1;
+  const c = chars.find((x) => x.cell.x === f.x && x.cell.z === f.z) ?? chars.find((x) => near1(x.cell));
+  if (c) talkTo(v, c.id, c.ask?.id);
+}
+
+/** Creates (or re-makes, on a look change) the player for the live ME rig, keeping its place (5.1). */
+function setupPlayer(v: Visit, rig: Rig): void {
+  if (!v.scene) return;
+  const prev = v.player;
+  prev?.dispose(); // drop the old rig's stepper before the new rig takes over
+  const place: Place = prev ? { cell: { x: prev.cell.x, z: prev.cell.z }, face: prev.face, whole: v.place.whole } : v.place;
+  v.player = createPlayer({
+    scene: v.scene, grid: v.grid, theme: v.theme, rig, place,
+    save: (pl) => savePlace(v, pl),
+    busy: () => v.talk != null || v.quests.isOpen(),
+    step: (cell, face) => onPlayerStep(v, cell, face)
+  });
+}
+
+const savePlace = (v: Visit, pl: Place): void => {
+  v.place = pl;
+  localStorage.setItem(placeKey(v.theme.manifest.id), JSON.stringify(pl));
+};
+
+/** On each cell the player enters: data-player-cell (once per step, 5.1) and the .near adjacency tag (5.14, A4). */
+function onPlayerStep(v: Visit, cell: Cell, face: Dir): void {
+  setAttr(v.map, 'data-player-cell', `${cell.x},${cell.z}`);
+  near(v, cell, face);
+}
+
+/** The .near tag on the character the player stands beside (the faced neighbour, else any), cleared when it moves away. */
+function near(v: Visit, cell: Cell, face: Dir): void {
+  const chars = v.model?.characters ?? [], f = stepCell(cell, face);
+  const adj = chars.filter((c) => Math.abs(c.cell.x - cell.x) + Math.abs(c.cell.z - cell.z) === 1);
+  const pick = adj.find((c) => c.cell.x === f.x && c.cell.z === f.z) ?? adj[0];
+  v.overlay.near(pick?.id ?? null);
+}
+
+/** Whole café (5.15, D1): remembered as `whole`, the camera eases to the fixed view or back to following. */
+function setWhole(v: Visit, on: boolean): void {
+  savePlace(v, { ...v.place, whole: on });
+  v.player?.setWhole(on);
+  v.header.update({ open: v.model?.quests.length ?? 0, questsOpen: v.quests.isOpen(), whole: on });
 }
 
 /** The noticeboard's note: its machine ask's dialogue (5.10). */
@@ -416,7 +535,7 @@ function onCharacter(v: Visit, id: string): void {
 /** Opens or closes the quest log, with every clock fresh; opening it puts focus on the first quest. */
 function showQuests(v: Visit, on: boolean): void {
   v.quests.open(on);
-  v.header.update({ open: v.model?.quests.length ?? 0, questsOpen: on });
+  v.header.update({ open: v.model?.quests.length ?? 0, questsOpen: on, whole: v.place.whole });
   if (on) v.pane.querySelector<HTMLElement>('.cafe-quests [data-quest]')?.focus();
 }
 
@@ -462,13 +581,15 @@ function characters(v: Visit, want: Map<string, { member: CastMember; spot: Spot
         const rig = threeRig(member, scene.host, b, clipsOf(v.theme, member));
         v.rigs.set(id, rig);
         scene.addRig(id, rig);
-        if (enter && v.director) v.director.play([enter]);
+        if (id === ME) setupPlayer(v, rig); // the player owns ME's pose and motion from here
+        else if (enter && v.director) v.director.play([enter]);
         else posed(rig, mine);
       }, console.error));
       continue;
     }
     slot.spot = spot;
     const rig = v.rigs.get(id);
+    if (id === ME) continue; // the player drives ME; write() must not jump it mid-walk
     if (rig && slot.pose !== pose && !byId.has(id)) posed(rig, slot); // a move lands it where it's going
   }
   return ms.filter((m) => !fresh.has(m.id));

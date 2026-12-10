@@ -30,6 +30,8 @@ const canvasOf = (w: Page) => w.evaluate(() => {
   const c = document.querySelector('.cafe canvas') as (HTMLCanvasElement & { cafeFrames: number; cafeRigs: number }) | null;
   return c ? { frames: c.cafeFrames, rigs: c.cafeRigs } : null;
 });
+/** Waits for the scene to go idle: no walk (incl. the player's walk home) in flight, so the next talk starts clean (T3.8). */
+const settle = (w: Page) => expect.poll(() => w.evaluate(() => (document.querySelector('.cafe canvas') as (HTMLCanvasElement & { cafeSettled?: boolean }) | null)?.cafeSettled ?? true), { timeout: 15_000 }).toBe(true);
 
 let f: FakeApp | undefined;
 test.afterEach(async () => {
@@ -189,6 +191,7 @@ test('Reply…, typing (arrows and WASD included), Enter-to-send, Mark handled a
   const w = await open(fixture());
   await talkTo(w, 'docs-91');
   await skipTyping(w);
+  const beside = await w.locator('.cafe-map').getAttribute('data-player-cell'); // walked up beside docs-91 (T3.8, 5.10)
   expect(await choices(w)).toEqual(['1. Commit now', '2. Wait', '3. Reply…', '4. Open thread', '5. Mark handled', `6. ${BYE}`]);
   await dlg(w).getByRole('button', { name: 'Reply…' }).click();
   const box = dlg(w).locator('textarea[data-for="k-docs"]');
@@ -202,12 +205,13 @@ test('Reply…, typing (arrows and WASD included), Enter-to-send, Mark handled a
   await w.keyboard.type('!');
   await expect(box).toHaveValue('wasd ok!');
   await expect(box).toBeFocused(); // the arrows moved the caret, not the choices
-  await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', '5,13'); // and never the player
+  await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', beside!); // typing in Reply never moves the player
   await w.keyboard.press('Enter');
   await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'send').map((c) => c.args)).toEqual([['docs-91', 'wasd ok!', 'k-docs']]);
   await expect(dlg(w)).toBeHidden();
   await expect(w.locator('.cafe-map')).toBeFocused();
-  // Mark handled: nothing sent, the box closes
+  await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', '5,13'); // the walk home from docs-91 finished
+  // Mark handled: Space from the seat calls the first in line, nothing sent, the box closes
   await spaceOnMap(w);
   await skipTyping(w);
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with ml-pipeline');
@@ -470,17 +474,20 @@ test('an agent already ended with an open ask still talks, from its button, the 
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with docs-91');
   await w.keyboard.press('Escape');
   await expect(dlg(w)).toBeHidden();
+  await settle(w); // the player walks back home (5.10): let it finish before the next talk
   // the line's tail
   await w.locator('.cafe .cafe-inline').click();
   await w.locator('.cafe .cafe-inlinelist button[data-talk="tmp-7g"]').click();
   await skipTyping(w);
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with tmp-7g');
   await w.keyboard.press('Escape');
+  await settle(w);
   // the quest log, answered from the box
+  await w.locator('.cafe-map').focus();
   await w.keyboard.press('q');
   await w.getByRole('complementary', { name: 'Quests' }).locator('[data-quest="k-docs"]').click();
+  await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with docs-91'); // the player walks there first (5.10), then the box opens
   await skipTyping(w);
-  await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with docs-91');
   await dlg(w).getByRole('button', { name: 'Commit now' }).click();
   // a text ask's option is typed (asks.answerOption sends it, builtins.ts)
   await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'send').map((c) => c.args)).toEqual([['docs-91', 'Commit now', 'k-docs']]);

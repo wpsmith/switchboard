@@ -11,6 +11,18 @@ export interface CameraGoal {
   frame: { w: number; h: number };
 }
 
+export interface PlayerRing {
+  inner: number;
+  outer: number;
+  color: string;
+  opacity: number;
+}
+
+/** DA10: the teal disc under the player's feet (inner/outer radii in metres), drawn by the scene. */
+export function playerRing(): PlayerRing {
+  return { inner: 0.2, outer: 0.26, color: '#0E7C74', opacity: 0.85 };
+}
+
 export function fitFrame(frame: { w: number; h: number }, aspect: number): { w: number; h: number } {
   const frameAspect = frame.w / frame.h;
   if (aspect > frameAspect) {

@@ -1,0 +1,225 @@
+// The player (plan Task T3.8, spec 5.8-5.10, 5.15; DA2, DA10): keys and click-to-walk, walking up to talk and back,
+// the follow camera and the Whole café toggle, the player ring, the .near tag, and the moreInLine list.
+// MOCK: FakeCore. No Testcontainers: the Café has no external dependency.
+import { test, expect, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import { fakeCalls, launchFake, type FakeApp } from './app';
+import { cafeSnapshot } from './cafe-fixture';
+import type { Session, Snapshot } from '../../src/shared/types';
+
+const MIN = 60_000;
+/** The nav mapping (corner-café): origin (-1,-2), 0.5 m cells, so a cell's world centre is origin + (i+0.5)·cell. */
+const centre = (cell: { x: number; z: number }) => ({ x: -1 + (cell.x + 0.5) * 0.5, z: -2 + (cell.z + 0.5) * 0.5 });
+
+type Hook = { frames: number; rigs: number; settled: boolean; ring: { x: number; z: number } | null };
+const hook = (w: Page): Promise<Hook | null> =>
+  w.evaluate(() => {
+    const c = document.querySelector('.cafe canvas') as (HTMLCanvasElement & { cafeFrames: number; cafeRigs: number; cafeSettled: boolean; cafeInfo: { ring: { x: number; z: number } | null } }) | null;
+    return c ? { frames: c.cafeFrames, rigs: c.cafeRigs, settled: c.cafeSettled, ring: c.cafeInfo.ring } : null;
+  });
+const view = (w: Page) => w.evaluate(() => (globalThis as unknown as { cafeScene: { viewTarget(): { x: number; z: number } } }).cafeScene.viewTarget());
+const cell = (w: Page) => w.locator('.cafe-map').getAttribute('data-player-cell');
+const dlg = (w: Page) => w.locator('.cafe .cafe-dlg');
+const ch = (w: Page, id: string) => w.locator(`.cafe-overlay .ch[data-id="${id}"]`);
+async function skipTyping(w: Page): Promise<void> {
+  if (await w.locator('.cafe-dlg .caret').count()) await w.keyboard.press('Tab');
+  await expect(w.locator('.cafe-dlg .caret')).toHaveCount(0);
+}
+
+let f: FakeApp | undefined;
+test.afterEach(async () => {
+  await f?.close();
+  f = undefined;
+});
+
+/** Opens the Café on a fresh fixture (ten agents and you), waits for the player to be placed and the scene to settle. */
+async function open(o: { file?: string; args?: string[]; reduced?: boolean; rigs?: number } = {}): Promise<Page> {
+  f = await launchFake(o.file ?? cafeSnapshot(), o.args ?? []);
+  const w = f.window;
+  if (o.reduced) await w.emulateMedia({ reducedMotion: 'reduce' });
+  await enter(w, o.rigs ?? 11);
+  return w;
+}
+async function enter(w: Page, rigs: number): Promise<void> {
+  await w.keyboard.press('Meta+4');
+  await w.locator('.cafe-map').waitFor();
+  await expect.poll(async () => (await hook(w))?.rigs, { timeout: 20_000 }).toBe(rigs);
+  await expect.poll(async () => (await hook(w))?.ring, { timeout: 20_000 }).not.toBeNull();
+  await expect.poll(async () => (await hook(w))?.settled, { timeout: 10_000 }).toBe(true);
+}
+
+test('→ with the map focused moves the player one cell east', async () => {
+  const w = await open();
+  await w.locator('.cafe-map').focus();
+  await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', '5,13');
+  await w.keyboard.press('ArrowRight'); // east is +x at yaw 27; the guest seat 6,13 is free
+  await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', '6,13');
+});
+
+test('a click on a far floor point walks there around the furniture', async () => {
+  const w = await open();
+  // project a far free cell's centre to a client point, and read the cell the app's floor raycast will resolve
+  const target = { x: 12, z: 11 };
+  const click = await w.evaluate((t) => {
+    const s = (globalThis as unknown as { cafeScene: { host: { world(c: { x: number; z: number }): { x: number; z: number }; project(x: number, y: number, z: number): { x: number; y: number } }; floorCell(x: number, y: number): { x: number; z: number } | null } }).cafeScene;
+    const w3 = s.host.world(t), p = s.host.project(w3.x, 0, w3.z), r = document.querySelector('.cafe-stage')!.getBoundingClientRect();
+    const at = { x: r.left + p.x, y: r.top + p.y };
+    return { at, cell: s.floorCell(at.x, at.y) };
+  }, target);
+  expect(click.cell).toEqual(target);
+  await w.mouse.click(click.at.x, click.at.y);
+  await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', `${target.x},${target.z}`, { timeout: 15_000 });
+});
+
+test('choosing a quest walks to that agent and opens its dialogue; Bye walks back to the seat', async () => {
+  const w = await open();
+  await w.locator('.cafe .cafe-questbtn').click();
+  await w.getByRole('complementary', { name: 'Quests' }).locator('[data-quest="k-docs"]').click();
+  await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with docs-91');
+  await expect(w.locator('.cafe-map')).not.toHaveAttribute('data-player-cell', '5,13'); // walked away to docs-91
+  await skipTyping(w);
+  await dlg(w).locator('button.bye').click();
+  await expect(dlg(w)).toBeHidden();
+  await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', '5,13', { timeout: 15_000 }); // walked home
+});
+
+test('the player drives render frames while walking, the camera eases on the Whole toggle, then it settles and cafeFrames stops', async () => {
+  // DA2's follow camera is clamped to the café; in this small café the 78% frame (rotated) already spans the whole
+  // room, so walking keeps it put (see the lead note). What's testable and matters: the player is a motion source that
+  // runs frames and then lets the loop sleep (P1), and the Whole toggle really eases the camera.
+  const w = await open();
+  await w.locator('.cafe-map').focus();
+  const f0 = (await hook(w))!.frames;
+  await w.keyboard.down('ArrowUp'); // hold: the player walks and renders frames
+  await w.waitForTimeout(800);
+  await w.keyboard.up('ArrowUp');
+  await expect.poll(async () => (await hook(w))!.frames, { timeout: 10_000 }).toBeGreaterThan(f0);
+  await expect.poll(async () => (await hook(w))?.settled, { timeout: 10_000 }).toBe(true);
+  const f1 = (await hook(w))!.frames;
+  await w.waitForTimeout(700);
+  expect((await hook(w))!.frames).toBe(f1); // settled: the still scene renders nothing (P1)
+  // Whole café eases the camera to a different framing, then settles again
+  const before = await view(w);
+  await w.locator('.cafe .cafe-whole').click();
+  await expect.poll(async () => { const v = await view(w); return Math.hypot(v.x - before.x, v.z - before.z); }, { timeout: 10_000 }).toBeGreaterThan(0.1);
+  await expect.poll(async () => (await hook(w))?.settled, { timeout: 10_000 }).toBe(true);
+});
+
+test('Whole café shows every character, and is still on after a relaunch', async () => {
+  const w = await open();
+  const whole = w.locator('.cafe .cafe-whole');
+  await expect(whole).toHaveAttribute('aria-pressed', 'false');
+  await whole.click();
+  await expect(whole).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(async () => (await hook(w))?.settled, { timeout: 10_000 }).toBe(true);
+  // every agent keeps its overlay button (A4), in view under the whole frame (you have no overlay button)
+  await expect(w.locator('.cafe-overlay .ch:not(.note)')).toHaveCount(10);
+  // relaunch (reload keeps localStorage): the toggle is still on
+  await w.reload();
+  await w.locator('html[data-keys-ready]').waitFor({ state: 'attached' });
+  await enter(w, 11);
+  await expect(w.locator('.cafe .cafe-whole')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the player ring follows the player', async () => {
+  const w = await open();
+  await w.locator('.cafe-map').focus();
+  for (const expected of ['6,13', '7,13', '8,13']) {
+    await w.keyboard.press('ArrowRight');
+    await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', expected);
+    const [x, z] = expected.split(',').map(Number);
+    const want = centre({ x, z });
+    // the ring's world position (cafeInfo.ring) catches up on the next frame, then agrees with data-player-cell
+    await expect.poll(async () => (await hook(w))!.ring!.x, { timeout: 5000 }).toBeCloseTo(want.x, 3);
+    expect((await hook(w))!.ring!.z).toBeCloseTo(want.z, 3);
+  }
+});
+
+test('Tab to a character out of view keeps it reachable and runs the pan path', async () => {
+  // A5/A4: a character out of the follow view keeps its overlay button and the Tab order; focusing it runs the pan
+  // (player.focus → cameraGoal → setCamera). The clamped follow frame already spans this small café, so the pan is a
+  // no-op here (see the lead note), but the reachability guarantee is the testable contract.
+  const w = await open();
+  const far = ch(w, 'pdf-render'); // outside on the street, the farthest character from the player
+  await far.focus();
+  await expect(far).toBeFocused(); // reachable by keyboard
+  await expect.poll(async () => (await hook(w))?.settled, { timeout: 10_000 }).toBe(true); // the pan path left the loop settled
+});
+
+test('remembered: after walking, leaving and relaunching, the player is in the same cell', async () => {
+  const w = await open();
+  await w.locator('.cafe-map').focus();
+  for (const expected of ['6,13', '7,13', '8,13']) {
+    await w.keyboard.press('ArrowRight');
+    await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', expected);
+  }
+  await expect.poll(async () => (await hook(w))?.settled, { timeout: 10_000 }).toBe(true); // let the last step save the place
+  await w.reload();
+  await w.locator('html[data-keys-ready]').waitFor({ state: 'attached' });
+  await enter(w, 11);
+  await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', '8,13'); // the saved place is restored (5.1)
+});
+
+test('typing in Reply never moves the player', async () => {
+  const w = await open();
+  await ch(w, 'docs-91').focus();
+  await w.keyboard.press('Enter'); // walks to docs-91 and opens the box
+  await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with docs-91');
+  await skipTyping(w);
+  const beside = await cell(w);
+  expect(beside).not.toBe('5,13'); // walked beside docs-91
+  await dlg(w).getByRole('button', { name: 'Reply…' }).click();
+  const box = dlg(w).locator('textarea[data-for="k-docs"]');
+  await expect(box).toBeFocused();
+  await w.keyboard.type('wasd');
+  await w.keyboard.press('ArrowLeft'); // the arrows move the caret, not the player
+  await w.keyboard.press('ArrowRight');
+  await w.keyboard.type(' ok');
+  await expect(box).toHaveValue('wasd ok');
+  await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', beside!); // the player never moved
+});
+
+test('⌘1–⌘4, ⌘B and ⌘P work with focus on the map', async () => {
+  const w = await open();
+  await w.locator('.cafe-map').focus();
+  await w.keyboard.press('Meta+1'); // the game must not swallow ⌘ bindings
+  await expect(w.locator('.cafe-map')).toHaveCount(0);
+  await expect(w.locator('.main .head .name').first()).toHaveText('Home');
+  await w.keyboard.press('Meta+4');
+  await w.locator('.cafe-map').waitFor();
+  await w.locator('.cafe-map').focus();
+  await w.keyboard.press('Meta+p'); // the command palette
+  await expect(w.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
+  await w.keyboard.press('Escape');
+});
+
+test('the .near tag marks the character the player stands beside, and clears when it moves away', async () => {
+  const w = await open();
+  // at the seat 5,13 the player is already beside ml-pipeline (queue head 5,12)
+  await expect(ch(w, 'ml-pipeline')).toHaveClass(/\bnear\b/);
+  await w.locator('.cafe-map').focus();
+  await w.keyboard.press('ArrowRight'); // step east to 6,13, no longer beside the line
+  await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', '6,13');
+  await expect(ch(w, 'ml-pipeline')).not.toHaveClass(/\bnear\b/);
+});
+
+test('the moreInLine list (the line’s tail chip) opens a talk with each one', async () => {
+  const extra = ['tmp-1a', 'tmp-2b', 'tmp-3c', 'tmp-4d', 'tmp-5e', 'tmp-6f', 'tmp-7g'];
+  const file = cafeSnapshot();
+  const snap = JSON.parse(fs.readFileSync(file, 'utf8')) as Snapshot & { closeOnAnswer?: boolean };
+  const base = snap.sessions.find((x) => x.id === 'old-3d')!;
+  extra.forEach((id, i) => {
+    snap.sessions.push({ ...base, id, name: id, pid: 53000 + i } as Session);
+    snap.asks.push({ ...snap.asks.find((a) => a.id === 'k-docs')!, id: `k-${id}`, sessionId: id, itemId: null, since: Date.now() - (10 - i) * MIN });
+  });
+  fs.writeFileSync(file, JSON.stringify(snap));
+  const w = await open({ file, rigs: 16 }); // 8 in line, 6 seated, 1 outside, you; tmp-6f and tmp-7g past the line
+  const tail = w.locator('.cafe .cafe-inline');
+  await expect(tail).toHaveText('+2 more in line');
+  await tail.click();
+  const list = w.locator('.cafe .cafe-inlinelist');
+  await expect(list.locator('button[data-talk] b')).toHaveText(['tmp-6f', 'tmp-7g']);
+  await list.locator('button[data-talk="tmp-7g"]').click();
+  await expect(list).toBeHidden();
+  await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with tmp-7g'); // an undrawn overflow agent: the box opens at once
+});

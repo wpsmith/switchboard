@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { fitFrame, cameraGoal, type Room, type CameraGoal } from '../../../src/renderer/cafe/camera';
+import { fitFrame, cameraGoal, playerRing, type Room, type CameraGoal } from '../../../src/renderer/cafe/camera';
 import type { Camera } from '../../../src/renderer/cafe/theme';
 
 // Use a large room for dead zone tests to avoid clamping interference
@@ -15,6 +15,12 @@ const CAM: Camera = {
   frame: { w: 11.81, h: 6.81 },
   follow: { frame: { w: 9.2118, h: 5.3118 }, deadZone: 0.5 }
 };
+
+describe('playerRing', () => {
+  test('DA10: the exact ring values', () => {
+    expect(playerRing()).toEqual({ inner: 0.2, outer: 0.26, color: '#0E7C74', opacity: 0.85 });
+  });
+});
 
 describe('fitFrame', () => {
   test('fitFrame never crops', () => {

@@ -190,7 +190,14 @@ test('a stepper keeps frames coming while it returns true, and the loop sleeps o
 
 test('setCamera eases, moving every overlay, then stops asking for frames; animate: false is one frame', async () => {
   const { w } = await open();
-  const c = THEME.camera, before = await frames(w), at = await transformOf(w, 'old-3d');
+  const c = THEME.camera;
+  // Baseline at the whole frame first (T3.8's default view is the 78% follow frame), so this round-trip is a pure
+  // position ease and the animate:false return lands exactly where it started.
+  await w.evaluate(({ x, z, frame }) => {
+    (globalThis as unknown as { cafeScene: SceneHook }).cafeScene.setCamera({ target: { x, z }, frame }, { animate: false, settle: 0.3 });
+  }, { x: c.target.x, z: c.target.z, frame: c.frame });
+  await expect.poll(async () => (await hook(w))?.settled).toBe(true);
+  const before = await frames(w), at = await transformOf(w, 'old-3d');
   await w.evaluate(({ x, z, frame }) => {
     (globalThis as unknown as { cafeScene: SceneHook }).cafeScene.setCamera({ target: { x: x + 1, z }, frame }, { animate: true, settle: 0.3 });
   }, { x: c.target.x, z: c.target.z, frame: c.frame });
