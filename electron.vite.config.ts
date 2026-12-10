@@ -3,7 +3,7 @@ import { resolve } from 'path';
 import { renameSync, mkdirSync, rmSync } from 'fs';
 import { minify } from 'rolldown/utils';
 import type { Plugin } from 'vite';
-import type { Plugin as RollupPlugin } from 'rollup';
+import type { RenderedChunk, Plugin as RolldownPlugin } from 'rolldown';
 
 // The hook script and the terminal command's CLI run with plain Node, outside the app: each moves from out/main/<dir> to out/<dir>.
 function moveNodeScripts(): Plugin {
@@ -20,10 +20,10 @@ function moveNodeScripts(): Plugin {
 }
 
 // Minify only the three.js chunk to stay under the 800 KB budget (M3), leaving the app's own code unminified.
-function minifyThreeChunk(): RollupPlugin {
+function minifyThreeChunk(): RolldownPlugin {
   return {
     name: 'minify-three-chunk',
-    async renderChunk(code, chunk) {
+    async renderChunk(code: string, chunk: RenderedChunk) {
       if (chunk.name === 'three') {
         const result = await minify(chunk.fileName, code, {
           compress: true,
