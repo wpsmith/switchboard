@@ -5,6 +5,7 @@ dist/
 *.db
 test-results/
 playwright-report/
+tests/visual/shots/
 .superpowers/
 .private/
 docs/designs/cafe/cafe-pack.js
