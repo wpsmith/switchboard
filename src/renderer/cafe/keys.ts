@@ -3,11 +3,18 @@ import type { Dir } from './theme';
 export type ScreenDir = 'up' | 'down' | 'left' | 'right';
 export type KeyAction = { walk: Dir } | { talk: true } | { quests: true } | null;
 
+/** Returns the camera's screen axes on the floor at the given yaw (degrees): forward points away from camera, right points to the right. */
+export function cameraAxes(yaw: number): { forward: { x: number; z: number }; right: { x: number; z: number } } {
+  const rad = (yaw * Math.PI) / 180;
+  return {
+    forward: { x: -Math.sin(rad), z: -Math.cos(rad) },
+    right: { x: Math.cos(rad), z: -Math.sin(rad) }
+  };
+}
+
 /** Maps each screen direction to the nearest grid direction at the given camera yaw (degrees). Ties go clockwise. */
 export function screenDirs(yaw: number): Record<ScreenDir, Dir> {
-  const rad = (yaw * Math.PI) / 180;
-  const fwd = { x: -Math.sin(rad), z: -Math.cos(rad) };
-  const right = { x: Math.cos(rad), z: -Math.sin(rad) };
+  const { forward: fwd, right } = cameraAxes(yaw);
 
   return {
     up: nearest(fwd),

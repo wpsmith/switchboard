@@ -41,7 +41,9 @@ describe('cameraGoal', () => {
     // dead zone = 0.5 * fitted = {w: 4.722, h: 2.656}
     // half dead zone = {w: 2.361, h: 1.328}
     // |0.178| < 2.361 AND |−0.091| < 1.328 → inside dead zone, no move
-    expect(cameraGoal({ x: 5.2, z: 2 }, { x: 5, z: 2 }, ROOM_LARGE, CAM, 16 / 9, false).target).toEqual({ x: 5, z: 2 });
+    const result = cameraGoal({ x: 5.2, z: 2 }, { x: 5, z: 2 }, ROOM_LARGE, CAM, 16 / 9, false);
+    expect(result.target.x).toBe(5);
+    expect(result.target.z).toBeCloseTo(2, 10);
   });
 
   test('leaving the dead zone moves the goal so the player sits on its edge', () => {
@@ -65,17 +67,14 @@ describe('cameraGoal', () => {
   });
 
   test('clamped at the walls and the street', () => {
-    // Player at room.min (0, 0), current null → initial center on player (0, 0)
+    // Player at (0, 0), current null → initial center on player (0, 0)
     // fitted frame at aspect 16/9: fitFrame({9.2118, 5.3118}, 1.778) ≈ {w: 9.4432, h: 5.3118}
     // half frame: {w: 4.7216, h: 2.6559}
-    // roomW = 9, roomH = 7
-    // halfFrame.w (4.7216) >= roomW/2 (4.5)? Yes, so center x at room center: 4.5
-    // halfFrame.h (2.6559) < roomH/2 (3.5)? Yes, so clamp z:
-    //   target.z - halfFrame.h = 0 - 2.6559 < 0, so target.z = 0 + 2.6559 = 2.6559
-    // Expected: { x: 4.5, z: 2.6559 }
+    // With rotation-aware clamping at yaw 27°, the rotated frame is too large to fit in room [0,9]×[0,7]
+    // When no feasible region exists, target is centered at room center: (4.5, 3.5)
     const result = cameraGoal({ x: 0, z: 0 }, null, ROOM, CAM, 16 / 9, false);
     expect(result.target.x).toBe(4.5);
-    expect(result.target.z).toBeCloseTo(2.6559, 3);
+    expect(result.target.z).toBe(3.5);
   });
 
   test('whole returns camera.target and the fitted camera.frame', () => {
@@ -121,10 +120,93 @@ describe('cameraGoal', () => {
     //   = (0.891, -0.454) * 0.874 + (-0.454, -0.891) * (-1.32795)
     //   = (0.779, -0.397) + (0.603, 1.183) = (1.382, 0.786)
     // target before clamp = (6, 4) - (1.382, 0.786) = (4.618, 3.214)
-    // Clamp: halfFrame.w (4.7216) >= roomW/2 (4.5), so x centers at 4.5
-    // z: 3.214 - 2.6559 = 0.558 > 0, 3.214 + 2.6559 = 5.870 < 7, OK
+    // With rotation-aware clamping, the rotated frame is too large to fit in room [0,9]×[0,7]
+    // Target is centered at room center: (4.5, 3.5)
     const result = cameraGoal({ x: 6, z: 4 }, { x: 4, z: 2 }, ROOM, CAM, 16 / 9, false);
     expect(result.target.x).toBe(4.5);
-    expect(result.target.z).toBeCloseTo(3.214, 2);
+    expect(result.target.z).toBe(3.5);
+  });
+
+  test('reviewer case: target (3, 2), halfFrame (3, 2) at yaw 27° keeps corners in room', () => {
+    // Reviewer's example from C1: with world-space clamping, corners extend outside
+    // Camera-space clamping must keep all rotated corners inside [0,9]×[0,7]
+
+    const smallCam: Camera = {
+      ...CAM,
+      follow: { frame: { w: 6, h: 4 }, deadZone: 0.5 }
+    };
+
+    const result = cameraGoal({ x: 3, z: 2 }, null, ROOM, smallCam, 1.5, false);
+
+    const { right, forward } = { right: { x: 0.891, z: -0.454 }, forward: { x: -0.454, z: -0.891 } };
+    const halfW = result.frame.w / 2;
+    const halfH = result.frame.h / 2;
+
+    const corners = [
+      { camX: halfW, camY: halfH },
+      { camX: -halfW, camY: halfH },
+      { camX: halfW, camY: -halfH },
+      { camX: -halfW, camY: -halfH }
+    ];
+
+    for (const c of corners) {
+      const worldX = result.target.x + c.camX * right.x + c.camY * forward.x;
+      const worldZ = result.target.z + c.camX * right.z + c.camY * forward.z;
+
+      expect(worldX).toBeGreaterThanOrEqual(ROOM.min.x);
+      expect(worldX).toBeLessThanOrEqual(ROOM.max.x);
+      expect(worldZ).toBeGreaterThanOrEqual(ROOM.min.z);
+      expect(worldZ).toBeLessThanOrEqual(ROOM.max.z);
+    }
+  });
+
+  test('player near min corner at yaw 27° keeps all rotated corners in room', () => {
+    const result = cameraGoal({ x: 1, z: 1 }, null, ROOM_LARGE, CAM, 16 / 9, false);
+
+    const { right, forward } = { right: { x: 0.891, z: -0.454 }, forward: { x: -0.454, z: -0.891 } };
+    const halfW = result.frame.w / 2;
+    const halfH = result.frame.h / 2;
+
+    const corners = [
+      { camX: halfW, camY: halfH },
+      { camX: -halfW, camY: halfH },
+      { camX: halfW, camY: -halfH },
+      { camX: -halfW, camY: -halfH }
+    ];
+
+    for (const c of corners) {
+      const worldX = result.target.x + c.camX * right.x + c.camY * forward.x;
+      const worldZ = result.target.z + c.camX * right.z + c.camY * forward.z;
+
+      expect(worldX).toBeGreaterThanOrEqual(ROOM_LARGE.min.x);
+      expect(worldX).toBeLessThanOrEqual(ROOM_LARGE.max.x);
+      expect(worldZ).toBeGreaterThanOrEqual(ROOM_LARGE.min.z);
+      expect(worldZ).toBeLessThanOrEqual(ROOM_LARGE.max.z);
+    }
+  });
+
+  test('player near max corner at yaw 27° keeps all rotated corners in room', () => {
+    const result = cameraGoal({ x: 8, z: 6 }, null, ROOM_LARGE, CAM, 16 / 9, false);
+
+    const { right, forward } = { right: { x: 0.891, z: -0.454 }, forward: { x: -0.454, z: -0.891 } };
+    const halfW = result.frame.w / 2;
+    const halfH = result.frame.h / 2;
+
+    const corners = [
+      { camX: halfW, camY: halfH },
+      { camX: -halfW, camY: halfH },
+      { camX: halfW, camY: -halfH },
+      { camX: -halfW, camY: -halfH }
+    ];
+
+    for (const c of corners) {
+      const worldX = result.target.x + c.camX * right.x + c.camY * forward.x;
+      const worldZ = result.target.z + c.camX * right.z + c.camY * forward.z;
+
+      expect(worldX).toBeGreaterThanOrEqual(ROOM_LARGE.min.x);
+      expect(worldX).toBeLessThanOrEqual(ROOM_LARGE.max.x);
+      expect(worldZ).toBeGreaterThanOrEqual(ROOM_LARGE.min.z);
+      expect(worldZ).toBeLessThanOrEqual(ROOM_LARGE.max.z);
+    }
   });
 });

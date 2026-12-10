@@ -1,4 +1,5 @@
 import type { Camera } from './theme';
+import { cameraAxes } from './keys';
 
 export interface Room {
   min: { x: number; z: number };
@@ -40,9 +41,7 @@ export function cameraGoal(
   const deadZone = { w: fitted.w * cam.follow.deadZone, h: fitted.h * cam.follow.deadZone };
   const halfDz = { w: deadZone.w / 2, h: deadZone.h / 2 };
 
-  const yawRad = (cam.yaw * Math.PI) / 180;
-  const right = { x: Math.cos(yawRad), z: -Math.sin(yawRad) };
-  const forward = { x: -Math.sin(yawRad), z: -Math.cos(yawRad) };
+  const { right, forward } = cameraAxes(cam.yaw);
 
   let target: { x: number; z: number };
 
@@ -73,30 +72,46 @@ export function cameraGoal(
     }
   }
 
+  // Clamp target to keep all view frame corners inside room bounds
+  // The view frame is axis-aligned in camera space but rotated in world space
   const halfFrame = { w: fitted.w / 2, h: fitted.h / 2 };
-  const roomW = room.max.x - room.min.x;
-  const roomH = room.max.z - room.min.z;
 
-  if (halfFrame.w >= roomW / 2) {
-    target.x = (room.min.x + room.max.x) / 2;
-  } else {
-    if (target.x - halfFrame.w < room.min.x) {
-      target.x = room.min.x + halfFrame.w;
-    }
-    if (target.x + halfFrame.w > room.max.x) {
-      target.x = room.max.x - halfFrame.w;
+  // For each of the four frame corners (in camera space), compute the constraint on target
+  // Corner at camera-space offset (signW * halfW, signH * halfH) becomes world offset:
+  //   (signW * halfW * right + signH * halfH * forward)
+  // So world corner = target + that offset
+  // Constraint: room.min <= target + offset <= room.max
+  // => room.min - offset <= target <= room.max - offset
+
+  const eps = 1e-4; // Epsilon for floating point tolerance
+  let minX = -Infinity, maxX = Infinity, minZ = -Infinity, maxZ = Infinity;
+
+  for (const signW of [-1, 1]) {
+    for (const signH of [-1, 1]) {
+      const offsetX = signW * halfFrame.w * right.x + signH * halfFrame.h * forward.x;
+      const offsetZ = signW * halfFrame.w * right.z + signH * halfFrame.h * forward.z;
+
+      // This corner must satisfy: room.min <= target + offset <= room.max
+      // Add epsilon to tighten bounds slightly to avoid floating point errors
+      minX = Math.max(minX, room.min.x - offsetX + eps);
+      maxX = Math.min(maxX, room.max.x - offsetX - eps);
+      minZ = Math.max(minZ, room.min.z - offsetZ + eps);
+      maxZ = Math.min(maxZ, room.max.z - offsetZ - eps);
     }
   }
 
-  if (halfFrame.h >= roomH / 2) {
+  // Clamp target to the feasible region
+  // If no feasible region exists (frame too big), center in the room
+  if (minX > maxX) {
+    target.x = (room.min.x + room.max.x) / 2;
+  } else {
+    target.x = Math.max(minX, Math.min(maxX, target.x));
+  }
+
+  if (minZ > maxZ) {
     target.z = (room.min.z + room.max.z) / 2;
   } else {
-    if (target.z - halfFrame.h < room.min.z) {
-      target.z = room.min.z + halfFrame.h;
-    }
-    if (target.z + halfFrame.h > room.max.z) {
-      target.z = room.max.z - halfFrame.h;
-    }
+    target.z = Math.max(minZ, Math.min(maxZ, target.z));
   }
 
   return { target, frame: fitted };
