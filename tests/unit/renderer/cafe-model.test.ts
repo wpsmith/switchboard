@@ -311,6 +311,7 @@ describe('dependencies (5.14)', () => {
   });
 
   test('I6: outward search finds nearest free cell', () => {
+    // Test the two-waiters-one-blocker case without blocking grid
     const deps = new Map([['w1', 'b'], ['w2', 'b']]);
     const m = run({
       sessions: [session('w1', { status: 'idle' }), session('w2', { status: 'idle' }), session('b', { status: 'busy' })],
@@ -318,12 +319,86 @@ describe('dependencies (5.14)', () => {
     });
     const w1 = m.characters.find(c => c.id === 'w1')!;
     const w2 = m.characters.find(c => c.id === 'w2')!;
-    const blocker = m.characters.find(c => c.id === 'b')!;
 
-    // Both waiters should be near blocker but not on same cell
+    // Both waiters should be near blocker at different cells
     expect(w1.cell).not.toEqual(w2.cell);
     expect(w1.waitingOn).toEqual({ id: 'b', name: 'agent-b', onScreen: true, more: 0 });
     expect(w2.waitingOn).toEqual({ id: 'b', name: 'agent-b', onScreen: true, more: 0 });
+  });
+
+  test('no overlap: no two characters share a cell (probe L setup)', () => {
+    // Probe L setup: waiter's search can pick a seat that a later character uses
+    const deps = new Map([['p', 'c']]);
+
+    // Block the cell behind blocker to force outward search
+    const blockedGrid: Grid = {
+      cols: GRID.cols,
+      rows: GRID.rows,
+      blocked: new Uint8Array(GRID.blocked)
+    };
+    // c will be at table1 (2,2) facing north, behind is (2,3)
+    blockedGrid.blocked[3 * blockedGrid.cols + 2] = 1;
+
+    const m = run({
+      sessions: [
+        session('c', { status: 'busy', lastActivity: 1000 }),
+        session('p', { status: 'idle', lastActivity: 999 }),
+        session('r1', { status: 'idle', lastActivity: 500 }) // older, gets couch1 at (4,2) which is NOT (2,3)
+      ],
+      dependencies: deps,
+      grid: blockedGrid
+    });
+
+    // Assert no two characters share a cell
+    const cellKeys = m.characters.map(c => `${c.cell.x},${c.cell.z}`);
+    const uniqueCells = new Set(cellKeys);
+    expect(uniqueCells.size).toBe(m.characters.length);
+  });
+
+  test('no overlap: property test with real corner-cafe theme', () => {
+    // Load real corner-cafe theme spots
+    const cornerCafeTheme = require('../../../src/renderer/cafe/themes/corner-cafe/theme.json');
+    const cornerSpots: Spots = cornerCafeTheme.spots;
+
+    // Test with multiple seeds and fixtures
+    for (let seed = 0; seed < 10; seed++) {
+      // Create various fixtures: some busy, some idle, some with dependencies
+      const sessions = [
+        ...Array.from({ length: 5 }, (_, i) => session(`w${seed}-${i}`, { status: 'busy', lastActivity: 1000 - i })),
+        ...Array.from({ length: 3 }, (_, i) => session(`r${seed}-${i}`, { status: 'idle', lastActivity: 2000 - i })),
+        session(`blocker${seed}`, { status: 'busy', lastActivity: 3000 })
+      ];
+      const deps = new Map([[`r${seed}-0`, `blocker${seed}`]]);
+
+      const m = run({
+        sessions,
+        dependencies: deps,
+        spots: cornerSpots
+      });
+
+      // Property: no two characters share a cell
+      const cellKeys = m.characters.map(c => `${c.cell.x},${c.cell.z}`);
+      const uniqueCells = new Set(cellKeys);
+      expect(uniqueCells.size).toBe(m.characters.length);
+    }
+  });
+
+  test('ruling (b): dependency on id not in sessions is dropped', () => {
+    const deps = new Map([['waiter', 'ghost']]);
+    // 'ghost' is not in sessions
+    const m = run({
+      sessions: [session('waiter', { status: 'idle' })],
+      dependencies: deps
+    });
+    const waiter = m.characters.find(c => c.id === 'waiter')!;
+
+    // Waiter should be at its seat with no waitingOn
+    expect(waiter.waitingOn).toBeUndefined();
+    expect(waiter.seat).toBeDefined();
+    const waiterSeat = [...SPOTS.seats, SPOTS.myTable.player, SPOTS.myTable.guest].find(s => s.id === waiter.seat);
+    expect(waiterSeat).toBeDefined();
+    expect(waiter.cell).toEqual(waiterSeat);
+    expect(waiter.anim).toBe('sit');
   });
 
   test('an open ask beats a dependency: the waiter queues instead', () => {

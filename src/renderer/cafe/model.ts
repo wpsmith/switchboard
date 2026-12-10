@@ -267,6 +267,26 @@ export function cafeModel(i: ModelInput): CafeModel {
   const allStates: Array<{ id: string; state: CharState }> = charStates.map(c => ({ id: c.id, state: c.state }));
   const occupiedCells = new Set<string>(); // I6: track occupied cells for waiters
 
+  // Pre-fill occupiedCells with all assigned seats, guest seat, and queue cells
+  // This prevents waiters from taking seats that lower-priority characters will use
+  for (const seatId of usedSeats) {
+    const seat = [...spots.seats, spots.myTable.player, spots.myTable.guest].find(s => s.id === seatId);
+    if (seat) {
+      occupiedCells.add(`${seat.x},${seat.z}`);
+    }
+  }
+  // Add queue cells that will be drawn
+  const queuedToBeDrawn = line
+    .map(a => charStates.find(c => c.state === 'queued' && c.ask?.id === a.id))
+    .filter((c): c is SessionState => c !== undefined && onScreenIds.has(c.id))
+    .slice(0, spots.queue.length);
+  for (let i = 0; i < queuedToBeDrawn.length; i++) {
+    const queueCell = spots.queue[i];
+    if (queueCell) {
+      occupiedCells.add(`${queueCell.x},${queueCell.z}`);
+    }
+  }
+
   // Helper: check if cell is free (grid + not occupied by other characters)
   const isCellFree = (cell: Cell): boolean => {
     const key = `${cell.x},${cell.z}`;
@@ -281,26 +301,33 @@ export function cafeModel(i: ModelInput): CafeModel {
     // Try directly behind first
     if (isCellFree(behind)) return behind;
 
-    // Search outward in a spiral pattern for nearest free cell
-    const candidates: Cell[] = [];
-    const directions: Dir[] = ['north', 'south', 'east', 'west'];
+    // Search outward in rings of increasing Manhattan distance from behind cell
+    // Tie-break: row (z) then column (x) for stable ordering
+    for (let dist = 1; dist <= 10; dist++) {
+      const ring: Cell[] = [];
 
-    // Try adjacent cells to behind cell
-    for (const dir of directions) {
-      const adj = step(behind, dir);
-      if (isCellFree(adj)) candidates.push(adj);
+      // Generate all cells at exactly Manhattan distance `dist` from behind
+      for (let dx = -dist; dx <= dist; dx++) {
+        const dz = dist - Math.abs(dx);
+        // Two cells at this distance (positive and negative dz)
+        if (dz === 0) {
+          ring.push({ x: behind.x + dx, z: behind.z });
+        } else {
+          ring.push({ x: behind.x + dx, z: behind.z + dz });
+          ring.push({ x: behind.x + dx, z: behind.z - dz });
+        }
+      }
+
+      // Sort by row (z) then column (x) for stable tie-break
+      ring.sort((a, b) => a.z !== b.z ? a.z - b.z : a.x - b.x);
+
+      // Return first free cell in this ring
+      for (const cell of ring) {
+        if (isCellFree(cell)) return cell;
+      }
     }
 
-    if (candidates.length === 0) return null;
-
-    // Return nearest (by Manhattan distance to blocker's back)
-    candidates.sort((a, b) => {
-      const distA = Math.abs(a.x - behind.x) + Math.abs(a.z - behind.z);
-      const distB = Math.abs(b.x - behind.x) + Math.abs(b.z - behind.z);
-      return distA - distB;
-    });
-
-    return candidates[0]!;
+    return null;
   };
 
   for (const c of onScreen) {
