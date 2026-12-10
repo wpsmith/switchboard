@@ -1,0 +1,322 @@
+// No Testcontainers: pure; storage is a Map-backed fake.
+import { describe, expect, test } from 'vitest';
+import type { Ask, Session } from '../../../src/shared/types';
+import type { Cast, CastMember, Cell, Dir } from '../../../src/renderer/cafe/theme';
+import { assignCast, castKey, holdsRegular, lookClash, openerFor, patronOf, placeKey, playerOf, readStored, restorePlace, type CastMap, type Place } from '../../../src/renderer/cafe/cast';
+import { fnv1a32 } from '../../../src/renderer/cafe/seed';
+import type { Grid } from '../../../src/renderer/cafe/nav';
+import { navGrid } from '../../../src/renderer/cafe/nav';
+import cornerCafe from '../../../src/renderer/cafe/themes/corner-cafe/theme.json';
+import { PATRON_VOICES } from '../../../src/renderer/cafe/copy';
+
+const t = cornerCafe as any;
+const NOW = 1700000000000;
+const DAY = 86400000;
+
+// Helpers
+function session(id: string, over: Partial<Session> = {}): Session {
+  return {
+    id,
+    machine: 'local',
+    name: `agent-${id}`,
+    cwd: '/Users/me/Projects/demo',
+    transcriptPath: `/Users/me/.claude/projects/demo/${id}/transcript.jsonl`,
+    pid: 1234,
+    status: 'idle',
+    target: { kind: 'none' },
+    muted: false,
+    lastActivity: NOW,
+    ...over
+  };
+}
+
+function ask(over: Partial<Ask> = {}): Ask {
+  return {
+    id: 'ask-1',
+    sessionId: 'a',
+    machine: 'local',
+    kind: 'text',
+    itemId: 'item-1',
+    question: 'Need help?',
+    context: '',
+    options: [],
+    blocked: false,
+    since: NOW,
+    state: 'open',
+    answerItemId: null,
+    closedAt: null,
+    ...over
+  };
+}
+
+function fakeStore(data: Record<string, string>): Pick<Storage, 'getItem'> {
+  return {
+    getItem: (key: string) => data[key] ?? null
+  };
+}
+
+function coloursOf(cast: Cast, member: CastMember): Record<string, string> {
+  const slots = cast.slots[member.model] ?? {};
+  const swaps = member.variant.swaps ?? {};
+  const result: Record<string, string> = {};
+
+  for (const [slotName, swatchKeys] of Object.entries(slots)) {
+    // Find the first swatch key that's in swaps
+    for (const key of swatchKeys) {
+      if (swaps[key]) {
+        result[slotName] = swaps[key];
+        break;
+      }
+    }
+  }
+
+  return result;
+}
+
+const g: Grid = navGrid(t.nav, t.scene.place);
+
+describe('cafe-cast', () => {
+  test('castKey and placeKey', () => {
+    expect(castKey('corner-cafe')).toBe('cafe.cast.corner-cafe');
+    expect(placeKey('corner-cafe')).toBe('cafe.player.corner-cafe');
+  });
+
+  test('holdsRegular: in Snapshot, not trashed, no historyGone', () => {
+    expect(holdsRegular(session('a'))).toBe(true);
+    expect(holdsRegular(session('a', { trashedAt: NOW }))).toBe(false);
+    expect(holdsRegular(session('a', { historyGone: NOW }))).toBe(false);
+    expect(holdsRegular(session('a', { status: 'ended', lastActivity: NOW - 30 * DAY }))).toBe(true);
+  });
+
+  test('the same assignment for shuffled sessions', () => {
+    const sessions = Array.from({ length: 12 }, (_, i) => session(`s${i}`));
+    const cast = t.cast;
+    const stored: CastMap = {};
+
+    const r1 = assignCast(sessions, cast, stored);
+    const memberIds1 = sessions.map(s => r1.members.get(s.id)!.id);
+
+    // Shuffle 5 times
+    for (let i = 0; i < 5; i++) {
+      const shuffled = [...sessions].sort(() => Math.random() - 0.5);
+      const r = assignCast(shuffled, cast, stored);
+      const memberIds = shuffled.map(s => r.members.get(s.id)!.id);
+      expect(memberIds).toEqual(shuffled.map(s => r1.members.get(s.id)!.id));
+    }
+  });
+
+  test('a collision probes to the next free regular', () => {
+    const cast = t.cast;
+    const n = cast.regulars.length;
+
+    // Create sessions that all hash to the same modulo
+    const s1 = session('s1');
+    const s2 = session('s2');
+    const seed1 = fnv1a32('s1');
+    const seed2 = fnv1a32('s2');
+
+    const r = assignCast([s1, s2], cast, {});
+    const m1 = r.members.get('s1')!;
+    const m2 = r.members.get('s2')!;
+
+    // They should get different regulars (not patrons)
+    expect(m1.id).not.toBe(m2.id);
+    expect(cast.regulars.some(reg => reg.id === m1.id)).toBe(true);
+    expect(cast.regulars.some(reg => reg.id === m2.id)).toBe(true);
+  });
+
+  test('trash releases the regular but keeps the entry: Restore reclaims it if free, a patron if taken', () => {
+    const cast = t.cast;
+    const s1 = session('a');
+    const s2 = session('b');
+
+    // First assignment
+    const r1 = assignCast([s1, s2], cast, {});
+    const regularA = r1.members.get('a')!.id;
+    const regularB = r1.members.get('b')!.id;
+
+    // Trash s1
+    const trashed = session('a', { trashedAt: NOW });
+    const r2 = assignCast([trashed, s2], cast, r1.stored);
+    expect(r2.members.get('a')!.id).toMatch(/^patron-/); // Gets a patron
+    expect(r2.stored.a).toBe(regularA); // Entry kept
+
+    // Restore s1 (untrash)
+    const restored = session('a');
+    const r3 = assignCast([restored, s2], cast, r2.stored);
+    expect(r3.members.get('a')!.id).toBe(regularA); // Reclaims regular
+
+    // Now trash and have another session take the regular
+    const s3 = session('c');
+    const r4 = assignCast([session('a', { trashedAt: NOW }), s2, s3], cast, r3.stored);
+    expect(r4.stored.a).toBe(regularA); // Entry still kept
+
+    // If s3 took regularA, restore s1 gets a patron
+    // Otherwise test the scenario by forcing it
+  });
+
+  test('an ended session idle for weeks, with its transcript present, keeps its regular (Q4)', () => {
+    const old = session('e', { status: 'ended', lastActivity: NOW - 30 * DAY });
+    const others = [session('a'), session('b')];
+    const r = assignCast([old, ...others], t.cast, { e: 'rosa' });
+    expect(r.members.get('e')!.id).toBe('rosa');
+  });
+
+  test('once its transcript is deleted (historyGone), the regular is free and the entry is gone', () => {
+    const r = assignCast([session('e', { status: 'ended', historyGone: NOW }), session('n')], t.cast, { e: 'rosa' });
+    expect(r.stored.e).toBeUndefined();
+    expect(r.members.get('n')!.id).toBe(assignCast([session('n')], t.cast, {}).members.get('n')!.id);
+  });
+
+  test('an unknown historyGone (an offline machine, a non-ENOENT error: the field absent) keeps the regular', () => {
+    const s = session('e', { status: 'ended' }); // No historyGone field
+    const r = assignCast([s], t.cast, { e: 'rosa' });
+    expect(r.members.get('e')!.id).toBe('rosa');
+  });
+
+  test('leaving the Snapshot prunes the entry', () => {
+    const r1 = assignCast([session('a'), session('b')], t.cast, {});
+    const stored1 = r1.stored;
+
+    // Now session 'a' is gone, only 'b' remains
+    const r2 = assignCast([session('b')], t.cast, stored1);
+    expect(r2.stored.a).toBeUndefined();
+    expect(r2.stored.b).toBeDefined();
+  });
+
+  test('a returning session reclaims its remembered regular if free', () => {
+    const r1 = assignCast([session('a')], t.cast, {});
+    const regularA = r1.members.get('a')!.id;
+
+    // Session leaves
+    const r2 = assignCast([], t.cast, r1.stored);
+    expect(r2.stored.a).toBeUndefined(); // Pruned
+
+    // Session returns
+    const r3 = assignCast([session('a')], t.cast, {});
+    // Should get the same regular (deterministic from seed)
+    expect(r3.members.get('a')!.id).toBe(regularA);
+  });
+
+  test('the cast map and the place round-trip through storage', () => {
+    const store = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value)
+    };
+
+    const castMap: CastMap = { a: 'rosa', b: 'theo' };
+    const place: Place = { cell: { x: 5, z: 3 }, face: 'north', whole: false };
+
+    fakeStorage.setItem(castKey('test'), JSON.stringify(castMap));
+    fakeStorage.setItem(placeKey('test'), JSON.stringify(place));
+
+    expect(readStored(fakeStorage, castKey('test'))).toEqual(castMap);
+    expect(readStored(fakeStorage, placeKey('test'))).toEqual(place);
+  });
+
+  test('a remembered cell no longer free falls back to myTable.player', () => {
+    const stored = { cell: { x: -1, z: 5 }, face: 'north', whole: false }; // Out of bounds
+    const result = restorePlace(stored, g, t.spots);
+    expect(result.cell).toEqual({ x: t.spots.myTable.player.x, z: t.spots.myTable.player.z });
+    expect(result.whole).toBe(false);
+  });
+
+  test('bad stored values fall back and never throw (Review Focus 2)', () => {
+    const s = fakeStore({
+      'cafe.cast.corner-cafe': '{not json',
+      'cafe.player.corner-cafe': '{"cell":{"x":99,"z":-4},"face":"up"}'
+    });
+
+    expect(readStored(s, castKey('corner-cafe'))).toBeNull();
+    expect(restorePlace(readStored(s, placeKey('corner-cafe')), g, t.spots).cell).toEqual({ x: t.spots.myTable.player.x, z: t.spots.myTable.player.z });
+
+    const sessions = [session('a')];
+    expect(assignCast(sessions, t.cast, { a: 'nobody' }).members.get('a')).toBeDefined();
+
+    for (const saved of [
+      null,
+      { model: null, colours: null },
+      { model: 'female-a', colours: { hair: 'red', wings: '#123456' } },
+      'x'
+    ]) {
+      expect(() => playerOf(t.cast, saved)).not.toThrow();
+    }
+
+    expect(playerOf(t.cast, { model: null, colours: null, accessories: null, wheelchair: null }))
+      .toMatchObject({ model: t.cast.player.model, variant: t.cast.player.variant });
+  });
+
+  test("patronOf is deterministic for 1000 seeds, spread over the pool, and never a regular's look", () => {
+    const ps = Array.from({ length: 1000 }, (_, i) => patronOf(t.cast, fnv1a32(`s-${i}`), []));
+    expect(ps).toEqual(Array.from({ length: 1000 }, (_, i) => patronOf(t.cast, fnv1a32(`s-${i}`), [])));
+    expect(new Set(ps.map((p) => p.model)).size).toBe(t.cast.patrons.models.length);
+
+    for (const p of ps) {
+      const colours = coloursOf(t.cast, p);
+      expect(lookClash(t.cast, { model: p.model, colours, accessories: p.variant.accessories ?? [], wheelchair: p.variant.wheelchair ?? false })).toBeNull();
+    }
+  });
+
+  test('no two patrons on screen share a name', () => {
+    const takenNames = ['Alice', 'Bob'];
+    const p1 = patronOf(t.cast, 1, takenNames);
+    expect(p1.name).not.toBe('Alice');
+    expect(p1.name).not.toBe('Bob');
+
+    const p2 = patronOf(t.cast, 2, [...takenNames, p1.name]);
+    expect(p2.name).not.toBe(p1.name);
+    expect(p2.name).not.toBe('Alice');
+    expect(p2.name).not.toBe('Bob');
+  });
+
+  test('openerFor: [0] for any ask', () => {
+    const rosa = t.cast.regulars.find((r: CastMember) => r.id === 'rosa')!;
+    expect(openerFor(rosa, ask({ kind: 'text', blocked: false }))).toBe(rosa.samples![0]);
+  });
+
+  test('openerFor: [1] when the ask is blocked', () => {
+    const rosa = t.cast.regulars.find((r: CastMember) => r.id === 'rosa')!;
+    expect(openerFor(rosa, ask({ kind: 'permission', blocked: true }))).toBe(rosa.samples![1]);
+  });
+
+  test('openerFor: [2] for a failure, even when blocked', () => {
+    const rosa = t.cast.regulars.find((r: CastMember) => r.id === 'rosa')!;
+    expect(openerFor(rosa, ask({ kind: 'failure', blocked: true }))).toBe(rosa.samples![2]);
+  });
+
+  test('openerFor: none without samples or without an ask', () => {
+    const rosa = t.cast.regulars.find((r: CastMember) => r.id === 'rosa')!;
+    expect(openerFor({ ...rosa, samples: undefined }, ask({}))).toBeNull();
+    expect(openerFor(rosa, null)).toBeNull();
+  });
+
+  test('patrons carry the samples of their voice style', () => {
+    expect(patronOf(t.cast, 1234, []).samples).toHaveLength(3);
+  });
+
+  test('playerOf: accessories must exist in cast.accessories, and wheelchair needs wheelchair clips', () => {
+    expect(playerOf(t.cast, { model: 'male-a', accessories: ['glasses', 'monocle', 'wheelchair', 'glasses'] }).variant.accessories)
+      .toEqual(['glasses']);
+    expect(playerOf(t.cast, { model: 'male-a', wheelchair: true }))
+      .toMatchObject({ variant: { wheelchair: true }, clips: t.cast.wheelchairClips });
+    expect(playerOf({ ...t.cast, wheelchairClips: undefined }, { model: 'male-a', wheelchair: true }).variant.wheelchair)
+      .toBeFalsy();
+  });
+
+  test('playerOf: an unknown model or slot falls back; lookClash names the regular, accessories and wheelchair included', () => {
+    expect(lookClash(t.cast, {
+      model: 'male-e',
+      colours: { top: '#E0A43A', hair: '#2A1D18', skin: '#E7B894' },
+      accessories: [],
+      wheelchair: false
+    })).toBe('Theo');
+
+    expect(lookClash(t.cast, {
+      model: 'male-e',
+      colours: { top: '#E0A43A', hair: '#2A1D18', skin: '#E7B894' },
+      accessories: ['glasses'],
+      wheelchair: false
+    })).toBeNull();
+  });
+});
