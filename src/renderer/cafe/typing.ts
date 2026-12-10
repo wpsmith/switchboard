@@ -150,8 +150,9 @@ export function revealText(
   const onKey = (e: Event) => {
     if (stopped) return;
     const ke = e as KeyboardEvent;
-    // Let Escape through (it closes the box), and let modifier chords through
-    if (ke.key === 'Escape' || ke.metaKey || ke.ctrlKey || ke.altKey) return;
+    const t = ke.target as HTMLElement;
+    // Let Escape through (it closes the box), let modifier chords through, and let typing in text fields through
+    if (ke.key === 'Escape' || ke.metaKey || ke.ctrlKey || ke.altKey || t.matches('textarea, input')) return;
     e.preventDefault();
     e.stopPropagation();
     finish();
@@ -160,7 +161,8 @@ export function revealText(
   const onKeyUp = (e: Event) => {
     if (stopped) return;
     const ke = e as KeyboardEvent;
-    if (ke.key === 'Escape' || ke.metaKey || ke.ctrlKey || ke.altKey) return;
+    const t = ke.target as HTMLElement;
+    if (ke.key === 'Escape' || ke.metaKey || ke.ctrlKey || ke.altKey || t.matches('textarea, input')) return;
     e.preventDefault();
     e.stopPropagation();
   };

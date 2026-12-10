@@ -71,6 +71,10 @@ async function spaceOnMap(w: Page): Promise<void> {
   await w.locator('.cafe-map').focus();
   await w.keyboard.press('Space');
 }
+async function skipTyping(w: Page): Promise<void> {
+  await w.keyboard.press('Tab');
+  await w.locator('.cafe-dlg .caret').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+}
 
 test('Space on the map seats the first in line and opens the box', async () => {
   const w = await open(fixture());
@@ -78,6 +82,7 @@ test('Space on the map seats the first in line and opens the box', async () => {
   await spaceOnMap(w);
   await expect.poll(() => at(w, 'ml-pipeline')).toBe('atTable 6,13'); // myTable.guest, next to you
   await expect(dlg(w)).toBeVisible();
+  await skipTyping(w);
   await expect(dlg(w)).toHaveAttribute('role', 'region');
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with ml-pipeline');
   await expect(dlg(w).locator('.plate h2')).toHaveText('Priya');
@@ -132,8 +137,7 @@ test('an agent with no open ask: its activity, Ask for status, Open thread and B
   const w = await open(fixture());
   await talkTo(w, 'eval-12');
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with eval-12');
-  // Wait for typing to complete (T3.5: activity text types out)
-  await expect(dlg(w).locator('.body .say')).not.toHaveAttribute('aria-hidden', 'true', { timeout: 5000 });
+  await skipTyping(w);
   await expect(dlg(w).locator('.body .say')).toHaveText('Running tests');
   expect(await choices(w)).toEqual(['1. Ask for status', '2. Open thread', `3. ${BYE}`]);
   const name = (await dlg(w).locator('.plate h2').textContent())!, member = THEME.cast.regulars.find((r) => r.name === name);
@@ -147,6 +151,7 @@ test('the noticeboard’s note opens the machine ask: Sign in to AWS, I’ve sig
   const w = await open(fixture());
   await talkTo(w, 'note-k-devbox');
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with devbox');
+  await skipTyping(w);
   await expect(dlg(w).locator('.plate h2')).toHaveText('devbox');
   expect(await choices(w)).toEqual(['1. Sign in to AWS', "2. I've signed in", '3. Mark handled', `4. ${BYE}`]);
   await dlg(w).getByRole('button', { name: "I've signed in" }).click();
@@ -156,6 +161,7 @@ test('the noticeboard’s note opens the machine ask: Sign in to AWS, I’ve sig
 test('picking option 1 makes FakeCore record answerOption', async () => {
   const w = await open(fixture());
   await talkTo(w, 'question-bot'); // second in line: the box opens where it stands, and it stays in line
+  await skipTyping(w);
   expect(await at(w, 'question-bot')).toBe('queued 5,11');
   expect(await choices(w)).toEqual(['1. 1. Dataset A', '2. 2. Dataset B', '3. 3. Dataset C', '4. Open thread', '5. Mark handled', `6. ${BYE}`]);
   await w.keyboard.press('1');
@@ -180,6 +186,7 @@ test('patching the ask closed closes the box and returns focus to the map', asyn
 test('Reply…, typing (arrows and WASD included), Enter-to-send, Mark handled and Escape all work', async () => {
   const w = await open(fixture());
   await talkTo(w, 'docs-91');
+  await skipTyping(w);
   expect(await choices(w)).toEqual(['1. Commit now', '2. Wait', '3. Reply…', '4. Open thread', '5. Mark handled', `6. ${BYE}`]);
   await dlg(w).getByRole('button', { name: 'Reply…' }).click();
   const box = dlg(w).locator('textarea[data-for="k-docs"]');
@@ -200,6 +207,7 @@ test('Reply…, typing (arrows and WASD included), Enter-to-send, Mark handled a
   await expect(w.locator('.cafe-map')).toBeFocused();
   // Mark handled: nothing sent, the box closes
   await spaceOnMap(w);
+  await skipTyping(w);
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with ml-pipeline');
   await dlg(w).getByRole('button', { name: 'Mark handled' }).click();
   await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'markHandled').map((c) => c.args)).toEqual([['k-ml']]);
@@ -207,6 +215,7 @@ test('Reply…, typing (arrows and WASD included), Enter-to-send, Mark handled a
   await expect(w.locator('.cafe-map')).toBeFocused();
   // Escape closes it, with nothing sent; question-bot was first in line, so Enter on it called it, and it stays seated
   await talkTo(w, 'question-bot');
+  await skipTyping(w);
   await w.keyboard.press('Escape');
   await expect(dlg(w)).toBeHidden();
   await expect(w.locator('.cafe-map')).toBeFocused();
@@ -217,12 +226,14 @@ test('Reply…, typing (arrows and WASD included), Enter-to-send, Mark handled a
 test('the guest swap: Space on the new first in line sends the guest back to its place and seats the new one', async () => {
   const w = await open(fixture());
   await spaceOnMap(w);
+  await skipTyping(w);
   await expect.poll(() => at(w, 'ml-pipeline')).toBe('atTable 6,13');
   await w.keyboard.press('Escape'); // a guest stays seated after Escape
   await expect(dlg(w)).toBeHidden();
   expect(await at(w, 'ml-pipeline')).toBe('atTable 6,13');
   expect(await at(w, 'question-bot')).toBe('queued 5,12');
   await w.keyboard.press('Space'); // focus is back on the map
+  await skipTyping(w);
   await expect.poll(() => at(w, 'question-bot')).toBe('atTable 6,13');
   expect(await at(w, 'ml-pipeline')).toBe('queued 5,12'); // back to its place: its order unchanged
   expect(await at(w, 'docs-91')).toBe('queued 5,11');
@@ -275,6 +286,7 @@ test('a draft survives a Snapshot while the box is open', async () => {
   const file = fixture();
   const w = await open(file);
   await talkTo(w, 'docs-91');
+  await skipTyping(w);
   await dlg(w).getByRole('button', { name: 'Reply…' }).click();
   const box = dlg(w).locator('textarea[data-for="k-docs"]');
   await w.keyboard.type('half a thought');
@@ -352,6 +364,7 @@ test('the clock tick (R19, Option B): with a bubble and the quest log open, 30 s
   // the card's own hidden clock never rewrites it
   await w.locator('.cafe-map').focus();
   await w.keyboard.press('Space'); // ml-pipeline, seated; focus in the box
+  await skipTyping(w);
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with ml-pipeline');
   await expect(dlg(w).getByRole('button', { name: 'Yes', exact: true })).toBeFocused();
   await expect(ch(w, 'ml-pipeline').locator('.bubble')).toBeHidden();
@@ -410,6 +423,7 @@ test('no WebGL: the quest log still answers an ask', async () => {
   await w.keyboard.press('q');
   await w.getByRole('complementary', { name: 'Quests' }).locator('[data-quest="k-question"]').click();
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with question-bot');
+  await skipTyping(w);
   await expect(dlg(w).locator('.por')).toHaveText('D'); // no portrait without WebGL: the initial
   await dlg(w).getByRole('button', { name: '2. Dataset B' }).click();
   await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'answerOption').map((c) => c.args)).toEqual([['k-question', 1]]);
@@ -450,17 +464,20 @@ test('an agent already ended with an open ask still talks, from its button, the 
   expect(await at(w, 'docs-91')).toBe('queued 5,10');
   // its button
   await talkTo(w, 'docs-91');
+  await skipTyping(w);
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with docs-91');
   await w.keyboard.press('Escape');
   await expect(dlg(w)).toBeHidden();
   // the line's tail
   await w.locator('.cafe .cafe-inline').click();
   await w.locator('.cafe .cafe-inlinelist button[data-talk="tmp-7g"]').click();
+  await skipTyping(w);
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with tmp-7g');
   await w.keyboard.press('Escape');
   // the quest log, answered from the box
   await w.keyboard.press('q');
   await w.getByRole('complementary', { name: 'Quests' }).locator('[data-quest="k-docs"]').click();
+  await skipTyping(w);
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with docs-91');
   await dlg(w).getByRole('button', { name: 'Commit now' }).click();
   // a text ask's option is typed (asks.answerOption sends it, builtins.ts)
@@ -522,18 +539,21 @@ test('dialogue text types out, any key skips, then Enter picks the choice (T3.5)
   await expect(sr).toBeAttached({ timeout: 1000 });
   await expect(sr).toHaveText(/Run npm install/);
 
-  // The message (.q for permission prompts) should be aria-hidden during typing
-  const message = dlg(w).locator('.body .q');
-  await expect(message).toHaveAttribute('aria-hidden', 'true');
+  // Typing spans inside .q should be aria-hidden during typing
+  const typingSpans = dlg(w).locator('.body .q span[aria-hidden="true"]:not(.sr)');
+  await expect(typingSpans.first()).toBeAttached();
 
   // Brief wait to ensure typing is in progress
   await w.waitForTimeout(50);
 
-  // Press Space to skip typing
-  await w.keyboard.press('Space');
+  // C1: Press Tab to skip typing (Tab doesn't activate a choice like Space/Enter would)
+  await w.keyboard.press('Tab');
+
+  // The skip must not have picked the choice
+  expect((await fakeCalls(w)).filter((c) => c.method === 'answerOption')).toEqual([]);
 
   // After skipping, the full message should be visible
-  await expect(message).toContainText('Run npm install');
+  await expect(dlg(w).locator('.body .q')).toContainText('Run npm install');
 
   // Now Enter should pick the first choice (Yes)
   await w.keyboard.press('Enter');
@@ -541,4 +561,40 @@ test('dialogue text types out, any key skips, then Enter picks the choice (T3.5)
   // Should have called answerOption for Yes (option 0)
   await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'answerOption').map((c) => c.args)).toEqual([['k-ml', 0]]);
   await expect(dlg(w)).toBeHidden();
+});
+
+test('Enter mid-typing skips without picking the choice (C1, I6)', async () => {
+  const w = await open(fixture());
+  await spaceOnMap(w);
+  await expect(dlg(w)).toBeVisible();
+  await w.waitForTimeout(50);
+  await w.keyboard.press('Enter');
+  expect((await fakeCalls(w)).filter((c) => c.method === 'answerOption')).toEqual([]);
+  await expect(dlg(w)).toBeVisible();
+  await w.keyboard.press('Enter');
+  await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'answerOption').map((c) => c.args)).toEqual([['k-ml', 0]]);
+});
+
+test('click on portrait mid-typing skips (I3, I6)', async () => {
+  const w = await open(fixture());
+  await spaceOnMap(w);
+  await expect(dlg(w)).toBeVisible();
+  await w.waitForTimeout(50);
+  await dlg(w).locator('.por').click();
+  await expect(dlg(w).locator('.body .q')).toContainText('Run npm install');
+  await expect(dlg(w).locator('.caret')).toBeHidden();
+});
+
+test("typing doesn't restart on tick with unchanged content (I6, M6)", async () => {
+  const file = fixture();
+  const w = await open(file, { clock: true });
+  await spaceOnMap(w);
+  await expect(dlg(w)).toBeVisible();
+  await w.clock.runFor(500);
+  const partialText = await dlg(w).locator('.body .q span:not(.sr):not(.caret):not(.skip)').first().textContent();
+  expect(partialText!.length).toBeGreaterThan(0);
+  expect(partialText!.length).toBeLessThan(50);
+  await w.clock.runFor(30_000);
+  const afterTick = await dlg(w).locator('.body .q span:not(.sr):not(.caret):not(.skip)').first().textContent();
+  expect(afterTick!.length).toBeGreaterThan(partialText!.length);
 });
