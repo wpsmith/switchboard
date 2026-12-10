@@ -1205,8 +1205,9 @@ dialog.smodal::backdrop { background: var(--backdrop); }
 .bset { grid-row: 2 / -1; overflow-y: auto; padding: 14px 20px 18px; display: grid; gap: 18px; align-content: start; }
 .bset h4 { margin: 0 0 2px; font-size: 13.5px; }
 .bset .hint { font-size: 12px; color: var(--ink-2); margin: 0 0 8px; }
+.bset .srow .hint { margin: 2px 0 0; }
 .bset input[type=number] { font: inherit; font-size: 13px; border: 1px solid var(--field-line); border-radius: 7px; padding: 5px 9px; background: var(--field); color: var(--ink); width: 80px; }
-.beta-tag { font-size: 11px; font-weight: 600; border-radius: 4px; padding: 0 5px; color: var(--wait); background: var(--wait-soft); }
+.beta-tag { font-size: 10.5px; font-weight: 600; border-radius: 4px; padding: 1px 6px; background: var(--teal-soft); color: var(--teal); white-space: nowrap; }
 .beta-cafe { display: grid; gap: 12px; }
 .beta-cafe > p { margin: 8px 0 0; color: var(--ink-2); }
 .beta-cafe details { margin-top: 4px; }
