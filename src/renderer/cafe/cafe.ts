@@ -51,6 +51,7 @@ export function unmountCafe(): void {
   v.cache.dispose(); // a scene still loading resolves at once, and is disposed when it does
   v.scene?.dispose();
   v.pane.querySelector('canvas')?.remove();
+  delete (globalThis as { cafeCache?: AssetCache }).cafeCache;
 }
 
 function open(pane: HTMLElement): Visit {
@@ -69,10 +70,12 @@ function open(pane: HTMLElement): Visit {
 </div>
 <p class="cafe-live sr" aria-live="polite"></p>`;
   const $ = <T extends HTMLElement>(s: string) => pane.querySelector<T>(s)!;
+  const cache = createAssetCache(theme);
   const v: Visit = {
     pane, theme, live: $('.cafe-live'), more: $('.cafe-more'), list: $('.cafe-morelist'), notice: $('.cafe-notice'),
-    cache: createAssetCache(theme), scene: null, listHtml: '', gone: false
+    cache, scene: null, listHtml: '', gone: false
   };
+  (globalThis as { cafeCache?: AssetCache }).cafeCache = cache;
   pane.addEventListener('click', (e) => {
     const t = e.target as Element;
     if (t.closest('.cafe-more')) {
