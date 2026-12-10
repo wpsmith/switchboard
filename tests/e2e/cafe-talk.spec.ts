@@ -191,7 +191,8 @@ test('Reply…, typing (arrows and WASD included), Enter-to-send, Mark handled a
   const w = await open(fixture());
   await talkTo(w, 'docs-91');
   await skipTyping(w);
-  const beside = await w.locator('.cafe-map').getAttribute('data-player-cell'); // walked up beside docs-91 (T3.8, 5.10)
+  // phase 2 hardcoded 5,13 (the player never moved); T3.8 walks it up beside docs-91 (5.10), so capture the arrival cell
+  const beside = await w.locator('.cafe-map').getAttribute('data-player-cell');
   expect(await choices(w)).toEqual(['1. Commit now', '2. Wait', '3. Reply…', '4. Open thread', '5. Mark handled', `6. ${BYE}`]);
   await dlg(w).getByRole('button', { name: 'Reply…' }).click();
   const box = dlg(w).locator('textarea[data-for="k-docs"]');

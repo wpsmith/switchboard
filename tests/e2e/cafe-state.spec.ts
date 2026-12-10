@@ -283,7 +283,18 @@ test('D1: the Quests pill is top-left and the chip top-right, each 12 px across 
   await expect(w.locator('.cafe .cafe-questbtn')).toHaveAttribute('aria-expanded', 'false');
   // ruling 17: the mute pill's position is T4.2's; the Whole café toggle is T3.8's (D1)
   await expect(w.locator('.cafe .cafe-sounds')).toHaveCount(0);
-  await expect(w.locator('.cafe .cafe-whole')).toHaveCount(1);
+  const whole = w.locator('.cafe .cafe-whole');
+  await expect(whole).toHaveCount(1);
+  // the pill works, not just exists: aria-pressed toggles and the camera framing actually flips (follow ⇄ whole zoom)
+  await expect(whole).toHaveAttribute('aria-pressed', 'false');
+  const frame = () => w.evaluate(() => (globalThis as unknown as { cafeScene: { viewFrame(): { w: number } } }).cafeScene.viewFrame().w);
+  const follow = await frame();
+  await whole.click();
+  await expect(whole).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(frame, { timeout: 10_000 }).not.toBeCloseTo(follow, 1); // the whole view is wider than the 78% follow frame
+  await whole.click();
+  await expect(whole).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(frame, { timeout: 10_000 }).toBeCloseTo(follow, 1); // back to the follow framing
 });
 
 test('0 frames when still: an unchanged Snapshot draws nothing and writes nothing under the Café', async () => {

@@ -41,6 +41,8 @@ export interface CafeScene {
   floorCell(clientX: number, clientY: number): Cell | null;
   /** The camera's current eased target, for cameraGoal's dead zone. */
   viewTarget(): { x: number; z: number };
+  /** The camera's current eased frame (world metres), so a test can see follow↔whole flip the zoom. */
+  viewFrame(): { w: number; h: number };
   /** The pane's current aspect ratio (width / height), for fitFrame. */
   viewAspect(): number;
   /** Eases the camera to `goal` (critically damped, within 1% in `settle` s), or jumps there with animate: false or reduced motion. */
@@ -408,7 +410,7 @@ export async function createScene(
     onHides.add(fn);
     return () => void onHides.delete(fn);
   };
-  return { canvas, host, addRig, removeRig, wake, onFrame, setCamera, later, onHide, load, resize, dispose, setPlayer, floorCell, viewTarget: () => ({ x: cam.x.x, z: cam.z.x }), viewAspect: () => aspect };
+  return { canvas, host, addRig, removeRig, wake, onFrame, setCamera, later, onHide, load, resize, dispose, setPlayer, floorCell, viewTarget: () => ({ x: cam.x.x, z: cam.z.x }), viewFrame: () => ({ w: cam.w.x, h: cam.h.x }), viewAspect: () => aspect };
 }
 
 /**
