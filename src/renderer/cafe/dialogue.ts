@@ -1,7 +1,6 @@
 // The dialogue box (spec 5.10; DA4, cafe-view.html .dlg; the flow of cafe-scene.js:695-746): real DOM over the scene.
 // Its body is the real needCard(ask), written with paintInto inside the Café's .hpane, so the card listener and
-// Enter-to-send (cards.ts) answer through answer() and handle() as Home's cards do; CSS reskins it. Phase 2 shows the
-// whole message at once (typing is T3.5's).
+// Enter-to-send (cards.ts) answer through answer() and handle() as Home's cards do; CSS reskins it. T3.5: typing.
 import './dialogue.css';
 import type { Ask, Session } from '../../shared/types';
 import { esc } from '../format';
@@ -12,6 +11,7 @@ import { paintInto } from '../views/home';
 import { askStatus } from '../views/status';
 import { openerFor } from './cast';
 import type { CastMember } from './theme';
+import { revealText } from './typing';
 
 export type Talk = { kind: 'agent'; session: Session; member: CastMember; ask: Ask | null } | { kind: 'note'; ask: Ask } | { kind: 'more' };
 export type Why = 'bye' | 'escape' | 'closed';
@@ -28,7 +28,7 @@ const CHOICES = '.body .acts button:not(.tdbtn), .body .held button, button.bye'
 
 export function createDialogue(
   el: HTMLElement,
-  o: { portrait(m: CastMember): Promise<HTMLCanvasElement>; bye: string; onClose(why: Why): void }
+  o: { portrait(m: CastMember): Promise<HTMLCanvasElement>; bye: string; onClose(why: Why): void; talking?: (on: boolean) => void }
 ): Dialogue {
   const box = document.createElement('section');
   box.className = 'cafe-dlg';
@@ -43,7 +43,9 @@ export function createDialogue(
   el.append(box);
   const q = <T extends HTMLElement>(s: string) => box.querySelector<T>(s)!;
   const por = q('.por'), h2 = q('h2'), who = q('.plate .who'), voice = q('.voice'), body = q('.body');
-  let talk: Talk | null = null, face = '', whoHtml = '';
+  let talk: Talk | null = null, face = '', whoHtml = '', lastHtml = '';
+  let stopTyping: (() => void) | null = null;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const choices = () => [...box.querySelectorAll<HTMLButtonElement>(CHOICES)];
   const key = (b: HTMLElement) => `${b.className}|${b.dataset.h ?? ''}|${b.dataset.i ?? ''}|${b.dataset.c ?? ''}`;
@@ -117,6 +119,23 @@ export function createDialogue(
       html = `<div class="say">${esc(act)}</div><div class="acts"><button type="button" class="chip pri" data-c="status">Ask for status</button>${openBtn(t.session.id)}</div>`;
     }
     paintInto(body, html);
+
+    // Start typing if content changed (T3.5)
+    if (html !== lastHtml) {
+      lastHtml = html;
+      stopTyping?.();
+      stopTyping = null;
+      // Reveal message text: .say (activity), .q (question), or .md (markdown body)
+      const target = body.querySelector('.q') || body.querySelector('.md') || body.querySelector('.say');
+      if (target) {
+        const selector = target.classList.contains('q') ? '.q' : target.classList.contains('md') ? '.md' : '.say';
+        stopTyping = revealText(body, selector, {
+          reduced,
+          talking: o.talking
+        });
+      }
+    }
+
     const list = choices();
     list.forEach((b, i) => {
       const n = String(i + 1);
@@ -162,6 +181,9 @@ export function createDialogue(
   function close(why: Why): void {
     if (!talk) return;
     talk = null;
+    stopTyping?.();
+    stopTyping = null;
+    lastHtml = '';
     o.onClose(why); // before hiding, so it can tell where focus was
     box.hidden = true;
   }

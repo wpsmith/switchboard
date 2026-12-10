@@ -132,6 +132,8 @@ test('an agent with no open ask: its activity, Ask for status, Open thread and B
   const w = await open(fixture());
   await talkTo(w, 'eval-12');
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with eval-12');
+  // Wait for typing to complete (T3.5: activity text types out)
+  await expect(dlg(w).locator('.body .say')).not.toHaveAttribute('aria-hidden', 'true', { timeout: 5000 });
   await expect(dlg(w).locator('.body .say')).toHaveText('Running tests');
   expect(await choices(w)).toEqual(['1. Ask for status', '2. Open thread', `3. ${BYE}`]);
   const name = (await dlg(w).locator('.plate h2').textContent())!, member = THEME.cast.regulars.find((r) => r.name === name);
@@ -508,4 +510,35 @@ test('DA5 computed styles: the quest panel is 300 px wide at 42 px from the top,
     };
   });
   expect(s).toEqual({ at: [12, 42, 300], radius: '12px', display: 'grid', cols: 3, first: '22px', fill: 8, tRight: 12, n: ['20px', '20px', '50%'] });
+});
+
+test('dialogue text types out, any key skips, then Enter picks the choice (T3.5)', async () => {
+  const w = await open(fixture());
+  await spaceOnMap(w);
+  await expect(dlg(w)).toBeVisible();
+
+  // Check that full text exists in .sr for screen readers
+  const sr = dlg(w).locator('.body .sr');
+  await expect(sr).toBeAttached({ timeout: 1000 });
+  await expect(sr).toHaveText(/Run npm install/);
+
+  // The message (.q for permission prompts) should be aria-hidden during typing
+  const message = dlg(w).locator('.body .q');
+  await expect(message).toHaveAttribute('aria-hidden', 'true');
+
+  // Brief wait to ensure typing is in progress
+  await w.waitForTimeout(50);
+
+  // Press Space to skip typing
+  await w.keyboard.press('Space');
+
+  // After skipping, the full message should be visible
+  await expect(message).toContainText('Run npm install');
+
+  // Now Enter should pick the first choice (Yes)
+  await w.keyboard.press('Enter');
+
+  // Should have called answerOption for Yes (option 0)
+  await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'answerOption').map((c) => c.args)).toEqual([['k-ml', 0]]);
+  await expect(dlg(w)).toBeHidden();
 });
