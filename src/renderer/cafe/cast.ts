@@ -144,22 +144,31 @@ export function patronOf(cast: Cast, seed: number, takenNames: readonly string[]
   const r = mulberry32(seed);
   const pool = cast.patrons;
 
-  let model: string;
-  let swaps: Record<string, string>;
-  let colours: Record<string, string>;
-  let accessories: string[];
-  let wheelchair: boolean;
-  let scale: number;
+  // Pick model, accessories, wheelchair, and scale ONCE
+  const model = pool.models[Math.floor(r() * pool.models.length)];
+
+  // Accessories and wheelchair (R8's odds)
+  const accessories: string[] = [];
+  if (r() < 0.15) { // 15% chance for glasses
+    accessories.push('glasses');
+  } else if (r() < 0.05) { // 5% for sunglasses
+    accessories.push('sunglasses');
+  }
+  if (r() < 0.05) { // 5% for hearing aid
+    accessories.push('hearing-aid');
+  }
+  const wheelchair = r() < 0.03; // 3% chance
+
+  const scale = pool.scale[0] + r() * (pool.scale[1] - pool.scale[0]);
+
+  // Redraw colours until no clash, up to 8 attempts
+  let swaps: Record<string, string> = {};
   let attempts = 0;
+  const slots = cast.slots[model] ?? {};
 
   do {
-    // Pick model
-    model = pool.models[Math.floor(r() * pool.models.length)];
-
     // Pick colours for each slot
-    // swaps maps palette cells (like "5,1") to hex colors
     swaps = {};
-    const slots = cast.slots[model] ?? {};
     for (const [slotName, swatchKeys] of Object.entries(slots)) {
       const colourPool = pool.colours[slotName];
       if (colourPool && colourPool.length > 0 && swatchKeys.length > 0) {
@@ -169,33 +178,8 @@ export function patronOf(cast: Cast, seed: number, takenNames: readonly string[]
       }
     }
 
-    // Accessories and wheelchair (R8's odds)
-    accessories = [];
-    if (r() < 0.15) { // 15% chance for glasses
-      accessories.push('glasses');
-    } else if (r() < 0.05) { // 5% for sunglasses
-      accessories.push('sunglasses');
-    }
-    if (r() < 0.05) { // 5% for hearing aid
-      accessories.push('hearing-aid');
-    }
-    wheelchair = r() < 0.03; // 3% chance
-
-    scale = pool.scale[0] + r() * (pool.scale[1] - pool.scale[0]);
-
-    // Convert swaps to colours for comparison
-    colours = {};
-    for (const [slotName, swatchKeys] of Object.entries(slots)) {
-      for (const key of swatchKeys) {
-        if (swaps[key]) {
-          colours[slotName] = swaps[key];
-          break;
-        }
-      }
-    }
-
     attempts++;
-  } while (lookClashInternal(cast, model, colours, accessories, wheelchair) !== null && attempts < 8);
+  } while (lookClash(cast, model, swaps) !== null && attempts < 8);
 
   // Pick name
   const names = pool.names;
@@ -307,59 +291,28 @@ export function playerOf(cast: Cast, saved: unknown): CastMember {
 
 export function lookClash(
   cast: Cast,
-  look: { model: string; colours: Record<string, string>; accessories: string[]; wheelchair: boolean }
-): string | null {
-  return lookClashInternal(cast, look.model, look.colours, look.accessories, look.wheelchair);
-}
-
-function lookClashInternal(
-  cast: Cast,
   model: string,
-  colours: Record<string, string>,
-  accessories: string[],
-  wheelchair: boolean
+  swaps: Record<string, string>
 ): string | null {
   for (const regular of cast.regulars) {
     if (regular.model !== model) continue;
 
-    // Compare colors by slot
+    // Compare swaps (palette cell → hex)
     const regularSwaps = regular.variant.swaps ?? {};
-    const slots = cast.slots[model] ?? {};
 
-    let coloursMatch = true;
-    for (const [slotName, swatchKeys] of Object.entries(slots)) {
-      // Get the regular's color for this slot
-      let regularColour: string | undefined;
-      for (const key of swatchKeys) {
-        if (regularSwaps[key]) {
-          regularColour = regularSwaps[key];
-          break;
-        }
-      }
-
-      // Get the look's color for this slot
-      const lookColour = colours[slotName];
-
-      if (regularColour !== lookColour) {
-        coloursMatch = false;
+    // Check if all swatch keys match
+    const allKeys = new Set([...Object.keys(regularSwaps), ...Object.keys(swaps)]);
+    let swapsMatch = true;
+    for (const key of allKeys) {
+      if (regularSwaps[key] !== swaps[key]) {
+        swapsMatch = false;
         break;
       }
     }
 
-    if (!coloursMatch) continue;
-
-    // Compare accessories (must be exact match, same set)
-    const regularAccessories = regular.variant.accessories ?? [];
-    const sortedRegular = [...regularAccessories].sort();
-    const sortedLook = [...accessories].sort();
-    if (sortedRegular.length !== sortedLook.length) continue;
-    if (!sortedRegular.every((a, i) => a === sortedLook[i])) continue;
-
-    // Compare wheelchair
-    const regularWheelchair = regular.variant.wheelchair ?? false;
-    if (regularWheelchair !== wheelchair) continue;
-
-    return regular.name;
+    if (swapsMatch) {
+      return regular.name;
+    }
   }
 
   return null;

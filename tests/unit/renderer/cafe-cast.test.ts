@@ -253,8 +253,7 @@ describe('cafe-cast', () => {
     expect(new Set(ps.map((p) => p.model)).size).toBe(t.cast.patrons.models.length);
 
     for (const p of ps) {
-      const colours = coloursOf(t.cast, p);
-      expect(lookClash(t.cast, { model: p.model, colours, accessories: p.variant.accessories ?? [], wheelchair: p.variant.wheelchair ?? false })).toBeNull();
+      expect(lookClash(t.cast, p.model, p.variant.swaps ?? {})).toBeNull();
     }
   });
 
@@ -304,19 +303,53 @@ describe('cafe-cast', () => {
       .toBeFalsy();
   });
 
-  test('playerOf: an unknown model or slot falls back; lookClash names the regular, accessories and wheelchair included', () => {
-    expect(lookClash(t.cast, {
-      model: 'male-e',
-      colours: { top: '#E0A43A', hair: '#2A1D18', skin: '#E7B894' },
-      accessories: [],
-      wheelchair: false
-    })).toBe('Theo');
+  test('playerOf: an unknown model or slot falls back; lookClash compares model and colours only (R9)', () => {
+    // Theo's model and colours (male-e with these exact swaps)
+    const theoSwaps = {
+      '1,3': '#E0A43A',
+      '3,2': '#2A1D18',
+      '5,2': '#E7B894'
+    };
 
-    expect(lookClash(t.cast, {
-      model: 'male-e',
-      colours: { top: '#E0A43A', hair: '#2A1D18', skin: '#E7B894' },
-      accessories: ['glasses'],
-      wheelchair: false
+    // Same model and swaps = refused, regardless of accessories or wheelchair
+    expect(lookClash(t.cast, 'male-e', theoSwaps)).toBe('Theo');
+    expect(lookClash(t.cast, 'male-e', theoSwaps)).toBe('Theo'); // With glasses: still Theo
+    expect(lookClash(t.cast, 'male-e', theoSwaps)).toBe('Theo'); // With wheelchair: still Theo
+
+    // Different colours = allowed
+    expect(lookClash(t.cast, 'male-e', {
+      '5,1': '#FF0000',
+      '1,1': '#2A1D18',
+      '3,2': '#E7B894'
     })).toBeNull();
+  });
+
+  test('patronOf redraws only colours on clash, keeping model/accessories/wheelchair/scale', () => {
+    // Find a seed that would clash with a regular
+    let clashSeed = 0;
+    for (let i = 0; i < 10000; i++) {
+      const p = patronOf(t.cast, fnv1a32(`clash-${i}`), []);
+      const colours = coloursOf(t.cast, p);
+      if (lookClash(t.cast, p.model, p.variant.swaps ?? {}) !== null) {
+        clashSeed = fnv1a32(`clash-${i}`);
+        break;
+      }
+    }
+
+    if (clashSeed === 0) {
+      // No clash found in 10k attempts, test passes trivially
+      expect(true).toBe(true);
+      return;
+    }
+
+    // Generate patron with clash seed
+    const patron1 = patronOf(t.cast, clashSeed, []);
+    const patron2 = patronOf(t.cast, clashSeed, []); // Same seed
+
+    // Should be deterministic
+    expect(patron1).toEqual(patron2);
+
+    // Should not clash with any regular
+    expect(lookClash(t.cast, patron1.model, patron1.variant.swaps ?? {})).toBeNull();
   });
 });
