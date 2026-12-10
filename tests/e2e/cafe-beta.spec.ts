@@ -19,6 +19,15 @@ test('Settings → Beta: The Café switch writes beta.cafe, and the group shows 
   await expect(sw).not.toBeChecked();
   await expect(w.getByText('Beta features may change or go away.')).toBeVisible();
   await expect(w.locator('.beta-cafe')).toBeHidden();
+
+  // Beta tag is styled: narrow width and teal background
+  const tag = w.locator('.beta-tag');
+  const box = await tag.boundingBox();
+  expect(box!.width).toBeLessThan(80);
+  const bgColor = await tag.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(bgColor).not.toBe('rgba(0, 0, 0, 0)');
+  expect(bgColor).not.toBe('transparent');
+
   await sw.check();
   expect((await fakeCalls(w)).filter((c) => c.method === 'updateSettings').at(-1)!.args[0]).toEqual({ beta: { cafe: true } });
   await expect(w.getByText('Scene: Corner Café')).toBeVisible();
