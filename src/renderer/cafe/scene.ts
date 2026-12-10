@@ -23,6 +23,8 @@ export type CafeCanvas = HTMLCanvasElement & {
   cafeBuilt: number;
   /** Settled (P1): nothing loading through load(), no frame asked for, no rig or stepper moving, no later() pending. Still from here until something changes. */
   cafeSettled: boolean;
+  /** The CPU time (ms) of the last ≤ 300 frames: rig updates, the camera, steppers, render submission and the overlay sync (P3). */
+  cafeFrameMs: number[];
 };
 
 export interface CafeScene {
@@ -93,7 +95,7 @@ export async function createScene(
     onContext?(state: 'lost' | 'restored' | 'gone'): void;
   }
 ): Promise<CafeScene> {
-  const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0, ring: null }, cafeTimers: 0, cafeMoves: [], cafeSounds: [], cafeRigs: 0, cafeBuilt: 0, cafeSettled: false }) as CafeCanvas;
+  const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0, ring: null }, cafeTimers: 0, cafeMoves: [], cafeSounds: [], cafeRigs: 0, cafeBuilt: 0, cafeSettled: false, cafeFrameMs: [] }) as CafeCanvas;
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   countRenderer(1);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -172,6 +174,7 @@ export async function createScene(
   // asked for only while one of them still moves
   const frame = (t: number) => {
     raf = 0;
+    const t0 = performance.now();
     const dt = last ? Math.min((t - last) / 1000, 0.1) : 0;
     let more = false;
     const moved = new Set<string>();
@@ -193,6 +196,10 @@ export async function createScene(
     canvas.cafeFrames++;
     canvas.cafeInfo = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, ring: playerAt };
     o.onDrawn?.(all ? null : moved);
+    // P3: the whole frame's CPU cost, overlay sync included; keep the last 300 so a run can read the p95
+    const ms = canvas.cafeFrameMs;
+    ms.push(performance.now() - t0);
+    if (ms.length > 300) ms.shift();
     all = false;
     last = more ? t : 0;
     if (more) wake();

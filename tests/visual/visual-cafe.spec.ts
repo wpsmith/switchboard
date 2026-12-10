@@ -156,6 +156,24 @@ const STATES: State[] = [
       await p.waitForTimeout(500);
     }
   },
+  // Phase 3 (T3.9): the follow camera — phase 3's default framing (the 78% follow frame, T3.8), the Whole toggle off.
+  {
+    id: 'follow',
+    phase: 3,
+    async app(w: Page) {
+      await w.keyboard.press('Meta+4'); // the remembered default is follow (whole off), so this opens the follow frame
+      await w.locator('.cafe-map').waitFor({ state: 'visible', timeout: 15_000 });
+      await w.waitForFunction(() => {
+        const canvas = document.querySelector('.cafe canvas') as HTMLCanvasElement & { cafeFrames?: number };
+        return (canvas?.cafeFrames ?? 0) >= 1;
+      }, { timeout: 15_000 });
+      await w.waitForTimeout(500);
+    },
+    async design(p: Page) {
+      // the mockup opens in the follow framing (its Whole café toggle starts off), so take it as it is
+      await p.waitForTimeout(500);
+    }
+  },
   // Phase 2 (T2.8): the TEN fixture against the mockup's own agents, so who stands where differs by design
   {
     id: 'cafe-ten', phase: 2, fixture: () => cafeSnapshot(),

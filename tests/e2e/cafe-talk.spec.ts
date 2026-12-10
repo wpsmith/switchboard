@@ -357,49 +357,72 @@ test('the clock tick (R19, Option B): with a bubble and the quest log open, 30 s
     })).observe(document.querySelector('.hpane.cafe')!, { subtree: true, childList: true, attributes: true, characterData: true });
   });
   const muts = () => w.evaluate(() => (globalThis as unknown as { cafeMuts: string[] }).cafeMuts);
+  /** The MutationObserver delivers on a microtask, so under load its records can lag the DOM write: wait until the log stops growing before reading it, so the count is never a half-delivered batch (the old flake). */
+  const stableMuts = async (): Promise<string[]> => {
+    let prev = -1, cur = await muts();
+    while (cur.length !== prev) {
+      prev = cur.length;
+      await w.waitForTimeout(40);
+      cur = await muts();
+    }
+    return cur;
+  };
+  /** How many clocks are shown right now (a [data-since] not inside a hidden element): each ticks once when its text changes. */
+  const shownClocks = () => w.evaluate(() => [...document.querySelectorAll<HTMLElement>('.hpane.cafe [data-since]')].filter((e) => !e.closest('[hidden]')).length);
   /** Moves the page's clock (not this process's) on by `ms`, firing no timers. */
   const ahead = async (ms: number) => w.clock.setSystemTime((await w.evaluate(() => Date.now())) + ms);
-  const frames = (await canvasOf(w))!.frames;
+
+  // (1) A bubble and the quest log open: the tick writes only shown clock text, and renders no frame.
+  await settle(w); // nothing in flight before we count frames
+  const frames = (await canvasOf(w))!.frames, nOpen = await shownClocks();
+  expect(nOpen).toBe(5); // the bubble's clock and the log's four
   await watch();
-  await ahead(2 * MIN); // so every clock's text is due to change at the tick
+  await ahead(2 * MIN); // so every shown clock's text is due to change at the tick
   await w.clock.runFor(30_000);
-  const seen = await muts();
-  expect(seen.length).toBe(5); // the bubble's clock and the log's four
-  expect(new Set(seen)).toEqual(new Set(['childList clock']));
-  expect((await canvasOf(w))!.frames).toBe(frames);
-  // the dialogue open as well (the log stays open): two ticks a minute apart write only the log's four clocks each time;
-  // the card's own hidden clock never rewrites it
+  const seen = await stableMuts();
+  expect(new Set(seen)).toEqual(new Set(['childList clock'])); // ONLY clock text changed — not the card, not the scene
+  expect(seen.length).toBe(nOpen); // each shown clock written once (R19: only when the text differs)
+  expect((await canvasOf(w))!.frames).toBe(frames); // no frame
+
+  // (2) The dialogue open as well (the log stays open): each tick writes only the log's four clocks; the card's own
+  // hidden clock never rewrites it, and typing never restarts.
   await w.locator('.cafe-map').focus();
   await w.keyboard.press('Space'); // ml-pipeline, seated; focus in the box
+  await w.clock.runFor(5000); // the seat-swap frames AND the dialogue's type-out both finish deterministically on the clock
   await skipTyping(w);
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with ml-pipeline');
   await expect(dlg(w).getByRole('button', { name: 'Yes', exact: true })).toBeFocused();
   await expect(ch(w, 'ml-pipeline').locator('.bubble')).toBeHidden();
-  await expect.poll(async () => {
-    const a = (await canvasOf(w))!.frames;
-    await w.clock.runFor(1000); // the seat swap's frames, settled
-    return (await canvasOf(w))!.frames - a;
-  }).toBe(0);
-  const settled = (await canvasOf(w))!.frames, yes = await dlg(w).getByRole('button', { name: 'Yes', exact: true }).elementHandle();
+  await settle(w); // typing and the walk are done: the scene is still before we observe
+  const settled = (await canvasOf(w))!.frames, logClocks = await shownClocks();
+  expect(logClocks).toBe(4); // the log's four; the bubble is hidden behind the box
+  const yes = await dlg(w).getByRole('button', { name: 'Yes', exact: true }).elementHandle();
   await watch();
-  for (const shift of [1, 1]) {
-    await ahead(shift * MIN);
+  const ticks = 2;
+  for (let i = 0; i < ticks; i++) {
+    await ahead(MIN);
     await w.clock.runFor(30_000);
   }
-  expect(await muts()).toEqual(Array(8).fill('childList clock'));
-  expect((await canvasOf(w))!.frames).toBe(settled);
-  expect(await yes!.evaluate((b) => b.isConnected && b === document.activeElement)).toBe(true); // the same button, still focused
-  // with none open, the tick writes nothing
+  const twoTicks = await stableMuts();
+  expect(new Set(twoTicks)).toEqual(new Set(['childList clock'])); // still only clock text — the card was not rewritten
+  expect(twoTicks.length).toBe(ticks * logClocks); // the four log clocks, once per tick
+  expect((await canvasOf(w))!.frames).toBe(settled); // no frame
+  expect(await yes!.evaluate((b) => b.isConnected && b === document.activeElement)).toBe(true); // the same button, still focused (typing never restarted)
+
+  // (3) With none open, the tick writes nothing.
   await w.keyboard.press('Escape'); // closes the box; focus on the map
   await expect(dlg(w)).toBeHidden();
   await w.keyboard.press('q');
   await expect(w.getByRole('complementary', { name: 'Quests' })).toBeHidden();
   await expect(ch(w, 'ml-pipeline').locator('.bubble')).toBeHidden();
+  await settle(w);
+  const beforeNone = (await canvasOf(w))!.frames;
+  expect(await shownClocks()).toBe(0); // nothing shows a clock
   await watch();
   await ahead(4 * MIN);
   await w.clock.runFor(30_000);
-  expect(await muts()).toEqual([]);
-  expect((await canvasOf(w))!.frames).toBe(settled);
+  expect(await stableMuts()).toEqual([]);
+  expect((await canvasOf(w))!.frames).toBe(beforeNone);
 });
 
 test('opening the quest log, or a bubble, after ten minutes shows the current waits, not stale ones', async () => {
