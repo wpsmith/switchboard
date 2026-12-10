@@ -1,5 +1,6 @@
 // The Café's words (spec 6.3 A3, A6): pure, no DOM or three.js.
 import type { Character } from './model';
+import { fnv1a32 } from './seed';
 
 export interface SentenceFacts { line: string[]; working: number; relaxing: number; outside: number; signedOut: string[] }
 
@@ -17,6 +18,11 @@ const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seven
 /** "‹ordinal› in line" (first … eighth; past the line's eight, just "in line"), then ", blocked on you" (A3). */
 export const lineWords = (i: number, blocked: boolean): string =>
   `${ORDINALS[i] ? `${ORDINALS[i]} ` : ''}in line${blocked ? ', blocked on you' : ''}`;
+
+/** Seeded pick of a thanks line by member.id (spec DA3, C2 ruling). */
+export function thanksLine(id: string, lines: string[]): string {
+  return lines[fnv1a32(id) % lines.length]!;
+}
 
 /** Returns "first", "second", ... "eighth", then "9th", "10th", etc. */
 export function ordinalWord(i: number): string {
@@ -108,8 +114,8 @@ function esc(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-/** Returns the mark HTML for DA3. `late`: the ask has been blocked for 10 minutes or more. */
-export function markHtml(c: Character, kindShort?: string, late = false): string {
+/** Returns the mark HTML for DA3. `late`: the ask has been blocked for 10 minutes or more. `thanksText`: the thanks line to show, if mark is 'thanks'. */
+export function markHtml(c: Character, kindShort?: string, late = false, thanksText?: string): string {
   const mark = markFor(c);
   if (!mark) return '';
 
@@ -148,7 +154,7 @@ export function markHtml(c: Character, kindShort?: string, late = false): string
   }
 
   if (mark === 'thanks') {
-    return '<div class="mk thanks">thank you</div>';
+    return `<div class="mk thanks">${esc(thanksText || 'thank you')}</div>`;
   }
 
   return '';

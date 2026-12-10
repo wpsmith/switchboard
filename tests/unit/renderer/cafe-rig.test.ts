@@ -50,7 +50,7 @@ const bone = (b: BuiltCharacter) => b.object.getObjectByName('root')!;
 
 const world = (c: Cell) => ({ x: c.x * 0.5, z: c.z * 0.5 });
 function host(o: { reduced?: boolean } = {}): RigHost & { wake: ReturnType<typeof vi.fn> } {
-  return { world, project: (x, y, z) => ({ x: 100 * x, y: 400 - 200 * y + 50 * z }), wake: vi.fn(), reduced: () => o.reduced === true };
+  return { world, project: (x, y, z) => ({ x: 100 * x, y: 400 - 200 * y + 50 * z }), wake: vi.fn(), reduced: () => o.reduced === true, player: () => ({ x: 1, z: 5 }) };
 }
 const seat = (face: Dir): Seat => ({ id: 'table-0', area: 'table', face, x: 7, z: 9, y: 0.17 });
 
@@ -271,21 +271,45 @@ describe('threeRig', () => {
     expect(r.awake()).toBe(false);
   });
 
-  test('a walk over 6 s is sped up to 6 s', async () => {
+  test('walk at 2 m/s (I5)', () => {
     const r = threeRig(member, host(), built(), CLIPS);
-    const p = r.walk(cells(40), { animate: true });
-    for (let i = 0; i < 61; i++) r.update(0.1);
-    await expect(p).resolves.toBeUndefined();
+    void r.walk(cells(4), { animate: true }); // 1 m walk at 2 m/s
+    r.update(0.25); // 0.5 m
+    expect(root(r).position.x).toBeCloseTo(0.5, 6);
   });
 
-  test('turns are at most 540 degrees a second', () => {
+  test('a walk over 6 s is sped up to exactly 6 s (I5)', async () => {
     const r = threeRig(member, host(), built(), CLIPS);
-    r.pose('idle', 'north', { animate: false });
-    const p = r.walk([{ x: 0, z: 1 }], { animate: true }); // 180 degree turn from north to south
+    const p = r.walk(cells(40), { animate: true }); // 19.5 m at 2 m/s = 9.75 s, capped to 6 s
+    r.update(5.9);
+    expect(r.awake()).toBe(true);
     r.update(0.1);
-    const turned = Math.abs(root(r).rotation.y - Math.PI);
-    expect(turned).toBeLessThanOrEqual((540 * Math.PI / 180) * 0.1 + 0.01); // 540 deg/s = 0.942 rad in 0.1s
-    void p;
+    await expect(p).resolves.toBeUndefined();
+    expect(r.awake()).toBe(false);
+  });
+
+  test('reduced motion makes walk jump and fade (I5)', async () => {
+    const b = built(), r = threeRig(member, host({ reduced: true }), b, CLIPS);
+    r.pose('idle', 'north', { animate: false });
+    await r.walk([{ x: 5, z: 6 }], { animate: true });
+    expect(r.cell).toEqual({ x: 5, z: 6 });
+    expect(root(r).position.toArray()).toEqual([2.5, 0, 3]);
+    expect(r.awake()).toBe(true); // fade is active
+    expect(b.materials[0]!.opacity).toBe(0);
+    while (r.awake()) r.update(0.016);
+    expect(b.materials[0]!.opacity).toBe(1);
+  });
+
+  test('turns at exactly 540 degrees a second (I5)', async () => {
+    const r = threeRig(member, host(), built(), CLIPS);
+    r.pose('idle', 'north', { animate: false }); // facing north (PI rad)
+    const p = r.walk([{ x: 0, z: 1 }], { animate: true }); // turn to south (0 rad)
+    r.update(0.1); // 54 degrees = 0.3 * PI rad
+    expect(root(r).rotation.y).toBeCloseTo(Math.PI - 0.3 * Math.PI, 6); // exactly 54 degrees turned
+    while (r.awake()) r.update(0.016);
+    expect(root(r).rotation.y).toBeCloseTo(0, 6); // reached goal
+    expect(r.awake()).toBe(false);
+    await p;
   });
 
   test('beat resolves after 1.2 s, at once with animate: false', async () => {
@@ -340,6 +364,7 @@ describe('threeRig', () => {
     r.update(0.5);
     expect(bone(b).quaternion.angleTo(q)).toBeGreaterThan(0.1); // head moved
     r.talking(false);
+    while (r.awake()) r.update(0.016); // wait for cross-fade back to idle
     expect(r.awake()).toBe(false);
 
     // without a talk clip: a small head nod
@@ -348,7 +373,7 @@ describe('threeRig', () => {
     r2.talking(true);
     expect(r2.awake()).toBe(true);
     r2.talking(false);
-    expect(r2.awake()).toBe(false);
+    expect(r2.awake()).toBe(false); // no cross-fade for no-clip nod
   });
 
   test('the character stands at the design’s 0.82 scale, times its own', () => {

@@ -1,7 +1,7 @@
-// threeRig (spec 4.4): one character the scene drives, over a BuiltCharacter from the asset cache. Poses only, for now:
-// walk jumps to the path's end (ruling 14), and beat and talking wait for T3.4. It has no loop of its own: the
-// scene calls update(dt) only while awake(), so a settled rig's mixer is never touched (5.12).
-import { AnimationClip, AnimationMixer, Box3, Group, Vector3, type AnimationAction, type Material, type Object3D } from 'three';
+// threeRig (spec 4.4): one character the scene drives, over a BuiltCharacter from the asset cache. It drives motion
+// through update(dt) only while awake(): walking at 2 m/s, turning at ≤ 540°/s, beats (1.2 s wave) and talking.
+// It has no loop of its own: the scene calls update(dt) only while awake(), so a settled rig's mixer is never touched (5.12).
+import { AnimationClip, AnimationMixer, Box3, Group, LoopOnce, Vector3, type AnimationAction, type Material, type Object3D } from 'three';
 import { freeCharacter, type BuiltCharacter } from '../assets';
 import type { CastMember, Cell, Clips, Dir, Rig, RigHost } from '../theme';
 
@@ -58,11 +58,11 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
   const greys = built.materials.map(greyable);
   const holders = new Map<string, Group>();
   let cell: Cell = { x: 0, z: 0 }, current: AnimationAction | null = null, fading = 0, dim = false, prop: Object3D | null = null;
-  let walkPath: Cell[] = [], walkSpeed = 0, walkResolve: ((stopped: boolean) => void) | null = null;
+  let walkPath: Cell[] = [], walkSpeed = 0, walkResolve: (() => void) | null = null;
   let goalRot: number | null = null;
   let beatLeft = 0, beatResolve: (() => void) | null = null;
-  let fadeTo: number | null = null, fadeResolve: (() => void) | null = null;
-  let talkOn = false;
+  let fadeTo: number | null = null;
+  let talkOn = false, nodTime = 0, prevClip: AnimationAction | null = null, baseRotY = 0;
 
   const action = (anim: keyof Clips) => {
     const want = clips[anim] ?? clips.idle;
@@ -131,24 +131,30 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
       const to = path.at(-1);
       if (!to) return Promise.resolve();
 
-      // resolve earlier walk at its stopping point (current position)
+      // resolve earlier walk at its stopping point (C4: use nearest cell from path, not inverted world())
       if (walkResolve) {
-        // update cell to nearest position
         const pos = object.position;
-        cell = { x: Math.round(pos.x / host.world({ x: 1, z: 0 }).x), z: Math.round(pos.z / host.world({ x: 0, z: 1 }).z) };
-        walkResolve(false);
+        let minDist = Infinity, nearest = walkPath[0] || cell;
+        for (const c of walkPath) {
+          const w = host.world(c);
+          const d = Math.hypot(w.x - pos.x, w.z - pos.z);
+          if (d < minDist) { minDist = d; nearest = c; }
+        }
+        cell = nearest;
+        walkResolve();
         walkResolve = null;
         walkPath = [];
       }
 
       setProp(undefined);
+      object.position.y = 0; // M3: leave the seat's y
 
       if (!o.animate || host.reduced()) {
         // animate: false or reduced motion: jump with 150ms fade (but resolve immediately)
         cell = { x: to.x, z: to.z };
         const w = host.world(cell);
         object.position.set(w.x, 0, w.z);
-        fadeTo = 1;
+        fadeTo = dim ? 0.4 : 1; // C3: fade to resting opacity
         for (const m of built.materials) {
           m.opacity = 0;
           m.transparent = true;
@@ -156,6 +162,9 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
         host.wake();
         return Promise.resolve();
       }
+
+      // I4: cell is the destination during the walk
+      cell = { x: to.x, z: to.z };
 
       // animated walk: 2 m/s = 4 cells/s, max 6s
       walkPath = [...path];
@@ -180,17 +189,28 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
 
       host.wake();
       return new Promise((res) => {
-        walkResolve = (stopped) => res();
+        walkResolve = res;
       });
     },
     beat(b, o) {
+      // I3: resolve first beat if any
+      if (beatResolve) {
+        beatResolve();
+        beatResolve = null;
+      }
+
       if (!o.animate || host.reduced()) {
         return Promise.resolve();
       }
 
+      // C2: turn to player
+      const player = host.player();
+      goalRot = Math.atan2(player.x - object.position.x, player.z - object.position.z);
+
       const act = action('wave');
       if (act && act !== current) {
-        act.reset().play().setLoop(2200, 1); // play once
+        act.reset().play().setLoop(LoopOnce, 1); // M2: use LoopOnce, clampWhenFinished
+        act.clampWhenFinished = true;
         if (current) current.crossFadeTo(act, FADE, false);
         else act.fadeIn(FADE);
         fading = FADE;
@@ -204,37 +224,63 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
       });
     },
     talking(on) {
-      talkOn = on;
       if (on) {
+        talkOn = true;
         const act = clips.talk ? action('talk') : null;
-        if (act && act !== current) {
-          act.reset().play();
-          if (current) current.crossFadeTo(act, FADE, false);
-          else act.fadeIn(FADE);
-          fading = FADE;
-          current = act;
+        if (act) {
+          // I1: save current clip to return to
+          if (current && current !== act) prevClip = current;
+          if (act !== current) {
+            act.reset().play();
+            if (current) current.crossFadeTo(act, FADE, false);
+            else act.fadeIn(FADE);
+            fading = FADE;
+            current = act;
+          }
+        } else {
+          // I1: no talk clip, start procedural nod
+          if (current) prevClip = current;
+          nodTime = 0;
+          baseRotY = object.rotation.y; // save base rotation for nod
         }
         host.wake();
+      } else {
+        // I1: talking(false) returns to earlier clip
+        talkOn = false;
+        nodTime = 0;
+        if (prevClip && prevClip !== current) {
+          prevClip.reset().play();
+          if (current) current.crossFadeTo(prevClip, FADE, false);
+          else prevClip.fadeIn(FADE);
+          fading = FADE;
+          current = prevClip;
+        }
+        prevClip = null;
+        // restore base rotation after nod
+        if (goalRot === null) object.rotation.y = baseRotY;
       }
-      // when off, just stop - no transition needed
     },
     faded(on) {
       dim = on;
-      if (on && fading) mixer.update(fading); // finish the fade now, then hold the clip still
-      fading = 0;
-      for (const m of built.materials) {
-        m.opacity = on ? 0.4 : 1;
-        m.transparent = on;
-        m.depthWrite = !on;
-        m.needsUpdate = true;
+      // C3: retarget pending fade instead of overwriting
+      if (fadeTo !== null) {
+        fadeTo = on ? 0.4 : 1;
+      } else {
+        // no fade pending: set directly
+        if (on && fading) mixer.update(fading); // finish the pose cross-fade now, then hold the clip still
+        fading = 0;
+        for (const m of built.materials) {
+          m.opacity = on ? 0.4 : 1;
+          m.transparent = on;
+          m.depthWrite = !on;
+          m.needsUpdate = true;
+        }
       }
       for (const g of greys) g.value = on ? 1 : 0;
       host.wake();
     },
     awake: () => fading > 0 || walkPath.length > 0 || goalRot !== null || beatLeft > 0 || fadeTo !== null || talkOn,
     update(dt) {
-      let moving = false;
-
       // walk along path - process multiple waypoints if step is large enough
       let stepLeft = walkSpeed * dt;
       while (walkPath.length > 0 && stepLeft > 1e-4) {
@@ -247,18 +293,16 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
 
         if (dist <= stepLeft) {
           object.position.set(w.x, 0, w.z);
-          cell = { x: target.x, z: target.z };
           stepLeft -= dist;
           walkPath.shift();
           if (walkPath.length === 0 && walkResolve) {
-            walkResolve(true);
+            walkResolve();
             walkResolve = null;
           }
         } else {
           object.position.x += (dx / dist) * stepLeft;
           object.position.z += (dz / dist) * stepLeft;
           stepLeft = 0;
-          moving = true;
         }
       }
 
@@ -276,7 +320,6 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
         } else {
           const turn = Math.sign(diff) * Math.min(Math.abs(diff), MAX_TURN);
           object.rotation.y += turn;
-          moving = true;
         }
       }
 
@@ -289,53 +332,52 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
             beatResolve();
             beatResolve = null;
           }
-        } else {
-          moving = true;
         }
       }
 
-      // fade in/out
+      // C3: fade to dim ? 0.4 : 1, restore transparent/depthWrite from dim
       if (fadeTo !== null) {
         const FADE_SPEED = 1 / 0.15; // reach 1 in 150ms
         const target = fadeTo;
         let done = true;
         for (const m of built.materials) {
           const v = m.opacity + Math.sign(target - m.opacity) * FADE_SPEED * dt;
+          const wasTransparent = m.transparent;
           if (Math.abs(target - v) < 0.05) {
             m.opacity = target;
-            m.transparent = target < 1;
-            m.needsUpdate = true;
+            m.transparent = dim || target < 1; // restore from dim
+            m.depthWrite = !dim && target >= 1;
+            if (m.transparent !== wasTransparent) m.needsUpdate = true; // M3: only when transparent changes
           } else {
             m.opacity = v;
             m.transparent = true;
-            m.needsUpdate = true;
+            if (m.transparent !== wasTransparent) m.needsUpdate = true;
             done = false;
-            moving = true;
           }
         }
         if (done) {
           fadeTo = null;
-          if (fadeResolve) {
-            fadeResolve();
-            fadeResolve = null;
-          }
         }
       }
 
-      // animation cross-fades
-      if (fading > 0) {
-        mixer.update(dt);
-        fading = Math.max(0, fading - dt);
-        moving = true;
+      // I1: procedural nod when no talk clip (slight head turn)
+      if (talkOn && !clips.talk && goalRot === null) {
+        nodTime += dt;
+        const nod = Math.sin(nodTime * Math.PI * 4) * 0.08; // 4 Hz, ±0.08 rad
+        object.rotation.y = baseRotY + nod;
       }
 
-      // talking keeps mixer running
-      if (talkOn && !clips.talk) {
-        // head nod: no clip, just keep awake
-        moving = true;
+      // C1: advance mixer while any clip plays (walk, beat, talk) or during cross-fade
+      const hasMotionClip = walkPath.length > 0 || beatLeft > 0 || (talkOn && clips.talk);
+      if (fading > 0 || hasMotionClip) {
+        mixer.update(dt);
+        fading = Math.max(0, fading - dt);
       }
     },
     destroy() {
+      // I2: resolve pending promises
+      if (walkResolve) { walkResolve(); walkResolve = null; }
+      if (beatResolve) { beatResolve(); beatResolve = null; }
       mixer.stopAllAction();
       mixer.uncacheRoot(built.object);
       object.removeFromParent();

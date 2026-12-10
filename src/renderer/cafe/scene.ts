@@ -175,7 +175,8 @@ export async function createScene(
       return { x: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height };
     },
     wake,
-    reduced: () => matchMedia('(prefers-reduced-motion: reduce)').matches
+    reduced: () => matchMedia('(prefers-reduced-motion: reduce)').matches,
+    player: () => cellCentre(theme.nav, theme.spots.myTable.player)
   };
   const removeRig = (id: string) => {
     const r = rigs.get(id);

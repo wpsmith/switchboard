@@ -187,4 +187,5 @@ export interface RigHost {
   project(x: number, y: number, z: number): { x: number; y: number };
   wake(): void;
   reduced(): boolean;
+  player(): { x: number; z: number };
 }
