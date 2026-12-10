@@ -311,10 +311,8 @@ describe('cafe-cast', () => {
       '5,2': '#E7B894'
     };
 
-    // Same model and swaps = refused, regardless of accessories or wheelchair
+    // Same model and swaps = refused (accessories and wheelchair don't take part per R9)
     expect(lookClash(t.cast, 'male-e', theoSwaps)).toBe('Theo');
-    expect(lookClash(t.cast, 'male-e', theoSwaps)).toBe('Theo'); // With glasses: still Theo
-    expect(lookClash(t.cast, 'male-e', theoSwaps)).toBe('Theo'); // With wheelchair: still Theo
 
     // Different colours = allowed
     expect(lookClash(t.cast, 'male-e', {
@@ -325,31 +323,120 @@ describe('cafe-cast', () => {
   });
 
   test('patronOf redraws only colours on clash, keeping model/accessories/wheelchair/scale', () => {
-    // Find a seed that would clash with a regular
-    let clashSeed = 0;
-    for (let i = 0; i < 10000; i++) {
-      const p = patronOf(t.cast, fnv1a32(`clash-${i}`), []);
-      const colours = coloursOf(t.cast, p);
-      if (lookClash(t.cast, p.model, p.variant.swaps ?? {}) !== null) {
-        clashSeed = fnv1a32(`clash-${i}`);
-        break;
-      }
-    }
+    // Build a test Cast where every first draw will clash
+    // Pool has only 1 model, so model stays constant
+    // Pool has 2 colour options: first always clashes, second never does
+    const testCast: Cast = {
+      models: { 'test-model': { file: 'test.glb', label: 'Test' } },
+      slots: {
+        'test-model': {
+          'hair': ['0,0'],
+          'skin': ['0,1']
+        }
+      },
+      swatches: {
+        '0,0': [{ name: 'clash', hex: '#FF0000' }, { name: 'ok', hex: '#00FF00' }],
+        '0,1': [{ name: 'clash', hex: '#0000FF' }, { name: 'ok', hex: '#00FFFF' }]
+      },
+      accessories: { 'glasses': { file: 'glasses.glb', pos: [0, 0, 0] } },
+      regulars: [{
+        id: 'regular-1',
+        name: 'Regular One',
+        personality: '',
+        voice: '',
+        model: 'test-model',
+        variant: {
+          swaps: {
+            '0,0': '#FF0000',  // Clashes with first hair option
+            '0,1': '#0000FF'   // Clashes with first skin option
+          }
+        },
+        scale: 1
+      }],
+      player: {
+        id: 'player',
+        name: 'You',
+        model: 'test-model',
+        variant: { swaps: { '0,0': '#FF0000', '0,1': '#0000FF' } },
+        scale: 1
+      },
+      patrons: {
+        models: ['test-model'],  // Only one model
+        colours: {
+          'hair': ['#FF0000', '#00FF00'],  // First clashes, second doesn't
+          'skin': ['#0000FF', '#00FFFF']   // First clashes, second doesn't
+        },
+        names: ['Patron A', 'Patron B'],
+        scale: [1.0, 1.0]  // Single value ensures scale is constant
+      },
+      clips: { idle: 'idle', walk: 'walk', sit: 'sit', work: 'work', wave: 'wave' }
+    };
 
-    if (clashSeed === 0) {
-      // No clash found in 10k attempts, test passes trivially
-      expect(true).toBe(true);
-      return;
-    }
+    // Pick a seed
+    const patron = patronOf(testCast, 1234, []);
 
-    // Generate patron with clash seed
-    const patron1 = patronOf(t.cast, clashSeed, []);
-    const patron2 = patronOf(t.cast, clashSeed, []); // Same seed
+    // Should not clash after redraw
+    expect(lookClash(testCast, patron.model, patron.variant.swaps ?? {})).toBeNull();
 
     // Should be deterministic
-    expect(patron1).toEqual(patron2);
+    const patron2 = patronOf(testCast, 1234, []);
+    expect(patron).toEqual(patron2);
 
-    // Should not clash with any regular
-    expect(lookClash(t.cast, patron1.model, patron1.variant.swaps ?? {})).toBeNull();
+    // Model must be test-model (only option)
+    expect(patron.model).toBe('test-model');
+
+    // At least one colour should differ from the regular (since we redrawed)
+    const hasRedraw = patron.variant.swaps?.['0,0'] !== '#FF0000' || patron.variant.swaps?.['0,1'] !== '#0000FF';
+    expect(hasRedraw).toBe(true);
+  });
+
+  test('patronOf returns after 8 attempts if all colours clash', () => {
+    // Build a Cast where every colour option clashes
+    const testCast: Cast = {
+      models: { 'test-model': { file: 'test.glb', label: 'Test' } },
+      slots: {
+        'test-model': {
+          'hair': ['0,0']
+        }
+      },
+      swatches: {
+        '0,0': [{ name: 'clash', hex: '#FF0000' }]
+      },
+      accessories: {},
+      regulars: [{
+        id: 'regular-1',
+        name: 'Regular One',
+        personality: '',
+        voice: '',
+        model: 'test-model',
+        variant: {
+          swaps: { '0,0': '#FF0000' }  // Only option in pool
+        },
+        scale: 1
+      }],
+      player: {
+        id: 'player',
+        name: 'You',
+        model: 'test-model',
+        variant: { swaps: { '0,0': '#FF0000' } },
+        scale: 1
+      },
+      patrons: {
+        models: ['test-model'],
+        colours: {
+          'hair': ['#FF0000']  // Only option, always clashes
+        },
+        names: ['Patron A'],
+        scale: [1, 1]
+      },
+      clips: { idle: 'idle', walk: 'walk', sit: 'sit', work: 'work', wave: 'wave' }
+    };
+
+    // Should return after 8 attempts without infinite loop
+    const patron = patronOf(testCast, 5678, []);
+
+    // Result will still clash (documented: cap reached)
+    expect(patron.model).toBe('test-model');
+    expect(patron.variant.swaps?.['0,0']).toBe('#FF0000');
   });
 });
