@@ -232,6 +232,10 @@ describe('dependencies (5.14)', () => {
     });
     const waiter = m.characters.find(c => c.id === 'p')!;
     expect(waiter.waitingOn).toEqual({ id: 'c', name: 'agent-c', onScreen: true, more: 0 });
+    // I9: also assert waiter is behind blocker at queue[0]
+    // queue[0] is at (5,5), behind is (4,5), face toward guest is east
+    expect(waiter.cell).toEqual({ x: 4, z: 5 });
+    expect(waiter.face).toBe('east');
   });
 
   test('I6b: blocker not on screen sets waitingOn with onScreen:false', () => {
@@ -245,6 +249,12 @@ describe('dependencies (5.14)', () => {
     const waiter = m.characters.find(c => c.id === 'a')!;
     expect(waiter).toBeDefined();
     expect(waiter.waitingOn).toEqual({ id: 'b', name: 'agent-b', onScreen: false, more: 0 });
+    // I9: also assert waiter is at its seat
+    expect(waiter.seat).toBeDefined();
+    const waiterSeat = [...SPOTS.seats, SPOTS.myTable.player, SPOTS.myTable.guest].find(s => s.id === waiter.seat);
+    expect(waiterSeat).toBeDefined();
+    expect(waiter.cell).toEqual(waiterSeat);
+    expect(waiter.anim).toBe('sit');
   });
 
   test('I9: waiter behind blocker at correct cell and facing blocker', () => {
@@ -264,6 +274,56 @@ describe('dependencies (5.14)', () => {
     const expectedCell = step(blockerSeat, oppositeFace[blockerSeat.face]);
     expect(waiter.cell).toEqual(expectedCell);
     expect(waiter.face).toBe(blockerSeat.face);
+  });
+
+  test('I6: blocker on standing cell', () => {
+    const deps = new Map([['waiter', 'blocker']]);
+    // Fill seats so blocker goes to standing
+    const filler = Array.from({ length: 2 }, (_, i) => session(`filler${i}`, { status: 'busy', lastActivity: 2000 }));
+    const m = run({
+      sessions: [...filler, session('blocker', { status: 'busy', lastActivity: 1000 }), session('waiter', { status: 'idle', lastActivity: 500 })],
+      dependencies: deps
+    });
+    const waiter = m.characters.find(c => c.id === 'waiter')!;
+    const blocker = m.characters.find(c => c.id === 'blocker')!;
+
+    // Blocker should be standing (no seat)
+    expect(blocker.seat).toBeUndefined();
+    // Waiter should be near blocker
+    expect(waiter.anim).toBe('idle');
+    expect(waiter.waitingOn).toEqual({ id: 'blocker', name: 'agent-blocker', onScreen: true, more: 0 });
+  });
+
+  test('I6: blocker in chip.inside (no spot) has onScreen:false', () => {
+    const deps = new Map([['waiter', 'blocker']]);
+    // Fill all 4 spots (2 seats + 2 standing) so blocker goes to unplacedInside
+    const filler = Array.from({ length: 4 }, (_, i) => session(`f${i}`, { status: 'busy', lastActivity: 2000 + i }));
+    const m = run({
+      sessions: [...filler, session('blocker', { status: 'busy', lastActivity: 1000 }), session('waiter', { status: 'idle', lastActivity: 999 })],
+      dependencies: deps
+    });
+    const waiter = m.characters.find(c => c.id === 'waiter')!;
+
+    // Blocker should be in chip.inside (no spot available)
+    expect(m.chip.inside.find(s => s.id === 'blocker')).toBeDefined();
+    // Waiter should have onScreen:false for blocker
+    expect(waiter.waitingOn).toEqual({ id: 'blocker', name: 'agent-blocker', onScreen: false, more: 0 });
+  });
+
+  test('I6: outward search finds nearest free cell', () => {
+    const deps = new Map([['w1', 'b'], ['w2', 'b']]);
+    const m = run({
+      sessions: [session('w1', { status: 'idle' }), session('w2', { status: 'idle' }), session('b', { status: 'busy' })],
+      dependencies: deps
+    });
+    const w1 = m.characters.find(c => c.id === 'w1')!;
+    const w2 = m.characters.find(c => c.id === 'w2')!;
+    const blocker = m.characters.find(c => c.id === 'b')!;
+
+    // Both waiters should be near blocker but not on same cell
+    expect(w1.cell).not.toEqual(w2.cell);
+    expect(w1.waitingOn).toEqual({ id: 'b', name: 'agent-b', onScreen: true, more: 0 });
+    expect(w2.waitingOn).toEqual({ id: 'b', name: 'agent-b', onScreen: true, more: 0 });
   });
 
   test('an open ask beats a dependency: the waiter queues instead', () => {
@@ -364,18 +424,18 @@ describe('the line follows Home\'s sort (5.3)', () => {
 
 describe('the 25 (5.5)', () => {
   test('I4: queued past capacity do not use up places in the 25', () => {
-    // 24 queued (3 fit in queue) + 1 working → working should be drawn
+    // 26 queued (3 fit in queue) + 1 working → working should be drawn
     const sessions = [
-      ...Array.from({ length: 24 }, (_, i) => session(`q${i}`)),
+      ...Array.from({ length: 26 }, (_, i) => session(`q${i}`)),
       session('w', { status: 'busy' })
     ];
-    const asks = Array.from({ length: 24 }, (_, i) => ask(`a${i}`, `q${i}`));
+    const asks = Array.from({ length: 26 }, (_, i) => ask(`a${i}`, `q${i}`));
     const m = run({ sessions, asks });
 
-    // Should have 3 queued + 1 working = 4 drawn
-    expect(m.characters.length).toBe(4);
-    expect(m.characters.filter(c => c.state === 'queued').length).toBe(3);
-    expect(m.characters.find(c => c.id === 'w')).toBeDefined();
+    // Should have 3 queued + 1 working = 4 drawn (q0, q1, q2, w)
+    expect(m.characters.map(c => c.id)).toEqual(['q0', 'q1', 'q2', 'w']);
+    expect(m.moreInLine).toBe(23); // 26 - 3 = 23 overflow
+    expect(m.chip.inside).toEqual([]); // ruling (a): overflow queued not in chip.inside
   });
 
   test('I5: agents do not vanish when standing runs out', () => {
@@ -387,33 +447,38 @@ describe('the 25 (5.5)', () => {
   });
 
   test('I9: at most 25 in full priority order', () => {
+    // Create SPOTS with enough capacity (20 seats + 5 standing = 25 spots)
+    const bigSpots: Spots = {
+      ...SPOTS,
+      seats: [
+        ...Array.from({ length: 15 }, (_, i) => ({ id: `seat${i}`, x: i, z: 0, area: 'table' as const, face: 'north' as const, y: 0.5 })),
+        ...Array.from({ length: 5 }, (_, i) => ({ id: `couch${i}`, x: i, z: 1, area: 'couch' as const, face: 'east' as const, y: 0.4 }))
+      ],
+      standing: Array.from({ length: 5 }, (_, i) => ({ x: i, z: 2 }))
+    };
+
+    // Build enough sessions to exceed 25: 1 atTable + 3 queued + 15 working + 10 resting + 5 outside = 34
     const sessions = [
       session('seated', { lastActivity: 1000 }),
-      ...Array.from({ length: 5 }, (_, i) => session(`queued${i}`, { lastActivity: 2000 + i })),
-      ...Array.from({ length: 4 }, (_, i) => session(`working${i}`, { status: 'busy', lastActivity: 3000 - i })),
-      ...Array.from({ length: 3 }, (_, i) => session(`resting${i}`, { status: 'idle', lastActivity: 4000 - i })),
-      ...Array.from({ length: 2 }, (_, i) => session(`outside${i}`, { archivedAt: 5000 - i }))
+      ...Array.from({ length: 5 }, (_, i) => session(`q${i}`, { lastActivity: 2000 + i })),
+      ...Array.from({ length: 15 }, (_, i) => session(`w${i}`, { status: 'busy', lastActivity: 3000 - i })),
+      ...Array.from({ length: 10 }, (_, i) => session(`r${i}`, { status: 'idle', lastActivity: 4000 - i })),
+      ...Array.from({ length: 5 }, (_, i) => session(`o${i}`, { archivedAt: 5000 - i }))
     ];
     const asks = [
-      ask('q-seated', 'seated'),
-      ...Array.from({ length: 5 }, (_, i) => ask(`q-queued${i}`, `queued${i}`))
+      ask('a-seated', 'seated'),
+      ...Array.from({ length: 5 }, (_, i) => ask(`a-q${i}`, `q${i}`))
     ];
-    const m = run({ sessions, asks, seated: 'q-seated' });
+    const m = run({ sessions, asks, seated: 'a-seated', archivedShown: 5, spots: bigSpots });
 
-    // With limited seats: 1 atTable + 3 queued + rest seated/standing
-    expect(m.characters.length).toBeLessThanOrEqual(25);
-
-    // Check priority order: atTable first, then queued, then working, then resting
-    const ids = m.characters.map(c => c.id);
-    expect(ids[0]).toBe('seated');
-    // Next should be queued in order (up to 3 that fit in queue)
-    expect(ids.slice(1, 4)).toEqual(['queued0', 'queued1', 'queued2']);
-    // Should have working before resting
-    const workingIndices = ids.map((id, i) => id.startsWith('working') ? i : -1).filter(i => i >= 0);
-    const restingIndices = ids.map((id, i) => id.startsWith('resting') ? i : -1).filter(i => i >= 0);
-    if (workingIndices.length > 0 && restingIndices.length > 0) {
-      expect(Math.max(...workingIndices)).toBeLessThan(Math.min(...restingIndices));
-    }
+    // Assert exact 25 and exact order: atTable, 3 queued, working desc, resting desc, outside desc
+    const expectedIds = [
+      'seated',
+      'q0', 'q1', 'q2', // 3 queued (queue capacity is 3)
+      ...Array.from({ length: 15 }, (_, i) => `w${i}`), // 15 working
+      ...Array.from({ length: 6 }, (_, i) => `r${i}`) // 6 resting to reach 25 (1+3+15+6=25)
+    ];
+    expect(m.characters.map(c => c.id)).toEqual(expectedIds);
   });
 
   test('I9: the chip lists exact inside and away sessions', () => {
@@ -425,7 +490,12 @@ describe('the 25 (5.5)', () => {
 
     // With only 2 table seats + 2 standing = 4 can be placed
     expect(m.characters.length).toBe(4);
-    expect(m.chip.inside.length).toBe(26); // 30 working - 4 placed = 26
+    // Assert exact inside ids: past 25 (working25-29) + unplaced (working4-24)
+    const expectedInside = [
+      ...Array.from({ length: 5 }, (_, i) => `working${i + 25}`), // past 25
+      ...Array.from({ length: 21 }, (_, i) => `working${i + 4}`) // unplaced
+    ];
+    expect(m.chip.inside.map(s => s.id)).toEqual(expectedInside);
     expect(m.chip.away.map(s => s.id).sort()).toEqual(['away0', 'away1', 'away2']);
   });
 });
@@ -448,15 +518,19 @@ describe('seats (5.6)', () => {
   });
 
   test('I3: newcomer with newer activity does not steal returning agent\'s seat', () => {
-    const prevSeats = new Map([['old', 'table1']]);
-    const m = run({
-      sessions: [
-        session('old', { status: 'busy', lastActivity: 1 }),
-        session('newcomer', { status: 'busy', lastActivity: 9 })
-      ],
-      prevSeats
-    });
-    expect(m.seats.get('old')).toBe('table1');
+    // Loop over several newcomer ids to test stability
+    for (let i = 0; i < 20; i++) {
+      const newcomerId = `z${i}`;
+      const prevSeats = new Map([['a', 'table1']]);
+      const m = run({
+        sessions: [
+          session('a', { status: 'busy', lastActivity: 1 }),
+          session(newcomerId, { status: 'busy', lastActivity: 9 })
+        ],
+        prevSeats
+      });
+      expect(m.seats.get('a')).toBe('table1');
+    }
   });
 
   test('I9: exact seat from seed % count', () => {
@@ -470,39 +544,41 @@ describe('seats (5.6)', () => {
   });
 
   test('a character keeps its seat while others come and go', () => {
-    const prevSeats = new Map<string, string>();
-    // First run
-    const m1 = run({ sessions: [session('a', { status: 'busy' }), session('b', { status: 'busy' })] });
-    for (const c of m1.characters) {
-      const seat = m1.seats.get(c.id);
-      if (seat) prevSeats.set(c.id, seat);
+    // Test stability: loop over several newcomer ids
+    for (let i = 0; i < 20; i++) {
+      const newcomerId = `z${i}`;
+      // First run: only 'a'
+      const m1 = run({ sessions: [session('a', { status: 'busy', lastActivity: 1 })] });
+      const prevSeats = new Map([['a', m1.seats.get('a')!]]);
+
+      // Second run: 'a' returns (older activity) with newcomer (newer activity)
+      const m2 = run({
+        sessions: [
+          session('a', { status: 'busy', lastActivity: 1 }),
+          session(newcomerId, { status: 'busy', lastActivity: 999 })
+        ],
+        prevSeats
+      });
+
+      // 'a' keeps its seat despite newcomer having newer lastActivity
+      expect(m2.seats.get('a')).toBe(m1.seats.get('a'));
     }
-
-    // Second run with one extra and one removed
-    const m2 = run({
-      sessions: [session('a', { status: 'busy' }), session('c', { status: 'busy' })],
-      prevSeats
-    });
-
-    const charA1 = m1.characters.find(c => c.id === 'a')!;
-    const charA2 = m2.characters.find(c => c.id === 'a')!;
-    // Same seat for 'a'
-    expect(charA2.cell).toEqual(charA1.cell);
   });
 
   test('I9: no free seat → standing; none → chip with exact IDs', () => {
     // 2 table seats + 2 standing + 2 chip = 6 total
     const sessions = Array.from({ length: 6 }, (_, i) =>
-      session(`s${i}`, { status: 'busy' })
+      session(`s${i}`, { status: 'busy', lastActivity: 1000 - i })
     );
     const m = run({ sessions });
 
-    // 2 seated + 2 standing = 4 drawn
-    const standing = m.characters.filter(c =>
+    // Assert exact standing ids: s2 and s3 (by lastActivity order: s0,s1 get seats, s2,s3 standing, s4,s5 chip)
+    const standingChars = m.characters.filter(c =>
       SPOTS.standing.some(st => st.x === c.cell.x && st.z === c.cell.z)
     );
-    expect(standing.length).toBe(2);
-    expect(m.chip.inside.length).toBe(2);
+    expect(standingChars.map(c => c.id).sort()).toEqual(['s2', 's3']);
+    // Assert exact chip.inside ids
+    expect(m.chip.inside.map(s => s.id).sort()).toEqual(['s4', 's5']);
   });
 
   test('I9: seated character faces its seat\'s face', () => {

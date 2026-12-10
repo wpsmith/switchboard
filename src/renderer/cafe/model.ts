@@ -161,6 +161,11 @@ export function cafeModel(i: ModelInput): CafeModel {
     .slice(0, spots.queue.length); // Only up to queue capacity
   priority.push(...queuedInOrder);
 
+  // Track overflow queued (ruling a: count only in moreInLine, not chip.inside)
+  const overflowQueuedIds = new Set(
+    line.slice(spots.queue.length).map(a => queued.find(c => c.ask?.id === a.id)?.id).filter((id): id is string => id !== undefined)
+  );
+
   // Working and resting by lastActivity desc
   const working = charStates.filter(c => c.state === 'working')
     .sort((a, b) => b.session.lastActivity - a.session.lastActivity);
@@ -260,6 +265,43 @@ export function cafeModel(i: ModelInput): CafeModel {
   const characters: Character[] = [];
   const unplacedInside: Session[] = []; // I5: agents with no place go to chip.inside
   const allStates: Array<{ id: string; state: CharState }> = charStates.map(c => ({ id: c.id, state: c.state }));
+  const occupiedCells = new Set<string>(); // I6: track occupied cells for waiters
+
+  // Helper: check if cell is free (grid + not occupied by other characters)
+  const isCellFree = (cell: Cell): boolean => {
+    const key = `${cell.x},${cell.z}`;
+    return isFree(grid, cell) && !occupiedCells.has(key);
+  };
+
+  // Helper: search outward for nearest free cell behind blocker
+  const findFreeNearBlocker = (blockerCell: Cell, blockerFace: Dir): Cell | null => {
+    const oppositeFace: Record<Dir, Dir> = { north: 'south', south: 'north', east: 'west', west: 'east' };
+    const behind = step(blockerCell, oppositeFace[blockerFace]);
+
+    // Try directly behind first
+    if (isCellFree(behind)) return behind;
+
+    // Search outward in a spiral pattern for nearest free cell
+    const candidates: Cell[] = [];
+    const directions: Dir[] = ['north', 'south', 'east', 'west'];
+
+    // Try adjacent cells to behind cell
+    for (const dir of directions) {
+      const adj = step(behind, dir);
+      if (isCellFree(adj)) candidates.push(adj);
+    }
+
+    if (candidates.length === 0) return null;
+
+    // Return nearest (by Manhattan distance to blocker's back)
+    candidates.sort((a, b) => {
+      const distA = Math.abs(a.x - behind.x) + Math.abs(a.z - behind.z);
+      const distB = Math.abs(b.x - behind.x) + Math.abs(b.z - behind.z);
+      return distA - distB;
+    });
+
+    return candidates[0]!;
+  };
 
   for (const c of onScreen) {
     if (c.state === 'gone' || c.state === 'away') continue;
@@ -309,10 +351,10 @@ export function cafeModel(i: ModelInput): CafeModel {
         // I6: Dependency - find blocker (might be queued, atTable, seated, or not in sessions)
         const blockerSession = sessions.find(s => s.id === blockedBy);
         const blockerState = charStates.find(cs => cs.id === blockedBy);
-        const blockerOnScreen = onScreenIds.has(blockedBy);
 
-        if (!blockerSession || !blockerOnScreen) {
-          // I6: Blocker not in sessions or not on screen → stay at waiter's seat with onScreen:false
+        // Ruling (b): drop dependency if blocker isn't in sessions
+        if (!blockerSession) {
+          // No blocker in sessions - just use waiter's seat, no waitingOn
           const place = placeFor(seatId);
           if (!place) {
             unplacedInside.push(c.session);
@@ -321,8 +363,21 @@ export function cafeModel(i: ModelInput): CafeModel {
           cell = place.cell;
           face = place.face;
           anim = c.state === 'working' ? 'work' : 'sit';
-          waitingOn = { id: blockedBy, name: blockerSession?.name ?? `agent-${blockedBy}`, onScreen: false, more: 0 };
         } else {
+          const blockerOnScreen = onScreenIds.has(blockedBy);
+
+          if (!blockerOnScreen) {
+            // I6: Blocker not on screen → stay at waiter's seat with onScreen:false
+            const place = placeFor(seatId);
+            if (!place) {
+              unplacedInside.push(c.session);
+              continue;
+            }
+            cell = place.cell;
+            face = place.face;
+            anim = c.state === 'working' ? 'work' : 'sit';
+            waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: false, more: 0 };
+          } else {
           // I6: Blocker is on screen - get its cell from wherever it is
           let blockerCell: Cell | undefined;
           let blockerFace: Dir | undefined;
@@ -337,6 +392,7 @@ export function cafeModel(i: ModelInput): CafeModel {
             blockerCell = spots.myTable.guest;
             blockerFace = spots.myTable.guest.face;
           } else {
+            // I6: Check seats AND standing cells
             const blockerSeatId = seats.get(blockedBy);
             if (blockerSeatId) {
               const blockerSeat = [...spots.seats, spots.myTable.player, spots.myTable.guest].find(s => s.id === blockerSeatId);
@@ -344,21 +400,27 @@ export function cafeModel(i: ModelInput): CafeModel {
                 blockerCell = blockerSeat;
                 blockerFace = blockerSeat.face;
               }
+            } else {
+              // Check if blocker is on a standing cell
+              const blockerChar = characters.find(ch => ch.id === blockedBy);
+              if (blockerChar && !blockerChar.seat) {
+                blockerCell = blockerChar.cell;
+                blockerFace = blockerChar.face;
+              }
             }
           }
 
           if (blockerCell && blockerFace) {
-            // Try to stand behind blocker (I6: search outward if cell behind isn't free)
-            const oppositeFace: Record<Dir, Dir> = { north: 'south', south: 'north', east: 'west', west: 'east' };
-            const behind = step(blockerCell, oppositeFace[blockerFace]);
+            // I6: Search outward for nearest free cell behind blocker
+            const freeCell = findFreeNearBlocker(blockerCell, blockerFace);
 
-            if (isFree(grid, behind)) {
-              cell = behind;
+            if (freeCell) {
+              cell = freeCell;
               face = blockerFace;
               anim = 'idle';
               waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: true, more: 0 };
             } else {
-              // I6: Cell behind isn't free - use waiter's own seat
+              // I6: No free cell near blocker - use waiter's own seat
               const place = placeFor(seatId);
               if (!place) {
                 unplacedInside.push(c.session);
@@ -380,6 +442,7 @@ export function cafeModel(i: ModelInput): CafeModel {
             face = place.face;
             anim = c.state === 'working' ? 'work' : 'sit';
             waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: true, more: 0 };
+          }
           }
         }
       } else if (isCycle) {
@@ -411,6 +474,9 @@ export function cafeModel(i: ModelInput): CafeModel {
     const sessionAsks = openAsks.filter(a => a.sessionId === c.id);
     const more = Math.max(0, sessionAsks.length - 1);
 
+    // I6: Mark cell as occupied
+    occupiedCells.add(`${cell.x},${cell.z}`);
+
     characters.push({
       id: c.id,
       state: c.state,
@@ -428,12 +494,22 @@ export function cafeModel(i: ModelInput): CafeModel {
     });
   }
 
+  // I6: Fix waitingOn.onScreen for blockers that went to unplacedInside
+  const unplacedIds = new Set(unplacedInside.map(s => s.id));
+  for (const char of characters) {
+    if (char.waitingOn && typeof char.waitingOn === 'object' && unplacedIds.has(char.waitingOn.id)) {
+      char.waitingOn.onScreen = false;
+    }
+  }
+
   // I5: Chip calculation after characters are built
   // Chip: inside (past 25 or unplaced), away (archived but not outside, ordered by archivedAt oldest first)
   const awayChars = charStates.filter(c => c.state === 'away')
     .sort((a, b) => (a.session.archivedAt ?? 0) - (b.session.archivedAt ?? 0));
-  // insideChars: sessions past the 25 cap (not in onScreen at all)
-  const insideChars = charStates.filter(c => !onScreenIds.has(c.id) && c.state !== 'away' && c.state !== 'gone');
+  // insideChars: sessions past the 25 cap, excluding overflow queued (ruling a)
+  const insideChars = charStates.filter(c =>
+    !onScreenIds.has(c.id) && c.state !== 'away' && c.state !== 'gone' && !overflowQueuedIds.has(c.id)
+  );
   const chip = {
     inside: [...insideChars.map(c => c.session), ...unplacedInside],
     away: awayChars.map(c => c.session)
