@@ -359,3 +359,18 @@ test('P5: the same model again, and the same places, write nothing', async () =>
   mo.disconnect();
   overlay.dispose();
 });
+
+test('A2: a reordered line reorders the DOM and the arrow keys, by the model’s order within each group (fix round 1)', () => {
+  const overlay = createOverlay(document.getElementById('scene')!, { onTalk: vi.fn(), onNote: vi.fn(), onOpen: vi.fn() });
+  overlay.update(modelOf([chr('q1', 'queued', { queueIndex: 0 }), chr('q2', 'queued', { queueIndex: 1 }), chr('w1', 'working')]), infoOf());
+  expect(ids()).toEqual(['q1:0', 'q2:-1', 'w1:0']);
+  // the sort order flips: q2 is first in line now
+  overlay.update(modelOf([chr('q2', 'queued', { queueIndex: 0 }), chr('w1', 'working'), chr('q1', 'queued', { queueIndex: 1 })]), infoOf());
+  expect(ids()).toEqual(['q2:0', 'q1:-1', 'w1:0']);
+  const q = (id: string) => document.querySelector<HTMLButtonElement>(`[data-id="${id}"]`)!;
+  q('q2').focus();
+  q('q2').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  expect(document.activeElement).toBe(q('q1'));
+  expect(ids()).toEqual(['q2:-1', 'q1:0', 'w1:0']);
+  overlay.dispose();
+});

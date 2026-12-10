@@ -49,6 +49,8 @@ interface Visit {
   inline: HTMLButtonElement;
   inlineList: HTMLElement;
   sign: HTMLElement;
+  /** The sign's last transform, as written: the browser's own reading of it is normalised, so never equal. */
+  signAt: string;
   notice: HTMLElement;
   cache: AssetCache;
   portraits: Portraits;
@@ -126,7 +128,7 @@ function open(pane: HTMLElement): Visit {
   const cache = createAssetCache(theme), grid = navGrid(theme.nav, theme.scene.place);
   const stage = $('.cafe-stage'), portraits = createPortraits(theme, cache);
   const v: Visit = { // the handlers run later, so they can name the visit they're part of
-    pane, theme, grid, map: $('.cafe-map'), live: $('.cafe-live'), more: $<HTMLButtonElement>('.cafe-more'), list: $('.cafe-morelist'), sign: $('.cafe-sign'),
+    pane, theme, grid, map: $('.cafe-map'), live: $('.cafe-live'), more: $<HTMLButtonElement>('.cafe-more'), list: $('.cafe-morelist'), sign: $('.cafe-sign'), signAt: '',
     inline: $<HTMLButtonElement>('.cafe-inline'), inlineList: $('.cafe-inlinelist'),
     notice: $('.cafe-notice'), cache, portraits,
     overlay: createOverlay($('.cafe-chars'), {
@@ -427,7 +429,7 @@ function placeAll(v: Visit): void {
   const q = v.theme.spots.queue[0]!, sx = origin.x + (q.x + 1.5) * cell, sz = origin.z + (q.z + 0.5) * cell;
   const f = host.project(sx, 0, sz), h = host.project(sx, 0.42, sz), k = (f.y - h.y) / 44;
   const at = `translate(${f.x - 17}px, ${f.y - 44}px) scale(${k.toFixed(3)})`;
-  if (v.sign.style.transform !== at) v.sign.style.transform = at;
+  if (v.signAt !== at) v.sign.style.transform = v.signAt = at;
   // the line's tail chip stands a cell past the last queue cell (5.3)
   const tq = cellCentre(v.theme.nav, v.theme.spots.queue.at(-1)!), tp = host.project(tq.x, 0, tq.z - cell), tail = v.inline.parentElement!;
   const ta = `translate(${Math.round(tp.x)}px, ${Math.round(tp.y)}px) translate(-50%, -50%)`;

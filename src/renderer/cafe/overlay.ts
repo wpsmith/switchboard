@@ -33,6 +33,8 @@ interface CharButton {
   el: HTMLButtonElement;
   id: string;
   group: string;
+  /** Its place in the model's order (the notes after the characters), for the order within its group. */
+  rank: number;
   html: string;
   at: string;
   size: string;
@@ -79,7 +81,7 @@ export function createOverlay(
       for (const ev of ['mouseenter', 'focus']) b.addEventListener(ev, () => bubble(b, true));
       for (const ev of ['mouseleave', 'blur']) b.addEventListener(ev, () => bubble(b, false));
       root.appendChild(b);
-      btn = { el: b, id, group: '', html: '', at: '', size: '' };
+      btn = { el: b, id, group: '', rank: 0, html: '', at: '', size: '' };
       buttons.set(id, btn);
     }
     return btn;
@@ -88,10 +90,11 @@ export function createOverlay(
   function update(m: CafeModel, info: OverlayInfo): void {
     const seen = new Set<string>(), now = Date.now();
 
-    for (const c of m.characters) {
+    for (const [i, c] of m.characters.entries()) {
       seen.add(c.id);
       const btn = button(c.id, 'ch', () => o.onTalk(c.id));
       btn.group = groupFor(c.state);
+      btn.rank = i;
       setAttr(btn.el, 'data-state', c.state);
       setAttr(btn.el, 'data-cell', `${c.cell.x},${c.cell.z}`);
 
@@ -112,11 +115,12 @@ export function createOverlay(
     }
 
     // The noticeboard's notes: "devbox is signed out" (5.2)
-    for (const note of info.notes) {
+    for (const [i, note] of info.notes.entries()) {
       const id = `note-${note.id}`;
       seen.add(id);
       const btn = button(id, 'ch note', () => o.onNote(note.id));
       btn.group = 'noticeboard';
+      btn.rank = m.characters.length + i;
       const machine = info.machine(note.machine);
       setAttr(btn.el, 'aria-label', `${machine} is signed out`);
       const html = `<strong>${esc(machine)}</strong> is signed out`;
@@ -133,9 +137,9 @@ export function createOverlay(
     updateTabIndex();
   }
 
-  /** The DOM order is the Tab order: the groups in A2's order, each in the model's order. Moved only when it differs. */
+  /** The DOM order is the Tab order: the groups in A2's order, each in the model's order (the line by rank). Moved only when it differs. */
   function order(): void {
-    const want = [...buttons.values()].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group)).map((b) => b.el);
+    const want = [...buttons.values()].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group) || a.rank - b.rank).map((b) => b.el);
     const have = [...root.children];
     if (want.length === have.length && want.every((e, i) => have[i] === e)) return;
     const focused = document.activeElement as HTMLElement | null;

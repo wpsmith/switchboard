@@ -17,6 +17,8 @@ export type CafeCanvas = HTMLCanvasElement & {
   cafeSounds: string[];
   /** The rigs in the scene: the agents and you. */
   cafeRigs: number;
+  /** Rigs ever added this visit: a rebuilt character (a new look) adds one. */
+  cafeBuilt: number;
 };
 
 export interface CafeScene {
@@ -46,7 +48,7 @@ const lightingFor = (l: Lighting, dark: boolean): Omit<Lighting, 'dark'> => (dar
 export async function createScene(
   el: HTMLCanvasElement, theme: CafeTheme, cache: AssetCache, o: { dark: boolean; onFrame?(): void }
 ): Promise<CafeScene> {
-  const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0 }, cafeTimers: 0, cafeMoves: [], cafeSounds: [], cafeRigs: 0 }) as CafeCanvas;
+  const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0 }, cafeTimers: 0, cafeMoves: [], cafeSounds: [], cafeRigs: 0, cafeBuilt: 0 }) as CafeCanvas;
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   countRenderer(1);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -174,6 +176,7 @@ export async function createScene(
     const obj = (rig as Rig & { object?: Object3D }).object;
     if (obj) scene.add(obj);
     canvas.cafeRigs = rigs.size;
+    canvas.cafeBuilt++;
     wake();
   };
   return { canvas, host, addRig, removeRig, wake, resize, dispose };

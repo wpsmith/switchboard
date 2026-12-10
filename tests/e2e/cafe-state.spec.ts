@@ -190,12 +190,17 @@ test('changing beta.cafePlayer recolours the open Café’s player in place', as
   const map = w.locator('.cafe-map');
   await expect(map).toHaveAttribute('data-player-look', 'male-d|1,2=#4a3024;15,2=#0e7c74');
   await w.evaluate(() => ((document.querySelector('.cafe canvas') as HTMLCanvasElement & { mark?: number }).mark = 7));
+  const built = () => w.evaluate(() => (document.querySelector('.cafe canvas') as HTMLCanvasElement & { cafeBuilt: number }).cafeBuilt);
+  expect(await built()).toBe(11); // ten agents and you, each dressed once
   const snap = read(file);
   const beta = { ...snap.settings.beta!, cafePlayer: { model: 'female-b', colours: { top: '#A63D5A' }, accessories: [], wheelchair: false } };
   await patchSnapshot(f!.app, { settings: { ...snap.settings, beta } });
   await expect(map).toHaveAttribute('data-player-look', /^female-b\|.*#a63d5a/);
   expect(await w.evaluate(() => (document.querySelector('.cafe canvas') as HTMLCanvasElement & { mark?: number }).mark)).toBe(7); // no remount
-  await expect.poll(async () => (await canvasOf(w))?.rigs).toBe(11); // the player swapped, not added
+  await expect.poll(built).toBe(12); // the player's rig really rebuilt, in the new look: one more rig dressed
+  expect((await canvasOf(w))?.rigs).toBe(11); // and swapped for the old one, not added
+  await w.waitForTimeout(500);
+  expect(await built()).toBe(12); // nobody else was rebuilt
   expect(await renderers(w)).toBe(1);
 });
 
