@@ -19,6 +19,8 @@ export type CafeCanvas = HTMLCanvasElement & {
   cafeRigs: number;
   /** Rigs ever added this visit: a rebuilt character (a new look) adds one. */
   cafeBuilt: number;
+  /** Settled (P1): nothing loading through load(), no frame asked for, no rig moving. Still from here until something changes. */
+  cafeSettled: boolean;
 };
 
 export interface CafeScene {
@@ -29,6 +31,8 @@ export interface CafeScene {
   /** Destroys and removes a character, and renders. */
   removeRig(id: string): void;
   wake(): void;
+  /** Holds cafeSettled false until `p` and what it chains (a character's addRig, say) are done. */
+  load<T>(p: Promise<T>): Promise<T>;
   resize(): void;
   dispose(): void;
 }
@@ -48,7 +52,7 @@ const lightingFor = (l: Lighting, dark: boolean): Omit<Lighting, 'dark'> => (dar
 export async function createScene(
   el: HTMLCanvasElement, theme: CafeTheme, cache: AssetCache, o: { dark: boolean; onFrame?(): void }
 ): Promise<CafeScene> {
-  const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0 }, cafeTimers: 0, cafeMoves: [], cafeSounds: [], cafeRigs: 0, cafeBuilt: 0 }) as CafeCanvas;
+  const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0 }, cafeTimers: 0, cafeMoves: [], cafeSounds: [], cafeRigs: 0, cafeBuilt: 0, cafeSettled: false }) as CafeCanvas;
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   countRenderer(1);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -57,7 +61,8 @@ export async function createScene(
   scene.background = new Color(theme.scene.background[o.dark ? 'dark' : 'light']); // the stage gradient's middle (DA13)
   const own: { geometry: { dispose(): void }; material: Material }[] = [];
   const rigs = new Map<string, Rig>();
-  let raf = 0, last = 0, ready = false, gone = false, size = '';
+  let raf = 0, last = 0, ready = false, gone = false, size = '', loading = 0;
+  const settle = () => (canvas.cafeSettled = ready && !gone && !raf && !loading);
 
   // Lights (cafe-scene.js:185-198): the hemisphere, the sun from `dir`, and the lamps
   const L = lightingFor(theme.lighting, o.dark);
@@ -95,9 +100,19 @@ export async function createScene(
     o.onFrame?.();
     last = more ? t : 0;
     if (more) wake();
+    settle();
   };
   const wake = () => {
     if (!raf && ready && !gone) raf = requestAnimationFrame(frame);
+    settle();
+  };
+  const load = <T>(p: Promise<T>) => {
+    loading++;
+    settle();
+    return p.finally(() => {
+      loading--;
+      settle();
+    });
   };
   const resize = () => {
     const r = stage.getBoundingClientRect();
@@ -113,6 +128,7 @@ export async function createScene(
   const dispose = () => {
     if (gone) return;
     gone = true;
+    canvas.cafeSettled = false;
     cancelAnimationFrame(raf);
     ro.disconnect();
     for (const r of rigs.values()) r.destroy();
@@ -179,7 +195,7 @@ export async function createScene(
     canvas.cafeBuilt++;
     wake();
   };
-  return { canvas, host, addRig, removeRig, wake, resize, dispose };
+  return { canvas, host, addRig, removeRig, wake, load, resize, dispose };
 }
 
 /**

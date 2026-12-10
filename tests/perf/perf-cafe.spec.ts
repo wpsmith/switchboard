@@ -29,6 +29,8 @@ async function appMetrics(app: ElectronApplication): Promise<{ renderer: { cpu: 
 }
 
 const frames = (w: Page) => w.evaluate(() => (document.querySelector('.cafe canvas') as (HTMLCanvasElement & { cafeFrames?: number }) | null)?.cafeFrames ?? 0);
+/** The scene has settled: nothing loading, no frame asked for, no rig moving (scene.ts cafeSettled). */
+const settled = (w: Page) => w.evaluate(() => (document.querySelector('.cafe canvas') as (HTMLCanvasElement & { cafeSettled?: boolean }) | null)?.cafeSettled ?? false);
 
 let f: FakeApp;
 test.afterEach(async () => f?.close());
@@ -171,13 +173,15 @@ test('P1 (room): 0 frames over 5 s, renderer and GPU within 0.5 points of Home',
   const homeMetrics = await appMetrics(f.app);
   const loadAvg = os.loadavg()[0];
 
-  // Switch to Café
+  // Switch to Café, and wait until it has settled: every character built and drawn, no frame pending (G2: the
+  // characters land after the first frame, a frame or two later under load, so the window opens here, not there)
   await w.keyboard.press('Meta+4');
-  await expect.poll(() => frames(w), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => settled(w), { timeout: 15_000 }).toBe(true);
   const initialFrames = await frames(w);
 
   // Wait 5 seconds with no changes
   await w.waitForTimeout(5000);
+  expect(await settled(w)).toBe(true);
   const finalFrames = await frames(w);
   const cafeMetrics = await appMetrics(f.app);
 

@@ -390,13 +390,13 @@ function characters(v: Visit, want: Map<string, { member: CastMember; spot: Spot
       slot = { look, pose: '', spot };
       v.slots.set(id, slot);
       const mine = slot;
-      v.cache.character(member).then((b) => {
+      void scene.load(v.cache.character(member).then((b) => {
         if (v.gone || v.slots.get(id) !== mine || !b.object.children.length) return freeCharacter(b);
         const rig = threeRig(member, scene.host, b, clipsOf(v.theme, member));
         v.rigs.set(id, rig);
         scene.addRig(id, rig);
         posed(rig, mine);
-      }, console.error);
+      }, console.error));
       continue;
     }
     slot.spot = spot;
