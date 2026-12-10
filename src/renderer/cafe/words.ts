@@ -114,13 +114,13 @@ export function markHtml(c: Character, kindShort?: string, late = false): string
   if (!mark) return '';
 
   if (mark === '!') {
-    // Ask mark: rank, bang, and kind
-    const rank = (c.queueIndex ?? 0) + 1;
+    // Ask mark: rank (queued only), bang, and kind
+    const rk = c.state === 'queued' && c.queueIndex !== undefined ? `<i class="rk">${c.queueIndex + 1}</i>` : '';
     const ahead = c.ask && !c.ask.blocked;
     const classes = ['mk', 'ask', ahead ? 'ahead' : '', late ? 'late' : ''].filter(Boolean).join(' ');
     const bangHtml = '<span class="bang">!</span>';
     const kindHtml = kindShort ? esc(kindShort) : '';
-    return `<div class="${classes}"><i class="rk">${rank}</i>${bangHtml}${kindHtml}</div>`;
+    return `<div class="${classes}">${rk}${bangHtml}${kindHtml}</div>`;
   }
 
   if (mark === '…') {

@@ -78,6 +78,22 @@ test('markHtml escapes names in kind words', () => {
   expect(h).toContain('&lt;script&gt;');
 });
 
+test('rank only for queued: atTable with ask has no rank, queued shows rank', () => {
+  const chr = (fields: any) => fields;
+  const ask = (fields: any) => ({ blocked: true, ...fields });
+
+  // Guest at table with an ask: no rank
+  const guestHtml = markHtml(chr({ state: 'atTable', queueIndex: undefined, ask: ask({}) }), 'Permission');
+  expect(guestHtml).not.toContain('class="rk"');
+  expect(guestHtml).toContain('<span class="bang">!</span>');
+  expect(guestHtml).toContain('Permission');
+
+  // Queued character: has rank
+  const queuedHtml = markHtml(chr({ state: 'queued', queueIndex: 1, ask: ask({}) }), 'Question');
+  expect(queuedHtml).toContain('<i class="rk">2</i>');
+  expect(queuedHtml).toContain('<span class="bang">!</span>');
+});
+
 test('the chip reads "+n more inside" only when n > 0, "m outside" for away ones alone, and both joined (T2.8 ruling)', () => {
   expect(chipLabel('+{n} more inside', 6, 0)).toBe('+6 more inside');
   expect(chipLabel('+{n} more inside', 0, 2)).toBe('2 outside');

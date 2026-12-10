@@ -307,9 +307,6 @@ export function cafeModel(i: ModelInput): CafeModel {
     return null;
   };
 
-  // Track queue position as we build characters
-  let queuePosition = 0;
-
   for (const c of onScreen) {
     if (c.state === 'gone' || c.state === 'away') continue;
 
@@ -330,15 +327,15 @@ export function cafeModel(i: ModelInput): CafeModel {
       anim = 'sit';
       seatId = spots.myTable.guest.id;
     } else if (c.state === 'queued') {
-      queueIndex = queuePosition;
-      queuePosition++;
+      const lineIndex = line.findIndex(a => a.id === c.ask?.id);
+      queueIndex = lineIndex;
 
-      if (queueIndex >= spots.queue.length) {
+      if (lineIndex >= spots.queue.length) {
         // Past queue capacity - not drawn
         continue;
       }
 
-      cell = spots.queue[queueIndex]!;
+      cell = spots.queue[lineIndex]!;
       face = faceToward(cell, spots.myTable.guest); // I8: compute direction toward guest
       anim = 'idle';
     } else if (c.state === 'outside') {
