@@ -72,6 +72,7 @@ const LAYOUT = {
   ],
   counter: [4.75, 5.35, 5.95, 6.55].map(x => ({ x, z: 0.66, rot: 180, seat: 0.3 })),
   window: {
+    x0: 1, x1: 4, // the window wall spans tiles 1 to 3 (cafe-scene.js:29)
     spots: [
       { x: 1.3, z: -1.05 }, { x: 2.15, z: -1.35 }, { x: 2.75, z: -1.35 },
       { x: 3.6, z: -1.05 }, { x: 4.35, z: -0.95 }
@@ -98,20 +99,16 @@ const W = LAYOUT.room.w, Dp = LAYOUT.room.d;
 const WALLS_AND_FLOOR = [];
 for (let i = 0; i < W; i++) {
   for (let j = 0; j < Dp; j++) {
-    WALLS_AND_FLOOR.push(['floorFull', i, j + 1, 0, { y: -0.05 }]);
+    WALLS_AND_FLOOR.push(['floorFull', i, j + 1, 0, { y: -0.05, raw: true }]);
   }
 }
 for (let i = 0; i < W; i++) {
-  if (i >= 2 && i < 7) { // window x0=2, x1=7
-    WALLS_AND_FLOOR.push(['wallWindow', i, 0, 0, { scale: [1, 0.62/1.29, 1] }]);
-  } else if (i === 8) {
-    WALLS_AND_FLOOR.push(['wallDoorway', i, 0, 0, { scale: [1, 0.62/1.29, 1] }]);
-  } else {
-    WALLS_AND_FLOOR.push(['wall', i, 0, 0, { scale: [1, 0.62/1.29, 1] }]);
-  }
+  // cafe-scene.js:279: the window between x0 and x1, the doorway at 8, and the back wall cut down to backH
+  const model = i >= LAYOUT.window.x0 && i < LAYOUT.window.x1 ? 'wallWindow' : i === 8 ? 'wallDoorway' : 'wall';
+  WALLS_AND_FLOOR.push([model, i, 0, 0, { scale: [1, LAYOUT.room.backH / LAYOUT.room.wallH, 1], raw: true }]);
 }
 for (let j = 0; j < Dp; j++) {
-  WALLS_AND_FLOOR.push(['wall', 0, j + 1, 90]);
+  WALLS_AND_FLOOR.push(['wall', 0, j + 1, 90, { raw: true }]);
 }
 
 // Street props from cafe-scene.js :301
@@ -159,6 +156,16 @@ sceneModels.laptop = 'furniture/laptop.glb'; // for work prop
 
 // Build scene.shapes from cafe-scene.js :283-300 (pavement, kerbs, roads, ground, trees, lamps)
 const shapes = [
+  // The street behind: pavement, kerb, road, and its lamp post (cafe-scene.js:283-288; the bulb is a box)
+  { kind: 'box', size: { w: 11.5, h: 0.05, d: 2.0 }, color: '#cfc8ba', position: { x: 4.9, y: -0.025, z: -1.05 } },
+  { kind: 'box', size: { w: 11.5, h: 0.07, d: 0.08 }, color: '#8e8c86', position: { x: 4.9, y: -0.015, z: -2.09 } },
+  { kind: 'box', size: { w: 11.5, h: 0.04, d: 1.2 }, color: '#6d6b66', position: { x: 4.9, y: -0.07, z: -2.73 } },
+  { kind: 'cylinder', size: { w: 0.06, h: 1.3 }, color: '#3b3f4a', position: { x: 5.6, y: 0.65, z: -1.95 } },
+  { kind: 'box', size: { w: 0.16, h: 0.16, d: 0.16 }, color: '#ffe9b8', position: { x: 5.6, y: 1.33, z: -1.95 } },
+  // The front lip, so the set reads as a set (cafe-scene.js:306-307)
+  { kind: 'box', size: { w: LAYOUT.room.w + 0.1, h: 0.22, d: 0.12 }, color: '#5a3622', position: { x: LAYOUT.room.w / 2, y: -0.11, z: LAYOUT.room.d + 0.06 } },
+  // The front road's centre line (cafe-scene.js:296)
+  ...Array.from({ length: 20 }, (_, n) => ({ kind: 'box', size: { w: 0.5, h: 0.01, d: 0.06 }, color: '#e9e2d0', position: { x: Math.round((-6 + n * 1.1) * 10) / 10, y: -0.035, z: 9.0 } })),
   // Ground under everything
   { kind: 'box', size: { w: 40, h: 0.04, d: 40 }, color: '#c2b9a8', position: { x: 4.5, y: -0.08, z: 3 } },
   // Roads
@@ -201,6 +208,7 @@ const placements = SET.map(([model, x, z, rot, opts = {}]) => {
   if (opts.s !== undefined) p.scale = opts.s;
   if (opts.scale !== undefined) p.scale = opts.scale;
   if (opts.solid === false) p.footprint = [];
+  if (opts.raw) p.anchor = 'origin'; // placeRaw (cafe-scene.js:262): the kit's corner origin at `at`, not the centre
   // Floors are walkable surfaces, not obstacles
   if (model === 'floorFull') {
     p.footprint = [];
@@ -273,12 +281,24 @@ const spots = {
 const tgtX = LAYOUT.room.w / 2, tgtY = 0, tgtZ = LAYOUT.room.d / 2;
 const frameW = 11.81;
 const frameH = 6.81;
+// The fitted frame's centre isn't the look-at point: fitCamera centres on the projected bounds, which sit
+// (0.3296, 0.4612) m right of and above it in view space. The theme's target is that centre, moved along the
+// camera's right and up axes, so the scene can fit `frame` around `target` (orthographic: the same view).
+const D2R = Math.PI / 180, cy = Math.cos(LAYOUT.camera.yaw * D2R), sy = Math.sin(LAYOUT.camera.yaw * D2R);
+const cp = Math.cos(LAYOUT.camera.pitch * D2R), sp = Math.sin(LAYOUT.camera.pitch * D2R);
+const VIEW_CX = 0.3296, VIEW_CY = 0.4612;
+const r3 = (v) => Math.round(v * 1000) / 1000;
+const centre = {
+  x: r3(tgtX + cy * VIEW_CX - sp * sy * VIEW_CY),
+  y: r3(tgtY + cp * VIEW_CY),
+  z: r3(tgtZ - sy * VIEW_CX - sp * cy * VIEW_CY)
+};
 
 const camera = {
   kind: 'orthographic',
   yaw: LAYOUT.camera.yaw,
   pitch: LAYOUT.camera.pitch,
-  target: { x: tgtX, y: tgtY, z: tgtZ },
+  target: centre,
   frame: { w: frameW, h: frameH },
   follow: {
     frame: { w: frameW * LAYOUT.camera.followZoom, h: frameH * LAYOUT.camera.followZoom },

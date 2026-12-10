@@ -19,6 +19,8 @@ export interface Placement {
   cell: Cell;
   rot: Rot;
   at?: { x: number; z: number };
+  /** By default the model's footprint is centred on `at` (or the cell); 'origin' puts the model's own origin there (walls, floor tiles). */
+  anchor?: 'origin';
   scale?: number | [number, number, number];
   y?: number;
   footprint?: [number, number][];
