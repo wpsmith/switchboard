@@ -587,7 +587,7 @@ test('click on portrait mid-typing skips (I3, I6)', async () => {
   await expect(dlg(w).locator('.body .q')).toContainText('Run npm install');
 });
 
-test("typing doesn't restart on tick with unchanged content (I6, M6)", async () => {
+test("typing doesn't restart on tick with unchanged dialogue content (I6)", async () => {
   const MIN = 60_000;
   const ahead = async (w: Page, ms: number) => w.clock.setSystemTime((await w.evaluate(() => Date.now())) + ms);
   const file = fixture();
@@ -603,4 +603,27 @@ test("typing doesn't restart on tick with unchanged content (I6, M6)", async () 
   await w.clock.runFor(500); // tick fires here
   const afterTick = (await qText.textContent())!.replace(/any key to skip$/, '').trim();
   expect(afterTick.length).toBeGreaterThan(partialText.length);
+});
+
+test("typing doesn't restart on Snapshot update mid-typing (I6, M6)", async () => {
+  const file = fixture();
+  const w = await open(file);
+  await spaceOnMap(w);
+  await expect(dlg(w)).toBeVisible();
+  await w.waitForTimeout(500);
+  const qText = dlg(w).locator('.body .q');
+  const before = (await qText.textContent())!.replace(/any key to skip$/, '').trim();
+  expect(before.length).toBeGreaterThan(0);
+  expect(before.length).toBeLessThan(50);
+  // Push a Snapshot update (unrelated session's lastActivity)
+  const snap = read(file);
+  await patchSnapshot(f!.app, {
+    sessions: snap.sessions.map((s) => (s.id === 'build-01' ? { ...s, lastActivity: Date.now() + 10000 } : s))
+  });
+  await w.waitForTimeout(10);
+  const after = (await qText.textContent())!.replace(/any key to skip$/, '').trim();
+  expect(after.length).toBeGreaterThanOrEqual(before.length);
+  await w.waitForTimeout(500);
+  const later = (await qText.textContent())!.replace(/any key to skip$/, '').trim();
+  expect(later.length).toBeGreaterThan(before.length);
 });
