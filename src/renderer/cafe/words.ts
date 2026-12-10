@@ -62,7 +62,8 @@ export function stateWords(c: Character, kindWords?: string): string {
       parts.push('waiting on each other');
     } else {
       const suffix = c.waitingOn.onScreen ? '' : ' (not in the café)';
-      parts.push(`waiting on ${c.waitingOn.name}${suffix}`);
+      const moreSuffix = c.waitingOn.more > 0 ? ` and ${c.waitingOn.more} more` : '';
+      parts.push(`waiting on ${c.waitingOn.name}${suffix}${moreSuffix}`);
     }
   }
 

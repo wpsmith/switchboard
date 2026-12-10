@@ -55,12 +55,68 @@ export interface CafeModel {
 const OPPOSITE: Record<Dir, Dir> = { north: 'south', south: 'north', east: 'west', west: 'east' };
 
 export function dependencies(snap: Snapshot): Map<string, string> {
-  // Empty until T3.11 (5.14)
-  return new Map();
+  const result = new Map<string, string>();
+  const { sessions, asks } = snap;
+
+  // Group children by parentId
+  const childrenByParent = new Map<string, Session[]>();
+  for (const session of sessions) {
+    if (session.parentId) {
+      const children = childrenByParent.get(session.parentId) || [];
+      children.push(session);
+      childrenByParent.set(session.parentId, children);
+    }
+  }
+
+  // For each potential parent, check if it should wait on a child
+  for (const [parentId, children] of childrenByParent) {
+    const parent = sessions.find(s => s.id === parentId);
+    if (!parent) continue;
+
+    // Parent must be: not trashed/ended, idle, and have no open ask
+    if (parent.trashedAt || parent.status === 'ended') continue;
+    if (parent.status !== 'idle') continue;
+    if (asks.some(a => a.sessionId === parentId && a.state === 'open')) continue;
+
+    // Find open children (busy or with open ask, not trashed/ended)
+    const openChildren = children.filter(child => {
+      if (child.trashedAt || child.status === 'ended') return false;
+      if (child.status === 'busy') return true;
+      return asks.some(a => a.sessionId === child.id && a.state === 'open');
+    });
+
+    if (openChildren.length === 0) continue;
+
+    // Pick the child with the newest lastActivity
+    const newestChild = openChildren.reduce((newest, child) =>
+      child.lastActivity > newest.lastActivity ? child : newest
+    );
+
+    result.set(parentId, newestChild.id);
+  }
+
+  return result;
 }
 
 export function cafeModel(i: ModelInput): CafeModel {
   const { sessions, asks, sortOrder, archivedShown, seated, visit, dependencies: deps, prevSeats, online, pending, spots, grid } = i;
+
+  // T3.11: Count additional open children per parent (for waitingOn.more)
+  const childCountByParent = new Map<string, number>();
+  for (const [parentId, childId] of deps) {
+    const parentSession = sessions.find(s => s.id === parentId);
+    if (!parentSession) continue;
+
+    // Count all children of this parent that are open (busy or have ask), not just the one blocked on
+    const allChildren = sessions.filter(s => s.parentId === parentId && !s.trashedAt && s.status !== 'ended');
+    const openChildren = allChildren.filter(child => {
+      if (child.status === 'busy') return true;
+      return asks.some(a => a.sessionId === child.id && a.state === 'open');
+    });
+
+    // more = total open children - 1 (the one we're waiting behind), but minimum 0
+    childCountByParent.set(parentId, Math.max(0, openChildren.length - 1));
+  }
 
   // Filter out trashed sessions for openNeeds
   const openAsks = openNeeds(asks, sessions);
@@ -380,7 +436,7 @@ export function cafeModel(i: ModelInput): CafeModel {
             cell = place.cell;
             face = place.face;
             anim = c.state === 'working' ? 'work' : 'sit';
-            waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: false, more: 0 };
+            waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: false, more: childCountByParent.get(c.id) || 0 };
           } else {
           // I6: Blocker is on screen - get its cell from wherever it is
           let blockerCell: Cell | undefined;
@@ -422,7 +478,7 @@ export function cafeModel(i: ModelInput): CafeModel {
               cell = freeCell;
               face = faceToward(freeCell, blockerCell);
               anim = 'idle';
-              waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: true, more: 0 };
+              waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: true, more: childCountByParent.get(c.id) || 0 };
             } else {
               // I6: No free cell near blocker - use waiter's own seat
               const place = placeFor(seatId);
@@ -433,7 +489,7 @@ export function cafeModel(i: ModelInput): CafeModel {
               cell = place.cell;
               face = place.face;
               anim = c.state === 'working' ? 'work' : 'sit';
-              waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: true, more: 0 };
+              waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: true, more: childCountByParent.get(c.id) || 0 };
             }
           } else {
             // Can't find blocker's cell - use waiter's seat
@@ -445,7 +501,7 @@ export function cafeModel(i: ModelInput): CafeModel {
             cell = place.cell;
             face = place.face;
             anim = c.state === 'working' ? 'work' : 'sit';
-            waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: true, more: 0 };
+            waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: true, more: childCountByParent.get(c.id) || 0 };
           }
           }
         }

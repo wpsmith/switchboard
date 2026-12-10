@@ -1,6 +1,6 @@
 // No Testcontainers: pure.
 import { describe, expect, test } from 'vitest';
-import type { Ask, Session } from '../../../src/shared/types';
+import type { Ask, Session, Snapshot } from '../../../src/shared/types';
 import type { Spots } from '../../../src/renderer/cafe/theme';
 import type { CafeModel, CharState, ModelInput } from '../../../src/renderer/cafe/model';
 import { cafeModel, dependencies } from '../../../src/renderer/cafe/model';
@@ -10,6 +10,7 @@ import { fnv1a32 } from '../../../src/renderer/cafe/seed';
 import { navGrid, step } from '../../../src/renderer/cafe/nav';
 import type { CafeTheme } from '../../../src/renderer/cafe/theme';
 import cornerCafe from '../../../src/renderer/cafe/themes/corner-cafe/theme.json';
+import { DEFAULT_SETTINGS } from '../../../src/shared/defaults';
 
 // Helpers
 function session(id: string, over: Partial<Session> = {}): Session {
@@ -44,6 +45,18 @@ function ask(id: string, sid: string | null, over: Partial<Ask> = {}): Ask {
     answerItemId: null,
     closedAt: null,
     ...over
+  };
+}
+
+function snap(sessions: Session[], asks: Ask[] = []): Snapshot {
+  return {
+    machines: [{ id: 'local', name: 'This Mac', kind: 'local', signedIn: true }],
+    sessions,
+    asks,
+    todos: [],
+    reviews: [],
+    settings: DEFAULT_SETTINGS,
+    classifierStatus: 'model'
   };
 }
 
@@ -733,5 +746,81 @@ describe('seats (5.6)', () => {
     const char = m.characters.find(c => c.id === 'a')!;
     const seat = [...SPOTS.seats, SPOTS.myTable.player, SPOTS.myTable.guest].find(s => s.id === char.seat)!;
     expect(char.face).toBe(seat.face);
+  });
+
+  // T3.11: dependencies() function tests
+  test('an idle parent with a busy child waits behind it', () => {
+    expect(dependencies(snap([
+      session('p', { status: 'idle' }),
+      session('c', { status: 'busy', parentId: 'p' })
+    ]))).toEqual(new Map([['p', 'c']]));
+  });
+
+  test('only while idle with no ask of its own: a busy parent, or a parent with an open ask, gives no link', () => {
+    // Busy parent
+    expect(dependencies(snap([
+      session('p', { status: 'busy' }),
+      session('c', { status: 'busy', parentId: 'p' })
+    ]))).toEqual(new Map());
+
+    // Parent with open ask
+    expect(dependencies(snap(
+      [
+        session('p', { status: 'idle' }),
+        session('c', { status: 'busy', parentId: 'p' })
+      ],
+      [ask('ask1', 'p')]
+    ))).toEqual(new Map());
+  });
+
+  test('an ended or trashed child, or an idle child with no ask, gives no link', () => {
+    // Ended child
+    expect(dependencies(snap([
+      session('p', { status: 'idle' }),
+      session('c', { status: 'ended', parentId: 'p' })
+    ]))).toEqual(new Map());
+
+    // Trashed child
+    expect(dependencies(snap([
+      session('p', { status: 'idle' }),
+      session('c', { status: 'busy', parentId: 'p', trashedAt: 1000 })
+    ]))).toEqual(new Map());
+
+    // Idle child with no ask
+    expect(dependencies(snap([
+      session('p', { status: 'idle' }),
+      session('c', { status: 'idle', parentId: 'p' })
+    ]))).toEqual(new Map());
+  });
+
+  test('a child with an open ask blocks the parent', () => {
+    expect(dependencies(snap(
+      [
+        session('p', { status: 'idle' }),
+        session('c', { status: 'idle', parentId: 'p' })
+      ],
+      [ask('ask1', 'c')]
+    ))).toEqual(new Map([['p', 'c']]));
+  });
+
+  test('of two open children, the parent waits behind the newest, and more counts the rest', () => {
+    const result = dependencies(snap([
+      session('p', { status: 'idle' }),
+      session('c1', { status: 'busy', parentId: 'p', lastActivity: 1000 }),
+      session('c2', { status: 'busy', parentId: 'p', lastActivity: 2000 })
+    ]));
+    expect(result).toEqual(new Map([['p', 'c2']]));
+
+    // Now test that waitingOn.more is set correctly when used in the model
+    const m = run({
+      sessions: [
+        session('p', { status: 'idle' }),
+        session('c1', { status: 'busy', parentId: 'p', lastActivity: 1000 }),
+        session('c2', { status: 'busy', parentId: 'p', lastActivity: 2000 })
+      ],
+      dependencies: result
+    });
+    const parent = m.characters.find(c => c.id === 'p')!;
+    expect(parent.waitingOn).toEqual({ id: 'c2', name: 'agent-c2', onScreen: true, more: 1 });
   });
 });

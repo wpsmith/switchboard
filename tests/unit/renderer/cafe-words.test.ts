@@ -38,6 +38,13 @@ test('state words (A3)', () => {
   expect(stateWords(chr({ state: 'resting', waitingOn: 'each-other' }))).toBe('relaxing, waiting on each other');
 });
 
+test('T3.11: waiting on with "and n more"', () => {
+  const chr = (fields: any) => fields;
+  expect(stateWords(chr({ state: 'resting', waitingOn: { id: 'c2', name: 'eval-12', onScreen: true, more: 1 } }))).toBe('relaxing, waiting on eval-12 and 1 more');
+  expect(stateWords(chr({ state: 'resting', waitingOn: { id: 'c2', name: 'eval-12', onScreen: true, more: 2 } }))).toBe('relaxing, waiting on eval-12 and 2 more');
+  expect(stateWords(chr({ state: 'resting', waitingOn: { id: 'c2', name: 'eval-12', onScreen: false, more: 1 } }))).toBe('relaxing, waiting on eval-12 (not in the café) and 1 more');
+});
+
 test('the accessible name', () => {
   expect(accessibleName('docs-91', 'at your table', 'This Mac', 'Rosa')).toBe('docs-91, at your table, on This Mac. Rosa');
 });
