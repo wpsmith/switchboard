@@ -3,7 +3,7 @@
 // into the file by hand. All settings' Keyboard shortcuts category uses the same rows and recorder.
 import type { CommandInfo } from '../../shared/commands';
 import { esc } from '../format';
-import { navigate, registerView } from '../router';
+import { navigate, registerView, snapshot } from '../router';
 import { fuzzyScore } from '../fuzzy';
 import { keyOf } from '../keys';
 import { labelOf, loadBindings, shortcutOf } from './palette';
@@ -82,12 +82,15 @@ let drawn = '';
 function paint(root: HTMLElement): void {
   const q = root.querySelector<HTMLInputElement>('#kbq')?.value.trim() ?? '';
   const html = shortcutRows((t) => fuzzyScore(q, t)) || '<div class="none empty">No commands match.</div>';
-  const key = html + note;
+  const betaCafe = snapshot().settings.beta?.cafe === true;
+  const cafeNote = betaCafe ? '<p class="hint">The Café uses the arrow keys, WASD, Space, Enter, Q and 1-9 on its map.</p>' : '';
+  const key = html + note + cafeNote;
   if (key === drawn) return;
   drawn = key;
   const list = root.querySelector<HTMLElement>('.kb-list')!;
+  const noteEl = root.querySelector('.kb-note')!;
+  noteEl.innerHTML = cafeNote + (note ? `<p>${esc(note)}</p>` : '');
   keepFocus(list, () => (list.innerHTML = html));
-  root.querySelector('.kb-note')!.textContent = note;
 }
 
 registerView('keys', (root) => {
