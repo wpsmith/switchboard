@@ -211,3 +211,65 @@ test('setCamera eases, moving every overlay, then stops asking for frames; anima
   expect(await hook(w)).toEqual({ frames: before + eased + 1, timers: 0, settled: true });
   expect(await transformOf(w, 'old-3d')).toBe(at);
 });
+
+test('P4 timers cleared on hide/pause', async () => {
+  const { w } = await open();
+  // Arm a scene timer with scene.later()
+  await w.evaluate(() => {
+    (globalThis as unknown as { timerFired: boolean }).timerFired = false;
+    (globalThis as unknown as { cafeScene: SceneHook & { later(fn: () => void, ms: number): void } }).cafeScene.later(() => {
+      (globalThis as unknown as { timerFired: boolean }).timerFired = true;
+    }, 5000);
+  });
+  expect((await hook(w))?.timers).toBe(1);
+  // Hide the window
+  await setHidden(w, true);
+  // Timers should be cleared immediately
+  expect(await hook(w)).toEqual({ frames: expect.any(Number), timers: 0, settled: true });
+  // Wait to ensure the timer would have fired if it wasn't cleared
+  await w.waitForTimeout(5500);
+  const fired = await w.evaluate(() => (globalThis as unknown as { timerFired?: boolean }).timerFired ?? false);
+  expect(fired).toBe(false);
+});
+
+test('listeners removed on dispose', async () => {
+  const { w } = await open();
+  const errors: string[] = [];
+  w.on('pageerror', (e) => errors.push(e.message));
+  // Spy on removeEventListener to count removals
+  await w.evaluate(() => {
+    const g = window as unknown as { cafeRemoveCount: number; cafeOld: Element };
+    g.cafeRemoveCount = 0;
+    const realRemove = document.removeEventListener.bind(document);
+    document.removeEventListener = (type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) => {
+      g.cafeRemoveCount++;
+      return realRemove(type, listener, options);
+    };
+    const realRemoveWin = window.removeEventListener.bind(window);
+    window.removeEventListener = (type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) => {
+      g.cafeRemoveCount++;
+      return realRemoveWin(type, listener, options);
+    };
+    g.cafeOld = document.querySelector('.cafe canvas')!;
+    const realRemoveCanvas = g.cafeOld.removeEventListener.bind(g.cafeOld);
+    g.cafeOld.removeEventListener = (type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) => {
+      g.cafeRemoveCount++;
+      return realRemoveCanvas(type, listener, options);
+    };
+  });
+  const before = await w.evaluate(() => (window as unknown as { cafeOld: Hooked }).cafeOld.cafeFrames);
+  // Leave the view (dispose) - should remove 4 listeners: visibilitychange, blur, webglcontextlost, webglcontextrestored
+  await w.keyboard.press('Meta+1');
+  await expect(w.locator('canvas')).toHaveCount(0);
+  expect(await w.evaluate(() => (window as unknown as { cafeRemoveCount: number }).cafeRemoveCount)).toBeGreaterThanOrEqual(4);
+  // cafeScene should be torn down
+  expect(await w.evaluate(() => (globalThis as unknown as { cafeScene?: unknown }).cafeScene)).toBeUndefined();
+  // Dispatch events that would trigger listeners if they weren't removed
+  await setHidden(w, true);
+  await setHidden(w, false);
+  await w.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await w.waitForTimeout(500);
+  // No new frames, no errors
+  expect(await w.evaluate(() => (window as unknown as { cafeOld: Hooked }).cafeOld.cafeFrames)).toBe(before);
+  expect(errors).toEqual([]);
+});
