@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { screenDirs, mapKey } from '../../../src/renderer/cafe/keys';
+import { screenDirs, mapKey, nearest } from '../../../src/renderer/cafe/keys';
 import { resolveKey } from '../../../src/renderer/keys';
 import { DEFAULT_KEYBINDINGS } from '../../../src/main/config/keybindings';
 
@@ -20,8 +20,16 @@ describe('cafe keys', () => {
     expect(mapKey(k('KeyW', { isComposing: true }), ctx, d45)).toBeNull();
     expect(mapKey(k('Escape'), ctx, d45)).toBeNull();
   });
+  test('tie-break picks clockwise direction by quadrant', () => {
+    expect(nearest({ x: -1, z: -1 })).toBe('north');  // NW → N
+    expect(nearest({ x: 1, z: -1 })).toBe('east');    // NE → E
+    expect(nearest({ x: 1, z: 1 })).toBe('south');    // SE → S
+    expect(nearest({ x: -1, z: 1 })).toBe('west');    // SW → W
+  });
   test('the clash check: no default binding takes a key the game uses', () => {
+    // Context from commands.ts:40-51: on the Café map, not typing, no dialogs or palette
+    const ctx = { betaCafe: true, agentOpen: false, textInputFocus: false, paletteOpen: false, dialogOpen: false };
     for (const key of ['up', 'down', 'left', 'right', 'w', 'a', 's', 'd', 'space', 'enter', 'q', '1', '2', '3', '4', '5', '6', '7', '8', '9'])
-      expect(resolveKey([key], DEFAULT_KEYBINDINGS, { betaCafe: true, agentOpen: false, textInputFocus: false, dialogOpen: false })).toBeNull();
+      expect(resolveKey([key], DEFAULT_KEYBINDINGS, ctx)).toBeNull();
   });
 });

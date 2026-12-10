@@ -18,15 +18,16 @@ export function screenDirs(yaw: number): Record<ScreenDir, Dir> {
 }
 
 /** Returns the grid direction nearest to the given vector. Ties go clockwise (N → E → S → W). */
-function nearest(v: { x: number; z: number }): Dir {
+export function nearest(v: { x: number; z: number }): Dir {
   const abs = { x: Math.abs(v.x), z: Math.abs(v.z) };
-  if (abs.x > abs.z) return v.x > 0 ? 'east' : 'west';
-  if (abs.z > abs.x) return v.z > 0 ? 'south' : 'north';
-  // Tie: clockwise
-  if (v.x > 0) return 'east';
-  if (v.z > 0) return 'south';
-  if (v.x < 0) return 'west';
-  return 'north';
+  const eps = 1e-9;
+  if (abs.x > abs.z + eps) return v.x > 0 ? 'east' : 'west';
+  if (abs.z > abs.x + eps) return v.z > 0 ? 'south' : 'north';
+  // Tie: clockwise N → E → S → W. Check quadrant: NE→E, SE→S, SW→W, NW→N
+  if (v.x > 0 && v.z < 0) return 'east';   // NE
+  if (v.x > 0 && v.z > 0) return 'south';  // SE
+  if (v.x < 0 && v.z > 0) return 'west';   // SW
+  return 'north';                           // NW (or exact zero)
 }
 
 /** Maps a keyboard event to a game action. Returns null if the key is not mapped or should be ignored. */
