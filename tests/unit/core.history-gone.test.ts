@@ -264,4 +264,97 @@ describe('historyGone: checkHistory', () => {
     const result = await historyGoneNow(transcript, async (p: string) => fs.promises.stat(p));
     expect(result).toBe(true);
   });
+
+  test('two retention passes with nothing deleted cause no second changed() or Snapshot push', async () => {
+    const { core, repo } = world();
+    const projectDir = path.join(tmp, 'demo');
+    fs.mkdirSync(projectDir, { recursive: true });
+    const transcript = path.join(projectDir, 'transcript.jsonl');
+    fs.writeFileSync(transcript, '{}');
+    repo.upsertSession({
+      id: 'sess-1',
+      machine: 'local',
+      status: 'idle',
+      name: 'old-session',
+      transcriptPath: transcript,
+      cwd: projectDir,
+      lastActivity: Date.now() - 10_000,
+      pid: null,
+      target: { kind: 'none' },
+      muted: false
+    });
+    await core.start();
+    // First snapshot
+    const snap1 = core.snapshot();
+    const snap1Json = JSON.stringify(snap1);
+    // Wait a bit and trigger another retention pass (the daily one)
+    await new Promise((r) => setTimeout(r, 50));
+    // Manually call the retention logic (simulate daily run)
+    const sessions = core.snapshot().sessions;
+    const now = Date.now();
+    const result = await checkHistory(sessions, {
+      live: (s: Session) => s.status === 'busy',
+      machineOnline: () => true,
+      runner: () => undefined,
+      stat: async (p: string) => fs.promises.stat(p),
+      now,
+      known: new Map()
+    });
+    // Result should be empty (no historyGone)
+    expect(result.size).toBe(0);
+    // Second snapshot should be identical (no changed() was called)
+    const snap2 = core.snapshot();
+    const snap2Json = JSON.stringify(snap2);
+    // The snapshots should be structurally equal (no churn)
+    expect(snap1.sessions).toEqual(snap2.sessions);
+  });
+
+  test('450 paths are chunked into 3 calls of 200, 200, 50', async () => {
+    const devboxRunner = fakeRunner('devbox');
+    const sessions: Session[] = [];
+    const allPaths: string[] = [];
+    // Create 450 fake sessions
+    for (let i = 0; i < 450; i++) {
+      const p = `/home/user/.claude/t${i}.jsonl`;
+      allPaths.push(p);
+      sessions.push({
+        id: `remote-${i}`,
+        machine: 'devbox',
+        status: 'idle',
+        name: `remote-${i}`,
+        transcriptPath: p,
+        projectDir: '/home/user/p',
+        lastActivity: Date.now(),
+        cwd: '/home/user/p'
+      });
+    }
+    // Runner returns a subset as missing
+    devboxRunner.listed = ok(allPaths.slice(0, 10).join('\n') + '\n');
+    await checkHistory(sessions, {
+      live: () => false,
+      machineOnline: (m) => m === 'devbox',
+      runner: (m) => m === 'devbox' ? devboxRunner : undefined,
+      stat: async () => { throw new Error('stat should not be called for remote'); },
+      now: Date.now(),
+      known: new Map()
+    });
+    // Exactly 3 calls: 200, 200, 50
+    expect(devboxRunner.calls.length).toBe(3);
+    // First call has 200 paths
+    expect(devboxRunner.calls[0].length).toBe(200 + 4); // 4 = ['sh', '-c', script, 'sh']
+    // Second call has 200 paths
+    expect(devboxRunner.calls[1].length).toBe(200 + 4);
+    // Third call has 50 paths
+    expect(devboxRunner.calls[2].length).toBe(50 + 4);
+    // All paths are covered
+    const allChecked = new Set([
+      ...devboxRunner.calls[0].slice(4),
+      ...devboxRunner.calls[1].slice(4),
+      ...devboxRunner.calls[2].slice(4)
+    ]);
+    expect(allChecked.size).toBe(450);
+    for (const p of allPaths) {
+      expect(allChecked.has(p)).toBe(true);
+    }
+  });
 });

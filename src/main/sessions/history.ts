@@ -79,31 +79,43 @@ export async function checkHistory(
       continue;
     }
 
-    // Batched test -e: paths as arguments
+    // Batched test -e: paths as arguments, chunked in groups of 200
     const paths = machineSessions.map((s) => s.transcriptPath);
     const script = 'for p; do test -e "$p" || printf "%s\\n" "$p"; done';
-    const argv = ['sh', '-c', script, 'sh', ...paths];
+    const CHUNK_SIZE = 200;
+    const missing = new Set<string>();
+    let hadError = false;
 
-    try {
-      const r = await runner.run(argv);
-      if (r.code === 0) {
-        // Output contains paths that don't exist
-        const missing = new Set(r.stdout.split('\n').filter((line) => line.trim()));
-        for (const s of machineSessions) {
-          if (missing.has(s.transcriptPath)) {
-            // Doesn't exist
-            result.set(s.id, o.known.get(s.id) ?? o.now);
+    for (let i = 0; i < paths.length; i += CHUNK_SIZE) {
+      const chunk = paths.slice(i, i + CHUNK_SIZE);
+      const argv = ['sh', '-c', script, 'sh', ...chunk];
+
+      try {
+        const r = await runner.run(argv);
+        if (r.code === 0) {
+          // Output contains paths that don't exist in this chunk
+          for (const line of r.stdout.split('\n')) {
+            if (line.trim()) missing.add(line);
           }
-          // Exists: clear historyGone (don't add to result)
+        } else {
+          hadError = true;
+          break;
         }
-      } else {
-        // Error: keep previous or unset
-        for (const s of machineSessions) {
-          const prev = o.known.get(s.id);
-          if (prev) result.set(s.id, prev);
-        }
+      } catch {
+        hadError = true;
+        break;
       }
-    } catch {
+    }
+
+    if (!hadError) {
+      for (const s of machineSessions) {
+        if (missing.has(s.transcriptPath)) {
+          // Doesn't exist
+          result.set(s.id, o.known.get(s.id) ?? o.now);
+        }
+        // Exists: clear historyGone (don't add to result)
+      }
+    } else {
       // Error: keep previous or unset
       for (const s of machineSessions) {
         const prev = o.known.get(s.id);

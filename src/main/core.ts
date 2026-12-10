@@ -582,8 +582,18 @@ export class Core {
         now: now(),
         known: this.historyGone
       });
+      // Compare with current map: only call changed() if something changed (added, removed, or value changed)
+      let changed = this.historyGone.size !== result.size;
+      if (!changed) {
+        for (const [id, ts] of result) {
+          if (this.historyGone.get(id) !== ts) {
+            changed = true;
+            break;
+          }
+        }
+      }
       this.historyGone = result;
-      this.changed();
+      if (changed) this.changed();
     };
     await prune();
     this.running = true;
