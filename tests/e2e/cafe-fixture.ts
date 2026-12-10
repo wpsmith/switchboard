@@ -6,6 +6,7 @@ import type { Page } from 'playwright';
 import { DEFAULT_SETTINGS } from '../../src/shared/defaults';
 import { launchFake, type FakeApp } from './app';
 import type { Ask, DeepPartial, Machine, Session, Settings, Snapshot, ThreadItem } from '../../src/shared/types';
+import type { StatusFacts } from '../../src/shared/status';
 
 const MIN = 60_000;
 const NOW = Date.now();
@@ -16,12 +17,14 @@ export const TEN = {
   queued: ['ml-pipeline', 'question-bot', 'docs-91'],
   working: ['api-7a', 'eval-12', 'ingest-4c', 'web-b8'],
   resting: ['old-3d', 'etl-nightly'],
-  archived: ['pdf-render'],
+  archived: ['pdf-render'], // shown outside
+  away: 'log-rotate', // archived but past cafeArchivedShown limit
+  pending: 'api-7a', // has a pending status ask
   ended: 'backup-3f',
   trashed: 'sync-7b'
 } as const;
 
-type TenName = typeof TEN.queued[number] | typeof TEN.working[number] | typeof TEN.resting[number] | typeof TEN.archived[number] | typeof TEN.ended | typeof TEN.trashed;
+type TenName = typeof TEN.queued[number] | typeof TEN.working[number] | typeof TEN.resting[number] | typeof TEN.archived[number] | typeof TEN.away | typeof TEN.ended | typeof TEN.trashed;
 
 /** Builds a Café fixture as a temp JSON file: ten or thirty agents, with the specified archived count and settings. */
 export function cafeSnapshot(o: { agents?: 'ten' | 'thirty'; archived?: number; settings?: DeepPartial<Settings> } = {}): string {
@@ -30,8 +33,8 @@ export function cafeSnapshot(o: { agents?: 'ten' | 'thirty'; archived?: number; 
 
   const machines: Machine[] = [
     { id: 'local', label: 'This Mac', state: 'connected', since: ago(600), enabled: true },
-    { id: 'devbox', label: 'devbox', state: 'connected', since: ago(500), enabled: true },
-    { id: 'gpu-runner', label: 'gpu-runner', state: 'signed-out', since: ago(50), enabled: true }
+    { id: 'devbox', label: 'devbox', state: 'signed-out', since: ago(50), enabled: true },
+    { id: 'gpu-runner', label: 'gpu-runner', state: 'unreachable', since: ago(100), enabled: true }
   ];
 
   const threads: Record<string, ThreadItem[]> = {};
@@ -71,9 +74,12 @@ export function cafeSnapshot(o: { agents?: 'ten' | 'thirty'; archived?: number; 
   item('etl-nightly', 'user', ago(180), 'Run the nightly ETL job.', { source: 'app' });
   item('etl-nightly', 'agent', ago(175), 'ETL job completed successfully.', { mark: 'turn-end' });
 
-  // Archived agent
+  // Archived agents
   item('pdf-render', 'user', ago(300), 'Render the PDF report.', { source: 'terminal' });
   item('pdf-render', 'agent', ago(298), 'PDF generated at /Users/me/reports/output.pdf.', { mark: 'turn-end' });
+
+  item('log-rotate', 'user', ago(350), 'Rotate the application logs.', { source: 'terminal' });
+  item('log-rotate', 'agent', ago(348), 'Logs rotated and compressed.', { mark: 'turn-end' });
 
   // Ended agent
   item('backup-3f', 'user', ago(400), 'Backup the database.', { source: 'app' });
@@ -92,13 +98,15 @@ export function cafeSnapshot(o: { agents?: 'ten' | 'thirty'; archived?: number; 
     { id: 'api-7a', machine: 'local', name: 'api-7a', cwd: '/Users/me/Projects/demo/api', transcriptPath: '/Users/me/.claude/projects/-Users-me-Projects-demo-api/api-7a.jsonl', pid: 52004, status: 'busy', target: { kind: 'tmux', machine: 'local', pane: '%4', label: 'api:0' }, muted: false, lastActivity: ago(90), seenAt: ago(90), activity: { text: 'The endpoint is scaffolded. Working on the validation.', ts: ago(90) } },
     { id: 'eval-12', machine: 'local', name: 'eval-12', cwd: '/Users/me/Projects/demo/eval', transcriptPath: '/Users/me/.claude/projects/-Users-me-Projects-demo-eval/eval-12.jsonl', pid: 52005, status: 'busy', target: { kind: 'tmux', machine: 'local', pane: '%5', label: 'eval:0' }, muted: false, lastActivity: ago(75), seenAt: ago(75), activity: { text: 'Running tests', ts: ago(75) } },
     { id: 'ingest-4c', machine: 'local', name: 'ingest-4c', cwd: '/Users/me/Projects/demo/ingest', transcriptPath: '/Users/me/.claude/projects/-Users-me-Projects-demo-ingest/ingest-4c.jsonl', pid: 52006, status: 'busy', target: { kind: 'tmux', machine: 'local', pane: '%6', label: 'ingest:0' }, muted: false, lastActivity: ago(55), seenAt: ago(55), activity: { text: 'Ran 2 commands', ts: ago(55) } },
-    // web-b8 on devbox and offline
-    { id: 'web-b8', machine: 'devbox', name: 'web-b8', cwd: '/Users/me/Projects/demo/web', transcriptPath: '/Users/me/.claude/projects/-Users-me-Projects-demo-web/web-b8.jsonl', pid: null, status: 'busy', target: { kind: 'tmux', machine: 'devbox', pane: '%7', label: 'web:0' }, muted: false, lastActivity: ago(35), seenAt: ago(35), activity: { text: 'Read 2 files', ts: ago(35) } },
+    // web-b8 on gpu-runner (unreachable = offline)
+    { id: 'web-b8', machine: 'gpu-runner', name: 'web-b8', cwd: '/Users/me/Projects/demo/web', transcriptPath: '/Users/me/.claude/projects/-Users-me-Projects-demo-web/web-b8.jsonl', pid: 52007, status: 'busy', target: { kind: 'tmux', machine: 'gpu-runner', pane: '%7', label: 'web:0' }, muted: false, lastActivity: ago(35), seenAt: ago(35), activity: { text: 'Read 2 files', ts: ago(35) } },
     // Resting
-    { id: 'old-3d', machine: 'local', name: 'old-3d', cwd: '/Users/me/Projects/demo/old', transcriptPath: '/Users/me/.claude/projects/-Users-me-Projects-demo-old/old-3d.jsonl', pid: 52007, status: 'idle', target: { kind: 'tmux', machine: 'local', pane: '%8', label: 'old:0' }, muted: false, lastActivity: ago(198), seenAt: ago(198) },
-    { id: 'etl-nightly', machine: 'local', name: 'etl-nightly', cwd: '/Users/me/Projects/demo/etl', transcriptPath: '/Users/me/.claude/projects/-Users-me-Projects-demo-etl/etl-nightly.jsonl', pid: 52008, status: 'idle', target: { kind: 'tmux', machine: 'local', pane: '%9', label: 'etl:0' }, muted: false, lastActivity: ago(175), seenAt: ago(175) },
-    // Archived
+    { id: 'old-3d', machine: 'local', name: 'old-3d', cwd: '/Users/me/Projects/demo/old', transcriptPath: '/Users/me/.claude/projects/-Users-me-Projects-demo-old/old-3d.jsonl', pid: 52008, status: 'idle', target: { kind: 'tmux', machine: 'local', pane: '%8', label: 'old:0' }, muted: false, lastActivity: ago(198), seenAt: ago(198) },
+    { id: 'etl-nightly', machine: 'local', name: 'etl-nightly', cwd: '/Users/me/Projects/demo/etl', transcriptPath: '/Users/me/.claude/projects/-Users-me-Projects-demo-etl/etl-nightly.jsonl', pid: 52009, status: 'idle', target: { kind: 'tmux', machine: 'local', pane: '%9', label: 'etl:0' }, muted: false, lastActivity: ago(175), seenAt: ago(175) },
+    // Archived (shown)
     { id: 'pdf-render', machine: 'local', name: 'pdf-render', cwd: '/Users/me/Projects/demo/pdf', transcriptPath: '/Users/me/.claude/projects/-Users-me-Projects-demo-pdf/pdf-render.jsonl', pid: null, status: 'idle', target: { kind: 'tmux', machine: 'local', pane: '%10', label: 'pdf:0' }, muted: false, lastActivity: ago(298), seenAt: ago(298), archivedAt: ago(290) },
+    // Archived (away - past the shown limit)
+    { id: 'log-rotate', machine: 'local', name: 'log-rotate', cwd: '/Users/me/Projects/demo/logs', transcriptPath: '/Users/me/.claude/projects/-Users-me-Projects-demo-logs/log-rotate.jsonl', pid: null, status: 'idle', target: { kind: 'tmux', machine: 'local', pane: '%11', label: 'logs:0' }, muted: false, lastActivity: ago(348), seenAt: ago(348), archivedAt: ago(340) },
     // Ended
     { id: 'backup-3f', machine: 'local', name: 'backup-3f', cwd: '/Users/me/Projects/demo/backup', transcriptPath: '/Users/me/.claude/projects/-Users-me-Projects-demo-backup/backup-3f.jsonl', pid: null, status: 'ended', target: { kind: 'none' }, muted: false, lastActivity: ago(398), seenAt: ago(398) },
     // Trashed
@@ -109,7 +117,7 @@ export function cafeSnapshot(o: { agents?: 'ten' | 'thirty'; archived?: number; 
     ({ id, sessionId: null, itemId: null, context: '', options: [], state: 'open', answerItemId: null, closedAt: null, ...a });
 
   const asks: Ask[] = [
-    // Machine ask for devbox
+    // Machine asks
     ask('k-devbox', { kind: 'machine', machine: 'devbox', question: 'Sign in to devbox so the app can read and reply to sessions there.', blocked: true, since: ago(50) }),
     // Queued asks
     ask('k-ml', { kind: 'permission', sessionId: 'ml-pipeline', machine: 'local', itemId: mlAsk.id, question: mlAsk.text, options: ['Yes', "Yes, and don't ask again", 'No'], blocked: true, since: ago(45) }),
@@ -117,13 +125,21 @@ export function cafeSnapshot(o: { agents?: 'ten' | 'thirty'; archived?: number; 
     ask('k-docs', { kind: 'text', sessionId: 'docs-91', machine: 'local', itemId: docsAsk.id, question: docsAsk.text, options: ['Commit now', 'Wait'], blocked: true, since: ago(20) })
   ];
 
+  // Status facts: api-7a has a pending status ask
+  const statusFacts: Record<string, StatusFacts> = {
+    'api-7a': {
+      pending: { ts: ago(5) },
+      since: ago(100)
+    }
+  };
+
   const s = o.settings ?? {};
   const settings = {
     ...DEFAULT_SETTINGS,
     hooksOffered: true,
     setupOffered: true,
     ...s,
-    beta: { ...DEFAULT_SETTINGS.beta, cafe: true, ...s.beta },
+    beta: { ...DEFAULT_SETTINGS.beta, cafe: true, cafeArchivedShown: archivedCount, ...s.beta },
     home: { ...DEFAULT_SETTINGS.home, ...s.home }
   } as Settings;
 
@@ -137,6 +153,7 @@ export function cafeSnapshot(o: { agents?: 'ten' | 'thirty'; archived?: number; 
     settings,
     classifierStatus: 'model',
     configProblems: [],
+    statusFacts,
     threads,
     now: NOW
   };
