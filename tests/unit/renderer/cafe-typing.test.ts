@@ -26,8 +26,8 @@ describe('revealText', () => {
   });
 
   function collectTypingText(el: Element): string {
-    // Collect text from spans that are not .sr (the typing spans)
-    const spans = el.querySelectorAll('span:not(.sr)');
+    // Collect text from spans that are not .sr, .caret, or .skip (the typing spans)
+    const spans = el.querySelectorAll('span:not(.sr):not(.caret):not(.skip)');
     return Array.from(spans).map((s) => s.textContent).join('');
   }
 
@@ -57,7 +57,7 @@ describe('revealText', () => {
   });
 
   test('creates sr copy with aria-describedby on choices', () => {
-    container.innerHTML = '<div class="say">Test message</div><div class="acts"><button data-h="opt">Yes</button><button data-h="opt">No</button></div>';
+    container.innerHTML = '<div class="body"><div class="say">Test message</div><div class="acts"><button data-h="opt">Yes</button><button data-h="opt">No</button></div><button class="bye">Bye</button></div>';
 
     const stop = revealText(container, '.say', { reduced: false, talking: () => {} });
 
@@ -68,9 +68,11 @@ describe('revealText', () => {
     expect(sr?.hasAttribute('id')).toBe(true);
 
     const srId = sr!.getAttribute('id')!;
-    const choices = container.querySelectorAll('button[data-h="opt"]');
+    const choices = container.querySelectorAll('.body .acts button, button.bye');
     choices.forEach((btn) => {
-      expect(btn.getAttribute('aria-describedby')).toContain(srId);
+      const describedBy = btn.getAttribute('aria-describedby');
+      expect(describedBy).toBeTruthy();
+      expect(describedBy).toContain(srId);
     });
 
     stop();

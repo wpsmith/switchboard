@@ -129,7 +129,7 @@ export function createDialogue(
       const target = body.querySelector('.q') || body.querySelector('.md') || body.querySelector('.say');
       if (target) {
         const selector = target.classList.contains('q') ? '.q' : target.classList.contains('md') ? '.md' : '.say';
-        stopTyping = revealText(body, selector, {
+        stopTyping = revealText(box, selector, {
           reduced,
           talking: o.talking
         });

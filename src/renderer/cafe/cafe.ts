@@ -95,6 +95,7 @@ export function unmountCafe(): void {
   if (!v) return;
   visit = null;
   v.gone = true;
+  v.dialogue.close('closed'); // stop typing and close dialogue
   v.cache.dispose(); // a scene still loading resolves at once, and is disposed when it does
   v.scene?.dispose(); // and every rig with it
   v.rigs.clear();

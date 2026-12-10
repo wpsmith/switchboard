@@ -15,8 +15,10 @@ export function revealText(
   const target = container.querySelector(selector);
   if (!target) return () => {};
 
-  // Collect text nodes and wrap them in aria-hidden spans for typing
+  // Collect text nodes and their parent elements for restoration
+  const originalNodes: Array<{ parent: Node; node: Text; before: Node | null }> = [];
   const wrappedNodes: Array<{ span: HTMLSpanElement; original: string }> = [];
+
   function wrapTextNodes(el: Node): void {
     const children = Array.from(el.childNodes);
     for (const node of children) {
@@ -24,6 +26,7 @@ export function revealText(
         const span = document.createElement('span');
         span.setAttribute('aria-hidden', 'true');
         span.textContent = '';
+        originalNodes.push({ parent: el, node: node as Text, before: node.nextSibling });
         wrappedNodes.push({ span, original: node.textContent });
         node.replaceWith(span);
       } else if (node.nodeType === 1) {
@@ -44,14 +47,31 @@ export function revealText(
   sr.textContent = fullText;
   target.parentElement!.insertBefore(sr, target);
 
-  const choices = container.querySelectorAll('button[data-h="opt"]');
+  // Add caret and skip hint
+  const caret = document.createElement('span');
+  caret.className = 'caret';
+  caret.setAttribute('aria-hidden', 'true');
+  target.appendChild(caret);
+
+  const skip = document.createElement('span');
+  skip.className = 'skip';
+  skip.setAttribute('aria-hidden', 'true');
+  skip.textContent = 'any key to skip';
+  target.appendChild(skip);
+
+  // Set aria-describedby on ALL choices (not just opt buttons)
+  const CHOICES = '.body .acts button:not(.tdbtn), .body .held button, button.bye';
+  const choices = container.querySelectorAll<HTMLButtonElement>(CHOICES);
+  const describedByBackup: Array<{ btn: HTMLButtonElement; oldValue: string | null }> = [];
   choices.forEach((btn) => {
+    describedByBackup.push({ btn, oldValue: btn.getAttribute('aria-describedby') });
     const existing = btn.getAttribute('aria-describedby');
     btn.setAttribute('aria-describedby', existing ? `${existing} ${sr.id}` : sr.id);
   });
 
   let frame = 0;
   let stopped = false;
+  let finished = false;
   const startTime = performance.now();
 
   function reveal(): void {
@@ -63,7 +83,9 @@ export function revealText(
     let pos = 0;
     for (const { span, original } of wrappedNodes) {
       const take = Math.min(original.length, Math.max(0, count - pos));
-      span.textContent = original.slice(0, take);
+      if (span.textContent?.length !== take) {
+        span.textContent = original.slice(0, take);
+      }
       pos += original.length;
     }
 
@@ -75,30 +97,84 @@ export function revealText(
   }
 
   function finish(): void {
-    if (stopped) return;
+    if (stopped || finished) return;
     stopped = true;
+    finished = true;
     if (frame) cancelAnimationFrame(frame);
     container.removeEventListener('keydown', onKey, { capture: true });
-    container.removeEventListener('click', onKey, { capture: true });
+    container.removeEventListener('keyup', onKeyUp, { capture: true });
+    container.removeEventListener('click', onClick, { capture: true });
+
+    // Show full text and remove hints
     wrappedNodes.forEach(({ span, original }) => {
       span.textContent = original;
       span.removeAttribute('aria-hidden');
     });
+    caret.remove();
+    skip.remove();
+
+    // Remove .sr and restore aria-describedby
+    sr.remove();
+    describedByBackup.forEach(({ btn, oldValue }) => {
+      if (oldValue === null) btn.removeAttribute('aria-describedby');
+      else btn.setAttribute('aria-describedby', oldValue);
+    });
+
     o.talking?.(false);
   }
 
-  function skip(): void {
-    finish();
+  function cleanup(): void {
+    if (stopped) return;
+    stopped = true;
+    if (frame) cancelAnimationFrame(frame);
+    container.removeEventListener('keydown', onKey, { capture: true });
+    container.removeEventListener('keyup', onKeyUp, { capture: true });
+    container.removeEventListener('click', onClick, { capture: true });
+
+    // Restore original text nodes
+    wrappedNodes.forEach(({ span }) => span.remove());
+    originalNodes.forEach(({ parent, node, before }) => {
+      parent.insertBefore(node, before);
+    });
+    caret.remove();
+    skip.remove();
+    sr.remove();
+    describedByBackup.forEach(({ btn, oldValue }) => {
+      if (oldValue === null) btn.removeAttribute('aria-describedby');
+      else btn.setAttribute('aria-describedby', oldValue);
+    });
+
+    if (!finished) o.talking?.(false);
   }
 
   const onKey = (e: Event) => {
     if (stopped) return;
+    const ke = e as KeyboardEvent;
+    // Let Escape through (it closes the box), and let modifier chords through
+    if (ke.key === 'Escape' || ke.metaKey || ke.ctrlKey || ke.altKey) return;
+    e.preventDefault();
     e.stopPropagation();
-    skip();
+    finish();
+  };
+
+  const onKeyUp = (e: Event) => {
+    if (stopped) return;
+    const ke = e as KeyboardEvent;
+    if (ke.key === 'Escape' || ke.metaKey || ke.ctrlKey || ke.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const onClick = (e: Event) => {
+    if (stopped) return;
+    e.preventDefault();
+    e.stopPropagation();
+    finish();
   };
 
   container.addEventListener('keydown', onKey, { capture: true });
-  container.addEventListener('click', onKey, { capture: true });
+  container.addEventListener('keyup', onKeyUp, { capture: true });
+  container.addEventListener('click', onClick, { capture: true });
 
   o.talking?.(true);
 
@@ -108,10 +184,5 @@ export function revealText(
     frame = requestAnimationFrame(reveal);
   }
 
-  return () => {
-    stopped = true;
-    if (frame) cancelAnimationFrame(frame);
-    container.removeEventListener('keydown', onKey, { capture: true });
-    container.removeEventListener('click', onKey, { capture: true });
-  };
+  return cleanup;
 }
