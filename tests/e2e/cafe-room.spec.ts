@@ -7,6 +7,7 @@ import path from 'node:path';
 import { homeFixture } from './home-fixture';
 import { launchFake, patchSnapshot, type FakeApp } from './app';
 import type { Ask, Machine, Session, Snapshot } from '../../src/shared/types';
+import { TEN } from './cafe-fixture';
 
 const MIN = 60_000;
 const NOTICE = "The café needs 3D graphics, which aren't available right now.";
@@ -189,4 +190,28 @@ test('Settings over the Café keeps it: the same canvas, no rebuild', async () =
   await w.waitForTimeout(500);
   expect(await w.evaluate(() => (document.querySelector('.cafe canvas') as (HTMLCanvasElement & { mark?: number }) | null)?.mark)).toBe(7);
   expect(await w.evaluate(() => (window as unknown as { cafeRenderers?: number }).cafeRenderers)).toBe(1);
+});
+
+test('TEN exports exact session counts per state (cafe-fixture sanity)', () => {
+  // Exact counts, not >= checks (ruling 21)
+  expect(TEN.queued.length).toBe(3);
+  expect(TEN.working.length).toBe(4);
+  expect(TEN.resting.length).toBe(2);
+  expect(TEN.archived.length).toBe(1);
+
+  // Single agents
+  expect(typeof TEN.away).toBe('string');
+  expect(typeof TEN.pending).toBe('string');
+  expect(typeof TEN.ended).toBe('string');
+  expect(typeof TEN.trashed).toBe('string');
+
+  // Specific IDs
+  expect(TEN.queued).toEqual(['ml-pipeline', 'question-bot', 'docs-91']);
+  expect(TEN.working).toEqual(['api-7a', 'eval-12', 'ingest-4c', 'web-b8']);
+  expect(TEN.resting).toEqual(['old-3d', 'etl-nightly']);
+  expect(TEN.archived).toEqual(['pdf-render']);
+  expect(TEN.away).toBe('log-rotate');
+  expect(TEN.pending).toBe('api-7a');
+  expect(TEN.ended).toBe('backup-3f');
+  expect(TEN.trashed).toBe('sync-7b');
 });
