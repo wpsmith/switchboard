@@ -14,6 +14,7 @@ import { clipsOf, createAssetCache, freeCharacter, swapKey, type AssetCache } fr
 import { assignCast, castKey, placeKey, playerOf, readStored, restorePlace, type CastMap, type Place } from './cast';
 import { createDialogue, type Dialogue, type Talk } from './dialogue';
 import { createHeader, type Header } from './header';
+import { BREAK } from './copy';
 import { cafeModel, dependencies, type CafeModel } from './model';
 import { cellCentre, navGrid, type Grid } from './nav';
 import { createOverlay, type Overlay, type OverlayInfo } from './overlay';
@@ -102,9 +103,10 @@ export function unmountCafe(): void {
   v.portraits.dispose();
   v.overlay.dispose();
   v.pane.querySelector('canvas')?.remove();
-  const g = globalThis as { cafeCache?: AssetCache; cafePortraits?: Portraits };
+  const g = globalThis as { cafeCache?: AssetCache; cafePortraits?: Portraits; cafeScene?: CafeScene };
   delete g.cafeCache;
   delete g.cafePortraits;
+  delete g.cafeScene;
 }
 
 function open(pane: HTMLElement): Visit {
@@ -193,9 +195,14 @@ async function start(v: Visit): Promise<void> {
   const canvas = v.pane.querySelector('canvas')!;
   try {
     const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    const scene = await createScene(canvas, v.theme, v.cache, { dark, onFrame: () => placeAll(v) });
+    const scene = await createScene(canvas, v.theme, v.cache, { dark, onDrawn: (moved) => placeAll(v, moved), onContext: (s) => context(v, s) });
     if (v.gone) return scene.dispose();
     v.scene = scene;
+    (globalThis as { cafeScene?: CafeScene }).cafeScene = scene; // the e2e hook, as cafeCache is
+    scene.onHide(() => {
+      v.dialogue.finishTyping();
+      // ponytail: seams for what doesn't exist yet: T4.x stops any sound here, and T3.8 drops its held keys (5.12)
+    });
     v.notice.hidden = true;
     write(v, snapshot()); // now the characters can be dressed
   } catch (e) {
@@ -203,6 +210,24 @@ async function start(v: Visit): Promise<void> {
     v.cache.dispose();
     if (v.gone) return;
     canvas.remove();
+    v.notice.textContent = NO_WEBGL;
+  }
+}
+
+/** The WebGL context (5.12): the break notice while it's lost; after 2 s, no 3D, as when there was none to start with. */
+function context(v: Visit, s: 'lost' | 'restored' | 'gone'): void {
+  if (v.gone) return;
+  if (s === 'restored') v.notice.hidden = true;
+  else if (s === 'lost') {
+    v.notice.textContent = BREAK;
+    v.notice.hidden = false;
+  } else {
+    v.scene?.dispose(); // the asset cache with it
+    v.scene = null;
+    v.rigs.clear();
+    v.slots.clear();
+    delete (globalThis as { cafeScene?: CafeScene }).cafeScene;
+    v.pane.querySelector('canvas')?.remove();
     v.notice.textContent = NO_WEBGL;
   }
 }
@@ -418,11 +443,14 @@ function posed(rig: Rig, slot: Slot): void {
   rig.faded(s.offline);
 }
 
-/** After each frame: every character's button over it, the noticeboard's note on the wall, the sign by the line. */
-function placeAll(v: Visit): void {
+/**
+ * After each frame: the buttons of the characters that moved (`moved`; null: the camera moved, so all of them) over
+ * them, the noticeboard's note on the wall, the sign by the line.
+ */
+function placeAll(v: Visit, moved: ReadonlySet<string> | null): void {
   const host = v.scene?.host, m = v.model;
   if (!host || !m) return;
-  for (const [id, rig] of v.rigs) if (id !== ME) v.overlay.place(id, rig.box, rig.head);
+  for (const [id, rig] of v.rigs) if (id !== ME && (!moved || moved.has(id))) v.overlay.place(id, rig.box, rig.head);
   const { cell, origin } = v.theme.nav;
   // the note hangs 0.86 m up on the wall behind the noticeboard cell, as the design's over the door (cafe-scene.js:27)
   // ponytail: "the wall behind" is a cell and a half north; a theme spot when a theme's board isn't by a wall

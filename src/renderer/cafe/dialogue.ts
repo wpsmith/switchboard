@@ -19,6 +19,8 @@ export interface Dialogue {
   open(t: Talk): void;
   update(t: Talk): void;
   close(why: Why): void;
+  /** Shows the typing text whole at once (the window hid, 5.12). */
+  finishTyping(): void;
   talkingTo(): string | null;
 }
 
@@ -201,6 +203,10 @@ export function createDialogue(
       render(t);
     },
     close,
+    finishTyping() {
+      stopTyping?.(); // puts the whole text back; lastHtml stays, so the same text doesn't type again
+      stopTyping = null;
+    },
     talkingTo: () => (!talk ? null : talk.kind === 'agent' ? talk.session.id : talk.kind === 'note' ? talk.ask.id : 'more')
   };
 }

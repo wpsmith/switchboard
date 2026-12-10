@@ -387,6 +387,35 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
         fading = Math.max(0, fading - dt);
       }
     },
+    finish() {
+      const to = walkPath.at(-1);
+      if (to) {
+        const w = host.world(to);
+        object.position.set(w.x, 0, w.z);
+        walkPath = [];
+      }
+      if (goalRot !== null) object.rotation.y = goalRot;
+      goalRot = null;
+      beatPending = false;
+      beatLeft = 0;
+      walkResolve?.();
+      beatResolve?.();
+      walkResolve = beatResolve = null;
+      if (fadeTo !== null) {
+        for (const m of built.materials) {
+          const transparent = dim || fadeTo < 1;
+          m.opacity = fadeTo;
+          m.depthWrite = !transparent;
+          if (m.transparent !== transparent) {
+            m.transparent = transparent;
+            m.needsUpdate = true;
+          }
+        }
+        fadeTo = null;
+      }
+      if (fading) mixer.update(fading); // the cross-fade's end, held still
+      fading = 0;
+    },
     destroy() {
       // I2: resolve pending promises
       if (walkResolve) { walkResolve(); walkResolve = null; }

@@ -1,3 +1,6 @@
+/** Over the canvas while the WebGL context is lost (5.12). */
+export const BREAK = 'The café is taking a break…';
+
 // Patron quirks and voices, verbatim from characters.js:214-244.
 export const PATRON_QUIRKS = [
   'Orders the same thing every day, then reads the whole menu anyway.',

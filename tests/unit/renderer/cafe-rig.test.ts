@@ -696,6 +696,36 @@ describe('threeRig', () => {
     r.talking(false);
     expect(head!.quaternion.angleTo(qHead0)).toBeLessThan(0.01);
   });
+
+  test('finish() jumps a walk, a beat, a fade and a cross-fade to their ends, and the rig sleeps (5.12: shown again, blur)', async () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    r.pose('idle', 'south', { animate: false });
+    const walked = r.walk([{ x: 1, z: 0 }, { x: 2, z: 0 }, { x: 2, z: 3 }], { animate: true });
+    r.update(0.1);
+    r.finish();
+    await walked;
+    expect(root(r).position.toArray()).toEqual([1, 0, 1.5]);
+    expect(r.awake()).toBe(false);
+    // a beat: no turn, no wave
+    const beat = r.beat('thank', { animate: true });
+    r.finish();
+    await beat;
+    expect(r.awake()).toBe(false);
+    // a placement fade, offline: straight to 0.4
+    r.faded(true);
+    void r.walk([{ x: 4, z: 4 }], { animate: false });
+    expect(b.materials[0]!.opacity).toBe(0);
+    r.finish();
+    expect([b.materials[0]!.opacity, b.materials[0]!.transparent, b.materials[0]!.depthWrite]).toEqual([0.4, true, false]);
+    expect(r.awake()).toBe(false);
+    // a cross-fade
+    r.faded(false);
+    r.pose('sit', 'north', { animate: true });
+    expect(r.awake()).toBe(true);
+    r.finish();
+    expect(r.awake()).toBe(false);
+    expect(bone(b).quaternion.angleTo(sitAt(0.2))).toBeLessThan(1e-3); // all sit, at the fade's end, held
+  });
 });
 
 // ---------- swapKey, recolor and the palette textures ----------

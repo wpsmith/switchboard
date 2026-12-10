@@ -6,6 +6,7 @@ import {
   OrthographicCamera, PlaneGeometry, PointLight, Scene, Vector3, WebGLRenderer, type Material, type Object3D
 } from 'three';
 import { countRenderer, type AssetCache } from './assets';
+import { fitFrame, type CameraGoal } from './camera';
 import { cellCentre } from './nav';
 import type { CafeTheme, Lighting, Nav, Placement, Rig, RigHost } from './theme';
 
@@ -19,7 +20,7 @@ export type CafeCanvas = HTMLCanvasElement & {
   cafeRigs: number;
   /** Rigs ever added this visit: a rebuilt character (a new look) adds one. */
   cafeBuilt: number;
-  /** Settled (P1): nothing loading through load(), no frame asked for, no rig moving. Still from here until something changes. */
+  /** Settled (P1): nothing loading through load(), no frame asked for, no rig or stepper moving, no later() pending. Still from here until something changes. */
   cafeSettled: boolean;
 };
 
@@ -31,6 +32,14 @@ export interface CafeScene {
   /** Destroys and removes a character, and renders. */
   removeRig(id: string): void;
   wake(): void;
+  /** A stepper (the player, say): called with dt each frame, it returns true while it still moves. Returns its remover. */
+  onFrame(fn: (dt: number) => boolean): () => void;
+  /** Eases the camera to `goal` (critically damped, within 1% in `settle` s), or jumps there with animate: false or reduced motion. */
+  setCamera(goal: CameraGoal, o: { animate: boolean; settle: number }): void;
+  /** The Café's only timer: counted in cafeTimers; pausing and dispose() clear it, and none starts while hidden. */
+  later(fn: () => void, ms: number): void;
+  /** Called when the window hides, after the frame is cancelled: the typing text finishes, sounds stop, held keys drop. */
+  onHide(fn: () => void): () => void;
   /** Holds cafeSettled false until `p` and what it chains (a character's addRig, say) are done. */
   load<T>(p: Promise<T>): Promise<T>;
   resize(): void;
@@ -46,11 +55,32 @@ const LAMP_DISTANCE = 4.2, LAMP_DECAY = 1.6;
 const lightingFor = (l: Lighting, dark: boolean): Omit<Lighting, 'dark'> => (dark ? { ...l, ...l.dark } : l);
 
 /**
+ * One step of a critically damped ease of `s.x` towards `goal`, exact for any dt, so it never overshoots: within 1% of
+ * the way after `settle` s. At the goal (1 mm, 1 cm/s) it snaps there and returns false, so the loop can sleep.
+ */
+export function ease(s: { x: number; v: number }, goal: number, settle: number, dt: number): boolean {
+  const w = 6.64 / settle, e = s.x - goal, k = Math.exp(-w * dt), j = (s.v + w * e) * dt;
+  s.v = (s.v - w * j) * k;
+  s.x = goal + (e + j) * k;
+  if (Math.abs(s.x - goal) >= 1e-3 || Math.abs(s.v) >= 1e-2) return true;
+  s.x = goal;
+  s.v = 0;
+  return false;
+}
+
+/**
  * Builds Corner Café's room into `canvas`, renders it once, and then renders only on wake() or a resize.
  * Throws when WebGL can't be had (the renderer throws, or the context is null), before anything is loaded.
  */
 export async function createScene(
-  el: HTMLCanvasElement, theme: CafeTheme, cache: AssetCache, o: { dark: boolean; onFrame?(): void }
+  el: HTMLCanvasElement, theme: CafeTheme, cache: AssetCache,
+  o: {
+    dark: boolean;
+    /** After each render: the ids of the rigs that moved, or null when the camera did and every overlay moves. */
+    onDrawn?(moved: ReadonlySet<string> | null): void;
+    /** The WebGL context was lost, came back, or stayed away 2 s (5.12): the scene is still, and is disposed after 'gone'. */
+    onContext?(state: 'lost' | 'restored' | 'gone'): void;
+  }
 ): Promise<CafeScene> {
   const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0 }, cafeTimers: 0, cafeMoves: [], cafeSounds: [], cafeRigs: 0, cafeBuilt: 0, cafeSettled: false }) as CafeCanvas;
   const renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -61,8 +91,12 @@ export async function createScene(
   scene.background = new Color(theme.scene.background[o.dark ? 'dark' : 'light']); // the stage gradient's middle (DA13)
   const own: { geometry: { dispose(): void }; material: Material }[] = [];
   const rigs = new Map<string, Rig>();
-  let raf = 0, last = 0, ready = false, gone = false, size = '', loading = 0;
-  const settle = () => (canvas.cafeSettled = ready && !gone && !raf && !loading);
+  let raf = 0, last = 0, ready = false, gone = false, size = '', loading = 0, aspect = 1;
+  let hidden = document.visibilityState === 'hidden', lost = false, all = true, breakAt = 0;
+  const steppers = new Set<(dt: number) => boolean>(), onHides = new Set<() => void>(), timers = new Set<number>();
+  /** Each rig's cell when its overlay was last placed: one that changed (a new pose, a jump) is placed again. */
+  const placed = new WeakMap<Rig, string>();
+  const settle = () => (canvas.cafeSettled = ready && !gone && !raf && !loading && !timers.size);
 
   // Lights (cafe-scene.js:185-198): the hemisphere, the sun from `dir`, and the lamps
   const L = lightingFor(theme.lighting, o.dark);
@@ -81,30 +115,140 @@ export async function createScene(
   // The camera (spec 4.2, cafe-scene.js:202-224): orthographic from yaw and pitch, the whole frame fitted to the pane
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
   const yaw = c.yaw * D2R, pitch = c.pitch * D2R;
-  camera.position.copy(target).addScaledVector(new Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)), 30);
+  const back = new Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(30);
+  camera.position.copy(target).add(back);
   camera.lookAt(target);
+  // Where the camera is and where it's going (5.15): its target's x and z and its frame, each eased on its own
+  let goal: CameraGoal = { target: { x: c.target.x, z: c.target.z }, frame: c.frame }, settleIn = 0.3, easing = false;
+  const cam = { x: { x: goal.target.x, v: 0 }, z: { x: goal.target.z, v: 0 }, w: { x: goal.frame.w, v: 0 }, h: { x: goal.frame.h, v: 0 } };
+  /** Puts the camera where `cam` says, its frame fitted to the pane. Only the position moves: yaw and pitch never change. */
+  const aim = () => {
+    camera.position.set(cam.x.x, c.target.y, cam.z.x).add(back);
+    const f = fitFrame({ w: cam.w.x, h: cam.h.x }, aspect);
+    Object.assign(camera, { left: -f.w / 2, right: f.w / 2, top: f.h / 2, bottom: -f.h / 2 });
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    all = true;
+  };
+  const jump = () => {
+    for (const [k, to] of [['x', goal.target.x], ['z', goal.target.z], ['w', goal.frame.w], ['h', goal.frame.h]] as const) cam[k] = { x: to, v: 0 };
+    easing = false;
+    aim();
+  };
+  const step = (dt: number) => {
+    const moving = [ease(cam.x, goal.target.x, settleIn, dt), ease(cam.z, goal.target.z, settleIn, dt), ease(cam.w, goal.frame.w, settleIn, dt), ease(cam.h, goal.frame.h, settleIn, dt)];
+    aim();
+    return moving.includes(true);
+  };
 
-  // One render per wake (5.12): only awake rigs are updated, and another frame is asked for only while one is
+  // One render per wake (5.12): only awake rigs, a moving camera and the steppers are stepped, and another frame is
+  // asked for only while one of them still moves
   const frame = (t: number) => {
     raf = 0;
     const dt = last ? Math.min((t - last) / 1000, 0.1) : 0;
     let more = false;
-    for (const r of rigs.values()) {
-      if (!r.awake()) continue;
-      r.update(dt);
-      more ||= r.awake();
+    const moved = new Set<string>();
+    for (const [id, r] of rigs) {
+      if (r.awake()) {
+        r.update(dt);
+        moved.add(id);
+        more ||= r.awake();
+      }
+      const at = `${r.cell.x},${r.cell.z}`;
+      if (placed.get(r) !== at) {
+        placed.set(r, at);
+        moved.add(id);
+      }
     }
+    if (easing) more = (easing = step(dt)) || more;
+    for (const s of [...steppers]) more = s(dt) || more;
     renderer.render(scene, camera);
     canvas.cafeFrames++;
     canvas.cafeInfo = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures };
-    o.onFrame?.();
+    o.onDrawn?.(all ? null : moved);
+    all = false;
     last = more ? t : 0;
     if (more) wake();
     settle();
   };
   const wake = () => {
-    if (!raf && ready && !gone) raf = requestAnimationFrame(frame);
+    if (!raf && ready && !gone && !hidden && !lost) raf = requestAnimationFrame(frame);
     settle();
+  };
+  const stop = () => {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    last = 0;
+  };
+
+  const count = () => {
+    canvas.cafeTimers = timers.size;
+    settle();
+  };
+  const later = (fn: () => void, ms: number): number => {
+    if (gone || hidden) return 0;
+    const id = window.setTimeout(() => {
+      timers.delete(id);
+      count();
+      fn();
+    }, ms);
+    timers.add(id);
+    count();
+    return id;
+  };
+  const unlater = (id: number) => {
+    clearTimeout(id);
+    timers.delete(id);
+    count();
+  };
+  const finishAll = () => {
+    for (const r of rigs.values()) r.finish();
+    if (easing) jump();
+  };
+
+  // Paused when hidden (5.12, P4): no frame and no timer; shown again, everything is where it's going, in one frame
+  const onVisibility = () => {
+    if (document.visibilityState === 'hidden') {
+      if (hidden) return;
+      hidden = true;
+      stop();
+      for (const id of [...timers]) unlater(id);
+      for (const fn of [...onHides]) fn();
+    } else if (hidden) {
+      hidden = false;
+      finishAll();
+      all = true;
+      if (lost) breakAt = later(gave, 2000);
+      else wake();
+    }
+    settle();
+  };
+  /** On blur, walks finish (5.12): what was moving jumps to its end, and is drawn there. */
+  const onBlur = () => {
+    let any = false;
+    for (const r of rigs.values()) {
+      if (!r.awake()) continue;
+      r.finish();
+      any = true;
+    }
+    if (any) wake();
+  };
+  // Context loss (5.12): still, with the break notice, until the context is back; after 2 s without it, the no-WebGL
+  // notice. three's own listener keeps the context restorable (preventDefault) and rebuilds its GL state when it's back.
+  const gave = () => lost && o.onContext?.('gone');
+  const onLost = () => {
+    lost = true;
+    stop();
+    o.onContext?.('lost');
+    breakAt = later(gave, 2000);
+    settle();
+  };
+  const onRestored = () => {
+    lost = false;
+    unlater(breakAt);
+    o.onContext?.('restored');
+    all = true;
+    wake();
   };
   const load = <T>(p: Promise<T>) => {
     loading++;
@@ -119,9 +263,8 @@ export async function createScene(
     if (!ready || gone || !r.width || !r.height || size === `${r.width}x${r.height}`) return; // the same size: nothing to draw
     size = `${r.width}x${r.height}`;
     renderer.setSize(r.width, r.height, false);
-    const asp = r.width / r.height, hw = Math.max(c.frame.w / 2, (c.frame.h / 2) * asp), hh = hw / asp;
-    Object.assign(camera, { left: -hw, right: hw, top: hh, bottom: -hh });
-    camera.updateProjectionMatrix();
+    aspect = r.width / r.height;
+    aim();
     wake();
   };
   const ro = new ResizeObserver(resize);
@@ -129,7 +272,14 @@ export async function createScene(
     if (gone) return;
     gone = true;
     canvas.cafeSettled = false;
-    cancelAnimationFrame(raf);
+    stop();
+    for (const id of [...timers]) unlater(id);
+    steppers.clear();
+    onHides.clear();
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('blur', onBlur);
+    canvas.removeEventListener('webglcontextlost', onLost);
+    canvas.removeEventListener('webglcontextrestored', onRestored);
     ro.disconnect();
     for (const r of rigs.values()) r.destroy();
     rigs.clear();
@@ -139,7 +289,7 @@ export async function createScene(
       m.material.dispose();
     }
     renderer.dispose();
-    renderer.forceContextLoss(); // the GPU context goes now, not at garbage collection (M2)
+    if (!lost) renderer.forceContextLoss(); // the GPU context goes now, not at garbage collection (M2)
     countRenderer(-1);
   };
 
@@ -166,6 +316,10 @@ export async function createScene(
   }
   ready = true;
   ro.observe(stage);
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('blur', onBlur);
+  canvas.addEventListener('webglcontextlost', onLost);
+  canvas.addEventListener('webglcontextrestored', onRestored);
   resize();
 
   const host: RigHost = {
@@ -196,7 +350,23 @@ export async function createScene(
     canvas.cafeBuilt++;
     wake();
   };
-  return { canvas, host, addRig, removeRig, wake, load, resize, dispose };
+  const onFrame = (fn: (dt: number) => boolean) => {
+    steppers.add(fn);
+    wake();
+    return () => void steppers.delete(fn);
+  };
+  const setCamera = (g: CameraGoal, opt: { animate: boolean; settle: number }) => {
+    goal = g;
+    settleIn = opt.settle;
+    if (!opt.animate || host.reduced()) jump();
+    else easing = true;
+    wake();
+  };
+  const onHide = (fn: () => void) => {
+    onHides.add(fn);
+    return () => void onHides.delete(fn);
+  };
+  return { canvas, host, addRig, removeRig, wake, onFrame, setCamera, later, onHide, load, resize, dispose };
 }
 
 /**

@@ -179,6 +179,8 @@ export interface Rig {
   faded(on: boolean): void;
   awake(): boolean;
   update(dt: number): void;
+  /** Jumps whatever it's doing to its end, with no catch-up: a walk, a turn, a beat, a fade (5.12). Talking goes on. */
+  finish(): void;
   destroy(): void;
 }
 

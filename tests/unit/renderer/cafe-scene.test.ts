@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Box3, type Mesh, type MeshStandardMaterial } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { glassPlane, put } from '../../../src/renderer/cafe/scene';
+import { ease, glassPlane, put } from '../../../src/renderer/cafe/scene';
 import type { CafeTheme } from '../../../src/renderer/cafe/theme';
 
 const DIR = path.join(import.meta.dirname, '../../../src/renderer/cafe/themes/corner-cafe');
@@ -40,4 +40,28 @@ test("the kit's window glass is left as it comes, and the theme's tinted pane is
   const box = new Box3().setFromObject(window);
   expect(box.min.x).toBeCloseTo(1, 6);
   expect(pane.position.y).toBeLessThan(box.max.y);
+});
+
+test('the camera ease (5.15) is critically damped: no overshoot, within 1% at `settle`, and asleep once there', () => {
+  for (const settle of [0.3, 0.4]) {
+    const s = { x: 0, v: 0 };
+    let t = 0, peak = 0, at = -1;
+    while (t < 2) {
+      const moving = ease(s, 1, settle, 1 / 60);
+      t += 1 / 60;
+      peak = Math.max(peak, s.x);
+      if (at < 0 && Math.abs(1 - s.x) < 0.01) at = t;
+      if (!moving) break;
+    }
+    expect(peak).toBeLessThanOrEqual(1);
+    expect(at).toBeGreaterThan(settle * 0.6);
+    expect(at).toBeLessThan(settle * 1.1);
+    expect(s).toEqual({ x: 1, v: 0 }); // snapped to the goal, so the loop can sleep
+    expect(t).toBeLessThan(settle * 2);
+  }
+  // a long frame (dt capped at 0.1 s) stays stable
+  const s = { x: 0, v: 0 };
+  ease(s, 1, 0.3, 0.1);
+  expect(s.x).toBeGreaterThan(0);
+  expect(s.x).toBeLessThan(1);
 });
