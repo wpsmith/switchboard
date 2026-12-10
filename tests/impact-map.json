@@ -201,6 +201,7 @@
       "accept": ["tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage2.accept.spec.ts", "tests/acceptance/home-feed.accept.spec.ts"]
     },
     { "files": ["src/main/sessions/**"], "accept": "all" },
+    { "files": ["src/main/teams.ts"], "unit": ["tests/unit/teams.test.ts"] },
     {
       "files": ["src/main/transcript/follow.ts", "src/main/transcript/import.ts"],
       "accept": ["tests/acceptance/stage1.accept.spec.ts", "tests/acceptance/stage2.accept.spec.ts", "tests/acceptance/home-feed.accept.spec.ts", "tests/acceptance/stage5-cli.accept.spec.ts"]

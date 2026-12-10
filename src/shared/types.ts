@@ -66,6 +66,8 @@ export interface Session {
   activity?: { text: string; ts: number };
   /** When its transcript was deleted (5.4). Set by the retention pass (checked at launch and daily). Snapshot-only, never stored. */
   historyGone?: number;
+  /** Parent session id from Claude Code agent teams (spec 5.14). Snapshot-only, never stored. */
+  parentId?: string;
 }
 
 export type ThreadItemKind = 'agent' | 'user' | 'tools' | 'receipt' | 'review' | 'gap';

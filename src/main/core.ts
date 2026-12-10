@@ -75,6 +75,7 @@ import { TranscriptSearch } from './search/transcripts';
 import { EXT, ImageStore, joinSourceLine, READ_MAX, type ImageMime, type ImageSource } from './transcript/images';
 import { StatusWatch } from './status/facts';
 import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, wokeUp, type AskStatusResult, type StatusFacts, type StatusUpdateRef } from '../shared/status';
+import { readTeams, parentIds, type Team } from './teams';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -313,6 +314,12 @@ export class Core {
   private cliInstalled: boolean | undefined; // cli.installed as the last install check (or removal) saw it
   private applied: Settings; // the settings settingsChanged last applied
   private cliRun: Promise<unknown> = Promise.resolve(); // one install check at a time
+  /** Claude Code agent teams cache (spec 5.14): read on mtime change. */
+  private teamsCache = new Map<string, { mtimeMs: number; team: Team | null }>();
+  /** First agent name seen per session (spec 5.14), for matching team members. */
+  private agentNames = new Map<string, string>();
+  /** Child session id -> parent session id from teams (spec 5.14). */
+  private parentIdsMap = new Map<string, string>();
   /** Held messages from the window, resent once their session's screen shows Claude's input box (send.autoResend). */
   private readonly resends = new Resends({
     attempt: async (p) => {
@@ -565,7 +572,7 @@ export class Core {
       await importAll(this.deps.projectsDir, repo, this.deps.detector, now(), (done, total) => {
         this.importing = { done, total };
         this.changed();
-      });
+      }, this.agentNames);
       repo.updateSettings({ imported: true });
       this.importing = undefined;
       this.changed();
@@ -792,7 +799,8 @@ export class Core {
       sessions: [...this.sessions.values()].map((s) => {
         const activity = this.activity.get(s.id);
         const historyGone = this.historyGone.get(s.id);
-        return { ...s, ...(activity && { activity }), ...(historyGone && { historyGone }) };
+        const parentId = this.parentIdsMap.get(s.id);
+        return { ...s, ...(activity && { activity }), ...(historyGone && { historyGone }), ...(parentId && { parentId }) };
       }),
       asks: noQuickAnswers(boundedAsks, allAsks),
       todos: repo.todos(),
@@ -915,6 +923,15 @@ export class Core {
     await Promise.all([...this.registries.keys()].filter((m) => !this.monitor(m)).map((m) => this.pollMachine(m).catch(report)));
     if (this.running) this.remind();
     this.checkImported(); // the model may have become available since
+    this.updateTeams(); // agent team parent-child links (spec 5.14)
+  }
+
+  /** Reads Claude Code agent teams and computes parentIds (spec 5.14). */
+  private updateTeams(): void {
+    if (!this.deps.claudeDir) return;
+    const teamsDir = join(this.deps.claudeDir, 'teams');
+    const teams = readTeams(teamsDir, this.teamsCache);
+    this.parentIdsMap = parentIds(teams, [...this.sessions.values()], this.agentNames);
   }
 
   /** A model can be asked: a local one is set up, and the last call for this setup didn't fail. */

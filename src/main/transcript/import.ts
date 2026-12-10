@@ -22,14 +22,15 @@ export async function importAll(
   repo: Repo,
   detector: AskDetector,
   now: number,
-  onProgress?: (done: number, total: number) => void
+  onProgress?: (done: number, total: number) => void,
+  agentNames?: Map<string, string>
 ): Promise<{ files: number; items: number }> {
   const files = transcripts(projectsDir);
   const sessions = new Map(repo.listSessions().map((s) => [s.id, s]));
   let items = 0;
   for (const [i, file] of files.entries()) {
     try {
-      items += await repo.batch(() => importFile(file, repo, detector, now, sessions));
+      items += await repo.batch(() => importFile(file, repo, detector, now, sessions, agentNames));
     } catch (e) {
       // Gone since it was listed (Claude's cleanup) or unreadable: skip it, the rest still comes in.
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.error('switchboard import:', file, e);
@@ -54,7 +55,7 @@ function transcripts(projectsDir: string): string[] {
     .filter((f) => !firstEntrypoint(f)?.startsWith('sdk'));
 }
 
-async function importFile(file: string, repo: Repo, detector: AskDetector, now: number, sessions: Map<string, Session>): Promise<number> {
+async function importFile(file: string, repo: Repo, detector: AskDetector, now: number, sessions: Map<string, Session>, agentNames?: Map<string, string>): Promise<number> {
   const id = path.basename(file, '.jsonl');
   const start = repo.offset(file, MACHINE);
   const size = fs.statSync(file).size;
@@ -75,7 +76,10 @@ async function importFile(file: string, repo: Repo, detector: AskDetector, now: 
     offset += Buffer.byteLength(line, 'utf8') + 1;
     if (!entry) return;
     if (entry.type === 'custom-title') title = JSON.parse(line).customTitle ?? title;
-    if (entry.type === 'agent-name') agentName = JSON.parse(line).agentName ?? agentName;
+    if (entry.type === 'agent-name') {
+      agentName = JSON.parse(line).agentName ?? agentName;
+      if (agentName && agentNames && !agentNames.has(id)) agentNames.set(id, agentName);
+    }
     cwd ||= entry.cwd;
     if (!entry.isSidechain) for (const t of entry.toolUses) if (t.name === 'AskUserQuestion') prompts.set(t.id, entry.uuid);
     for (const t of entry.toolResultIds) {
