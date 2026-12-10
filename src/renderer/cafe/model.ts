@@ -133,8 +133,8 @@ export function cafeModel(i: ModelInput): CafeModel {
       continue;
     }
 
-    // 7. Idle → resting
-    charStates.push({ id: s.id, session: s, state: 'resting', area: 'couch' });
+    // 7. Idle → resting (I2: will use both couch and counter, assigned during seat selection)
+    charStates.push({ id: s.id, session: s, state: 'resting' });
   }
 
   // Handle archived: sort by archivedAt desc, take top N (capped by outside cells), rest are away
@@ -153,11 +153,12 @@ export function cafeModel(i: ModelInput): CafeModel {
   const priority: SessionState[] = [];
   priority.push(...charStates.filter(c => c.state === 'atTable'));
 
-  // Queued in line order (up to queue capacity)
+  // Queued in line order (up to queue capacity - I4)
   const queued = charStates.filter(c => c.state === 'queued');
   const queuedInOrder = line
     .map(a => queued.find(c => c.ask?.id === a.id))
-    .filter((c): c is SessionState => c !== undefined);
+    .filter((c): c is SessionState => c !== undefined)
+    .slice(0, spots.queue.length); // Only up to queue capacity
   priority.push(...queuedInOrder);
 
   // Working and resting by lastActivity desc
@@ -175,50 +176,52 @@ export function cafeModel(i: ModelInput): CafeModel {
   const onScreen = priority.slice(0, 25);
   const onScreenIds = new Set(onScreen.map(c => c.id));
 
-  // Chip: inside (past 25), away (archived but not outside, ordered by archivedAt oldest first)
-  const awayChars = charStates.filter(c => c.state === 'away')
-    .sort((a, b) => (a.session.archivedAt ?? 0) - (b.session.archivedAt ?? 0));
-  const insideChars = charStates.filter(c => !onScreenIds.has(c.id) && c.state !== 'away' && c.state !== 'gone');
-  const chip = {
-    inside: insideChars.map(c => c.session),
-    away: awayChars.map(c => c.session)
-  };
-
-  // Seat assignment (5.6)
+  // Seat assignment (5.6) - I3: two passes to keep valid prevSeats first
   const seats = new Map<string, string>();
   const usedSeats = new Set<string>();
+  const needsNewSeat: SessionState[] = [];
 
+  // First, handle atTable
   for (const c of onScreen) {
     if (c.state === 'atTable') {
       seats.set(c.id, spots.myTable.guest.id);
+      usedSeats.add(spots.myTable.guest.id);
+    }
+  }
+
+  // Pass 1: Keep all valid prevSeats entries (I3)
+  for (const c of onScreen) {
+    if (c.state === 'atTable' || c.state === 'queued' || c.state === 'outside' || c.state === 'away') {
       continue;
     }
 
-    if (c.state === 'queued' || c.state === 'outside' || c.state === 'away') {
-      // No seat
-      continue;
-    }
-
-    const area = c.area!;
-    const seed = fnv1a32(c.id);
-
-    // Try to keep previous seat if it's still valid
     const prevSeat = prevSeats.get(c.id);
     if (prevSeat) {
       const seat = spots.seats.find(s => s.id === prevSeat);
-      if (seat && seat.area === area && !usedSeats.has(seat.id)) {
+      // Check if seat is valid for this character's area(s)
+      const validArea = c.area ? seat?.area === c.area : (seat?.area === 'couch' || seat?.area === 'counter');
+      if (seat && validArea && !usedSeats.has(seat.id)) {
         seats.set(c.id, seat.id);
         usedSeats.add(seat.id);
         continue;
       }
     }
 
-    // Find free seats of the right area
-    let freeSeats = spots.seats.filter(s => s.area === area && !usedSeats.has(s.id));
+    needsNewSeat.push(c);
+  }
 
-    // Include myTable.player for working (table area)
-    if (area === 'table' && !usedSeats.has(spots.myTable.player.id)) {
-      freeSeats = [...freeSeats, spots.myTable.player];
+  // Pass 2: Assign new seats to the rest (I3)
+  for (const c of needsNewSeat) {
+    const seed = fnv1a32(c.id);
+
+    // Find free seats (I1: never use myTable.player)
+    // I2: for resting (no area set), use both couch and counter
+    let freeSeats: typeof spots.seats;
+    if (c.area) {
+      freeSeats = spots.seats.filter(s => s.area === c.area && !usedSeats.has(s.id));
+    } else {
+      // Resting: use both couch and counter
+      freeSeats = spots.seats.filter(s => (s.area === 'couch' || s.area === 'counter') && !usedSeats.has(s.id));
     }
 
     if (freeSeats.length > 0) {
@@ -230,8 +233,32 @@ export function cafeModel(i: ModelInput): CafeModel {
     // If no free seat, will use standing cell (handled below in character creation)
   }
 
+  // Helper function for seat/standing lookup (controller's ruling for I5/I6)
+  const placeFor = (seatId: string | undefined): { cell: Cell; face: Dir } | null => {
+    if (seatId) {
+      const seat = [...spots.seats, spots.myTable.player, spots.myTable.guest].find(s => s.id === seatId);
+      if (seat) return { cell: seat, face: seat.face };
+    }
+    // Try standing
+    const freeStanding = spots.standing.find(st => !characters.some(ch => ch.cell.x === st.x && ch.cell.z === st.z));
+    if (freeStanding) return { cell: freeStanding, face: 'north' };
+    return null; // Will go to chip.inside
+  };
+
+  // Compute face direction toward a target (I8)
+  const faceToward = (from: Cell, to: Cell): Dir => {
+    const dx = to.x - from.x;
+    const dz = to.z - from.z;
+    if (Math.abs(dx) > Math.abs(dz)) {
+      return dx > 0 ? 'east' : 'west';
+    } else {
+      return dz > 0 ? 'south' : 'north';
+    }
+  };
+
   // Build characters (only the ones on screen, not gone/away)
   const characters: Character[] = [];
+  const unplacedInside: Session[] = []; // I5: agents with no place go to chip.inside
   const allStates: Array<{ id: string; state: CharState }> = charStates.map(c => ({ id: c.id, state: c.state }));
 
   for (const c of onScreen) {
@@ -245,7 +272,6 @@ export function cafeModel(i: ModelInput): CafeModel {
 
     // Handle dependencies
     const blockedBy = deps.get(c.id);
-    const blocksAnother = Array.from(deps.values()).includes(c.id);
     const isCycle = blockedBy && deps.get(blockedBy) === c.id;
     let waitingOn: Character['waitingOn'];
 
@@ -258,14 +284,13 @@ export function cafeModel(i: ModelInput): CafeModel {
       const lineIndex = line.findIndex(a => a.id === c.ask?.id);
       queueIndex = lineIndex;
 
-      if (lineIndex < spots.queue.length) {
-        cell = spots.queue[lineIndex]!;
-      } else {
-        // Past queue capacity - not drawn, but counted in moreInLine
+      if (lineIndex >= spots.queue.length) {
+        // Past queue capacity - not drawn
         continue;
       }
 
-      face = 'south'; // facing myTable (which is at higher z in our coord system, so facing down/south)
+      cell = spots.queue[lineIndex]!;
+      face = faceToward(cell, spots.myTable.guest); // I8: compute direction toward guest
       anim = 'idle';
     } else if (c.state === 'outside') {
       const outsideIndex = outsideChars.findIndex(oc => oc.id === c.id);
@@ -277,111 +302,114 @@ export function cafeModel(i: ModelInput): CafeModel {
       face = 'north';
       anim = 'idle';
     } else {
-      // working or resting
+      // working or resting - I6: full dependencies implementation
       seatId = seats.get(c.id);
 
       if (blockedBy && !c.ask && !isCycle) {
-        // Dependency: stand behind blocker
-        const blocker = onScreen.find(o => o.id === blockedBy);
-        if (blocker) {
-          const blockerSeatId = seats.get(blockedBy);
-          if (blockerSeatId) {
-            const blockerSeat = [...spots.seats, spots.myTable.player, spots.myTable.guest]
-              .find(s => s.id === blockerSeatId);
-            if (blockerSeat && onScreenIds.has(blockedBy)) {
-              // Find free cell behind blocker (opposite of blocker's face)
-              const oppositeFace: Record<Dir, Dir> = { north: 'south', south: 'north', east: 'west', west: 'east' };
-              const behind = step(blockerSeat, oppositeFace[blockerSeat.face]);
-              if (isFree(grid, behind)) {
-                cell = behind;
-                face = blockerSeat.face; // face the blocker
-                anim = 'idle';
-                waitingOn = { id: blockedBy, name: blocker.session.name, onScreen: true, more: 0 };
-              } else {
-                // Fallback to seat
-                cell = blockerSeat;
-                face = blockerSeat.face;
-                anim = c.state === 'working' ? 'work' : 'sit';
-              }
-            } else {
-              // Blocker not on screen
-              const seat = seatId ? [...spots.seats, spots.myTable.player].find(s => s.id === seatId) : undefined;
-              if (seat) {
-                cell = seat;
-                face = seat.face;
-                anim = c.state === 'working' ? 'work' : 'sit';
-                waitingOn = { id: blockedBy, name: blocker.session.name, onScreen: false, more: 0 };
-              } else {
-                continue;
-              }
+        // I6: Dependency - find blocker (might be queued, atTable, seated, or not in sessions)
+        const blockerSession = sessions.find(s => s.id === blockedBy);
+        const blockerState = charStates.find(cs => cs.id === blockedBy);
+        const blockerOnScreen = onScreenIds.has(blockedBy);
+
+        if (!blockerSession || !blockerOnScreen) {
+          // I6: Blocker not in sessions or not on screen → stay at waiter's seat with onScreen:false
+          const place = placeFor(seatId);
+          if (!place) {
+            unplacedInside.push(c.session);
+            continue;
+          }
+          cell = place.cell;
+          face = place.face;
+          anim = c.state === 'working' ? 'work' : 'sit';
+          waitingOn = { id: blockedBy, name: blockerSession?.name ?? `agent-${blockedBy}`, onScreen: false, more: 0 };
+        } else {
+          // I6: Blocker is on screen - get its cell from wherever it is
+          let blockerCell: Cell | undefined;
+          let blockerFace: Dir | undefined;
+
+          if (blockerState?.state === 'queued') {
+            const blockerLineIndex = line.findIndex(a => a.id === blockerState.ask?.id);
+            if (blockerLineIndex >= 0 && blockerLineIndex < spots.queue.length) {
+              blockerCell = spots.queue[blockerLineIndex];
+              blockerFace = faceToward(blockerCell, spots.myTable.guest);
             }
+          } else if (blockerState?.state === 'atTable') {
+            blockerCell = spots.myTable.guest;
+            blockerFace = spots.myTable.guest.face;
           } else {
-            // Blocker has no seat, fall back to our seat
-            const seat = seatId ? [...spots.seats, spots.myTable.player].find(s => s.id === seatId) : undefined;
-            if (!seat) {
-              // Use standing
-              const freeStanding = spots.standing.find(st => !characters.some(ch => ch.cell.x === st.x && ch.cell.z === st.z));
-              if (freeStanding) {
-                cell = freeStanding;
-                face = 'north';
-                anim = 'idle';
-              } else {
-                continue;
+            const blockerSeatId = seats.get(blockedBy);
+            if (blockerSeatId) {
+              const blockerSeat = [...spots.seats, spots.myTable.player, spots.myTable.guest].find(s => s.id === blockerSeatId);
+              if (blockerSeat) {
+                blockerCell = blockerSeat;
+                blockerFace = blockerSeat.face;
               }
-            } else {
-              cell = seat;
-              face = seat.face;
-              anim = c.state === 'working' ? 'work' : 'sit';
             }
           }
-        } else {
-          // No blocker found, use seat
-          const seat = seatId ? [...spots.seats, spots.myTable.player].find(s => s.id === seatId) : undefined;
-          if (!seat) {
-            const freeStanding = spots.standing.find(st => !characters.some(ch => ch.cell.x === st.x && ch.cell.z === st.z));
-            if (freeStanding) {
-              cell = freeStanding;
-              face = 'north';
+
+          if (blockerCell && blockerFace) {
+            // Try to stand behind blocker (I6: search outward if cell behind isn't free)
+            const oppositeFace: Record<Dir, Dir> = { north: 'south', south: 'north', east: 'west', west: 'east' };
+            const behind = step(blockerCell, oppositeFace[blockerFace]);
+
+            if (isFree(grid, behind)) {
+              cell = behind;
+              face = blockerFace;
               anim = 'idle';
+              waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: true, more: 0 };
             } else {
-              continue;
+              // I6: Cell behind isn't free - use waiter's own seat
+              const place = placeFor(seatId);
+              if (!place) {
+                unplacedInside.push(c.session);
+                continue;
+              }
+              cell = place.cell;
+              face = place.face;
+              anim = c.state === 'working' ? 'work' : 'sit';
+              waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: true, more: 0 };
             }
           } else {
-            cell = seat;
-            face = seat.face;
+            // Can't find blocker's cell - use waiter's seat
+            const place = placeFor(seatId);
+            if (!place) {
+              unplacedInside.push(c.session);
+              continue;
+            }
+            cell = place.cell;
+            face = place.face;
             anim = c.state === 'working' ? 'work' : 'sit';
+            waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: true, more: 0 };
           }
         }
       } else if (isCycle) {
         // Cycle: stay at seat
-        const seat = seatId ? [...spots.seats, spots.myTable.player].find(s => s.id === seatId) : undefined;
-        if (!seat) {
-          const freeStanding = spots.standing.find(st => !characters.some(ch => ch.cell.x === st.x && ch.cell.z === st.z));
-          if (!freeStanding) continue;
-          cell = freeStanding;
-          face = 'north';
-        } else {
-          cell = seat;
-          face = seat.face;
+        const place = placeFor(seatId);
+        if (!place) {
+          unplacedInside.push(c.session);
+          continue;
         }
+        cell = place.cell;
+        face = place.face;
         anim = c.state === 'working' ? 'work' : 'sit';
         waitingOn = 'each-other';
       } else {
         // Normal seat
-        const seat = seatId ? [...spots.seats, spots.myTable.player].find(s => s.id === seatId) : undefined;
-        if (!seat) {
-          // Use standing
-          const freeStanding = spots.standing.find(st => !characters.some(ch => ch.cell.x === st.x && ch.cell.z === st.z));
-          if (!freeStanding) continue; // past standing capacity
-          cell = freeStanding;
-          face = 'north';
-        } else {
-          cell = seat;
-          face = seat.face;
+        const place = placeFor(seatId);
+        if (!place) {
+          // I5: No place available → goes to chip.inside
+          unplacedInside.push(c.session);
+          continue;
         }
+        cell = place.cell;
+        face = place.face;
         anim = c.state === 'working' ? 'work' : 'sit';
       }
     }
+
+    // I7: Calculate more (additional open asks beyond the first)
+    const sessionAsks = openAsks.filter(a => a.sessionId === c.id);
+    const more = Math.max(0, sessionAsks.length - 1);
 
     characters.push({
       id: c.id,
@@ -392,13 +420,24 @@ export function cafeModel(i: ModelInput): CafeModel {
       seat: seatId,
       queueIndex,
       ask: c.ask,
-      more: 0, // TODO: count additional asks
+      more,
       blocked: c.ask?.blocked ?? false,
       offline: !online(c.session),
       thinking: pending(c.session),
       waitingOn
     });
   }
+
+  // I5: Chip calculation after characters are built
+  // Chip: inside (past 25 or unplaced), away (archived but not outside, ordered by archivedAt oldest first)
+  const awayChars = charStates.filter(c => c.state === 'away')
+    .sort((a, b) => (a.session.archivedAt ?? 0) - (b.session.archivedAt ?? 0));
+  // insideChars: sessions past the 25 cap (not in onScreen at all)
+  const insideChars = charStates.filter(c => !onScreenIds.has(c.id) && c.state !== 'away' && c.state !== 'gone');
+  const chip = {
+    inside: [...insideChars.map(c => c.session), ...unplacedInside],
+    away: awayChars.map(c => c.session)
+  };
 
   // Count moreInLine
   const moreInLine = Math.max(0, line.length - spots.queue.length);
