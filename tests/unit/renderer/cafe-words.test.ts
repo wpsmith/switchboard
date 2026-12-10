@@ -101,15 +101,11 @@ test('the chip reads "+n more inside" only when n > 0, "m outside" for away ones
   expect(chipLabel('+{n} more inside', 0, 0)).toBe('');
 });
 
-test('thanksLine picks by member.id seed (C2)', () => {
+test('thanksLine picks by member.id seed (C2, R1-M4: pinned)', () => {
   const lines = ['Cheers!', 'You\'re a star.'];
-  const p1 = thanksLine('patron-1', lines);
-  const p2 = thanksLine('patron-2', lines);
-  expect([lines[0], lines[1]]).toContain(p1); // picks one of them
-  expect([lines[0], lines[1]]).toContain(p2);
-  expect(thanksLine('patron-1', lines)).toBe(p1); // stable
-  expect(thanksLine('patron-2', lines)).toBe(p2);
-  // different ids pick different lines (or not, with 50% chance, but verify they can differ)
+  expect(thanksLine('patron-1', lines)).toBe('You\'re a star.'); // R1-M4: pinned to exact line
+  expect(thanksLine('patron-1', lines)).toBe(thanksLine('patron-1', lines)); // stable
+  // different ids pick different lines
   const ids = Array.from({ length: 10 }, (_, i) => `patron-${i}`);
   const picks = new Set(ids.map(id => thanksLine(id, lines)));
   expect(picks.size).toBeGreaterThan(1); // at least 2 different picks from 10 ids

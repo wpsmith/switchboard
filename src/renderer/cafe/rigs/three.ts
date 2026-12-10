@@ -1,7 +1,7 @@
 // threeRig (spec 4.4): one character the scene drives, over a BuiltCharacter from the asset cache. It drives motion
 // through update(dt) only while awake(): walking at 2 m/s, turning at ≤ 540°/s, beats (1.2 s wave) and talking.
 // It has no loop of its own: the scene calls update(dt) only while awake(), so a settled rig's mixer is never touched (5.12).
-import { AnimationClip, AnimationMixer, Box3, Group, LoopOnce, Vector3, type AnimationAction, type Material, type Object3D } from 'three';
+import { AnimationClip, AnimationMixer, Box3, Group, LoopOnce, Quaternion, Vector3, type AnimationAction, type Material, type Object3D } from 'three';
 import { freeCharacter, type BuiltCharacter } from '../assets';
 import type { CastMember, Cell, Clips, Dir, Rig, RigHost } from '../theme';
 
@@ -60,9 +60,10 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
   let cell: Cell = { x: 0, z: 0 }, current: AnimationAction | null = null, fading = 0, dim = false, prop: Object3D | null = null;
   let walkPath: Cell[] = [], walkSpeed = 0, walkResolve: (() => void) | null = null;
   let goalRot: number | null = null;
-  let beatLeft = 0, beatResolve: (() => void) | null = null;
+  let beatLeft = 0, beatPending = false, beatResolve: (() => void) | null = null;
   let fadeTo: number | null = null;
-  let talkOn = false, nodTime = 0, prevClip: AnimationAction | null = null, baseRotY = 0;
+  let talkOn = false, nodTime = 0, prevClip: AnimationAction | null = null;
+  let headRest: Quaternion | null = null;
 
   const action = (anim: keyof Clips) => {
     const want = clips[anim] ?? clips.idle;
@@ -131,16 +132,8 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
       const to = path.at(-1);
       if (!to) return Promise.resolve();
 
-      // resolve earlier walk at its stopping point (C4: use nearest cell from path, not inverted world())
+      // resolve earlier walk (R1-M1: cell is set by the new walk, so just resolve)
       if (walkResolve) {
-        const pos = object.position;
-        let minDist = Infinity, nearest = walkPath[0] || cell;
-        for (const c of walkPath) {
-          const w = host.world(c);
-          const d = Math.hypot(w.x - pos.x, w.z - pos.z);
-          if (d < minDist) { minDist = d; nearest = c; }
-        }
-        cell = nearest;
         walkResolve();
         walkResolve = null;
         walkPath = [];
@@ -157,7 +150,10 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
         fadeTo = dim ? 0.4 : 1; // C3: fade to resting opacity
         for (const m of built.materials) {
           m.opacity = 0;
-          m.transparent = true;
+          if (!m.transparent) {
+            m.transparent = true;
+            m.needsUpdate = true; // R1-C1: bump version on transparent flip
+          }
         }
         host.wake();
         return Promise.resolve();
@@ -203,21 +199,11 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
         return Promise.resolve();
       }
 
-      // C2: turn to player
+      // R1-I1: turn to player first, then wave; the wave starts when goalRot clears in update()
       const player = host.player();
       goalRot = Math.atan2(player.x - object.position.x, player.z - object.position.z);
+      beatPending = true;
 
-      const act = action('wave');
-      if (act && act !== current) {
-        act.reset().play().setLoop(LoopOnce, 1); // M2: use LoopOnce, clampWhenFinished
-        act.clampWhenFinished = true;
-        if (current) current.crossFadeTo(act, FADE, false);
-        else act.fadeIn(FADE);
-        fading = FADE;
-        current = act;
-      }
-
-      beatLeft = 1.2;
       host.wake();
       return new Promise((res) => {
         beatResolve = res;
@@ -225,6 +211,7 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
     },
     talking(on) {
       if (on) {
+        const wasOff = !talkOn;
         talkOn = true;
         const act = clips.talk ? action('talk') : null;
         if (act) {
@@ -238,10 +225,14 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
             current = act;
           }
         } else {
-          // I1: no talk clip, start procedural nod
+          // R1-I2: no talk clip, start procedural head nod (pitch)
           if (current) prevClip = current;
           nodTime = 0;
-          baseRotY = object.rotation.y; // save base rotation for nod
+          // R1-I2: capture rest pose only when talkOn goes false→true
+          if (wasOff) {
+            const head = built.object.getObjectByName('head');
+            headRest = head ? head.quaternion.clone() : null;
+          }
         }
         host.wake();
       } else {
@@ -256,8 +247,11 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
           current = prevClip;
         }
         prevClip = null;
-        // restore base rotation after nod
-        if (goalRot === null) object.rotation.y = baseRotY;
+        // R1-I2: restore head rest quaternion
+        if (headRest) {
+          const head = built.object.getObjectByName('head');
+          if (head) head.quaternion.copy(headRest);
+        }
       }
     },
     faded(on) {
@@ -265,6 +259,12 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
       // C3: retarget pending fade instead of overwriting
       if (fadeTo !== null) {
         fadeTo = on ? 0.4 : 1;
+        // R1-C1: bump version on retarget too if transparent will flip
+        const target = fadeTo;
+        for (const m of built.materials) {
+          const willFlip = (target >= 1) !== !m.transparent;
+          if (willFlip) m.needsUpdate = true;
+        }
       } else {
         // no fade pending: set directly
         if (on && fading) mixer.update(fading); // finish the pose cross-fade now, then hold the clip still
@@ -279,7 +279,7 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
       for (const g of greys) g.value = on ? 1 : 0;
       host.wake();
     },
-    awake: () => fading > 0 || walkPath.length > 0 || goalRot !== null || beatLeft > 0 || fadeTo !== null || talkOn,
+    awake: () => fading > 0 || walkPath.length > 0 || goalRot !== null || beatPending || beatLeft > 0 || fadeTo !== null || talkOn,
     update(dt) {
       // walk along path - process multiple waypoints if step is large enough
       let stepLeft = walkSpeed * dt;
@@ -317,6 +317,20 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
         if (Math.abs(diff) < 0.01 || host.reduced()) {
           object.rotation.y = goalRot;
           goalRot = null;
+          // R1-I1: when turn completes during a beat, start the wave
+          if (beatPending) {
+            beatPending = false;
+            const act = action('wave');
+            if (act && act !== current) {
+              act.reset().play().setLoop(LoopOnce, 1);
+              act.clampWhenFinished = true;
+              if (current) current.crossFadeTo(act, FADE, false);
+              else act.fadeIn(FADE);
+              fading = FADE;
+              current = act;
+            }
+            beatLeft = 1.2;
+          }
         } else {
           const turn = Math.sign(diff) * Math.min(Math.abs(diff), MAX_TURN);
           object.rotation.y += turn;
@@ -360,11 +374,15 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
         }
       }
 
-      // I1: procedural nod when no talk clip (slight head turn)
-      if (talkOn && !clips.talk && goalRot === null) {
+      // R1-I2: procedural nod when no talk clip (pitch head bone at 4 Hz)
+      if (talkOn && !clips.talk && headRest) {
         nodTime += dt;
-        const nod = Math.sin(nodTime * Math.PI * 4) * 0.08; // 4 Hz, ±0.08 rad
-        object.rotation.y = baseRotY + nod;
+        const head = built.object.getObjectByName('head');
+        if (head) {
+          const pitch = Math.sin(nodTime * Math.PI * 8) * 0.08; // 4 Hz = 8π rad/s
+          const pitchQ = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), pitch);
+          head.quaternion.copy(headRest).multiply(pitchQ);
+        }
       }
 
       // C1: advance mixer while any clip plays (walk, beat, talk) or during cross-fade

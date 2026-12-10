@@ -43,7 +43,12 @@ function built(): BuiltCharacter {
   mesh.bind(new Skeleton([root, head]));
   const object = new Group().add(mesh);
   const laptop = new Group().add(new Mesh(new BoxGeometry(0.34, 0.02, 0.24)));
-  const clips = [new AnimationClip('idle', 1, [track(-30, -30)]), new AnimationClip('sit', 1, [track(10, 100)]), new AnimationClip('emote-yes', 1, [track(0, 20)])];
+  const clips = [
+    new AnimationClip('idle', 1, [track(-30, -30)]),
+    new AnimationClip('walk', 1, [track(0, 90)]),
+    new AnimationClip('sit', 1, [track(10, 100)]),
+    new AnimationClip('emote-yes', 1, [track(0, 20)])
+  ];
   return { object, clips, materials: [mat], props: { laptop } };
 }
 const bone = (b: BuiltCharacter) => b.object.getObjectByName('root')!;
@@ -278,14 +283,20 @@ describe('threeRig', () => {
     expect(root(r).position.x).toBeCloseTo(0.5, 6);
   });
 
-  test('a walk over 6 s is sped up to exactly 6 s (I5)', async () => {
+  test('a walk over 6 s is sped up to exactly 6 s (R1-I3: real test with straight path)', async () => {
     const r = threeRig(member, host(), built(), CLIPS);
-    const p = r.walk(cells(40), { animate: true }); // 19.5 m at 2 m/s = 9.75 s, capped to 6 s
+    r.pose('idle', 'east', { animate: false }); // face east to avoid turn delay
+    let done = false;
+    const p = r.walk(cells(40), { animate: true }).then(() => { done = true; }); // 19.5 m at 2 m/s = 9.75 s, capped to 6 s
     r.update(5.9);
+    expect(done).toBe(false);
     expect(r.awake()).toBe(true);
+    expect(root(r).position.x).toBeLessThan(19.5);
     r.update(0.1);
-    await expect(p).resolves.toBeUndefined();
+    await p;
+    expect(done).toBe(true);
     expect(r.awake()).toBe(false);
+    expect(r.cell).toEqual({ x: 39, z: 0 });
   });
 
   test('reduced motion makes walk jump and fade (I5)', async () => {
@@ -312,9 +323,14 @@ describe('threeRig', () => {
     await p;
   });
 
-  test('beat resolves after 1.2 s, at once with animate: false', async () => {
+  test('beat resolves after turn + 1.2s, at once with animate: false', async () => {
     const r = threeRig(member, host(), built(), CLIPS);
-    r.pose('idle', 'east', { animate: false });
+    // Face player to skip turn
+    const h = host();
+    const player = h.player();
+    const goalRot = Math.atan2(player.x - 0, player.z - 0);
+    r.pose('idle', 'south', { animate: false });
+    r.object.rotation.y = goalRot; // already facing player
     const p = r.beat('thank', { animate: true });
     expect(r.awake()).toBe(true);
     for (let i = 0; i < 11; i++) r.update(0.1);
@@ -343,10 +359,12 @@ describe('threeRig', () => {
     expect(r.awake()).toBe(false);
   });
 
-  test('a new walk resolves the earlier promise at its stopping point', async () => {
+  test('a new walk resolves the earlier promise at its stopping point (R1-M1: assert position at interrupt)', async () => {
     const r = threeRig(member, host(), built(), CLIPS);
     const first = r.walk([{ x: 0, z: 0 }, { x: 10, z: 0 }], { animate: true });
-    r.update(0.5); // walked 2 cells at 4 cells/s
+    r.update(0.5); // walked 1 m at 2 m/s
+    const pos = root(r).position.x;
+    expect(pos).toBeCloseTo(1, 1);
     const second = r.walk([{ x: 2, z: 0 }], { animate: true });
     await first;
     expect(r.cell.x).toBeCloseTo(2, 0);
@@ -374,6 +392,197 @@ describe('threeRig', () => {
     expect(r2.awake()).toBe(true);
     r2.talking(false);
     expect(r2.awake()).toBe(false); // no cross-fade for no-clip nod
+  });
+
+  // R1-C1: material.version bumps on transparent flips
+  test('placement fade bumps material.version on transparent flip (R1-C1)', async () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    r.pose('idle', 'south', { animate: false });
+    const v0 = b.materials[0]!.version;
+    void r.walk([{ x: 3, z: 3 }], { animate: false });
+    r.pose('idle', 'south', { animate: false });
+    r.faded(false);
+    while (r.awake()) r.update(0.016);
+    expect(b.materials[0]!.version).toBeGreaterThan(v0); // bumped after first placement
+    const v1 = b.materials[0]!.version;
+    void r.walk([{ x: 5, z: 5 }], { animate: false });
+    r.pose('idle', 'south', { animate: false });
+    r.faded(false);
+    while (r.awake()) r.update(0.016);
+    expect(b.materials[0]!.version).toBeGreaterThan(v1); // bumped again on second placement
+  });
+
+  test('online→offline bumps material.version (R1-C1)', () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    r.pose('idle', 'south', { animate: false });
+    void r.walk([{ x: 3, z: 3 }], { animate: false });
+    r.pose('idle', 'south', { animate: false });
+    r.faded(false);
+    while (r.awake()) r.update(0.016);
+    const v0 = b.materials[0]!.version;
+    r.faded(true);
+    while (r.awake()) r.update(0.016);
+    expect(b.materials[0]!.version).toBeGreaterThan(v0);
+  });
+
+  // R1-I1: beat turns to player first, then waves
+  test('beat turns to player at ≤540°/s, then waves for 1.2s (R1-I1)', async () => {
+    const b = built(), h = host(), r = threeRig(member, h, b, CLIPS);
+    r.pose('idle', 'north', { animate: false }); // facing north (π rad)
+    const p = r.beat('thank', { animate: true }); // player at (1, 5), behind the rig at (0, 0), so turn to ~0.197 rad
+    const q0 = bone(b).quaternion.clone();
+    r.update(0.1); // 54° turn
+    expect(root(r).rotation.y).toBeCloseTo(Math.PI - 0.3 * Math.PI, 6);
+    expect(bone(b).quaternion.angleTo(q0)).toBeLessThan(0.01); // wave hasn't started yet
+    while (r.awake() && bone(b).quaternion.angleTo(q0) < 0.01) r.update(0.016); // wait for wave to start
+    expect(bone(b).quaternion.angleTo(q0)).toBeGreaterThan(0.01); // wave started after turn
+    for (let i = 0; i < 80; i++) r.update(0.016); // finish wave
+    await p;
+    expect(r.awake()).toBe(false);
+  });
+
+  // R1-I2: nod is pitch of head bone, 4 Hz, rest pose captured only once
+  test('no-clip nod pitches head bone at 4 Hz, not object yaw (R1-I2)', () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    const head = b.object.getObjectByName('head');
+    expect(head).toBeTruthy(); // head bone exists
+    r.pose('idle', 'south', { animate: false });
+    const qHead0 = head!.quaternion.clone();
+    const rotY0 = root(r).rotation.y;
+    r.talking(true);
+    expect(r.awake()).toBe(true); // rig should be awake
+    r.update(0.0625); // 1/16 s = 0.25 cycles at 4 Hz (peak of sine wave)
+    expect(head!.quaternion.angleTo(qHead0)).toBeGreaterThan(0.01); // head moved
+    expect(root(r).rotation.y).toBe(rotY0); // object didn't yaw
+    r.talking(false);
+    expect(head!.quaternion.angleTo(qHead0)).toBeLessThan(0.01); // rest pose restored
+  });
+
+  test('talking(true) twice then talking(false) restores exact rest rotation (R1-I2)', () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    const head = b.object.getObjectByName('head')!;
+    r.pose('idle', 'south', { animate: false });
+    const qHead0 = head.quaternion.clone();
+    r.talking(true);
+    r.update(0.1);
+    r.talking(true); // second talking(true) shouldn't drift
+    r.update(0.1);
+    r.talking(false);
+    expect(head.quaternion.angleTo(qHead0)).toBeLessThan(1e-6); // exact restoration
+  });
+
+  // Folded probe tests with descriptive names
+  test('walk clip keeps playing past the 0.2s cross-fade (C1)', () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    r.pose('idle', 'south', { animate: false });
+    void r.walk(cells(12), { animate: true });
+    for (let i = 0; i < 4; i++) r.update(0.1);
+    const q1 = bone(b).quaternion.clone();
+    r.update(0.2);
+    const q2 = bone(b).quaternion.clone();
+    expect(q1.angleTo(q2)).toBeGreaterThan(0.01);
+  });
+
+  test('talk clip keeps playing while talking', () => {
+    const b = built(), r = threeRig(member, host(), b, { ...CLIPS, talk: 'emote-yes' });
+    r.pose('idle', 'south', { animate: false });
+    r.talking(true);
+    for (let i = 0; i < 4; i++) r.update(0.1);
+    const q1 = bone(b).quaternion.clone();
+    r.update(0.2);
+    const q2 = bone(b).quaternion.clone();
+    expect(q1.angleTo(q2)).toBeGreaterThan(0.01);
+  });
+
+  test('interrupted walk: cell is the new destination (C4, I4)', async () => {
+    const r = threeRig(member, host(), built(), CLIPS);
+    await r.walk([{ x: 0, z: 0 }], { animate: false });
+    for (let i = 0; i < 3; i++) r.update(0.1);
+    const first = r.walk([{ x: 0, z: 0 }, { x: 10, z: 0 }], { animate: true });
+    r.update(0.5);
+    void r.walk([{ x: 2, z: 0 }], { animate: true });
+    await first;
+    expect(r.cell).toEqual({ x: 2, z: 0 });
+  });
+
+  test('destroy mid-walk resolves the walk (I2)', async () => {
+    const r = threeRig(member, host(), built(), CLIPS);
+    let done = false;
+    void r.walk([{ x: 0, z: 0 }, { x: 10, z: 0 }], { animate: true }).then(() => { done = true; });
+    r.update(0.1);
+    r.destroy();
+    await new Promise((res) => setImmediate(res));
+    expect(done).toBe(true);
+  });
+
+  test('offline placement keeps 0.4 opacity (C3)', async () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    void r.walk([{ x: 3, z: 3 }], { animate: false });
+    r.pose('idle', 'south', { animate: false });
+    r.faded(true);
+    while (r.awake()) r.update(0.016);
+    expect(b.materials[0]!.opacity).toBe(0.4);
+    expect(b.materials[0]!.transparent).toBe(true);
+  });
+
+  test('online placement fade is visible (C3)', async () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    void r.walk([{ x: 3, z: 3 }], { animate: false });
+    r.pose('idle', 'south', { animate: false });
+    r.faded(false);
+    expect(b.materials[0]!.opacity).toBeLessThan(1);
+  });
+
+  test('during a walk, cell is the destination (I4)', () => {
+    const r = threeRig(member, host(), built(), CLIPS);
+    void r.walk([{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 2, z: 0 }], { animate: true });
+    r.update(0.05);
+    expect(r.cell).toEqual({ x: 2, z: 0 });
+  });
+
+  test('a second beat resolves the first (I3)', async () => {
+    const r = threeRig(member, host(), built(), CLIPS);
+    let done = false;
+    void r.beat('thank', { animate: true }).then(() => { done = true; });
+    void r.beat('thank', { animate: true });
+    for (let i = 0; i < 14; i++) r.update(0.1);
+    await new Promise((res) => setImmediate(res));
+    expect(done).toBe(true);
+  });
+
+  test('talking(false) returns to the earlier clip (I1)', () => {
+    const b = built(), r = threeRig(member, host(), b, { ...CLIPS, talk: 'emote-yes' });
+    r.pose('idle', 'south', { animate: false });
+    const q0 = bone(b).quaternion.clone();
+    r.talking(true);
+    r.update(0.5);
+    r.talking(false);
+    while (r.awake()) r.update(0.05);
+    expect(bone(b).quaternion.angleTo(q0)).toBeLessThan(0.01);
+  });
+
+  // N2: walking while already faded stays at 0.4 (R1-M2)
+  test('walking while faded stays at 0.4 (N2)', async () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    r.pose('idle', 'south', { animate: false });
+    r.faded(true);
+    while (r.awake()) r.update(0.016);
+    expect(b.materials[0]!.opacity).toBe(0.4);
+    await r.walk([{ x: 3, z: 3 }], { animate: false });
+    r.pose('idle', 'south', { animate: false });
+    while (r.awake()) r.update(0.016);
+    expect(b.materials[0]!.opacity).toBe(0.4);
+  });
+
+  // N10: depthWrite restored at fade end (R1-M2)
+  test('offline fade ends with depthWrite false (N10)', () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    r.pose('idle', 'south', { animate: false });
+    void r.walk([{ x: 3, z: 3 }], { animate: false });
+    r.pose('idle', 'south', { animate: false });
+    r.faded(true);
+    while (r.awake()) r.update(0.016);
+    expect(b.materials[0]!.depthWrite).toBe(false);
   });
 
   test('the character stands at the design’s 0.82 scale, times its own', () => {
