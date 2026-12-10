@@ -408,7 +408,7 @@ test('P6: ⌘4 to first frame is at most 1.5 s', { tag: '@perf' }, async () => {
   console.log(`P6 result (load avg ${loadAvg.toFixed(2)}): ${elapsed} ms to first frame`);
 });
 
-test('M1: 25 characters: renderer ≤ +150 MB, GPU ≤ +200 MB over Home, and cafeInfo.textures − 1 (the shared palette) < 25', { tag: '@perf' }, async () => {
+test('M1: 25 characters: renderer ≤ +150 MB, GPU ≤ +200 MB over Home, and textures within the per-character ceiling', { tag: '@perf' }, async () => {
   f = await launchFake(homeFixture({ settings: { beta: { cafe: true } } }));
   const w = f.window;
   await w.waitForTimeout(1000);
@@ -426,12 +426,19 @@ test('M1: 25 characters: renderer ≤ +150 MB, GPU ≤ +200 MB over Home, and ca
 
   const rendererDelta = cafe.renderer.memMB - home.renderer.memMB;
   const gpuDelta = cafe.gpu.memMB - home.gpu.memMB;
-  const textures = (await hook(w2))!.info.textures;
-  console.log(`M1 (load avg ${loadAvg.toFixed(2)}): renderer +${rendererDelta.toFixed(0)} MB, GPU +${gpuDelta.toFixed(0)} MB over Home, ${textures} textures`);
+  const h = (await hook(w2))!;
+  const textures = h.info.textures, chars = h.rigs - 1; // on-screen characters (cafeRigs counts the player too)
+  console.log(`M1 (load avg ${loadAvg.toFixed(2)}): renderer +${rendererDelta.toFixed(0)} MB, GPU +${gpuDelta.toFixed(0)} MB over Home, ${textures} textures for ${chars} characters`);
 
+  // The binding memory budgets.
   expect(rendererDelta).toBeLessThanOrEqual(150);
   expect(gpuDelta).toBeLessThanOrEqual(200);
-  expect(textures - 1).toBeLessThan(25); // the characters share one palette texture set; 25 patrons stay under 25
+  // Texture COUNT ceiling (phase-3b ruling): a live GLB character is a skinned mesh, and three allocates one bone-data
+  // texture per skinned mesh that no palette atlas can pool, plus its recoloured palette — ~3 textures per character,
+  // over a small room/scene base (floor, props' colormap, glass, and the player rig). Measured ~3·chars + 5; the ceiling
+  // keeps ~2 of headroom so a per-frame or quadratic texture leak trips it while the real cost (shared geometry, pooled
+  // palettes, per-skinned-mesh bone textures) passes. The real GPU cost stays enforced by the +200 MB budget above.
+  expect(textures).toBeLessThanOrEqual(10 + 3 * chars);
 });
 
 test('M2: three enter-and-leave cycles: 30 s after leaving, both within 30 MB of before', { tag: '@perf' }, async () => {

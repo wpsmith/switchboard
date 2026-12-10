@@ -2,9 +2,10 @@
 // Ported from the approved design's buildSet, applyLights and fitCamera (docs/designs/cafe/cafe-scene.js:176-218,
 // :255-323), without its shadow map (D7) or free-running loop (D10).
 import {
-  Box3, BoxGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  OrthographicCamera, Plane, PlaneGeometry, PointLight, Raycaster, RingGeometry, Scene, Vector2, Vector3, WebGLRenderer, type Material, type Object3D
+  Box3, BoxGeometry, BufferAttribute, Color, CylinderGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  OrthographicCamera, Plane, PlaneGeometry, PointLight, Raycaster, RingGeometry, Scene, Vector2, Vector3, WebGLRenderer, type BufferGeometry, type Material, type Matrix4, type Object3D
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { countRenderer, type AssetCache } from './assets';
 import { fitFrame, playerRing, type CameraGoal } from './camera';
 import { cellAt, cellCentre } from './nav';
@@ -103,6 +104,8 @@ export async function createScene(
   const scene = new Scene();
   scene.background = new Color(theme.scene.background[o.dark ? 'dark' : 'light']); // the stage gradient's middle (DA13)
   const own: { geometry: { dispose(): void }; material: Material }[] = [];
+  /** The merged static-room geometry and its cloned materials (P3): the scene owns and frees them; their maps are the cache's. */
+  const roomGeoms: BufferGeometry[] = [], roomMats: Material[] = [];
   const rigs = new Map<string, Rig>();
   let raf = 0, last = 0, ready = false, gone = false, size = '', loading = 0, aspect = 1;
   let hidden = document.visibilityState === 'hidden', lost = false, all = true, breakAt = 0;
@@ -322,23 +325,36 @@ export async function createScene(
       m.geometry.dispose();
       m.material.dispose();
     }
+    for (const g of roomGeoms) g.dispose(); // the merged static room (M2): the geometry is the scene's
+    for (const m of roomMats) m.dispose(); // the cloned materials; their maps are the cache's, freed above
     renderer.dispose();
     if (!lost) renderer.forceContextLoss(); // the GPU context goes now, not at garbage collection (M2)
     countRenderer(-1);
   };
 
   try {
-    // The street, kerbs, trees and lamp posts (ruling 1, cafe-scene.js:283-303)
+    // The street, kerbs, trees and lamp posts (ruling 1, cafe-scene.js:283-303), then the furniture — all static, so
+    // merged by material into a handful of draws (P3) instead of ~234 individual meshes.
+    const shapeMeshes: Mesh[] = [];
     for (const s of theme.scene.shapes ?? []) {
       const geometry = s.kind === 'box' ? new BoxGeometry(s.size.w, s.size.h, s.size.d ?? s.size.w) : new CylinderGeometry(s.size.w / 2, s.size.w / 2, s.size.h, 12);
       const m = new Mesh(geometry, new MeshStandardMaterial({ color: s.color, roughness: 0.95 }));
       m.position.set(s.position.x, s.position.y, s.position.z);
       m.rotation.y = (s.rotation?.y ?? 0) * D2R;
-      own.push(m);
-      scene.add(m);
+      shapeMeshes.push(m);
     }
     const placed = await Promise.all(theme.scene.place.map((p) => cache.prop(p.model).then((obj) => put(p, obj, theme.nav), (e) => console.error(e))));
-    for (const obj of placed) if (obj) scene.add(obj);
+    const staticRoots = [...shapeMeshes, ...placed.filter((o): o is Object3D => !!o)];
+    const { merged, unmerged, geoms, mats } = mergeStatic(staticRoots);
+    for (const m of merged) scene.add(m);
+    for (const o of unmerged) scene.add(o); // a multi-material piece stays whole; its geometry stays the cache's
+    roomGeoms.push(...geoms);
+    roomMats.push(...mats);
+    // the shape sources are the scene's own (not the cache's); merging copied them, so free them now
+    for (const m of shapeMeshes) {
+      m.geometry.dispose();
+      (m.material as Material).dispose();
+    }
     const glass = L.glass && glassPlane(theme, L.glass);
     if (glass) {
       own.push(glass);
@@ -425,6 +441,78 @@ export async function createScene(
  * the model's footprint is centred there, standing on the floor, as the design's place() does; anchor 'origin' keeps
  * the kit's own corner origin there instead, as placeRaw() does for walls and floor tiles.
  */
+/**
+ * A material's visual signature: equal strings render identically, so their geometry can share one draw (P3). All the
+ * Kenney room pieces draw from one colormap, so they collapse to a handful of looks. Falls back to the instance id when
+ * the look can't be pinned (an unknown material, or a map with no identifiable image source), so nothing merges by
+ * accident and the render never changes.
+ */
+function matSig(m: Material): string {
+  const s = m as MeshStandardMaterial;
+  if (!s.isMeshStandardMaterial) return m.uuid;
+  const img = s.map ? ((s.map.source as { data?: { src?: string } } | undefined)?.data?.src ?? null) : 'none';
+  if (img === null) return m.uuid; // a map whose image we can't identify: keep it on its own, never guess
+  return `std|${img}|${s.color.getHexString()}|${s.roughness}|${s.metalness}|${s.transparent}|${s.opacity}|${s.side}|${s.emissive.getHexString()}|${s.emissiveIntensity}`;
+}
+
+/** A copy of `src` baked into world space (`world`), reduced to a uniform layout — non-indexed, position/normal/uv only — so any set of them merges (P3). */
+function bakedForMerge(src: BufferGeometry, world: Matrix4): BufferGeometry {
+  let g = src.clone();
+  g.applyMatrix4(world); // world transform into the vertices (normals by the matrix's normal matrix)
+  if (g.index) g = g.toNonIndexed();
+  for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
+  g.morphAttributes = {};
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  if (!g.getAttribute('uv')) g.setAttribute('uv', new BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+  return g;
+}
+
+/**
+ * Merges the STATIC room geometry by material (P3: ~234 individual Kenney meshes → ~one draw per material). Each root is
+ * merged only if every mesh in it is single-material; a root with a multi-material mesh is left whole (returned to add
+ * as is). The merged meshes get a cloned material (textures stay shared, so disposing the clone never frees the cache's
+ * texture) and their geometries/materials are owned by the caller to dispose. Characters and anything that moves or
+ * recolours are never passed here.
+ */
+function mergeStatic(roots: Object3D[]): { merged: Mesh[]; unmerged: Object3D[]; geoms: BufferGeometry[]; mats: Material[] } {
+  const buckets = new Map<string, { material: Material; geoms: BufferGeometry[] }>();
+  const unmerged: Object3D[] = [];
+  for (const root of roots) {
+    root.updateMatrixWorld(true);
+    const meshes: Mesh[] = [];
+    let mergeable = true;
+    root.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh) return;
+      meshes.push(m);
+      if (Array.isArray(m.material)) mergeable = false; // a multi-material mesh: leave the whole root whole
+    });
+    if (!meshes.length) continue;
+    if (!mergeable) {
+      unmerged.push(root);
+      continue;
+    }
+    for (const m of meshes) {
+      const mat = m.material as Material;
+      const key = matSig(mat); // group by LOOK, not instance: the Kenney pieces all share one colormap, loaded once per GLB
+      const b = buckets.get(key) ?? { material: mat, geoms: [] };
+      b.geoms.push(bakedForMerge(m.geometry as BufferGeometry, m.matrixWorld));
+      buckets.set(key, b);
+    }
+  }
+  const merged: Mesh[] = [], geoms: BufferGeometry[] = [], mats: Material[] = [];
+  for (const { material, geoms: gs } of buckets.values()) {
+    const g = mergeGeometries(gs, false);
+    for (const x of gs) x.dispose();
+    if (!g) continue;
+    const mat = material.clone(); // a clone the scene owns; its maps stay the cache's
+    merged.push(new Mesh(g, mat));
+    geoms.push(g);
+    mats.push(mat);
+  }
+  return { merged, unmerged, geoms, mats };
+}
+
 export function put(p: Placement, obj: Object3D, nav: Nav): Object3D | null {
   if (!obj.children.length) return null; // the cache was disposed: nothing to place
   const at = p.at ?? cellCentre(nav, p.cell), s = p.scale ?? 1;
