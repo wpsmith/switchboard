@@ -322,72 +322,88 @@ describe('cafe-cast', () => {
     })).toBeNull();
   });
 
-  test('patronOf redraws only colours on clash, keeping model/accessories/wheelchair/scale', () => {
-    // Build a test Cast where every first draw will clash
-    // Pool has only 1 model, so model stays constant
-    // Pool has 2 colour options: first always clashes, second never does
-    const testCast: Cast = {
-      models: { 'test-model': { file: 'test.glb', label: 'Test' } },
+  test('patronOf redraws only colours on clash, keeping model/accessories/wheelchair/scale (differential)', () => {
+    // Differential test: two casts where only B has a regular matching the first draw
+    // This pins that ONLY colours are redrawn, not model/accessories/wheelchair/scale
+
+    // Base cast configuration with 2+ models, accessories, and scale range
+    const baseCast = {
+      models: {
+        'model-a': { file: 'a.glb', label: 'Model A' },
+        'model-b': { file: 'b.glb', label: 'Model B' }
+      },
       slots: {
-        'test-model': {
-          'hair': ['0,0'],
-          'skin': ['0,1']
-        }
+        'model-a': { 'hair': ['0,0'], 'skin': ['0,1'] },
+        'model-b': { 'hair': ['1,0'], 'skin': ['1,1'] }
       },
       swatches: {
-        '0,0': [{ name: 'clash', hex: '#FF0000' }, { name: 'ok', hex: '#00FF00' }],
-        '0,1': [{ name: 'clash', hex: '#0000FF' }, { name: 'ok', hex: '#00FFFF' }]
+        '0,0': [{ name: 'red', hex: '#FF0000' }],
+        '0,1': [{ name: 'blue', hex: '#0000FF' }],
+        '1,0': [{ name: 'green', hex: '#00FF00' }],
+        '1,1': [{ name: 'yellow', hex: '#FFFF00' }]
       },
       accessories: { 'glasses': { file: 'glasses.glb', pos: [0, 0, 0] } },
-      regulars: [{
-        id: 'regular-1',
-        name: 'Regular One',
-        personality: '',
-        voice: '',
-        model: 'test-model',
-        variant: {
-          swaps: {
-            '0,0': '#FF0000',  // Clashes with first hair option
-            '0,1': '#0000FF'   // Clashes with first skin option
-          }
-        },
-        scale: 1
-      }],
       player: {
         id: 'player',
         name: 'You',
-        model: 'test-model',
-        variant: { swaps: { '0,0': '#FF0000', '0,1': '#0000FF' } },
+        model: 'model-a',
+        variant: { swaps: {} },
         scale: 1
       },
       patrons: {
-        models: ['test-model'],  // Only one model
+        models: ['model-a', 'model-b'],  // Multiple models
         colours: {
-          'hair': ['#FF0000', '#00FF00'],  // First clashes, second doesn't
-          'skin': ['#0000FF', '#00FFFF']   // First clashes, second doesn't
+          'hair': ['#FF0000', '#00FF00', '#0000AA'],
+          'skin': ['#0000FF', '#FFFF00', '#AA0000']
         },
-        names: ['Patron A', 'Patron B'],
-        scale: [1.0, 1.0]  // Single value ensures scale is constant
+        names: ['Patron A', 'Patron B', 'Patron C'],
+        scale: [0.95, 1.05]  // Range, not single value
       },
       clips: { idle: 'idle', walk: 'walk', sit: 'sit', work: 'work', wave: 'wave' }
     };
 
-    // Pick a seed
-    const patron = patronOf(testCast, 1234, []);
+    // Cast A: no regulars, so no clash
+    const castA: Cast = { ...baseCast, regulars: [] };
 
-    // Should not clash after redraw
-    expect(lookClash(testCast, patron.model, patron.variant.swaps ?? {})).toBeNull();
+    // Get the "natural" first draw from cast A with seed 999
+    const firstDraw = patronOf(castA, 999, []);
 
-    // Should be deterministic
-    const patron2 = patronOf(testCast, 1234, []);
-    expect(patron).toEqual(patron2);
+    // Cast B: has a regular matching the first draw exactly
+    const castB: Cast = {
+      ...baseCast,
+      regulars: [{
+        id: 'clash-regular',
+        name: 'Clash Regular',
+        personality: '',
+        voice: '',
+        model: firstDraw.model,
+        variant: {
+          swaps: firstDraw.variant.swaps,
+          accessories: firstDraw.variant.accessories,
+          wheelchair: firstDraw.variant.wheelchair
+        },
+        scale: 1
+      }]
+    };
 
-    // Model must be test-model (only option)
-    expect(patron.model).toBe('test-model');
+    // (1) Verify B's first draw really clashes
+    expect(lookClash(castB, firstDraw.model, firstDraw.variant.swaps ?? {})).toBe('Clash Regular');
 
-    // At least one colour should differ from the regular (since we redrawed)
-    const hasRedraw = patron.variant.swaps?.['0,0'] !== '#FF0000' || patron.variant.swaps?.['0,1'] !== '#0000FF';
-    expect(hasRedraw).toBe(true);
+    // Generate patrons with same seed on both casts
+    const patronA = patronOf(castA, 999, []);
+    const patronB = patronOf(castB, 999, []);
+
+    // (2) Assert model, accessories, wheelchair, and scale are EQUAL
+    expect(patronB.model).toBe(patronA.model);
+    expect(patronB.variant.accessories).toEqual(patronA.variant.accessories);
+    expect(patronB.variant.wheelchair).toBe(patronA.variant.wheelchair);
+    expect(patronB.scale).toBe(patronA.scale);
+
+    // (3) Only colours differ (swaps)
+    expect(patronB.variant.swaps).not.toEqual(patronA.variant.swaps);
+
+    // (4) B's result doesn't clash
+    expect(lookClash(castB, patronB.model, patronB.variant.swaps ?? {})).toBeNull();
   });
 
   test('patronOf returns after 8 attempts if all colours clash', () => {
