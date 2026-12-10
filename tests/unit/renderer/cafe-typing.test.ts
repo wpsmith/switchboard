@@ -27,8 +27,15 @@ describe('revealText', () => {
 
   function collectTypingText(el: Element): string {
     // Collect text from spans that are not .sr, .caret, or .skip (the typing spans)
-    const spans = el.querySelectorAll('span:not(.sr):not(.caret):not(.skip)');
-    return Array.from(spans).map((s) => s.textContent).join('');
+    // After finish(), spans are unwrapped, so also collect from .say/.q/.md directly
+    const target = el.querySelector('.say') || el.querySelector('.q') || el.querySelector('.md');
+    if (!target) return '';
+    const spans = target.querySelectorAll('span:not(.sr):not(.caret):not(.skip)');
+    if (spans.length > 0) {
+      return Array.from(spans).map((s) => s.textContent).join('');
+    }
+    // No spans = finished, text nodes restored
+    return target.textContent?.replace(/any key to skip$/, '').trim() || '';
   }
 
   test('reveals text nodes progressively', () => {
@@ -122,12 +129,24 @@ describe('revealText', () => {
     const stop = revealText(container, '.say', { reduced: false, talking });
 
     vi.advanceTimersByTime(100);
+    expect(talking).toHaveBeenCalledWith(true);
     stop();
+    expect(talking).toHaveBeenLastCalledWith(false);
 
     const callCount = talking.mock.calls.length;
 
     // Advance more time - no additional calls
     vi.advanceTimersByTime(10000);
     expect(talking.mock.calls.length).toBe(callCount);
+
+    // A stop after natural finish adds no call
+    container.innerHTML = '<div class="say">Natural finish</div>';
+    const talking2 = vi.fn();
+    const stop2 = revealText(container, '.say', { reduced: false, talking: talking2 });
+    vi.advanceTimersByTime(10000);
+    expect(talking2).toHaveBeenLastCalledWith(false);
+    const callCount2 = talking2.mock.calls.length;
+    stop2();
+    expect(talking2.mock.calls.length).toBe(callCount2);
   });
 });

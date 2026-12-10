@@ -72,8 +72,10 @@ async function spaceOnMap(w: Page): Promise<void> {
   await w.keyboard.press('Space');
 }
 async function skipTyping(w: Page): Promise<void> {
-  await w.keyboard.press('Tab');
-  await w.locator('.cafe-dlg .caret').waitFor({ state: 'hidden', timeout: 5000 }).catch(() => {});
+  if (await w.locator('.cafe-dlg .caret').count()) {
+    await w.keyboard.press('Tab');
+  }
+  await expect(w.locator('.cafe-dlg .caret')).toHaveCount(0);
 }
 
 test('Space on the map seats the first in line and opens the box', async () => {
@@ -581,20 +583,24 @@ test('click on portrait mid-typing skips (I3, I6)', async () => {
   await expect(dlg(w)).toBeVisible();
   await w.waitForTimeout(50);
   await dlg(w).locator('.por').click();
+  await expect(dlg(w).locator('.caret')).toHaveCount(0, { timeout: 200 });
   await expect(dlg(w).locator('.body .q')).toContainText('Run npm install');
-  await expect(dlg(w).locator('.caret')).toBeHidden();
 });
 
 test("typing doesn't restart on tick with unchanged content (I6, M6)", async () => {
+  const MIN = 60_000;
+  const ahead = async (w: Page, ms: number) => w.clock.setSystemTime((await w.evaluate(() => Date.now())) + ms);
   const file = fixture();
   const w = await open(file, { clock: true });
+  await ahead(w, 2 * MIN - 1000); // position clock so tick is due in 1s
   await spaceOnMap(w);
   await expect(dlg(w)).toBeVisible();
   await w.clock.runFor(500);
-  const partialText = await dlg(w).locator('.body .q span:not(.sr):not(.caret):not(.skip)').first().textContent();
-  expect(partialText!.length).toBeGreaterThan(0);
-  expect(partialText!.length).toBeLessThan(50);
-  await w.clock.runFor(30_000);
-  const afterTick = await dlg(w).locator('.body .q span:not(.sr):not(.caret):not(.skip)').first().textContent();
-  expect(afterTick!.length).toBeGreaterThan(partialText!.length);
+  const qText = dlg(w).locator('.body .q');
+  const partialText = (await qText.textContent())!.replace(/any key to skip$/, '').trim();
+  expect(partialText.length).toBeGreaterThan(0);
+  expect(partialText.length).toBeLessThan(50);
+  await w.clock.runFor(500); // tick fires here
+  const afterTick = (await qText.textContent())!.replace(/any key to skip$/, '').trim();
+  expect(afterTick.length).toBeGreaterThan(partialText.length);
 });

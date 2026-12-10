@@ -60,6 +60,7 @@ export function revealText(
   target.appendChild(skip);
 
   // Set aria-describedby on ALL choices (not just opt buttons)
+  // CHOICES selector matches dialogue.ts:27 (can't import without circular dependency)
   const CHOICES = '.body .acts button:not(.tdbtn), .body .held button, button.bye';
   const choices = container.querySelectorAll<HTMLButtonElement>(CHOICES);
   const describedByBackup: Array<{ btn: HTMLButtonElement; oldValue: string | null }> = [];
@@ -105,10 +106,10 @@ export function revealText(
     container.removeEventListener('keyup', onKeyUp, { capture: true });
     container.removeEventListener('click', onClick, { capture: true });
 
-    // Show full text and remove hints
-    wrappedNodes.forEach(({ span, original }) => {
-      span.textContent = original;
-      span.removeAttribute('aria-hidden');
+    // Unwrap: replace spans with text nodes to avoid nesting on reopen
+    wrappedNodes.forEach(({ span }) => span.remove());
+    originalNodes.forEach(({ parent, node, before }) => {
+      parent.insertBefore(node, before);
     });
     caret.remove();
     skip.remove();
