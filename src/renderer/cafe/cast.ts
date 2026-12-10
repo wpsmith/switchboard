@@ -241,16 +241,8 @@ export function playerOf(cast: Cast, saved: unknown): CastMember {
       }
     }
 
-    // Fill in missing slots with defaults from player
-    const slots = cast.slots[model] ?? {};
-    for (const [slotName, swatchKeys] of Object.entries(slots)) {
-      if (swatchKeys.length > 0) {
-        const key = swatchKeys[0];
-        if (!swaps[key] && player.variant.swaps?.[key]) {
-          swaps[key] = player.variant.swaps[key];
-        }
-      }
-    }
+    // A slot left out (or null) comes as the model does (T2.6's "as the model comes"); only no saved model keeps the
+    // theme player's own colours under the saved ones.
 
     // Accessories
     if (Array.isArray(s.accessories)) {

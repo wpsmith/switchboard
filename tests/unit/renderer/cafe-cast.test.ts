@@ -294,6 +294,13 @@ describe('cafe-cast', () => {
     expect(patronOf(t.cast, 1234, []).samples).toHaveLength(3);
   });
 
+  test("playerOf: a saved model wears only the saved colours; no model saved is the theme's player plus them (T2.6)", () => {
+    // "as the model comes" (a colour left out, or null) is the model's own colour, never the theme player's
+    expect(playerOf(t.cast, { model: 'male-b', colours: {} }).variant.swaps).toEqual({});
+    expect(playerOf(t.cast, { model: 'male-d', colours: { hair: '#8C3B2E', top: null } }).variant.swaps).toEqual({ '1,2': '#8C3B2E' });
+    expect(playerOf(t.cast, { model: '', colours: { hair: '#8C3B2E' } }).variant.swaps).toEqual({ ...t.cast.player.variant.swaps, '1,2': '#8C3B2E' });
+  });
+
   test('playerOf: accessories must exist in cast.accessories, and wheelchair needs wheelchair clips', () => {
     expect(playerOf(t.cast, { model: 'male-a', accessories: ['glasses', 'monocle', 'wheelchair', 'glasses'] }).variant.accessories)
       .toEqual(['glasses']);
