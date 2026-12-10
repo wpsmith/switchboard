@@ -56,6 +56,7 @@ import { MentionCache } from './mentions/scan';
 import { settingsFileNames } from './launch/settings-files';
 import { Launcher } from './launch/launcher';
 import { Registry, type CatchUp, type LiveSession } from './sessions/registry';
+import { checkHistory, historyGoneNow } from './sessions/history';
 import { finalSlug } from './exec/quote';
 import type { HookSetup } from './hooks/install-flow';
 import { MachineMonitor, signInCommand } from './machines/machine';
@@ -278,6 +279,8 @@ export class Core {
   private finished = new Map<string, { text: string; item: string | null; at: number }>();
   /** Each session's latest agent or tools item, for the Snapshot. */
   private activity = new Map<string, { text: string; ts: number }>();
+  /** Each session whose transcript was deleted: when that happened (5.4). */
+  private historyGone = new Map<string, number>();
   private reminded = new Map<string, number[]>();
   private hooks = new Map<string, HookMessage>(); // the last hook message per session: where its terminal is
   private screening = new Set<string>();
@@ -570,6 +573,17 @@ export class Core {
     const prune = async (): Promise<void> => {
       pruneRetention(repo, this.settings().retentionDays, now());
       this.images.prune(repo.imageShas()); // cached images go with the last item referring to them
+      // Check for deleted transcripts (5.4)
+      const result = await checkHistory([...this.sessions.values()], {
+        live: (s) => s.status === 'busy',
+        machineOnline: (m) => this.machines.get(m)?.state === 'connected',
+        runner: (m) => this.deps.runners.get(m),
+        stat: async (p: string) => (await import('node:fs/promises')).stat(p),
+        now: now(),
+        known: this.historyGone
+      });
+      this.historyGone = result;
+      this.changed();
     };
     await prune();
     this.running = true;
@@ -624,6 +638,16 @@ export class Core {
           onLines: (sid, lines, off, catchUp) => this.ingest(sid, lines, off, catchUp),
           onStopped: (sid) => {
             this.statusWatch.followerStopped(sid, now());
+            // Fast path for historyGone (5.4): check if the transcript was deleted
+            const s = this.sessions.get(sid);
+            if (s?.transcriptPath) {
+              void historyGoneNow(s.transcriptPath, async (p: string) => (await import('node:fs/promises')).stat(p)).then((gone) => {
+                if (gone && !this.historyGone.has(sid)) {
+                  this.historyGone.set(sid, now());
+                  this.changed();
+                }
+              });
+            }
             this.changed();
           }
         })
@@ -757,7 +781,8 @@ export class Core {
       machines: [...this.machines.values()],
       sessions: [...this.sessions.values()].map((s) => {
         const activity = this.activity.get(s.id);
-        return activity ? { ...s, activity } : s;
+        const historyGone = this.historyGone.get(s.id);
+        return { ...s, ...(activity && { activity }), ...(historyGone && { historyGone }) };
       }),
       asks: noQuickAnswers(boundedAsks, allAsks),
       todos: repo.todos(),

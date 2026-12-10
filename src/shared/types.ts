@@ -64,6 +64,8 @@ export interface Session {
   waitingFor?: string;
   /** Its latest agent message or tool-run summary, raw. In the Snapshot only, never stored. */
   activity?: { text: string; ts: number };
+  /** When its transcript was deleted (5.4). Set by the retention pass (checked at launch and daily). Snapshot-only, never stored. */
+  historyGone?: number;
 }
 
 export type ThreadItemKind = 'agent' | 'user' | 'tools' | 'receipt' | 'review' | 'gap';
