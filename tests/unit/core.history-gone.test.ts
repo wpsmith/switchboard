@@ -1,6 +1,6 @@
 // historyGone: main notices a deleted transcript (Task T2.0, spec 5.4).
 // No Testcontainers: a temporary ~/.claude folder (the real fs) and the core.machines.test.ts fakeRunner (MOCK) for the remote.
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,6 +12,20 @@ import { Sender } from '../../src/main/send/sender';
 import type { CommandRunner, MachineId, RunResult, Session } from '../../src/shared/types';
 import { tempSettings } from '../helpers/settings';
 import { checkHistory, historyGoneNow } from '../../src/main/sessions/history';
+
+// Module-level stat control for two-run difference test
+let testStatImpl: ((p: string) => Promise<any>) | null = null;
+
+vi.mock('node:fs/promises', async () => {
+  const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+  return {
+    ...actual,
+    stat: async (p: string) => {
+      if (testStatImpl) return testStatImpl(p);
+      return actual.stat(p);
+    }
+  };
+});
 
 const ok = (stdout = ''): RunResult => ({ code: 0, stdout, stderr: '' });
 
@@ -48,18 +62,25 @@ function fakeRunner(machine: MachineId): Fake {
 
 let core: Core | null = null;
 let tmp = '';
+let usingFakeTimers = false;
+
 afterEach(async () => {
+  if (usingFakeTimers) {
+    vi.useRealTimers();
+    usingFakeTimers = false;
+  }
   await core?.stop();
   core = null;
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-function world(deps?: Partial<ConstructorParameters<typeof Core>[0]>) {
+function world(opts?: { pollMs?: number } & Partial<ConstructorParameters<typeof Core>[0]>) {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sb-history-'));
   const local = fakeRunner('local');
   const repo = new Repo(openDb(':memory:'));
   const settings = tempSettings(tmp);
   const runners = new Map<MachineId, CommandRunner>([['local', local]]);
+  const { pollMs = 25, ...deps } = opts ?? {};
   core = new Core({
     repo,
     settings,
@@ -67,7 +88,7 @@ function world(deps?: Partial<ConstructorParameters<typeof Core>[0]>) {
     sender: new Sender({ runnerFor: (m) => runners.get(m)!, machineState: () => 'connected' }),
     detector: new AskDetector({ classify: null, minModelChars: 40, idGen: () => 'x' }),
     classifier: { status: () => 'rules-only' },
-    pollMs: 25,
+    pollMs,
     backoffMs: [60_000],
     now: Date.now,
     projectsDir: tmp,
@@ -265,67 +286,85 @@ describe('historyGone: checkHistory', () => {
     expect(result).toBe(true);
   });
 
-  test('two retention passes with nothing deleted cause no second changed() or Snapshot push', async () => {
-    const { core: c, repo } = world();
-    const projectDir = path.join(tmp, 'demo');
-    fs.mkdirSync(projectDir, { recursive: true });
-    const transcript = path.join(projectDir, 'transcript.jsonl');
-    fs.writeFileSync(transcript, '{}');
-    repo.upsertSession({
-      id: 'sess-1',
-      machine: 'local',
-      status: 'idle',
-      name: 'old-session',
-      transcriptPath: transcript,
-      cwd: projectDir,
-      lastActivity: Date.now() - 10_000,
-      pid: null,
-      target: { kind: 'none' },
-      muted: false
-    });
-    // Spy on changed() by wrapping it
-    const coreAny = c as any;
-    let changedCalls = 0;
-    const originalChanged = coreAny.changed.bind(c);
-    coreAny.changed = function(this: any) {
-      changedCalls++;
-      return originalChanged.call(this);
+  test('two retention passes: difference proves the guard works', async () => {
+    const DAY_MS = 86_400_000;
+
+    const runTest = async (deleteAfterFirstCheck: boolean): Promise<number> => {
+      const statCalls = new Map<string, number>();
+      const { stat: realStat } = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+
+      // Control what stat returns
+      testStatImpl = async (p: string) => {
+        const count = statCalls.get(p) || 0;
+        statCalls.set(p, count + 1);
+
+        // After first check, return ENOENT for transcript if deleteAfterFirstCheck
+        if (deleteAfterFirstCheck && p.includes('transcript.jsonl') && count > 0) {
+          const err = new Error('ENOENT') as NodeJS.ErrnoException;
+          err.code = 'ENOENT';
+          throw err;
+        }
+
+        return realStat(p);
+      };
+
+      // Build world
+      const { core: c, repo } = world({ pollMs: 60_000, screenMs: 60_000 });
+      const projectDir = path.join(tmp, `run-${deleteAfterFirstCheck ? 'B' : 'A'}`);
+      fs.mkdirSync(projectDir, { recursive: true });
+      const transcript = path.join(projectDir, 'transcript.jsonl');
+      fs.writeFileSync(transcript, '{}');
+      repo.upsertSession({
+        id: 'sess-1',
+        machine: 'local',
+        status: 'ended',
+        name: 'old-session',
+        transcriptPath: transcript,
+        cwd: projectDir,
+        lastActivity: Date.now() - 10_000,
+        pid: null,
+        target: { kind: 'none' },
+        muted: false
+      });
+
+      // Count changed() calls
+      let changedCalls = 0;
+      const coreAny = c as any;
+      const originalChanged = coreAny.changed.bind(c);
+      coreAny.changed = function(this: any) {
+        changedCalls++;
+        return originalChanged.call(this);
+      };
+
+      vi.useFakeTimers();
+      usingFakeTimers = true;
+      await c.start();
+      await Promise.resolve();
+
+      // First retention pass: advance by DAY_MS
+      await vi.advanceTimersByTimeAsync(DAY_MS);
+      await Promise.resolve();
+
+      // Reset counter after first retention pass
+      changedCalls = 0;
+
+      // Second retention pass: advance by another DAY_MS
+      await vi.advanceTimersByTimeAsync(DAY_MS);
+      await Promise.resolve();
+
+      await c.stop();
+      vi.useRealTimers();
+      usingFakeTimers = false;
+      testStatImpl = null;
+
+      return changedCalls;
     };
 
-    await c.start();
-    // Wait for start to settle
-    await new Promise((r) => setTimeout(r, 100));
-    const afterFirstPrune = changedCalls;
-    expect(afterFirstPrune).toBeGreaterThan(0); // Start calls changed() at least once
+    const nA = await runTest(false);
+    const nB = await runTest(true);
 
-    // Reset counter after first prune
-    changedCalls = 0;
-
-    // Manually run a second retention pass (simulate the daily run)
-    const sessions = [...coreAny.sessions.values()];
-    const result = await checkHistory(sessions, {
-      live: (s: Session) => s.status === 'busy',
-      machineOnline: (m: MachineId) => coreAny.machines.get(m)?.state === 'connected',
-      runner: (m: MachineId) => coreAny.deps.runners.get(m),
-      stat: async (p: string) => fs.promises.stat(p),
-      now: Date.now(),
-      known: coreAny.historyGone
-    });
-    // Apply Core's guard logic (from core.ts:585-596)
-    let historyChanged = coreAny.historyGone.size !== result.size;
-    if (!historyChanged) {
-      for (const [id, ts] of result) {
-        if (coreAny.historyGone.get(id) !== ts) {
-          historyChanged = true;
-          break;
-        }
-      }
-    }
-    coreAny.historyGone = result;
-    if (historyChanged) coreAny.changed();
-
-    // The second pass should NOT call changed() because nothing changed
-    expect(changedCalls).toBe(0);
+    // With the guard: A has only other timers' calls, B has those plus one for historyGone change
+    expect(nB - nA).toBe(1);
   });
 
   test('450 paths are chunked into 3 calls of 200, 200, 50', async () => {
