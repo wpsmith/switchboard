@@ -18,7 +18,7 @@ export function renderBeta(root: HTMLElement, v: View & { kind: 'beta' }): void 
     <div class="srow"><div><h4>The Café</h4>
         <p class="hint">A playful fourth view: a little 3D game where your agents are characters in a coffeehouse. ⌘4 opens it.</p></div>
       <span class="switch"><input type="checkbox" name="cafe" role="switch" aria-label="The Café" ${on ? 'checked' : ''}></span></div>
-    <span class="pill late" aria-hidden="true">Beta</span>
+    <span class="beta-tag" aria-hidden="true">Beta</span>
     <p class="hint">Beta features may change or go away.</p>
     <div class="beta-cafe" ${on ? '' : 'hidden'}>
       <p><b>Scene:</b> Corner Café</p>
