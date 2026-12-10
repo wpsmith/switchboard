@@ -2,6 +2,41 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.110.0] - 2026-12-10
+
+### Added
+
+- **core:** HistoryGone: notice an ended session's deleted transcript in the retention pass
+- **cafe:** The state model: states, line in Home's order, the 25, seats
+- **cafe:** Character cache with recolouring, threeRig poses, portraits
+- **cafe:** Stable cast assignment, patronOf, Your character and its storage
+- **cafe:** State words, accessible names and the DOM overlay
+- **cafe:** Your character picker in Settings → Beta
+- **cafe:** Characters, overlay, names, archived street and the header
+- **cafe:** The dialogue box on needCard, the quest log with Home's sort toggle, paintInto
+
+### Fixed
+
+- **core:** Guard historyGone changed() on actual change; chunk remote paths in groups of 200
+- **core:** Rewrite no-churn test to properly verify the guard works
+- **cafe:** T2.1 fix round 1 - all 9 Important findings
+- **cafe:** Dispose each character's skeletons with its materials, in the rig and the portraits
+- **cafe:** T2.1 fix round 2 - I6, I9, I3/I4 tests, rulings
+- **cafe:** T2.1 fix round 3 - ruling (b) test, real outward search, overlap fix
+- **cafe:** Café fixture offline, away, pending, exact counts
+- **cafe:** T2.1 fix round 4 - back-side search, face the blocker, reserve cells before waiters
+- **cafe:** Fold fixture sanity test into cafe-room.spec.ts
+- **cafe:** PatronOf redraws only colours on clash; lookClash model+swaps only (R9)
+- **cafe:** Overlay performance, noticeboard group, focus preservation, clocks, and XSS tests
+- **cafe:** Deterministic patronOf redraw test, cap case, remove duplicate lookClash calls
+- **cafe:** Differential test proves only colours redrawn on clash
+- **cafe:** PlayerOf keeps only saved colours for a saved model
+- **cafe:** Overlay keeps the model's order within a group; sign transform cached; player rebuild proven
+- **cafe:** An ended agent with an open ask still talks; the box's card ignores the clock; the name plate straddles the border
+- **cafe:** Use queue position counter for distinct line ranks
+- **cafe:** Draw rank only for queued characters, not guests
+- **cafe:** Expose a settled signal and open P1's still window on it
+
 ## [0.109.0] - 2026-12-09
 
 ### Added
