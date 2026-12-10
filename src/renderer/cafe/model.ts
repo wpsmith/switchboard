@@ -52,6 +52,8 @@ export interface CafeModel {
   _allStates?: Array<{ id: string; state: CharState }>;
 }
 
+const OPPOSITE: Record<Dir, Dir> = { north: 'south', south: 'north', east: 'west', west: 'east' };
+
 export function dependencies(snap: Snapshot): Map<string, string> {
   // Empty until T3.11 (5.14)
   return new Map();
@@ -245,7 +247,7 @@ export function cafeModel(i: ModelInput): CafeModel {
       if (seat) return { cell: seat, face: seat.face };
     }
     // Try standing
-    const freeStanding = spots.standing.find(st => !characters.some(ch => ch.cell.x === st.x && ch.cell.z === st.z));
+    const freeStanding = spots.standing.find(st => !occupiedCells.has(`${st.x},${st.z}`));
     if (freeStanding) return { cell: freeStanding, face: 'north' };
     return null; // Will go to chip.inside
   };
@@ -267,25 +269,17 @@ export function cafeModel(i: ModelInput): CafeModel {
   const allStates: Array<{ id: string; state: CharState }> = charStates.map(c => ({ id: c.id, state: c.state }));
   const occupiedCells = new Set<string>(); // I6: track occupied cells for waiters
 
-  // Pre-fill occupiedCells with all assigned seats, guest seat, and queue cells
-  // This prevents waiters from taking seats that lower-priority characters will use
+  // Reserve every cell someone will be drawn on before any waiter is placed: every assigned seat,
+  // the guest seat and the player's seat always, the queue cells in use and the outside cells in use.
+  const reserve = (c: Cell) => occupiedCells.add(`${c.x},${c.z}`);
   for (const seatId of usedSeats) {
-    const seat = [...spots.seats, spots.myTable.player, spots.myTable.guest].find(s => s.id === seatId);
-    if (seat) {
-      occupiedCells.add(`${seat.x},${seat.z}`);
-    }
+    const seat = spots.seats.find(s => s.id === seatId);
+    if (seat) reserve(seat);
   }
-  // Add queue cells that will be drawn
-  const queuedToBeDrawn = line
-    .map(a => charStates.find(c => c.state === 'queued' && c.ask?.id === a.id))
-    .filter((c): c is SessionState => c !== undefined && onScreenIds.has(c.id))
-    .slice(0, spots.queue.length);
-  for (let i = 0; i < queuedToBeDrawn.length; i++) {
-    const queueCell = spots.queue[i];
-    if (queueCell) {
-      occupiedCells.add(`${queueCell.x},${queueCell.z}`);
-    }
-  }
+  reserve(spots.myTable.guest);
+  reserve(spots.myTable.player);
+  spots.queue.slice(0, line.length).forEach(reserve);
+  spots.outside.slice(0, outsideChars.length).forEach(reserve);
 
   // Helper: check if cell is free (grid + not occupied by other characters)
   const isCellFree = (cell: Cell): boolean => {
@@ -293,40 +287,23 @@ export function cafeModel(i: ModelInput): CafeModel {
     return isFree(grid, cell) && !occupiedCells.has(key);
   };
 
-  // Helper: search outward for nearest free cell behind blocker
+  // The free cell nearest the blocker's back (5.14): by Manhattan distance from the cell behind it,
+  // then cells on the blocker's back side before beside it before in front, then row (z), then column (x).
   const findFreeNearBlocker = (blockerCell: Cell, blockerFace: Dir): Cell | null => {
-    const oppositeFace: Record<Dir, Dir> = { north: 'south', south: 'north', east: 'west', west: 'east' };
-    const behind = step(blockerCell, oppositeFace[blockerFace]);
-
-    // Try directly behind first
-    if (isCellFree(behind)) return behind;
-
-    // Search outward in rings of increasing Manhattan distance from behind cell
-    // Tie-break: row (z) then column (x) for stable ordering
-    for (let dist = 1; dist <= 10; dist++) {
+    const back = step({ x: 0, z: 0 }, OPPOSITE[blockerFace]);
+    const behind = step(blockerCell, OPPOSITE[blockerFace]);
+    const side = (c: Cell) => -Math.sign((c.x - blockerCell.x) * back.x + (c.z - blockerCell.z) * back.z);
+    for (let dist = 0; dist <= 10; dist++) {
       const ring: Cell[] = [];
-
-      // Generate all cells at exactly Manhattan distance `dist` from behind
       for (let dx = -dist; dx <= dist; dx++) {
         const dz = dist - Math.abs(dx);
-        // Two cells at this distance (positive and negative dz)
-        if (dz === 0) {
-          ring.push({ x: behind.x + dx, z: behind.z });
-        } else {
-          ring.push({ x: behind.x + dx, z: behind.z + dz });
-          ring.push({ x: behind.x + dx, z: behind.z - dz });
-        }
+        ring.push({ x: behind.x + dx, z: behind.z + dz });
+        if (dz !== 0) ring.push({ x: behind.x + dx, z: behind.z - dz });
       }
-
-      // Sort by row (z) then column (x) for stable tie-break
-      ring.sort((a, b) => a.z !== b.z ? a.z - b.z : a.x - b.x);
-
-      // Return first free cell in this ring
-      for (const cell of ring) {
-        if (isCellFree(cell)) return cell;
-      }
+      ring.sort((p, q) => side(p) - side(q) || p.z - q.z || p.x - q.x);
+      const free = ring.find(isCellFree);
+      if (free) return free;
     }
-
     return null;
   };
 
@@ -443,7 +420,7 @@ export function cafeModel(i: ModelInput): CafeModel {
 
             if (freeCell) {
               cell = freeCell;
-              face = blockerFace;
+              face = faceToward(freeCell, blockerCell);
               anim = 'idle';
               waitingOn = { id: blockedBy, name: blockerSession.name, onScreen: true, more: 0 };
             } else {

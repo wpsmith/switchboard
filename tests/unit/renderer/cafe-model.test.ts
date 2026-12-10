@@ -7,7 +7,9 @@ import { cafeModel, dependencies } from '../../../src/renderer/cafe/model';
 import { needsOrder } from '../../../src/renderer/home/order';
 import type { Grid } from '../../../src/renderer/cafe/nav';
 import { fnv1a32 } from '../../../src/renderer/cafe/seed';
-import { step } from '../../../src/renderer/cafe/nav';
+import { navGrid, step } from '../../../src/renderer/cafe/nav';
+import type { CafeTheme } from '../../../src/renderer/cafe/theme';
+import cornerCafe from '../../../src/renderer/cafe/themes/corner-cafe/theme.json';
 
 // Helpers
 function session(id: string, over: Partial<Session> = {}): Session {
@@ -310,76 +312,144 @@ describe('dependencies (5.14)', () => {
     expect(waiter.waitingOn).toEqual({ id: 'blocker', name: 'agent-blocker', onScreen: false, more: 0 });
   });
 
-  test('I6: outward search finds nearest free cell', () => {
-    // Test the two-waiters-one-blocker case without blocking grid
-    const deps = new Map([['w1', 'b'], ['w2', 'b']]);
+  // Grid with the given cells blocked.
+  const gridBlocking = (cells: [number, number][]): Grid => {
+    const g: Grid = { cols: GRID.cols, rows: GRID.rows, blocked: new Uint8Array(GRID.blocked) };
+    for (const [x, z] of cells) g.blocked[z * g.cols + x] = 1;
+    return g;
+  };
+  const at = (m: CafeModel, id: string) => m.characters.find(c => c.id === id)!;
+  const cellsOf = (m: CafeModel) => m.characters.map(c => `${c.cell.x},${c.cell.z}`);
+
+  test('I6: outward search picks the nearest free cell on the blocker\'s back side, facing the blocker', () => {
+    // b at table1 (2,2) facing north: the behind-cell (2,3) and its first ring are blocked.
+    // Distance 2 from (2,3): the back-side cells (z > 2) come first, then row, then column → (0,3).
     const m = run({
+      spots: { ...SPOTS, seats: SPOTS.seats.filter(s => s.id !== 'table2') },
+      grid: gridBlocking([[2, 3], [1, 3], [3, 3], [2, 4]]),
+      sessions: [session('w', { status: 'idle' }), session('b', { status: 'busy' })],
+      dependencies: new Map([['w', 'b']])
+    });
+    expect(at(m, 'b').cell).toMatchObject({ x: 2, z: 2 });
+    const w = at(m, 'w');
+    expect(w.cell).toEqual({ x: 0, z: 3 });
+    expect(w.face).toBe('east'); // toward (2,2)
+    expect(w.anim).toBe('idle');
+    expect(w.waitingOn).toEqual({ id: 'b', name: 'agent-b', onScreen: true, more: 0 });
+  });
+
+  test('I6: two waiters on one blocker take the behind-cell and the next back-side cell', () => {
+    const m = run({
+      spots: { ...SPOTS, seats: SPOTS.seats.filter(s => s.id !== 'table2') },
       sessions: [session('w1', { status: 'idle' }), session('w2', { status: 'idle' }), session('b', { status: 'busy' })],
-      dependencies: deps
+      dependencies: new Map([['w1', 'b'], ['w2', 'b']])
     });
-    const w1 = m.characters.find(c => c.id === 'w1')!;
-    const w2 = m.characters.find(c => c.id === 'w2')!;
-
-    // Both waiters should be near blocker at different cells
-    expect(w1.cell).not.toEqual(w2.cell);
-    expect(w1.waitingOn).toEqual({ id: 'b', name: 'agent-b', onScreen: true, more: 0 });
-    expect(w2.waitingOn).toEqual({ id: 'b', name: 'agent-b', onScreen: true, more: 0 });
+    expect(at(m, 'w1').cell).toEqual({ x: 2, z: 3 });
+    expect(at(m, 'w1').face).toBe('north');
+    expect(at(m, 'w2').cell).toEqual({ x: 1, z: 3 });
+    expect(at(m, 'w2').face).toBe('north'); // dx 1, dz -1: ties go to the z axis
   });
 
-  test('no overlap: no two characters share a cell (probe L setup)', () => {
-    // Probe L setup: waiter's search can pick a seat that a later character uses
-    const deps = new Map([['p', 'c']]);
-
-    // Block the cell behind blocker to force outward search
-    const blockedGrid: Grid = {
-      cols: GRID.cols,
-      rows: GRID.rows,
-      blocked: new Uint8Array(GRID.blocked)
+  test('no overlap: a waiter never takes a seat a later character sits in (probe L)', () => {
+    // couch1 is the cell behind c's seat; p (newer) is placed before r1 (older), who sits on couch1 or counter1.
+    const spots: Spots = {
+      ...SPOTS,
+      seats: [
+        { id: 'table1', x: 2, z: 2, area: 'table', face: 'north', y: 0.5 },
+        { id: 'couch1', x: 2, z: 3, area: 'couch', face: 'east', y: 0.4 },
+        { id: 'counter1', x: 5, z: 2, area: 'counter', face: 'west', y: 0.6 }
+      ]
     };
-    // c will be at table1 (2,2) facing north, behind is (2,3)
-    blockedGrid.blocked[3 * blockedGrid.cols + 2] = 1;
-
-    const m = run({
-      sessions: [
-        session('c', { status: 'busy', lastActivity: 1000 }),
-        session('p', { status: 'idle', lastActivity: 999 }),
-        session('r1', { status: 'idle', lastActivity: 500 }) // older, gets couch1 at (4,2) which is NOT (2,3)
-      ],
-      dependencies: deps,
-      grid: blockedGrid
-    });
-
-    // Assert no two characters share a cell
-    const cellKeys = m.characters.map(c => `${c.cell.x},${c.cell.z}`);
-    const uniqueCells = new Set(cellKeys);
-    expect(uniqueCells.size).toBe(m.characters.length);
+    for (const r of ['r1', 'r2', 'r3', 'r4']) {
+      const m = run({
+        spots,
+        sessions: [session('c', { status: 'busy' }), session('p', { lastActivity: 900 }), session(r, { lastActivity: 100 })],
+        dependencies: new Map([['p', 'c']])
+      });
+      expect(new Set(cellsOf(m)).size, r).toBe(m.characters.length);
+      expect(at(m, 'p').waitingOn, r).toMatchObject({ id: 'c', onScreen: true });
+    }
   });
 
-  test('no overlap: property test with real corner-cafe theme', () => {
-    // Load real corner-cafe theme spots
-    const cornerCafeTheme = require('../../../src/renderer/cafe/themes/corner-cafe/theme.json');
-    const cornerSpots: Spots = cornerCafeTheme.spots;
+  test('reserved: an empty guest seat is never a waiter\'s cell', () => {
+    // tableG (9,8) faces west, so its behind-cell is the guest seat (10,8); nobody is at the table.
+    const m = run({
+      spots: { ...SPOTS, seats: [{ id: 'tableG', x: 9, z: 8, area: 'table', face: 'west', y: 0.5 }, SPOTS.seats[2]!] },
+      sessions: [session('p'), session('c', { status: 'busy' })],
+      dependencies: new Map([['p', 'c']])
+    });
+    expect(m.characters.some(c => c.state === 'atTable')).toBe(false);
+    expect(at(m, 'p').cell).not.toEqual({ x: 10, z: 8 });
+    expect(at(m, 'p').cell).toEqual({ x: 10, z: 7 });
+    expect(new Set(cellsOf(m)).size).toBe(m.characters.length);
+  });
 
-    // Test with multiple seeds and fixtures
-    for (let seed = 0; seed < 10; seed++) {
-      // Create various fixtures: some busy, some idle, some with dependencies
-      const sessions = [
-        ...Array.from({ length: 5 }, (_, i) => session(`w${seed}-${i}`, { status: 'busy', lastActivity: 1000 - i })),
-        ...Array.from({ length: 3 }, (_, i) => session(`r${seed}-${i}`, { status: 'idle', lastActivity: 2000 - i })),
-        session(`blocker${seed}`, { status: 'busy', lastActivity: 3000 })
-      ];
-      const deps = new Map([[`r${seed}-0`, `blocker${seed}`]]);
+  test('reserved: the player\'s seat is never a waiter\'s cell', () => {
+    // tableP (9,10) faces west, so its behind-cell is my-seat (10,10).
+    const m = run({
+      spots: { ...SPOTS, seats: [{ id: 'tableP', x: 9, z: 10, area: 'table', face: 'west', y: 0.5 }, SPOTS.seats[2]!] },
+      sessions: [session('p'), session('c', { status: 'busy' })],
+      dependencies: new Map([['p', 'c']])
+    });
+    expect(at(m, 'p').cell).not.toEqual({ x: 10, z: 10 });
+    expect(at(m, 'p').waitingOn).toMatchObject({ id: 'c', onScreen: true });
+  });
 
+  test('reserved: an outside cell in use is never a waiter\'s cell', () => {
+    // tableO (1,1) faces east, so its behind-cell is outside[0] (0,1), where archived o stands.
+    const m = run({
+      spots: { ...SPOTS, seats: [{ id: 'tableO', x: 1, z: 1, area: 'table', face: 'east', y: 0.5 }, SPOTS.seats[2]!] },
+      sessions: [session('p'), session('c', { status: 'busy' }), session('o', { archivedAt: 5 })],
+      dependencies: new Map([['p', 'c']])
+    });
+    expect(at(m, 'o').cell).toEqual({ x: 0, z: 1 });
+    expect(at(m, 'p').cell).not.toEqual({ x: 0, z: 1 });
+    expect(new Set(cellsOf(m)).size).toBe(m.characters.length);
+  });
+
+  test('no overlap: property test over the real corner-cafe theme and its nav grid', () => {
+    const theme = cornerCafe as unknown as CafeTheme;
+    const spots = theme.spots;
+    const grid = navGrid(theme.nav, theme.scene.place);
+    const key = (c: { x: number; z: number }) => `${c.x},${c.z}`;
+    for (let seed = 0; seed < 400; seed++) {
+      const rnd = (n: number, salt: string) => fnv1a32(`${seed}:${salt}`) % n;
+      const n = 1 + rnd(30, 'n');
+      const sessions = Array.from({ length: n }, (_, i) => session(`s${seed}-${i}`, {
+        status: rnd(3, `st${i}`) === 0 ? 'busy' : 'idle',
+        lastActivity: 1000 + rnd(500, `la${i}`),
+        archivedAt: rnd(8, `ar${i}`) === 0 ? 1 + i : undefined
+      }));
+      const live = sessions.filter(s => s.archivedAt === undefined);
+      const busy = live.filter(s => s.status === 'busy');
+      const asks = sessions.filter((_, i) => rnd(5, `ask${i}`) === 0).map((s, i) => ask(`a-${s.id}`, s.id, { since: i }));
+      const withAsk = new Set(asks.map(a => a.sessionId));
+      const deps = new Map<string, string>();
+      // Several waiters on one blocker, plus some spread out.
+      const hub = busy.find(s => !withAsk.has(s.id));
+      for (const [j, s] of live.filter(s => s.status === 'idle').entries()) {
+        if (!busy.length || rnd(3, `dep${j}`) === 0) continue;
+        deps.set(s.id, hub && rnd(2, `hub${j}`) === 0 ? hub.id : busy[rnd(busy.length, `b${j}`)]!.id);
+      }
       const m = run({
-        sessions,
-        dependencies: deps,
-        spots: cornerSpots
+        sessions, asks, dependencies: deps, spots, grid,
+        archivedShown: rnd(4, 'shown'),
+        seated: asks.length && rnd(2, 'seated') === 0 ? asks[0]!.id : null
       });
-
-      // Property: no two characters share a cell
-      const cellKeys = m.characters.map(c => `${c.cell.x},${c.cell.z}`);
-      const uniqueCells = new Set(cellKeys);
-      expect(uniqueCells.size).toBe(m.characters.length);
+      const cells = cellsOf(m);
+      expect(new Set(cells).size, `seed ${seed}: ${cells.join(' ')}`).toBe(cells.length);
+      const seatCell = new Map([...spots.seats, spots.myTable.guest].map(s => [s.id, key(s)]));
+      const assigned = new Map([...m.seats].map(([id, seat]) => [seatCell.get(seat)!, id]));
+      for (const c of m.characters) {
+        const k = key(c.cell);
+        expect(k, `seed ${seed}: ${c.id} on my-seat`).not.toBe(key(spots.myTable.player));
+        if (k === key(spots.myTable.guest)) expect(c.state, `seed ${seed}: ${c.id} on guest-seat`).toBe('atTable');
+        if (assigned.has(k)) expect(assigned.get(k), `seed ${seed}: ${c.id} on another's seat`).toBe(c.id);
+        const qi = spots.queue.findIndex(q => key(q) === k);
+        if (qi >= 0 && qi < m.line.length) expect(c.state, `seed ${seed}: ${c.id} on queue[${qi}]`).toBe('queued');
+        const oi = spots.outside.findIndex(o => key(o) === k);
+        if (oi >= 0 && oi < m.counts.outside) expect(c.state, `seed ${seed}: ${c.id} on outside[${oi}]`).toBe('outside');
+      }
     }
   });
 
