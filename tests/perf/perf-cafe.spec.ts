@@ -23,8 +23,8 @@ async function appMetrics(app: ElectronApplication): Promise<{ renderer: { cpu: 
   }
   const avg = (arr: number[]) => arr.reduce((a, b) => a + b, 0) / arr.length;
   return {
-    renderer: { cpu: avg(samples.map(s => s.renderer.cpu)), memMB: avg(samples.map(s => s.renderer.mem)) / (1024 * 1024) },
-    gpu: { cpu: avg(samples.map(s => s.gpu.cpu)), memMB: avg(samples.map(s => s.gpu.mem)) / (1024 * 1024) }
+    renderer: { cpu: avg(samples.map(s => s.renderer.cpu)), memMB: avg(samples.map(s => s.renderer.mem)) / 1024 },
+    gpu: { cpu: avg(samples.map(s => s.gpu.cpu)), memMB: avg(samples.map(s => s.gpu.mem)) / 1024 }
   };
 }
 
@@ -154,8 +154,12 @@ test('spike: every clip in cast.clips and Amara\'s clips exists in the files', {
   expect(clipInfo).not.toHaveProperty('error');
   console.log(`Clips found in GLB files: ${clipInfo.found.join(', ')}`);
   console.log(`Required clips: ${clipInfo.required.join(', ')}`);
-  expect(clipInfo.found.length).toBeGreaterThan(0);
-  // Note: clip names may differ from expected; recording actual names for the spec
+
+  // Assert each required clip individually so failures name the missing one
+  for (const clip of clipInfo.required) {
+    expect(clipInfo.found).toContain(clip);
+  }
+  expect(clipInfo.allPresent).toBe(true);
 });
 
 test('P1 (room): 0 frames over 5 s, renderer and GPU within 0.5 points of Home', { tag: '@perf' }, async () => {

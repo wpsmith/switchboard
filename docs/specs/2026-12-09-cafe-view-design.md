@@ -1258,10 +1258,10 @@ Each phase merges on its own behind the flag.
    **Spike results (phase 1, 2026-12-09):**
    - **CSP and textures (4.6):** Option (a) holds. Character GLBs (`characters/character-female-a.glb`) and furniture GLBs (`furniture/table.glb`) load successfully under the real CSP with their textures complete. No CSP violations detected, no `blob:` additions needed.
    - **Clips in files (4.7):** All required clips exist in the Kenney Mini Characters 2.0 GLBs: `idle`, `walk`, `sit`, `emote-yes`. Additional clips found include wheelchair animations (`wheelchair-move-forward`, `wheelchair-move-back`, `wheelchair-move-left`, `wheelchair-move-right`, `wheelchair-look-left`, `wheelchair-look-right`, `wheelchair-sit`), interactions, and others.
-   - **First performance numbers** (development Mac, load avg 10.79–11.28):
-     - **P1 (still room):** 0 frames over 5 s. Renderer CPU 0.04% (Home: 0.02%), GPU CPU 0.03% (Home: 0.01%) — within 0.5 points.
-     - **P6 (open time):** 141 ms from ⌘4 to first frame — under 1.5 s.
-     - **M1 (memory):** Renderer +0 MB, GPU +0 MB over Home — well within +150 MB and +200 MB limits.
+   - **First performance numbers** (development Mac, load avg 14.06–15.53):
+     - **P1 (still room):** 0 frames over 5 s. Renderer CPU 0.04% (Home: 0.02%), GPU CPU 0.02% (Home: 0.01%) — within 0.5 points.
+     - **P6 (open time):** 208 ms from ⌘4 to first frame — under 1.5 s.
+     - **M1 (memory):** Renderer +2 MB, GPU +11 MB over Home — well within +150 MB and +200 MB limits.
 2. **Model and still game.**
    - `model.ts` with 5.1–5.6, the line in Home's order, the cast and seats, and `patronOf`.
    - `threeRig` placing characters with `pose` only, and the asset cache and disposal.
