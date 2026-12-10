@@ -1,6 +1,6 @@
 /* The dialogue box (DA4; docs/designs/cafe-view.html .dlg, :190-223). The frame, its ink and the name plate are the
    design's literals (the contrast test's ALLOW list); the card inside keeps the app's palette for its kind line and chips.
-   needCard is reskinned here: its .who row hides behind the name plate, the to-do icon goes, and .acts stacks as choices. */
+   needCard is reskinned here: its .who row is dropped (the name plate replaces it), the to-do icon goes, and .acts stacks as choices. */
 .cafe-dlg {
   position: absolute; z-index: 8; left: 50%; bottom: 12px; transform: translateX(-50%);
   width: min(760px, calc(100% - 24px)); max-height: calc(100% - 24px);
@@ -16,16 +16,17 @@
 .cafe-dlg .por canvas { width: 100%; height: 100%; display: block; }
 .cafe-dlg .main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 
-/* the name plate straddles the top border */
-.cafe-dlg .plate { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-.cafe-dlg .plate h2 { margin: -26px 0 0; font-size: 13px; background: #0E7C74; color: #FFFFFF; border: 2px solid #2B211C; border-radius: 8px; padding: 1px 12px; }
+/* the name plate straddles the top border (the design's -26 px, which baseline alignment cancelled): the row moves up a
+   little and the plate the rest, so its middle sits on the border and the agent's name stays inside the frame */
+.cafe-dlg .plate { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: -8px; }
+.cafe-dlg .plate h2 { position: relative; top: -16px; margin: 0; font-size: 13px; background: #0E7C74; color: #FFFFFF; border: 2px solid #2B211C; border-radius: 8px; padding: 1px 12px; }
 .cafe-dlg .plate .who { font-size: 12px; display: flex; gap: 6px; align-items: center; color: #6A5A50; }
 .cafe-dlg .plate .who b { color: #2B211C; }
 .cafe-dlg .voice { font-style: italic; font-size: 12.5px; color: #6A5A50; }
 
 /* the card, reskinned */
 .cafe-dlg .fc { border: 0; background: none; padding: 0; margin: 0; }
-.cafe-dlg .fc .who, .cafe-dlg .fc .tdbtn, .cafe-dlg .acts .sp { display: none; }
+.cafe-dlg .fc .tdbtn, .cafe-dlg .acts .sp { display: none; }
 .cafe-dlg .fc .kind { font-size: 11.5px; font-weight: 700; margin: 0 0 4px; }
 .cafe-dlg .fc .kind .why, .cafe-dlg .fc > .off { color: #6A5A50; }
 .cafe-dlg .fc .q, .cafe-dlg .fc .md, .cafe-dlg .say { font-size: 15px; line-height: 1.45; font-weight: 400; color: inherit; }

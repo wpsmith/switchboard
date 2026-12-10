@@ -109,7 +109,9 @@ export function createDialogue(
     const stopKey = stop?.matches(CHOICES) ? key(stop) : null;
     let html: string;
     if (t.kind === 'more') html = '';
-    else if (t.kind === 'note' || t.ask) html = needCard(t.kind === 'note' ? t.ask : t.ask!);
+    // the card's .who row (hidden behind the plate) holds its waiting clock: dropped, so the HTML doesn't change with the
+    // time and the 30 s tick never rewrites the box (R19, P5). The row holds spans and buttons only, never a <div>.
+    else if (t.kind === 'note' || t.ask) html = needCard(t.kind === 'note' ? t.ask : t.ask!).replace(/<div class="who">[\s\S]*?<\/div>/, '');
     else {
       const act = t.session.activity ? stripMarkdown(t.session.activity.text).split('\n')[0]!.trim() : '';
       html = `<div class="say">${esc(act)}</div><div class="acts"><button type="button" class="chip pri" data-c="status">Ask for status</button>${openBtn(t.session.id)}</div>`;

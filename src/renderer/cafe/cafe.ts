@@ -66,7 +66,8 @@ interface Visit {
   model: CafeModel | null;
   seated: string | null;
   /** Who the dialogue is with: a session (and the ask it opened on, null for none), or a machine ask. */
-  talk: { id: string; askId: string | null } | { note: string } | null;
+  /** `ended`: the agent had ended when the talk began (an ended agent with an open ask still queues, 5.2). */
+  talk: { id: string; askId: string | null; ended: boolean } | { note: string } | null;
   members: Map<string, CastMember>;
   rigs: Map<string, Rig>;
   place: Place;
@@ -302,7 +303,8 @@ function talkFor(v: Visit, snap: Snapshot, byId: Map<string, Session>, t: NonNul
     return ask && isOpen(snap, ask.id) ? { kind: 'note', ask } : null;
   }
   const session = byId.get(t.id), member = v.members.get(t.id);
-  if (!session || !member || session.trashedAt != null || session.status === 'ended') return null;
+  // gone, trashed, or ending during the talk (Review Focus 4); one that had already ended still talks about its open ask
+  if (!session || !member || session.trashedAt != null || (session.status === 'ended' && !t.ended)) return null;
   if (t.askId === null) return { kind: 'agent', session, member, ask: null };
   const ask = snap.asks.find((a) => a.id === t.askId);
   return ask && isOpen(snap, ask.id) ? { kind: 'agent', session, member, ask } : null;
@@ -312,7 +314,7 @@ function talkFor(v: Visit, snap: Snapshot, byId: Map<string, Session>, t: NonNul
 function talkTo(v: Visit, id: string, askId?: string): void {
   const snap = snapshot(), byId = new Map(snap.sessions.map((s) => [s.id, s]));
   const first = v.model?.characters.find((c) => c.id === id)?.ask ?? v.model?.line.find((a) => a.sessionId === id);
-  const t = { id, askId: askId ?? first?.id ?? null }, talk = talkFor(v, snap, byId, t);
+  const t = { id, askId: askId ?? first?.id ?? null, ended: byId.get(id)?.status === 'ended' }, talk = talkFor(v, snap, byId, t);
   if (!talk) return;
   v.talk = t;
   v.dialogue.open(talk);

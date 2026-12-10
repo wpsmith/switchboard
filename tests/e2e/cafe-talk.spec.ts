@@ -316,7 +316,7 @@ test('its machine going offline disables the choices in place, with cantReply’
   await expect(dlg(w).getByRole('button', { name: 'Open thread' })).toBeFocused(); // the first choice still on
 });
 
-test('the clock tick (R19, Option B): with a bubble and the quest log open, 30 s later cafeFrames is unchanged and a MutationObserver sees only text changes inside [data-since]; with neither open, none', async () => {
+test('the clock tick (R19, Option B): with a bubble and the quest log open, 30 s later cafeFrames is unchanged and a MutationObserver sees only text changes inside [data-since]; with the dialogue open too, its card isn’t rewritten; with none open, none', async () => {
   const w = await open(fixture(), { clock: true });
   await w.locator('.cafe-map').focus();
   await w.keyboard.press('q');
@@ -325,35 +325,59 @@ test('the clock tick (R19, Option B): with a bubble and the quest log open, 30 s
   await expect(ch(w, 'ml-pipeline').locator('.bubble')).toContainText('Permission prompt');
   await expect(w.getByRole('complementary', { name: 'Quests' })).toBeVisible();
   const watch = () => w.evaluate(() => {
-    const g = globalThis as unknown as { cafeMuts: string[] };
+    const g = globalThis as unknown as { cafeMuts: string[]; cafeObs?: MutationObserver };
+    g.cafeObs?.disconnect();
     g.cafeMuts = [];
-    new MutationObserver((l) => {
+    (g.cafeObs = new MutationObserver((l) => {
       for (const m of l) {
         const el = (m.target.nodeType === 1 ? m.target : m.target.parentElement) as Element;
         g.cafeMuts.push(`${m.type} ${el.closest('[data-since]') ? 'clock' : el.className || el.tagName}`);
       }
-    }).observe(document.querySelector('.hpane.cafe')!, { subtree: true, childList: true, attributes: true, characterData: true });
+    })).observe(document.querySelector('.hpane.cafe')!, { subtree: true, childList: true, attributes: true, characterData: true });
   });
   const muts = () => w.evaluate(() => (globalThis as unknown as { cafeMuts: string[] }).cafeMuts);
+  /** Moves the page's clock (not this process's) on by `ms`, firing no timers. */
+  const ahead = async (ms: number) => w.clock.setSystemTime((await w.evaluate(() => Date.now())) + ms);
   const frames = (await canvasOf(w))!.frames;
   await watch();
-  await w.clock.setSystemTime(Date.now() + 2 * MIN); // so every clock's text is due to change at the tick
+  await ahead(2 * MIN); // so every clock's text is due to change at the tick
   await w.clock.runFor(30_000);
   const seen = await muts();
   expect(seen.length).toBe(5); // the bubble's clock and the log's four
   expect(new Set(seen)).toEqual(new Set(['childList clock']));
   expect((await canvasOf(w))!.frames).toBe(frames);
-  // with neither open, the tick writes nothing
-  await w.keyboard.press('Escape'); // focus is on the button: nothing to close there
+  // the dialogue open as well (the log stays open): two ticks a minute apart write only the log's four clocks each time;
+  // the card's own hidden clock never rewrites it
   await w.locator('.cafe-map').focus();
+  await w.keyboard.press('Space'); // ml-pipeline, seated; focus in the box
+  await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with ml-pipeline');
+  await expect(dlg(w).getByRole('button', { name: 'Yes', exact: true })).toBeFocused();
+  await expect(ch(w, 'ml-pipeline').locator('.bubble')).toBeHidden();
+  await expect.poll(async () => {
+    const a = (await canvasOf(w))!.frames;
+    await w.clock.runFor(1000); // the seat swap's frames, settled
+    return (await canvasOf(w))!.frames - a;
+  }).toBe(0);
+  const settled = (await canvasOf(w))!.frames, yes = await dlg(w).getByRole('button', { name: 'Yes', exact: true }).elementHandle();
+  await watch();
+  for (const shift of [1, 1]) {
+    await ahead(shift * MIN);
+    await w.clock.runFor(30_000);
+  }
+  expect(await muts()).toEqual(Array(8).fill('childList clock'));
+  expect((await canvasOf(w))!.frames).toBe(settled);
+  expect(await yes!.evaluate((b) => b.isConnected && b === document.activeElement)).toBe(true); // the same button, still focused
+  // with none open, the tick writes nothing
+  await w.keyboard.press('Escape'); // closes the box; focus on the map
+  await expect(dlg(w)).toBeHidden();
   await w.keyboard.press('q');
   await expect(w.getByRole('complementary', { name: 'Quests' })).toBeHidden();
   await expect(ch(w, 'ml-pipeline').locator('.bubble')).toBeHidden();
   await watch();
-  await w.clock.setSystemTime(Date.now() + 4 * MIN);
+  await ahead(4 * MIN);
   await w.clock.runFor(30_000);
   expect(await muts()).toEqual([]);
-  expect((await canvasOf(w))!.frames).toBe(frames);
+  expect((await canvasOf(w))!.frames).toBe(settled);
 });
 
 test('opening the quest log, or a bubble, after ten minutes shows the current waits, not stale ones', async () => {
@@ -411,15 +435,49 @@ test('the line’s tail chip lists the ones past the line, and each starts a tal
   expect(await choices(w)).toEqual(['1. Commit now', '2. Wait', '3. Reply…', '4. Open thread', '5. Mark handled', `6. ${BYE}`]);
 });
 
-test('DA4 computed styles: the box is min(760px, 100% − 24px) wide, 12 px from the bottom, with a 2 px border and a 104 × 104 portrait', async () => {
+test('an agent already ended with an open ask still talks, from its button, the quest log and the line’s tail (5.2, A4)', async () => {
+  const extra = ['tmp-1a', 'tmp-2b', 'tmp-3c', 'tmp-4d', 'tmp-5e', 'tmp-6f', 'tmp-7g'];
+  const w = await open(fixture((s) => {
+    const base = s.sessions.find((x) => x.id === 'old-3d')!;
+    extra.forEach((id, i) => {
+      s.sessions.push({ ...base, id, name: id, pid: 53000 + i } as Session);
+      s.asks.push({ ...s.asks.find((a) => a.id === 'k-docs')!, id: `k-${id}`, sessionId: id, itemId: null, since: Date.now() - (10 - i) * MIN });
+    });
+    for (const id of ['docs-91', 'tmp-7g']) Object.assign(s.sessions.find((x) => x.id === id)!, { status: 'ended', pid: null });
+  }), { rigs: 16 }); // ended agents with an open ask queue, as Home still shows the ask
+  expect(await at(w, 'docs-91')).toBe('queued 5,10');
+  // its button
+  await talkTo(w, 'docs-91');
+  await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with docs-91');
+  await w.keyboard.press('Escape');
+  await expect(dlg(w)).toBeHidden();
+  // the line's tail
+  await w.locator('.cafe .cafe-inline').click();
+  await w.locator('.cafe .cafe-inlinelist button[data-talk="tmp-7g"]').click();
+  await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with tmp-7g');
+  await w.keyboard.press('Escape');
+  // the quest log, answered from the box
+  await w.keyboard.press('q');
+  await w.getByRole('complementary', { name: 'Quests' }).locator('[data-quest="k-docs"]').click();
+  await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with docs-91');
+  await dlg(w).getByRole('button', { name: 'Commit now' }).click();
+  // a text ask's option is typed (asks.answerOption sends it, builtins.ts)
+  await expect.poll(async () => (await fakeCalls(w)).filter((c) => c.method === 'send').map((c) => c.args)).toEqual([['docs-91', 'Commit now', 'k-docs']]);
+  await expect(dlg(w)).toBeHidden();
+});
+
+test('DA4 computed styles: the box is min(760px, 100% − 24px) wide, 12 px from the bottom, with a 2 px border, a 104 × 104 portrait and a name plate across the top border', async () => {
   const w = await open(fixture());
   await spaceOnMap(w);
   await expect(dlg(w).locator('.por canvas')).toBeAttached({ timeout: 20_000 }); // the portrait, rendered at 128
   const s = await w.evaluate(() => {
     const stage = document.querySelector('.cafe-stage')!.getBoundingClientRect(), box = document.querySelector('.cafe-dlg')!, b = box.getBoundingClientRect();
     const por = box.querySelector('.por')!, p = por.getBoundingClientRect(), c = getComputedStyle(box), pc = getComputedStyle(por), canvas = por.querySelector('canvas')!;
-    const plate = getComputedStyle(box.querySelector('.plate h2')!);
+    const plate = getComputedStyle(box.querySelector('.plate h2')!), h2 = box.querySelector('.plate h2')!.getBoundingClientRect();
+    const who = box.querySelector('.plate .who')!.getBoundingClientRect();
     return {
+      // the plate straddles the top border (its top above the frame, its bottom below the 2 px border); the agent stays inside
+      straddle: [h2.top < b.top, h2.bottom > b.top + 2, who.top > b.top + 2],
       w: b.width, want: Math.min(760, stage.width - 24), bottom: stage.bottom - b.bottom, centre: Math.round(b.left + b.width / 2 - (stage.left + stage.width / 2)),
       border: [c.borderTopWidth, c.borderTopStyle, c.borderTopColor, c.borderRadius], por: [p.width, p.height, pc.borderTopWidth, pc.borderRadius],
       canvas: [canvas.width, canvas.height], plate: [plate.backgroundColor, plate.color]
@@ -432,6 +490,7 @@ test('DA4 computed styles: the box is min(760px, 100% − 24px) wide, 12 px from
   expect(s.por).toEqual([104, 104, '2px', '12px']);
   expect(s.canvas).toEqual([128, 128]);
   expect(s.plate).toEqual(['rgb(14, 124, 116)', 'rgb(255, 255, 255)']);
+  expect(s.straddle).toEqual([true, true, true]);
 });
 
 test('DA5 computed styles: the quest panel is 300 px wide at 42 px from the top, with rows on a 22 px | 1fr | auto grid', async () => {
