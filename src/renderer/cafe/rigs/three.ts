@@ -2,7 +2,7 @@
 // walk jumps to the path's end (ruling 14), and beat and talking wait for T3.4. It has no loop of its own: the
 // scene calls update(dt) only while awake(), so a settled rig's mixer is never touched (5.12).
 import { AnimationClip, AnimationMixer, Box3, Group, Vector3, type AnimationAction, type Material, type Object3D } from 'three';
-import type { BuiltCharacter } from '../assets';
+import { freeCharacter, type BuiltCharacter } from '../assets';
 import type { CastMember, Cell, Clips, Dir, Rig, RigHost } from '../theme';
 
 /** A Rig with the root the scene adds to its graph. */
@@ -159,7 +159,7 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
       mixer.stopAllAction();
       mixer.uncacheRoot(built.object);
       object.removeFromParent();
-      for (const m of built.materials) m.dispose(); // the textures and geometry are the asset cache's
+      freeCharacter(built); // its materials and skeletons; the textures and geometry are the asset cache's
     }
   };
 }

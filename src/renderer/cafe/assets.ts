@@ -1,7 +1,7 @@
 // The asset cache (spec 4.4, 4.6, 5.12, 6.2 M1): one GLTFLoader per visit, its loads shared, the characters dressed from
 // them, and everything disposed on leaving. The dressing ports the approved design's recolor and build
 // (docs/designs/cafe/characters.js:285-348).
-import { CanvasTexture, Group, LoadingManager, type AnimationClip, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type Texture } from 'three';
+import { CanvasTexture, Group, LoadingManager, type AnimationClip, type Material, type Mesh, type MeshStandardMaterial, type Object3D, type Skeleton, type SkinnedMesh, type Texture } from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CafeTheme, CastMember, Clips } from './theme';
@@ -22,6 +22,20 @@ export interface AssetCache {
   prop(model: string): Promise<Object3D>;
   character(member: CastMember): Promise<BuiltCharacter>;
   dispose(): void;
+}
+
+/**
+ * Frees what dressing made for one character: its cloned materials, and its own skeletons, whose bone textures the
+ * renderer makes on first draw (WebGLRenderer.js:2707) and only Skeleton.dispose() frees. Textures and geometry stay
+ * the cache's.
+ */
+export function freeCharacter(b: BuiltCharacter): void {
+  const skeletons = new Set<Skeleton>();
+  b.object.traverse((o) => {
+    if ((o as SkinnedMesh).isSkinnedMesh) skeletons.add((o as SkinnedMesh).skeleton);
+  });
+  for (const s of skeletons) s.dispose();
+  for (const m of b.materials) m.dispose();
 }
 
 /** Live WebGL renderers (the scene's and the portraits'), for Review Focus 1's e2e check: a plain property, never the DOM. */

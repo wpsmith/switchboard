@@ -5,7 +5,7 @@ import {
   AnimationClip, AnimationMixer, Box3, CircleGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, PerspectiveCamera,
   SRGBColorSpace, Scene, WebGLRenderTarget, WebGLRenderer, type AnimationAction
 } from 'three';
-import { clipsOf, countRenderer, createAssetCache, swapKey, type AssetCache, type BuiltCharacter } from './assets';
+import { clipsOf, countRenderer, createAssetCache, freeCharacter, swapKey, type AssetCache, type BuiltCharacter } from './assets';
 import type { CafeTheme, CastMember, Clips } from './theme';
 
 export interface Preview { set(member: CastMember): void; dispose(): void }
@@ -17,7 +17,6 @@ const CYCLE = ['idle', 'walk', 'wave'] as const;
 const HOLD = 3, STEP = 1 / 30;
 
 const clipName = (w: Clips[keyof Clips]) => (typeof w === 'string' ? w : w!.clip);
-const free = (b: BuiltCharacter) => b.materials.forEach((m) => m.dispose()); // the textures are the cache's
 const lookOf = (m: CastMember) => `${m.id}|${swapKey(m.model, m.variant.swaps)}|${(m.variant.accessories ?? []).join(',')}|${m.variant.wheelchair === true}`;
 
 /** Portraits and previews for one visit (or one Settings session). Without a cache, it makes its own and frees it. */
@@ -45,7 +44,7 @@ export function createPortraits(theme: CafeTheme, cache?: AssetCache): Portraits
   async function portrait(m: CastMember): Promise<HTMLCanvasElement> {
     const out = blank(), b = await assets.character(m);
     if (gone || !b.object.children.length) {
-      free(b);
+      freeCharacter(b);
       return out; // left before it loaded: a blank canvas
     }
     // cafe-scene.js:682-689: warm light from the front, idle 0.3 s in, framed on the face
@@ -74,7 +73,7 @@ export function createPortraits(theme: CafeTheme, cache?: AssetCache): Portraits
     x.putImageData(img, 0, 0);
     mixer.stopAllAction();
     mixer.uncacheRoot(b.object);
-    free(b);
+    freeCharacter(b);
     return out;
   }
 
@@ -164,12 +163,12 @@ export function createPortraits(theme: CafeTheme, cache?: AssetCache): Portraits
       set(m) {
         const mine = ++token; // a newer set wins over a slower load (cast-sheet.js:343-350)
         void assets.character(m).then((nb) => {
-          if (mine !== token || dead || gone) return free(nb);
+          if (mine !== token || dead || gone) return freeCharacter(nb);
           if (b) {
             holder.remove(b.object);
             mixer!.stopAllAction();
             mixer!.uncacheRoot(b.object);
-            free(b);
+            freeCharacter(b);
           }
           b = nb;
           clips = clipsOf(theme, m);
@@ -193,7 +192,7 @@ export function createPortraits(theme: CafeTheme, cache?: AssetCache): Portraits
         if (b) {
           mixer!.stopAllAction();
           mixer!.uncacheRoot(b.object);
-          free(b);
+          freeCharacter(b);
         }
         blobGeo.dispose();
         blobMat.dispose();

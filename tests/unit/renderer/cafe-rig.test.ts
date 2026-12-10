@@ -192,6 +192,20 @@ describe('threeRig', () => {
     expect(parent.children).not.toContain(r.object);
   });
 
+  test('destroy frees each skeleton’s bone texture once, as the renderer made it', async () => {
+    const rosa = theme.cast.regulars.find((x) => x.id === 'rosa')!;
+    const { b } = await dress(rosa);
+    const skeletons = [...new Set((meshes(b.object) as SkinnedMesh[]).map((m) => m.skeleton))];
+    expect(skeletons.length).toBe(2); // body and head, each its own after SkeletonUtils.clone
+    for (const sk of skeletons) sk.computeBoneTexture(); // what WebGLRenderer does on the first render
+    const textures = skeletons.map((sk) => vi.spyOn(sk.boneTexture!, 'dispose'));
+    const disposed = skeletons.map((sk) => vi.spyOn(sk, 'dispose'));
+    threeRig(rosa, host(), b, clipsOf(theme, rosa)).destroy();
+    for (const d of disposed) expect(d).toHaveBeenCalledTimes(1);
+    for (const t of textures) expect(t).toHaveBeenCalledTimes(1);
+    for (const sk of skeletons) expect(sk.boneTexture).toBeNull();
+  });
+
   test('box and head come from host.project of the root and a head-height point', () => {
     const b = built(), h = host(), r = threeRig(member, h, b, CLIPS);
     const project = vi.spyOn(h, 'project');
