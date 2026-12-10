@@ -259,12 +259,7 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
       // C3: retarget pending fade instead of overwriting
       if (fadeTo !== null) {
         fadeTo = on ? 0.4 : 1;
-        // R1-C1: bump version on retarget too if transparent will flip
-        const target = fadeTo;
-        for (const m of built.materials) {
-          const willFlip = (target >= 1) !== !m.transparent;
-          if (willFlip) m.needsUpdate = true;
-        }
+        // R2-M1: retarget bump is redundant; walk() already set transparent=true, fade end will bump
       } else {
         // no fade pending: set directly
         if (on && fading) mixer.update(fading); // finish the pose cross-fade now, then hold the clip still
@@ -279,7 +274,7 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
       for (const g of greys) g.value = on ? 1 : 0;
       host.wake();
     },
-    awake: () => fading > 0 || walkPath.length > 0 || goalRot !== null || beatPending || beatLeft > 0 || fadeTo !== null || talkOn,
+    awake: () => fading > 0 || walkPath.length > 0 || goalRot !== null || beatPending || beatLeft > 0 || fadeTo !== null || (talkOn && (!!clips.talk || !!headRest)),
     update(dt) {
       // walk along path - process multiple waypoints if step is large enough
       let stepLeft = walkSpeed * dt;

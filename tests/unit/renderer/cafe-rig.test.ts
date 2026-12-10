@@ -591,6 +591,111 @@ describe('threeRig', () => {
     threeRig(member, host(), b, CLIPS);
     expect(b.object.scale.x).toBeCloseTo(0.82 * 1.04, 9);
   });
+
+  test('no head, no talk clip: rig sleeps after talking(true) (R2-M2)', () => {
+    function builtNoHead(): BuiltCharacter {
+      const root = new Bone();
+      root.name = 'root';
+      const geo = new BoxGeometry(0.3, 0.8, 0.2), n = geo.attributes.position.count;
+      geo.setAttribute('skinIndex', new Uint16BufferAttribute(new Array(n * 4).fill(0), 4));
+      geo.setAttribute('skinWeight', new Float32BufferAttribute(Array.from({ length: n }, () => [1, 0, 0, 0]).flat(), 4));
+      const mat = new MeshStandardMaterial();
+      const mesh = new SkinnedMesh(geo, mat);
+      mesh.add(root);
+      mesh.bind(new Skeleton([root]));
+      const object = new Group().add(mesh);
+      const clips = [new AnimationClip('idle', 1, [track(-30, -30)])];
+      return { object, clips, materials: [mat], props: {} };
+    }
+    const b = builtNoHead(), r = threeRig(member, host(), b, CLIPS);
+    r.pose('idle', 'north', { animate: false });
+    r.talking(true);
+    expect(r.awake()).toBe(false);
+  });
+
+  test('cafe.ts posed() path: walk then faded bumps version before first update (R2-I1)', () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    r.pose('idle', 'south', { animate: false });
+    void r.walk([{ x: 3, z: 3 }], { animate: false });
+    r.pose('idle', 'south', { animate: false });
+    r.faded(false);
+    while (r.awake()) r.update(0.016);
+    expect(b.materials[0]!.transparent).toBe(false);
+    const v1 = b.materials[0]!.version;
+    void r.walk([{ x: 5, z: 5 }], { animate: false });
+    r.pose('idle', 'south', { animate: false });
+    r.faded(true);
+    expect(b.materials[0]!.version).toBeGreaterThan(v1);
+    expect(b.materials[0]!.transparent).toBe(true);
+    while (r.awake()) r.update(0.016);
+    expect(b.materials[0]!.opacity).toBe(0.4);
+  });
+
+  test('nod frequency is 4 Hz: at t=0.125s, 4 Hz is at rest but 2 Hz moved (R2-M4, R2e)', () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    const head = b.object.getObjectByName('head')!;
+    r.pose('idle', 'south', { animate: false });
+    const qHead0 = head.quaternion.clone();
+    r.talking(true);
+    r.update(0.125);
+    expect(head.quaternion.angleTo(qHead0)).toBeLessThan(0.01);
+  });
+
+  test('fade end bumps material.version on transparent flip (R2-M4, R2c)', () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    r.pose('idle', 'south', { animate: false });
+    void r.walk([{ x: 3, z: 3 }], { animate: false });
+    r.pose('idle', 'south', { animate: false });
+    r.faded(false);
+    expect(b.materials[0]!.transparent).toBe(true);
+    const v0 = b.materials[0]!.version;
+    while (r.awake()) r.update(0.016);
+    expect(b.materials[0]!.transparent).toBe(false);
+    expect(b.materials[0]!.version).toBeGreaterThan(v0);
+  });
+
+  test('jump during animated walk clears old path and stays at jump cell (R2-M4, M12′)', async () => {
+    const r = threeRig(member, host(), built(), CLIPS);
+    r.pose('idle', 'east', { animate: false });
+    const p = r.walk(cells(40), { animate: true });
+    r.update(0.5);
+    const jumped = r.walk([{ x: 10, z: 10 }], { animate: false });
+    await Promise.all([p, jumped]);
+    expect(r.cell).toEqual({ x: 10, z: 10 });
+    expect(root(r).position.x).toBeCloseTo(5, 1);
+    expect(root(r).position.z).toBeCloseTo(5, 1);
+  });
+
+  test('real Kenney GLB: walk plays real clip, nod finds head bone (R2-M3)', async () => {
+    const maleB = theme.cast.regulars.find((m) => m.model === 'male-b')!;
+    const { b } = await dress(maleB);
+    const r = threeRig(maleB, host(), b, clipsOf(theme, maleB));
+    r.pose('idle', 'south', { animate: false });
+    const head = b.object.getObjectByName('head');
+    expect(head).toBeTruthy();
+
+    void r.walk(cells(12), { animate: true });
+    for (let i = 0; i < 4; i++) r.update(0.1);
+    const skeletons = [...new Set((meshes(b.object) as SkinnedMesh[]).map((m) => m.skeleton))];
+    const bones0 = skeletons[0]!.bones.map((b) => b.quaternion.clone());
+    r.update(0.2);
+    const bones1 = skeletons[0]!.bones.map((b) => b.quaternion.clone());
+    let moved = false;
+    for (let i = 0; i < bones0.length; i++) {
+      if (bones0[i]!.angleTo(bones1[i]!) > 0.01) {
+        moved = true;
+        break;
+      }
+    }
+    expect(moved).toBe(true);
+
+    const qHead0 = head!.quaternion.clone();
+    r.talking(true);
+    r.update(0.0625);
+    expect(head!.quaternion.angleTo(qHead0)).toBeGreaterThan(0.01);
+    r.talking(false);
+    expect(head!.quaternion.angleTo(qHead0)).toBeLessThan(0.01);
+  });
 });
 
 // ---------- swapKey, recolor and the palette textures ----------
