@@ -320,6 +320,10 @@ export class Core {
   private agentNames = new Map<string, string>();
   /** Child session id -> parent session id from teams (spec 5.14). */
   private parentIdsMap = new Map<string, string>();
+  /** Last time teams were scanned (spec 5.14): throttled to at most every 10s. */
+  private teamsLastScan = 0;
+  /** Teams scan in progress (spec 5.14): deduplicated, never blocks the poll. */
+  private teamsScan: Promise<void> | null = null;
   /** Held messages from the window, resent once their session's screen shows Claude's input box (send.autoResend). */
   private readonly resends = new Resends({
     attempt: async (p) => {
@@ -923,15 +927,28 @@ export class Core {
     await Promise.all([...this.registries.keys()].filter((m) => !this.monitor(m)).map((m) => this.pollMachine(m).catch(report)));
     if (this.running) this.remind();
     this.checkImported(); // the model may have become available since
-    this.updateTeams(); // agent team parent-child links (spec 5.14)
+    this.updateTeams(); // agent team parent-child links (spec 5.14), throttled and non-blocking
   }
 
-  /** Reads Claude Code agent teams and computes parentIds (spec 5.14). */
+  /** Reads Claude Code agent teams and computes parentIds (spec 5.14). Throttled to at most every 10s, non-blocking. */
   private updateTeams(): void {
     if (!this.deps.claudeDir) return;
+    const now = this.deps.now();
+    if (now - this.teamsLastScan < 10000) return; // throttle: at most every 10s
+    if (this.teamsScan) return; // scan already in progress
+
+    this.teamsLastScan = now;
     const teamsDir = join(this.deps.claudeDir, 'teams');
-    const teams = readTeams(teamsDir, this.teamsCache);
-    this.parentIdsMap = parentIds(teams, [...this.sessions.values()], this.agentNames);
+
+    this.teamsScan = readTeams(teamsDir, this.teamsCache)
+      .then((teams) => {
+        this.parentIdsMap = parentIds(teams, [...this.sessions.values()], this.agentNames);
+        this.changed();
+      })
+      .catch(report)
+      .finally(() => {
+        this.teamsScan = null;
+      });
   }
 
   /** A model can be asked: a local one is set up, and the last call for this setup didn't fail. */
@@ -1299,6 +1316,14 @@ export class Core {
       const entry = parseLine(line, at);
       at += Buffer.byteLength(line, 'utf8') + 1;
       if (!entry) continue;
+      if (entry.type === 'agent-name' && !this.agentNames.has(sessionId)) {
+        try {
+          const parsed = JSON.parse(line);
+          if (parsed.agentName) this.agentNames.set(sessionId, parsed.agentName);
+        } catch {
+          // Invalid JSON, skip
+        }
+      }
       if (!entry.isSidechain) for (const t of entry.toolUses) if (t.name === 'AskUserQuestion') this.prompts.set(t.id, entry.uuid);
       if (entry.toolResultIds.length > 0) this.later(sessionId, () => this.onToolResults(sessionId, entry.toolResultIds));
       if (joinSourceLine(repo, entry, sessionId)) this.changed(); // its files, for the message it follows (thread images)

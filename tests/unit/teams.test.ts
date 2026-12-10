@@ -6,7 +6,7 @@ import type { Session } from '../../src/shared/types';
 import { readTeams, parentIds } from '../../src/main/teams';
 
 describe('readTeams', () => {
-  test('a valid config links members by pane', () => {
+  test('a valid config links members by pane', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'teams-test-'));
     const teamDir = join(dir, 'team-001');
     mkdirSync(teamDir);
@@ -33,7 +33,7 @@ describe('readTeams', () => {
     writeFileSync(join(teamDir, 'config.json'), JSON.stringify(config));
 
     const cache = new Map();
-    const teams = readTeams(dir, cache);
+    const teams = await readTeams(dir, cache);
 
     expect(teams).toHaveLength(1);
     expect(teams[0].leadSessionId).toBe('session-lead');
@@ -43,7 +43,7 @@ describe('readTeams', () => {
     rmSync(dir, { recursive: true });
   });
 
-  test('a member whose pane doesn\'t match links by agentName and cwd', () => {
+  test('a member whose pane doesn\'t match links by agentName and cwd', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'teams-test-'));
     const teamDir = join(dir, 'team-002');
     mkdirSync(teamDir);
@@ -69,7 +69,7 @@ describe('readTeams', () => {
     writeFileSync(join(teamDir, 'config.json'), JSON.stringify(config));
 
     const cache = new Map();
-    const teams = readTeams(dir, cache);
+    const teams = await readTeams(dir, cache);
     const sessions: Session[] = [
       {
         id: 'session-lead',
@@ -103,7 +103,7 @@ describe('readTeams', () => {
     ['{bad json', 'malformed JSON'],
     ['{"members":[]}', 'missing leadSessionId'],
     ['{"leadSessionId":"x"}', 'missing members array']
-  ])('%s gives no links and doesn\'t throw', (text) => {
+  ])('%s gives no links and doesn\'t throw', async (text) => {
     const dir = mkdtempSync(join(tmpdir(), 'teams-test-'));
     const teamDir = join(dir, 'team-bad');
     mkdirSync(teamDir);
@@ -112,14 +112,14 @@ describe('readTeams', () => {
 
     const cache = new Map();
     expect(() => readTeams(dir, cache)).not.toThrow();
-    const teams = readTeams(dir, cache);
+    const teams = await readTeams(dir, cache);
 
     expect(teams).toHaveLength(0);
 
     rmSync(dir, { recursive: true });
   });
 
-  test('a member matching two sessions, and an unknown leadSessionId, give no link', () => {
+  test('a member matching two sessions, and an unknown leadSessionId, give no link', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'teams-test-'));
     const teamDir = join(dir, 'team-003');
     mkdirSync(teamDir);
@@ -145,7 +145,7 @@ describe('readTeams', () => {
     writeFileSync(join(teamDir, 'config.json'), JSON.stringify(config));
 
     const cache = new Map();
-    const teams = readTeams(dir, cache);
+    const teams = await readTeams(dir, cache);
     const sessions: Session[] = [
       {
         id: 'session-child1',
@@ -182,7 +182,7 @@ describe('readTeams', () => {
     rmSync(dir, { recursive: true });
   });
 
-  test('an unchanged mtime is not read again', () => {
+  test('an unchanged mtime is not read again', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'teams-test-'));
     const teamDir = join(dir, 'team-004');
     mkdirSync(teamDir);
@@ -200,29 +200,29 @@ describe('readTeams', () => {
 
     let readCount = 0;
     const mockFs = {
-      readdirSync: (path: string, opts: any) => {
+      readdir: async (path: string, opts: any) => {
         if (path === dir) return [{ name: 'team-004', isDirectory: () => true }];
         return [{ name: 'config.json', isFile: () => true }];
       },
-      statSync: (path: string) => statSync(path),
-      readFileSync: (path: string, encoding: string) => {
+      stat: async (path: string) => statSync(path),
+      readFile: async (path: string, encoding: string) => {
         readCount++;
         return JSON.stringify(config);
       }
     };
 
     const cache = new Map();
-    readTeams(dir, cache, mockFs as any);
+    await readTeams(dir, cache, mockFs as any);
     expect(readCount).toBe(1);
 
     // Second poll with unchanged mtime
-    readTeams(dir, cache, mockFs as any);
+    await readTeams(dir, cache, mockFs as any);
     expect(readCount).toBe(1); // Should not read again
 
     rmSync(dir, { recursive: true });
   });
 
-  test('a removed team file clears its links on the next poll', () => {
+  test('a removed team file clears its links on the next poll', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'teams-test-'));
     const teamDir = join(dir, 'team-005');
     mkdirSync(teamDir);
@@ -249,19 +249,19 @@ describe('readTeams', () => {
     writeFileSync(configPath, JSON.stringify(config));
 
     const cache = new Map();
-    let teams = readTeams(dir, cache);
+    let teams = await readTeams(dir, cache);
     expect(teams).toHaveLength(1);
 
     // Remove the config file
     unlinkSync(configPath);
 
-    teams = readTeams(dir, cache);
+    teams = await readTeams(dir, cache);
     expect(teams).toHaveLength(0);
 
     rmSync(dir, { recursive: true });
   });
 
-  test('the lead never gets a parent from its own team', () => {
+  test('the lead never gets a parent from its own team', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'teams-test-'));
     const teamDir = join(dir, 'team-006');
     mkdirSync(teamDir);
@@ -288,7 +288,7 @@ describe('readTeams', () => {
     writeFileSync(join(teamDir, 'config.json'), JSON.stringify(config));
 
     const cache = new Map();
-    const teams = readTeams(dir, cache);
+    const teams = await readTeams(dir, cache);
     const sessions: Session[] = [
       {
         id: 'session-lead',
@@ -317,6 +317,75 @@ describe('readTeams', () => {
 
     expect(parents.get('session-child')).toBe('session-lead');
     expect(parents.has('session-lead')).toBe(false); // Lead never gets parent
+
+    rmSync(dir, { recursive: true });
+  });
+
+  test('two sessions with same agentName but different cwds match the right one', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'teams-test-'));
+    const teamDir = join(dir, 'team-007');
+    mkdirSync(teamDir);
+
+    const config = {
+      name: 'test-team',
+      createdAt: Date.now(),
+      leadAgentId: 'agent-lead',
+      leadSessionId: 'session-lead',
+      members: [
+        {
+          agentId: 'agent-child1',
+          name: 'agent-x',
+          agentType: 'general-purpose',
+          joinedAt: Date.now(),
+          cwd: '/project-a',
+          subscriptions: [],
+          backendType: 'local'
+        }
+      ]
+    };
+
+    writeFileSync(join(teamDir, 'config.json'), JSON.stringify(config));
+
+    const cache = new Map();
+    const teams = await readTeams(dir, cache);
+    const sessions: Session[] = [
+      {
+        id: 'session-lead',
+        name: 'lead',
+        cwd: '/home/lead',
+        status: 'idle',
+        machine: 'local',
+        since: Date.now(),
+        lastActivity: Date.now()
+      },
+      {
+        id: 'session-1',
+        name: 'child1',
+        cwd: '/project-a',
+        status: 'busy',
+        machine: 'local',
+        since: Date.now(),
+        lastActivity: Date.now()
+      },
+      {
+        id: 'session-2',
+        name: 'child2',
+        cwd: '/project-b',
+        status: 'busy',
+        machine: 'local',
+        since: Date.now(),
+        lastActivity: Date.now()
+      }
+    ];
+    const agentNames = new Map([
+      ['session-1', 'agent-x'],
+      ['session-2', 'agent-x']
+    ]);
+
+    const parents = parentIds(teams, sessions, agentNames);
+
+    expect(parents.get('session-1')).toBe('session-lead'); // matches by name + cwd
+    expect(parents.has('session-2')).toBe(false); // wrong cwd, no link
 
     rmSync(dir, { recursive: true });
   });

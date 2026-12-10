@@ -1,5 +1,5 @@
 import type { Session } from '../shared/types';
-import { readdirSync, statSync, readFileSync } from 'node:fs';
+import { readdir, stat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export interface Team {
@@ -21,18 +21,18 @@ interface TeamCacheEntry {
  * Reads Claude Code agent team configs from `~/.claude/teams/<team>/config.json`.
  * Stats each file and reads only when mtime changed. Drops teams whose file is gone.
  */
-export function readTeams(
+export async function readTeams(
   dir: string,
   cache: Map<string, TeamCacheEntry>,
-  fs: Pick<typeof import('node:fs'), 'readdirSync' | 'statSync' | 'readFileSync'> = {
-    readdirSync,
-    statSync,
-    readFileSync
+  fs: { readdir: typeof readdir; stat: typeof stat; readFile: typeof readFile } = {
+    readdir,
+    stat,
+    readFile
   }
-): Team[] {
+): Promise<Team[]> {
   let teamDirs: string[];
   try {
-    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    const entries = await fs.readdir(dir, { withFileTypes: true });
     teamDirs = entries.filter((d) => d.isDirectory()).map((d) => d.name);
   } catch {
     return [];
@@ -45,9 +45,9 @@ export function readTeams(
     const configPath = join(dir, teamName, 'config.json');
     seen.add(configPath);
 
-    let stat;
+    let fileStat;
     try {
-      stat = fs.statSync(configPath);
+      fileStat = await fs.stat(configPath);
     } catch {
       // File gone or unreadable
       cache.delete(configPath);
@@ -55,7 +55,7 @@ export function readTeams(
     }
 
     const cached = cache.get(configPath);
-    if (cached && cached.mtimeMs === stat.mtimeMs) {
+    if (cached && cached.mtimeMs === fileStat.mtimeMs) {
       // Unchanged, use cached
       if (cached.team) teams.push(cached.team);
       continue;
@@ -64,14 +64,14 @@ export function readTeams(
     // Read and parse
     let text: string;
     try {
-      text = fs.readFileSync(configPath, 'utf8');
+      text = await fs.readFile(configPath, 'utf8');
     } catch {
       cache.delete(configPath);
       continue;
     }
 
     const team = parseTeamConfig(text);
-    cache.set(configPath, { mtimeMs: stat.mtimeMs, team });
+    cache.set(configPath, { mtimeMs: fileStat.mtimeMs, team });
     if (team) teams.push(team);
   }
 
