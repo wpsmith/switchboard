@@ -44,6 +44,9 @@ export default defineConfig({
   },
   renderer: {
     build: {
+      // R22: Vite inlines files under 4 KB as data: URLs, and the CSP's default-src 'self' blocks a fetch of one, so no
+      // Café theme asset is ever inlined. Anything else keeps Vite's default (undefined).
+      assetsInlineLimit: (file) => (file.replace(/\\/g, '/').includes('/src/renderer/cafe/themes/') ? false : undefined),
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
