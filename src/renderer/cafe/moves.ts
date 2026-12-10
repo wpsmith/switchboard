@@ -54,27 +54,31 @@ export function moves(prev: CafeModel | null, next: CafeModel, ctx: MoveCtx): Mo
   // Find all character IDs (from both characters and _allStates)
   const allIds = new Set([...prevStates.keys(), ...nextStates.keys()]);
 
-  // First pass: count ALL new sessions for burst guard (from _allStates, not just on-screen)
-  let totalNewSessions = 0;
+  // First pass: collect candidate enter moves for burst guard
+  const candidateEnters: Array<{ id: string; to: Cell }> = [];
+
   for (const id of allIds) {
     const prevState = prevStates.get(id);
     const nextState = nextStates.get(id);
+    const n = nextChars.get(id);
 
-    // Brand new session (not from gone or away)
-    if (!prevState && nextState && nextState !== 'gone') {
-      const canEnter =
-        prev !== null &&
-        ctx.shownBoth &&
-        ctx.prevOnline(id) &&
-        !ctx.importing;
+    // Brand new session or gone → back
+    if (!prevState || prevState === 'gone') {
+      if (n && nextState && nextState !== 'gone') {
+        const canEnter =
+          prev !== null &&
+          ctx.shownBoth &&
+          ctx.prevOnline(id) &&
+          !ctx.importing;
 
-      if (canEnter) {
-        totalNewSessions++;
+        if (canEnter) {
+          candidateEnters.push({ id, to: n.cell });
+        }
       }
     }
   }
 
-  const burstGuard = totalNewSessions > 5;
+  const burstGuard = candidateEnters.length > 5;
 
   for (const id of allIds) {
     const prevState = prevStates.get(id);
@@ -82,24 +86,20 @@ export function moves(prev: CafeModel | null, next: CafeModel, ctx: MoveCtx): Mo
     const p = prevChars.get(id);
     const n = nextChars.get(id);
 
-    // Character went from present to gone/away (disappeared from screen)
+    // Character went from present to gone/away/off-screen (disappeared from screen)
     if (p && !n) {
-      // Check if it's truly gone (trashed) or just moved to away
-      if (nextState === 'gone') {
-        const askClosed = p.ask && ctx.closed.has(p.ask.id);
-        // If gone and ask closed in same diff, it's exit (no thank)
-        const kind: MoveKind = askClosed ? 'exit' : 'walk';
-        const closesTalk = kind === 'exit' && ctx.talkingTo === id;
-
+      // C1/C2: any → gone or absent from _allStates = exit
+      if (nextState === 'gone' || !nextState) {
+        const closesTalk = ctx.talkingTo === id;
         result.push({
           id,
-          kind,
+          kind: 'exit',
           via: [ctx.spots.door.inside, ctx.spots.door.outside],
           to: ctx.spots.door.outside,
           ...(closesTalk && { closesTalk: true })
         });
-      } else if (nextState === 'away') {
-        // Moved out of the 25: fade
+      } else {
+        // C2: Moved out of the 25 or spot cap (away, or still working/resting/queued): fade
         result.push({
           id,
           kind: 'fade',
@@ -112,49 +112,42 @@ export function moves(prev: CafeModel | null, next: CafeModel, ctx: MoveCtx): Mo
 
     // Character appeared on screen (from nowhere, gone, or away)
     if (!p && n) {
-      // Check if coming from gone or away
-      if (prevState === 'gone') {
-        // gone → back: enter
-        result.push({
-          id,
-          kind: 'enter',
-          via: [ctx.spots.door.outside, ctx.spots.door.inside],
-          to: n.cell
-        });
-      } else if (prevState === 'away' || prevState) {
-        // Moved into the 25 from away, or was present but not on screen: fade
-        // prevState exists means it was in _allStates (exists in model) but not in characters (past 25)
-        result.push({
-          id,
-          kind: 'fade',
-          via: [],
-          to: n.cell
-        });
-      } else {
-        // Brand new character: check walk-in conditions
-        const canEnter =
-          prev !== null &&
-          ctx.shownBoth &&
-          ctx.prevOnline(id) &&
-          !ctx.importing;
+      // Check if this is a candidate enter (brand new or gone → back)
+      const isEnter = candidateEnters.some(e => e.id === id);
 
-        if (canEnter && !burstGuard) {
-          // Enter (walk-in conditions met and no burst guard)
-          result.push({
-            id,
-            kind: 'enter',
-            via: [ctx.spots.door.outside, ctx.spots.door.inside],
-            to: n.cell
-          });
-        } else {
-          // Place (walk-in conditions not met or burst guard active)
+      if (isEnter) {
+        // I4/I5: Enter or place based on burst guard
+        if (burstGuard) {
           result.push({
             id,
             kind: 'place',
             via: [],
             to: n.cell
           });
+        } else {
+          result.push({
+            id,
+            kind: 'enter',
+            via: [ctx.spots.door.outside, ctx.spots.door.inside],
+            to: n.cell
+          });
         }
+      } else if (!prevState || prevState === 'gone') {
+        // Brand new or gone → back but walk-in conditions not met: place
+        result.push({
+          id,
+          kind: 'place',
+          via: [],
+          to: n.cell
+        });
+      } else {
+        // Moved into the 25 from away, or was present but not on screen: fade
+        result.push({
+          id,
+          kind: 'fade',
+          via: [],
+          to: n.cell
+        });
       }
       continue;
     }
@@ -164,42 +157,19 @@ export function moves(prev: CafeModel | null, next: CafeModel, ctx: MoveCtx): Mo
       const stateChanged = p.state !== n.state;
       const cellChanged = !cellEq(p.cell, n.cell);
       const seatChanged = p.seat !== n.seat;
-      const askClosed = p.ask && ctx.closed.has(p.ask.id);
-
-      // Check if becoming gone (both on screen but next state is gone)
-      if (nextState === 'gone') {
-        // Gone and ask closed in same diff → exit
-        const kind: MoveKind = askClosed ? 'exit' : 'walk';
-        const closesTalk = kind === 'exit' && ctx.talkingTo === id;
-
-        result.push({
-          id,
-          kind,
-          via: [ctx.spots.door.inside, ctx.spots.door.outside],
-          to: ctx.spots.door.outside,
-          ...(closesTalk && { closesTalk: true })
-        });
-        continue;
-      }
+      const askClosed = ctx.closed.has(id); // I3: session ids, not ask ids
 
       // Ask closed from queued/atTable: thank then walk
       if (askClosed && (p.state === 'queued' || p.state === 'atTable')) {
+        // I6: thank → outside needs door waypoints
+        const via = n.state === 'outside'
+          ? [ctx.spots.door.inside, ctx.spots.door.outside]
+          : [];
+
         result.push({
           id,
           kind: 'thank',
-          via: [],
-          to: n.cell
-        });
-        continue;
-      }
-
-      // outside ↔ away: fade (but both should be detected by p/!n or !p/n cases above)
-      if ((p.state === 'outside' && n.state === 'away') ||
-          (p.state === 'away' && n.state === 'outside')) {
-        result.push({
-          id,
-          kind: 'fade',
-          via: [],
+          via,
           to: n.cell
         });
         continue;
