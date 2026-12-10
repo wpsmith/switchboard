@@ -220,3 +220,29 @@ test('the moreInLine list (the line’s tail chip) opens a talk with each one', 
   await expect(list).toBeHidden();
   await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with tmp-7g'); // an undrawn overflow agent: the box opens at once
 });
+
+test('walking to the noticeboard opens the “+N more inside” list ({kind:\'more\'}), and a pick starts a talk', async () => {
+  // Overflow the 25-draw cap so the noticeboard has a "+N more inside" list (5.5), opened by walking to the board (5.10).
+  const file = cafeSnapshot();
+  const snap = JSON.parse(fs.readFileSync(file, 'utf8')) as Snapshot;
+  const base = snap.sessions.find((x) => x.id === 'old-3d')!;
+  for (let i = 0; i < 22; i++) snap.sessions.push({ ...base, id: `extra-${i}`, name: `extra-${i}`, pid: 54000 + i, status: 'busy' } as Session);
+  fs.writeFileSync(file, JSON.stringify(snap));
+  f = await launchFake(file, []);
+  const w = f.window;
+  // Start the player beside the noticeboard (its remembered place), facing it, to avoid a cross-room walk in the test.
+  await w.evaluate(() => localStorage.setItem('cafe.player.corner-cafe', JSON.stringify({ cell: { x: 18, z: 5 }, face: 'east', whole: false })));
+  await w.keyboard.press('Meta+4');
+  await w.locator('.cafe-map').waitFor();
+  await expect(w.locator('.cafe .cafe-more')).toContainText('more inside', { timeout: 20_000 }); // overflow present
+  await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', '18,5', { timeout: 20_000 }); // beside the board
+  await expect.poll(async () => (await hook(w))?.settled, { timeout: 10_000 }).toBe(true);
+  await w.locator('.cafe-map').focus();
+  await w.keyboard.press('Space'); // facing the noticeboard: open the "+N more inside" list
+  await expect(dlg(w)).toHaveAttribute('aria-label', 'Talking with the noticeboard');
+  const picks = dlg(w).locator('.body .acts button[data-pick]');
+  await expect(picks.first()).toBeVisible();
+  const first = (await picks.first().getAttribute('data-pick'))!; // its name == its id in this fixture
+  await picks.first().click();
+  await expect(dlg(w)).toHaveAttribute('aria-label', `Talking with ${first}`); // a pick starts a talk with that agent
+});

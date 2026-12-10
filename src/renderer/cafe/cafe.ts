@@ -175,7 +175,8 @@ function open(pane: HTMLElement): Visit {
         if (!ae || ae === document.body || stage.querySelector('.cafe-dlg')!.contains(ae)) v.map.focus({ preventScroll: true });
         // away from the table, the player walks home (5.10); a walk the user starts meanwhile cancels it (player.hold)
         if (away) void v.player?.home();
-      }
+      },
+      onPick: (id) => pickMore(v, id) // the "+N more inside" list: start a talk with the chosen overflow agent
     }),
     scene: null, director: null, player: null, away: false, talkSeq: 0, listHtml: '', inlineHtml: '', gone: false,
     model: null, seated: null, talk: null, members: new Map(), rigs: new Map(), slots: new Map(), shown: false, connected: new Set(), open: new Map(),
@@ -451,14 +452,43 @@ function takenCells(v: Visit, exclude: string): ReadonlySet<number> {
   return s;
 }
 
-/** Space/Enter on the map (5.8): from your seat, call the first in line; walked up to someone, talk to the one you face. */
+/** Space/Enter on the map (5.8): from your seat, call the first in line; walked up to someone/the board, open it. */
 function onTalkKey(v: Visit): void {
   const p = v.player, seat = v.theme.spots.myTable.player;
   if (!p || (p.cell.x === seat.x && p.cell.z === seat.z)) return callFirst(v);
   const chars = v.model?.characters ?? [], f = stepCell(p.cell, p.face);
   const near1 = (c: Cell) => Math.abs(c.x - p.cell.x) + Math.abs(c.z - p.cell.z) === 1;
   const c = chars.find((x) => x.cell.x === f.x && x.cell.z === f.z) ?? chars.find((x) => near1(x.cell));
-  if (c) talkTo(v, c.id, c.ask?.id);
+  if (c) return talkTo(v, c.id, c.ask?.id);
+  const nb = v.theme.spots.noticeboard; // next to the board: open it (5.10)
+  if (Math.abs(p.cell.x - nb.x) + Math.abs(p.cell.z - nb.z) === 1) talkBoard(v);
+}
+
+/**
+ * Walking up to the noticeboard (5.10): opens the "+N more inside" list ({kind:'more'}) — a button per overflow agent,
+ * each starting a talk. With nothing overflowing, the first pinned machine-ask note opens instead.
+ */
+function talkBoard(v: Visit): void {
+  const m = v.model;
+  if (!m) return;
+  const overflow = [...m.chip.inside, ...m.chip.away];
+  if (!overflow.length) {
+    const note = m.notes[0];
+    if (note) talkNote(v, note.id);
+    return;
+  }
+  const word = (s: Session) => (s.archivedAt != null ? 'outside' : s.status === 'busy' ? 'working' : 'relaxing');
+  const items = overflow.map((s) => ({ id: s.id, name: s.name, sub: word(s) }));
+  v.talk = null; // a static list; Snapshots don't drive it
+  v.away = true; // the player walked to the board; closing it walks home
+  v.dialogue.open({ kind: 'more', items });
+}
+
+/** Picking an overflow agent from the noticeboard list starts a talk with it (undrawn: its box opens in place). */
+function pickMore(v: Visit, id: string): void {
+  v.away = false; // don't walk home between the list and the talk
+  v.dialogue.close('closed');
+  talkTo(v, id);
 }
 
 /** Creates (or re-makes, on a look change) the player for the live ME rig, keeping its place (5.1). */

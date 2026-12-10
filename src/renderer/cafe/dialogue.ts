@@ -13,7 +13,10 @@ import { openerFor } from './cast';
 import type { CastMember } from './theme';
 import { revealText } from './typing';
 
-export type Talk = { kind: 'agent'; session: Session; member: CastMember; ask: Ask | null } | { kind: 'note'; ask: Ask } | { kind: 'more' };
+export type Talk =
+  | { kind: 'agent'; session: Session; member: CastMember; ask: Ask | null }
+  | { kind: 'note'; ask: Ask }
+  | { kind: 'more'; items: { id: string; name: string; sub: string }[] };
 export type Why = 'bye' | 'escape' | 'closed';
 export interface Dialogue {
   open(t: Talk): void;
@@ -30,7 +33,7 @@ const CHOICES = '.body .acts button:not(.tdbtn), .body .held button, button.bye'
 
 export function createDialogue(
   el: HTMLElement,
-  o: { portrait(m: CastMember): Promise<HTMLCanvasElement>; bye: string; onClose(why: Why): void; talking?: (on: boolean) => void }
+  o: { portrait(m: CastMember): Promise<HTMLCanvasElement>; bye: string; onClose(why: Why): void; talking?: (on: boolean) => void; onPick?: (id: string) => void }
 ): Dialogue {
   const box = document.createElement('section');
   box.className = 'cafe-dlg';
@@ -87,7 +90,7 @@ export function createDialogue(
       look = 'note';
       text(h2, title);
     } else {
-      // ponytail: the noticeboard with nothing pinned has no list yet; T3.8's walk to the board opens one
+      // the "+N more inside" list, opened by walking to the noticeboard (5.5, 5.10): a button per overflow agent
       title = 'the noticeboard';
       plate = '';
       look = 'note';
@@ -112,7 +115,10 @@ export function createDialogue(
     const stop = box.querySelector<HTMLElement>('[tabindex="0"]');
     const stopKey = stop?.matches(CHOICES) ? key(stop) : null;
     let html: string;
-    if (t.kind === 'more') html = '';
+    if (t.kind === 'more')
+      html = `<div class="acts">${t.items
+        .map((i) => `<button type="button" class="chip" data-pick="${esc(i.id)}"><b>${esc(i.name)}</b><span class="s">${esc(i.sub)}</span></button>`)
+        .join('')}</div>`;
     // the card's .who row (hidden behind the plate) holds its waiting clock: dropped, so the HTML doesn't change with the
     // time and the 30 s tick never rewrites the box (R19, P5). The row holds spans and buttons only, never a <div>.
     else if (t.kind === 'note' || t.ask) html = needCard(t.kind === 'note' ? t.ask : t.ask!).replace(/<div class="who">[\s\S]*?<\/div>/, '');
@@ -177,6 +183,7 @@ export function createDialogue(
     const b = (e.target as Element).closest<HTMLButtonElement>('button');
     if (!b || b.disabled) return;
     if (b.classList.contains('bye')) return close('bye');
+    if (b.dataset.pick) return o.onPick?.(b.dataset.pick); // the "+N more inside" list: start a talk with that agent
     if (b.dataset.c === 'status' && talk?.kind === 'agent') void askStatus(talk.session.id);
   });
 
