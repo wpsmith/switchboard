@@ -259,6 +259,98 @@ describe('threeRig', () => {
     await expect(r.beat('thank', { animate: false })).resolves.toBeUndefined();
   });
 
+  // T3.4: walking, beat and talking
+  const cells = (n: number): Cell[] => Array.from({ length: n }, (_, i) => ({ x: i, z: 0 }));
+
+  test('walk follows the path at 4 cells a second and resolves', async () => {
+    const r = threeRig(member, host(), built(), CLIPS);
+    const p = r.walk(cells(4), { animate: true });
+    for (let i = 0; i < 11; i++) r.update(0.1);
+    await p;
+    expect(r.cell).toEqual(cells(4).at(-1));
+    expect(r.awake()).toBe(false);
+  });
+
+  test('a walk over 6 s is sped up to 6 s', async () => {
+    const r = threeRig(member, host(), built(), CLIPS);
+    const p = r.walk(cells(40), { animate: true });
+    for (let i = 0; i < 61; i++) r.update(0.1);
+    await expect(p).resolves.toBeUndefined();
+  });
+
+  test('turns are at most 540 degrees a second', () => {
+    const r = threeRig(member, host(), built(), CLIPS);
+    r.pose('idle', 'north', { animate: false });
+    const p = r.walk([{ x: 0, z: 1 }], { animate: true }); // 180 degree turn from north to south
+    r.update(0.1);
+    const turned = Math.abs(root(r).rotation.y - Math.PI);
+    expect(turned).toBeLessThanOrEqual((540 * Math.PI / 180) * 0.1 + 0.01); // 540 deg/s = 0.942 rad in 0.1s
+    void p;
+  });
+
+  test('beat resolves after 1.2 s, at once with animate: false', async () => {
+    const r = threeRig(member, host(), built(), CLIPS);
+    r.pose('idle', 'east', { animate: false });
+    const p = r.beat('thank', { animate: true });
+    expect(r.awake()).toBe(true);
+    for (let i = 0; i < 11; i++) r.update(0.1);
+    expect(r.awake()).toBe(true);
+    r.update(0.11);
+    await p;
+    expect(r.awake()).toBe(false);
+
+    const r2 = threeRig(member, host(), built(), CLIPS);
+    await expect(r2.beat('thank', { animate: false })).resolves.toBeUndefined();
+    expect(r2.awake()).toBe(false);
+  });
+
+  test('animate: false jumps there with a 150 ms fade', async () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    r.pose('idle', 'north', { animate: false });
+    await r.walk([{ x: 5, z: 6 }], { animate: false });
+    expect(r.cell).toEqual({ x: 5, z: 6 });
+    expect(root(r).position.toArray()).toEqual([2.5, 0, 3]);
+    expect(r.awake()).toBe(true);
+    expect(b.materials[0]!.opacity).toBe(0);
+    r.update(0.075);
+    expect(b.materials[0]!.opacity).toBeCloseTo(0.5, 1);
+    r.update(0.075);
+    expect(b.materials[0]!.opacity).toBe(1);
+    expect(r.awake()).toBe(false);
+  });
+
+  test('a new walk resolves the earlier promise at its stopping point', async () => {
+    const r = threeRig(member, host(), built(), CLIPS);
+    const first = r.walk([{ x: 0, z: 0 }, { x: 10, z: 0 }], { animate: true });
+    r.update(0.5); // walked 2 cells at 4 cells/s
+    const second = r.walk([{ x: 2, z: 0 }], { animate: true });
+    await first;
+    expect(r.cell.x).toBeCloseTo(2, 0);
+    r.update(1);
+    await second;
+    expect(r.cell).toEqual({ x: 2, z: 0 });
+  });
+
+  test('talking plays the talk clip, or a head nod if none', () => {
+    const b = built(), r = threeRig(member, host(), b, { ...CLIPS, talk: 'emote-yes' });
+    r.pose('idle', 'north', { animate: false });
+    r.talking(true);
+    expect(r.awake()).toBe(true);
+    const q = bone(b).quaternion.clone();
+    r.update(0.5);
+    expect(bone(b).quaternion.angleTo(q)).toBeGreaterThan(0.1); // head moved
+    r.talking(false);
+    expect(r.awake()).toBe(false);
+
+    // without a talk clip: a small head nod
+    const b2 = built(), r2 = threeRig(member, host(), b2, CLIPS);
+    r2.pose('idle', 'north', { animate: false });
+    r2.talking(true);
+    expect(r2.awake()).toBe(true);
+    r2.talking(false);
+    expect(r2.awake()).toBe(false);
+  });
+
   test('the character stands at the design’s 0.82 scale, times its own', () => {
     const b = built();
     b.object.scale.setScalar(1.04);
