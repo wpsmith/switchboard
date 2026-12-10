@@ -26,6 +26,7 @@ interface CharButton {
   el: HTMLButtonElement;
   id: string;
   group: string;
+  lastBox?: { w: number; h: number };
 }
 
 export function createOverlay(
@@ -37,10 +38,9 @@ export function createOverlay(
   el.appendChild(root);
 
   const buttons = new Map<string, CharButton>();
-  let focusedGroup = '';
-  let focusedIndex = 0;
 
-  function groupFor(state: string): string {
+  function groupFor(state: string, isNote = false): string {
+    if (isNote) return 'noticeboard';
     if (state === 'queued') return 'line';
     if (state === 'atTable') return 'table';
     if (state === 'outside') return 'outside';
@@ -85,7 +85,7 @@ export function createOverlay(
       const accName = accessibleName(c.id, words, machineLabel, member.name);
       btn.el.setAttribute('aria-label', accName);
 
-      // Build mark and tag HTML
+      // Build mark and tag HTML (M4: update in place, preserving focus)
       const mark = markHtml(c, c.ask ? info.kindWords(c.ask) : undefined);
       const tagHtml = `
         <div class="tag">
@@ -95,7 +95,31 @@ export function createOverlay(
         </div>
       `.trim();
 
-      btn.el.innerHTML = `<div class="over">${mark}${tagHtml}</div>`;
+      const newContent = `<div class="over">${mark}${tagHtml}</div>`;
+      if (btn.el.innerHTML !== newContent) {
+        btn.el.innerHTML = newContent;
+      }
+    }
+
+    // Add noticeboard buttons for machine notes
+    for (const note of info.notes) {
+      const noteId = `note-${note.id}`;
+      seen.add(noteId);
+      let btn = buttons.get(noteId);
+
+      if (!btn) {
+        const el = document.createElement('button');
+        el.className = 'ch note';
+        el.dataset.id = noteId;
+        el.tabIndex = -1;
+        el.addEventListener('click', () => o.onNote(note.id));
+        root.appendChild(el);
+        btn = { el, id: noteId, group: 'noticeboard' };
+        buttons.set(noteId, btn);
+      }
+
+      btn.group = 'noticeboard';
+      btn.el.setAttribute('aria-label', info.kindWords(note));
     }
 
     // Remove buttons for characters no longer present
@@ -130,16 +154,46 @@ export function createOverlay(
     const btn = buttons.get(id);
     if (!btn) return;
 
-    // Position the button at rig.box
-    btn.el.style.left = `${box.x}px`;
-    btn.el.style.top = `${box.y}px`;
-    btn.el.style.width = `${box.w}px`;
-    btn.el.style.height = `${box.h}px`;
+    // Use transform for position (one transform, not 4 style writes)
+    btn.el.style.transform = `translate(${box.x}px, ${box.y}px)`;
+
+    // Set width/height only when changed
+    if (!btn.lastBox || btn.lastBox.w !== box.w || btn.lastBox.h !== box.h) {
+      btn.el.style.width = `${box.w}px`;
+      btn.el.style.height = `${box.h}px`;
+      btn.lastBox = { w: box.w, h: box.h };
+    }
   }
 
   function tick(): void {
-    // Update shown clocks (data-since elements)
-    // This will be implemented when clocks are added in a later phase
+    // Update shown clocks (data-since elements): Option B, R19
+    // Only rewrite text when it differs, hidden bubbles untouched
+    const now = Date.now();
+
+    for (const btn of buttons.values()) {
+      const clockEls = btn.el.querySelectorAll('[data-since]');
+      for (const el of clockEls) {
+        // Skip if not visible (bubble closed)
+        const bubble = el.closest('.bubble');
+        if (bubble && (bubble as HTMLElement).hidden) continue;
+
+        const since = parseInt((el as HTMLElement).dataset.since || '0', 10);
+        const elapsed = Math.floor((now - since) / 1000);
+        const newText = formatTime(elapsed);
+
+        if (el.textContent !== newText) {
+          el.textContent = newText;
+        }
+      }
+    }
+  }
+
+  function formatTime(seconds: number): string {
+    if (seconds < 60) return 'now';
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.floor(minutes / 60);
+    return `${hours}h`;
   }
 
   function dispose(): void {
