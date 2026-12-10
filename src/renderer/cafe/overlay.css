@@ -1,0 +1,204 @@
+/* The DOM overlay: character buttons, marks, name tags (spec 6.3 A1-A3, DA3). */
+
+.cafe-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* Each character's focusable button: sized and placed over the 3D model */
+.ch {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 12px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.ch:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.ch.sel {
+  outline: 2px dashed var(--teal);
+  outline-offset: 2px;
+}
+
+.ch.me {
+  cursor: default;
+}
+
+.ch .over {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 2px);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+/* Name tag: shown on hover, focus, or when near */
+.tag {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  background: var(--ink);
+  color: var(--win);
+  border-radius: 7px;
+  padding: 2px 7px 2px 8px;
+  font-size: 11px;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 0.12s, transform 0.12s;
+  box-shadow: 0 2px 8px var(--shadow);
+}
+
+.tag .cn {
+  opacity: 0.7;
+}
+
+.tag .mach {
+  background: var(--fill);
+  color: inherit;
+  border-radius: 999px;
+  padding: 0 7px;
+  font-weight: 500;
+}
+
+.ch:hover .tag,
+.ch:focus-visible .tag,
+.ch.sel .tag,
+.ch.near .tag {
+  opacity: 1;
+  transform: none;
+}
+
+/* Head markers: !, …, z, thought, link, away, offline, thanks */
+.mk {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 22px;
+  height: 22px;
+  justify-content: center;
+  border-radius: 11px;
+  padding: 0 7px;
+  font: 800 13px/1 var(--ui);
+  background: var(--panel);
+  color: var(--ink);
+  border: 1.5px solid var(--line);
+  box-shadow: 0 2px 6px var(--shadow);
+  white-space: nowrap;
+  position: relative;
+}
+
+[data-theme='dark'] .mk {
+  background: var(--fill-2);
+  border-color: var(--line);
+}
+
+.mk::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  background: inherit;
+  border: inherit;
+  border-top: 0;
+  border-left: 0;
+  transform: rotate(45deg);
+  border-radius: 0 0 2px 0;
+}
+
+.mk:empty {
+  display: none;
+}
+
+/* Ask mark */
+.mk.ask {
+  background: var(--wait);
+  color: var(--on-teal);
+  border-color: transparent;
+  font-size: 12px;
+}
+
+[data-theme='dark'] .mk.ask {
+  background: var(--wait);
+  color: #1b1407;
+}
+
+.mk.ask.ahead {
+  background: var(--win);
+  color: var(--wait);
+  border: 2px dashed var(--wait);
+}
+
+.mk.ask.late {
+  background: var(--late);
+}
+
+.mk .bang {
+  font-size: 15px;
+}
+
+.mk .w {
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.mk .rk {
+  min-width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  color: var(--win);
+  display: grid;
+  place-items: center;
+  font-size: 9.5px;
+}
+
+/* Working mark (D3: still, no animation) */
+.mk.busy span {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  margin: 0 1px;
+  border-radius: 50%;
+  background: var(--teal);
+}
+
+/* Idle mark (D3: still, no animation) */
+.mk.idle {
+  color: var(--ink-3);
+  font: italic 700 13px Georgia, serif;
+}
+
+.mk.talk {
+  color: var(--teal);
+}
+
+.mk.thanks {
+  color: var(--teal);
+  border-color: var(--teal);
+  font-size: 12px;
+}
+
+.mk.away {
+  font-weight: 600;
+  font-size: 11px;
+  color: var(--ink-3);
+  opacity: 0.8;
+}

@@ -1,6 +1,6 @@
 // The Café's text equivalent (spec 6.3 A6, plan Task T1.7). No Testcontainers: pure.
 import { expect, test } from 'vitest';
-import { cafeSentence } from '../../../src/renderer/cafe/words';
+import { cafeSentence, ordinalWord, stateWords, accessibleName, markFor, markHtml } from '../../../src/renderer/cafe/words';
 
 test('the sentence names the line in order, then the non-zero counts, then signed-out machines', () => {
   expect(cafeSentence({ line: ['ml-pipeline', 'question-bot', 'docs-91'], working: 4, relaxing: 2, outside: 1, signedOut: ['devbox'] }))
@@ -13,4 +13,67 @@ test('only the non-zero counts, in order, and one clause per signed-out machine'
   expect(cafeSentence({ line: [], working: 2, relaxing: 0, outside: 3, signedOut: ['devbox', 'This Mac'] }))
     .toBe('Nobody in line. 2 working, 3 outside. devbox is signed out. This Mac is signed out.');
   expect(cafeSentence({ line: [], working: 0, relaxing: 0, outside: 0, signedOut: [] })).toBe('Nobody in line.');
+});
+
+// New tests for T2.4
+test('ordinalWord: first through eighth, then numeric', () => {
+  expect(ordinalWord(0)).toBe('first');
+  expect(ordinalWord(1)).toBe('second');
+  expect(ordinalWord(2)).toBe('third');
+  expect(ordinalWord(7)).toBe('eighth');
+  expect(ordinalWord(8)).toBe('9th');
+  expect(ordinalWord(20)).toBe('21st');
+});
+
+test('state words (A3)', () => {
+  const chr = (fields: any) => fields;
+  expect(stateWords(chr({ state: 'queued', queueIndex: 0, blocked: true }), 'Permission prompt')).toBe('first in line, blocked on you, permission prompt');
+  expect(stateWords(chr({ state: 'queued', queueIndex: 1 }), 'Question')).toBe('second in line, question');
+  expect(stateWords(chr({ state: 'atTable' }))).toBe('at your table');
+  expect(stateWords(chr({ state: 'working', offline: true }))).toBe('working, offline');
+  expect(stateWords(chr({ state: 'resting' }))).toBe('relaxing');
+  expect(stateWords(chr({ state: 'outside' }))).toBe('outside (archived)');
+  expect(stateWords(chr({ state: 'working', waitingOn: { id: 'd', name: 'docs-91', onScreen: true, more: 0 } }))).toBe('working, waiting on docs-91');
+  expect(stateWords(chr({ state: 'working', waitingOn: { id: 'd', name: 'docs-91', onScreen: false, more: 0 } }))).toBe('working, waiting on docs-91 (not in the café)');
+  expect(stateWords(chr({ state: 'resting', waitingOn: 'each-other' }))).toBe('relaxing, waiting on each other');
+});
+
+test('the accessible name', () => {
+  expect(accessibleName('docs-91', 'at your table', 'This Mac', 'Rosa')).toBe('docs-91, at your table, on This Mac. Rosa');
+});
+
+test('names with markup are returned as they are, for textContent (Review Focus 3)', () => {
+  expect(accessibleName('<img src=x onerror=alert(1)>', 'working', 'This Mac', 'Rosa')).toBe('<img src=x onerror=alert(1)>, working, on This Mac. Rosa');
+});
+
+test('marks: ! for an ask, … working, z resting, thought while pending, link while waiting, away outside (D4), offline, thanks', () => {
+  const chr = (fields: any) => fields;
+  expect(markFor(chr({ state: 'queued', ask: {} }))).toBe('!');
+  expect(markFor(chr({ state: 'atTable', ask: {} }))).toBe('!');
+  expect(markFor(chr({ state: 'working', thinking: false, waitingOn: undefined }))).toBe('…');
+  expect(markFor(chr({ state: 'resting', thinking: false, waitingOn: undefined }))).toBe('z');
+  expect(markFor(chr({ state: 'working', thinking: true }))).toBe('thought');
+  expect(markFor(chr({ state: 'working', waitingOn: { id: 'd', name: 'docs-91', onScreen: true, more: 0 } }))).toBe('link');
+  expect(markFor(chr({ state: 'outside' }))).toBe('away');
+  expect(markFor(chr({ state: 'away' }))).toBe(null);
+  expect(markFor(chr({ state: 'working', offline: true }))).toBe('offline');
+  expect(markFor(chr({ state: 'working', thanking: true }))).toBe('thanks');
+});
+
+test('DA3: an ask\'s mark is the rank, a bang and the short kind; went-ahead adds ahead; no wait time (D4)', () => {
+  const chr = (fields: any) => fields;
+  const ask = (fields: any) => ({ blocked: false, ...fields });
+  const h = markHtml(chr({ state: 'queued', queueIndex: 1, ask: ask({ blocked: false }) }), 'Question');
+  expect(h).toMatch(/class="mk ask ahead"/);
+  expect(h).toContain('<i class="rk">2</i>');
+  expect(h).toContain('<span class="bang">!</span>');
+  expect(h).toContain('Question');
+  expect(h).not.toMatch(/\d+m<|now/);
+});
+
+test('markHtml escapes names in kind words', () => {
+  const chr = (fields: any) => fields;
+  const h = markHtml(chr({ state: 'queued', queueIndex: 0, ask: { blocked: true } }), '<script>alert(1)</script>');
+  expect(h).not.toContain('<script>');
+  expect(h).toContain('&lt;script&gt;');
 });

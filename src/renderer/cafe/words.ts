@@ -1,4 +1,5 @@
 // The Café's words (spec 6.3 A3, A6): pure, no DOM or three.js.
+import type { Character } from './model';
 
 export interface SentenceFacts { line: string[]; working: number; relaxing: number; outside: number; signedOut: string[] }
 
@@ -16,3 +17,139 @@ const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seven
 /** "‹ordinal› in line" (first … eighth; past the line's eight, just "in line"), then ", blocked on you" (A3). */
 export const lineWords = (i: number, blocked: boolean): string =>
   `${ORDINALS[i] ? `${ORDINALS[i]} ` : ''}in line${blocked ? ', blocked on you' : ''}`;
+
+/** Returns "first", "second", ... "eighth", then "9th", "10th", etc. */
+export function ordinalWord(i: number): string {
+  if (ORDINALS[i]) return ORDINALS[i];
+  const n = i + 1;
+  const lastDigit = n % 10;
+  const lastTwo = n % 100;
+  if (lastTwo >= 11 && lastTwo <= 13) return `${n}th`;
+  if (lastDigit === 1) return `${n}st`;
+  if (lastDigit === 2) return `${n}nd`;
+  if (lastDigit === 3) return `${n}rd`;
+  return `${n}th`;
+}
+
+/** State words for a character, as in A3. */
+export function stateWords(c: Character, kindWords?: string): string {
+  const parts: string[] = [];
+
+  // Base state
+  if (c.state === 'queued') {
+    parts.push(`${ordinalWord(c.queueIndex!)} in line`);
+    if (c.blocked) parts.push('blocked on you');
+  } else if (c.state === 'atTable') {
+    parts.push('at your table');
+  } else if (c.state === 'working') {
+    parts.push('working');
+  } else if (c.state === 'resting') {
+    parts.push('relaxing');
+  } else if (c.state === 'outside') {
+    parts.push('outside (archived)');
+  }
+
+  // Modifiers
+  if (c.offline) parts.push('offline');
+  if (c.waitingOn) {
+    if (c.waitingOn === 'each-other') {
+      parts.push('waiting on each other');
+    } else {
+      const suffix = c.waitingOn.onScreen ? '' : ' (not in the café)';
+      parts.push(`waiting on ${c.waitingOn.name}${suffix}`);
+    }
+  }
+
+  // Kind words (lowercased)
+  if (kindWords) parts.push(kindWords.toLowerCase());
+
+  return parts.join(', ');
+}
+
+/** Accessible name for a character button (A3). */
+export function accessibleName(agent: string, words: string, machineLabel: string, character: string): string {
+  return `${agent}, ${words}, on ${machineLabel}. ${character}`;
+}
+
+/** Returns the mark type for a character. */
+export function markFor(c: Character): '!' | '…' | 'z' | 'thought' | 'link' | 'away' | 'offline' | 'thanks' | null {
+  // Offline takes precedence (but after thanks)
+  if ((c as any).thanking) return 'thanks';
+  if (c.offline) return 'offline';
+
+  // Ask (queued or at table)
+  if (c.ask) return '!';
+
+  // Away (outside or away states)
+  if (c.state === 'outside') return 'away';
+  if (c.state === 'away') return null;
+
+  // Waiting
+  if (c.waitingOn) return 'link';
+
+  // Thinking
+  if (c.thinking) return 'thought';
+
+  // Working or resting
+  if (c.state === 'working') return '…';
+  if (c.state === 'resting') return 'z';
+
+  return null;
+}
+
+/** HTML escaping for text content. */
+function esc(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Returns the mark HTML for DA3. */
+export function markHtml(c: Character, kindShort?: string): string {
+  const mark = markFor(c);
+  if (!mark) return '';
+
+  if (mark === '!') {
+    // Ask mark: rank, bang, and kind
+    const rank = (c.queueIndex ?? 0) + 1;
+    const ahead = c.ask && !c.ask.blocked;
+    const late = c.ask && c.blocked; // blocked for 10+ min (T2.7 sets this properly)
+    const classes = ['mk', 'ask', ahead ? 'ahead' : '', late ? 'late' : ''].filter(Boolean).join(' ');
+    const bangHtml = '<span class="bang">!</span>';
+    const kindHtml = kindShort ? esc(kindShort) : '';
+    return `<div class="${classes}"><i class="rk">${rank}</i>${bangHtml}${kindHtml}</div>`;
+  }
+
+  if (mark === '…') {
+    return '<div class="mk busy"><span></span><span></span><span></span></div>';
+  }
+
+  if (mark === 'z') {
+    return '<div class="mk idle">z</div>';
+  }
+
+  if (mark === 'thought') {
+    return '<div class="mk">💭</div>';
+  }
+
+  if (mark === 'link') {
+    return '<div class="mk">🔗</div>';
+  }
+
+  if (mark === 'away') {
+    return '<div class="mk away">away</div>';
+  }
+
+  if (mark === 'offline') {
+    return '<div class="mk">offline</div>';
+  }
+
+  if (mark === 'thanks') {
+    return '<div class="mk thanks">thank you</div>';
+  }
+
+  return '';
+}
