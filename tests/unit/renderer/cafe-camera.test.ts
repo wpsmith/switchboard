@@ -2,9 +2,7 @@ import { describe, test, expect } from 'vitest';
 import { fitFrame, cameraGoal, playerRing, type Room, type CameraGoal } from '../../../src/renderer/cafe/camera';
 import type { Camera } from '../../../src/renderer/cafe/theme';
 
-// Use a large room for dead zone tests to avoid clamping interference
-const ROOM_LARGE: Room = { min: { x: -10, z: -10 }, max: { x: 20, z: 20 } };
-// Use actual café size for clamping tests
+// `room` is ignored by the screen-space cameraGoal (the clamp bounds are the whole view's own rect); kept for callers.
 const ROOM: Room = { min: { x: 0, z: 0 }, max: { x: 9, z: 7 } };
 
 const CAM: Camera = {
@@ -15,6 +13,33 @@ const CAM: Camera = {
   frame: { w: 11.81, h: 6.81 },
   follow: { frame: { w: 9.2118, h: 5.3118 }, deadZone: 0.5 }
 };
+
+// The design's café extent (ruling N1): the footprint, walls and street strip.
+const CAFE: Room = { min: { x: -0.15, z: -1.7 }, max: { x: 9.1, z: 6.15 } };
+
+describe('cameraGoal follow pans (screen-space clamp)', () => {
+  const rad = (27 * Math.PI) / 180;
+  const right = { x: Math.cos(rad), z: -Math.sin(rad) }, forward = { x: -Math.sin(rad), z: -Math.cos(rad) };
+  const screen = (p: { x: number; z: number }) => ({ u: p.x * right.x + p.z * right.z, v: p.x * forward.x + p.z * forward.z });
+
+  test('the follow target pans with the player across the café (not pinned), the view staying inside the whole view', () => {
+    // Walk the player across the room in z; its screen-v spans the room, so the follow must slide (not sit at centre).
+    const zs = [-1, 0, 1, 2, 3, 4, 5];
+    const vs = zs.map((z) => screen(cameraGoal({ x: 4.5, z }, CAFE, CAM, 16 / 9, false).target).v);
+    // it MOVES monotonically with the player — the world-space clamp pinned it at centre (span 0) and fails here
+    expect(Math.abs(vs[0] - vs[vs.length - 1])).toBeGreaterThan(0.5);
+    for (let i = 1; i < vs.length; i++) expect(vs[i]).toBeLessThanOrEqual(vs[i - 1] + 1e-6);
+    // every follow view's screen rect stays inside the whole view's screen rect (so its corners never show past the café)
+    const whole = fitFrame(CAM.frame, 16 / 9), fit = fitFrame(CAM.follow.frame, 16 / 9), tc = screen(CAM.target);
+    for (const z of zs) {
+      const c = screen(cameraGoal({ x: 4.5, z }, CAFE, CAM, 16 / 9, false).target);
+      expect(c.u + fit.w / 2).toBeLessThanOrEqual(tc.u + whole.w / 2 + 1e-6);
+      expect(c.u - fit.w / 2).toBeGreaterThanOrEqual(tc.u - whole.w / 2 - 1e-6);
+      expect(c.v + fit.h / 2).toBeLessThanOrEqual(tc.v + whole.h / 2 + 1e-6);
+      expect(c.v - fit.h / 2).toBeGreaterThanOrEqual(tc.v - whole.h / 2 - 1e-6);
+    }
+  });
+});
 
 describe('playerRing', () => {
   test('DA10: the exact ring values', () => {
@@ -35,184 +60,52 @@ describe('fitFrame', () => {
 });
 
 describe('cameraGoal', () => {
-  test('no move inside the dead zone', () => {
-    // Player at (5.2, 2), current at (5, 2)
-    // Offset = (0.2, 0) in world
-    // right axis = (cos(27°), -sin(27°)) ≈ (0.891, -0.454)
-    // forward axis = (-sin(27°), -cos(27°)) ≈ (-0.454, -0.891)
-    // offset_right = 0.2 * 0.891 + 0 * (-0.454) ≈ 0.178
-    // offset_fwd = 0.2 * (-0.454) + 0 * (-0.891) ≈ -0.091
-    // fitted follow frame at aspect 16/9: fitFrame({9.2118, 5.3118}, 1.778) → w stays 9.2118, check if h needs widening
-    // 9.2118 / 5.3118 ≈ 1.734 < 1.778, so widen w: new w = 5.3118 * 1.778 ≈ 9.444
-    // dead zone = 0.5 * fitted = {w: 4.722, h: 2.656}
-    // half dead zone = {w: 2.361, h: 1.328}
-    // |0.178| < 2.361 AND |−0.091| < 1.328 → inside dead zone, no move
-    const result = cameraGoal({ x: 5.2, z: 2 }, { x: 5, z: 2 }, ROOM_LARGE, CAM, 16 / 9, false);
-    expect(result.target.x).toBe(5);
-    expect(result.target.z).toBeCloseTo(2, 10);
-  });
+  const rad = (27 * Math.PI) / 180;
+  const right = { x: Math.cos(rad), z: -Math.sin(rad) }, forward = { x: -Math.sin(rad), z: -Math.cos(rad) };
+  const screen = (p: { x: number; z: number }) => ({ u: p.x * right.x + p.z * right.z, v: p.x * forward.x + p.z * forward.z });
 
-  test('leaving the dead zone moves the goal so the player sits on its edge', () => {
-    // Player at (8, 3), current at (5, 2)
-    // Offset = (3, 1) in world
-    // cos(27°) ≈ 0.891, sin(27°) ≈ 0.454
-    // right = (0.891, -0.454), forward = (-0.454, -0.891)
-    // offset_right = 3 * 0.891 + 1 * (-0.454) = 2.673 - 0.454 = 2.219
-    // offset_fwd = 3 * (-0.454) + 1 * (-0.891) = -1.362 - 0.891 = -2.253
-    // fitted frame: {w: 9.4432, h: 5.3118}
-    // half_dz = {w: 2.3608, h: 1.32795}
-    // |2.219| < 2.3608 → inside on right, keep newRight = 2.219
-    // |−2.253| > 1.32795 → outside on forward, clamp newFwd = -1.32795
-    // Reconstruct world offset: right * 2.219 + forward * (-1.32795)
-    //   = (0.891, -0.454) * 2.219 + (-0.454, -0.891) * (-1.32795)
-    //   = (1.977, -1.007) + (0.603, 1.183) = (2.580, 0.176)
-    // target = player - world_offset = (8, 3) - (2.580, 0.176) = (5.420, 2.824)
-    const result = cameraGoal({ x: 8, z: 3 }, { x: 5, z: 2 }, ROOM_LARGE, CAM, 16 / 9, false);
-    expect(result.target.x).toBeCloseTo(5.420, 2);
-    expect(result.target.z).toBeCloseTo(2.824, 2);
-  });
+  // Screen-space model (the design's applyCamera), replacing T3.3's world-space corner clamp. The old cases below were
+  // rewritten: "no move inside the dead zone" / "leaving the dead zone …" — there is no dead zone; the follow now tracks
+  // the player 1:1 inside the pan range (see "centres on the player …"). "clamped at the walls" / "yaw 27° offsets" /
+  // "reviewer case" / "near min/max corner" expected centring-on-empty-feasible-region or world-AABB corner containment;
+  // the new model clamps the follow rect inside the WHOLE view's screen rect, which is the real guarantee (corners never
+  // show past the café). `current` was dropped from the signature.
 
-  test('clamped at the walls and the street', () => {
-    // Player at (0, 0), current null → initial center on player (0, 0)
-    // fitted frame at aspect 16/9: fitFrame({9.2118, 5.3118}, 1.778) ≈ {w: 9.4432, h: 5.3118}
-    // half frame: {w: 4.7216, h: 2.6559}
-    // With rotation-aware clamping at yaw 27°, the rotated frame is too large to fit in room [0,9]×[0,7]
-    // When no feasible region exists, target is centered at room center: (4.5, 3.5)
-    const result = cameraGoal({ x: 0, z: 0 }, null, ROOM, CAM, 16 / 9, false);
-    expect(result.target.x).toBe(4.5);
-    expect(result.target.z).toBe(3.5);
-  });
-
-  test('whole returns camera.target and the fitted camera.frame', () => {
-    // whole mode: ignore player/current, return CAM.target and fitFrame(CAM.frame, aspect)
-    // CAM.target = {x: 4.668, z: 2.603}
-    // fitFrame({w: 11.81, h: 6.81}, 1.6)
-    // 11.81 / 6.81 ≈ 1.734 > 1.6 → widen h: new h = 11.81 / 1.6 = 7.38125
-    const expected = { target: { x: CAM.target.x, z: CAM.target.z }, frame: fitFrame(CAM.frame, 1.6) };
-    expect(cameraGoal({ x: 1, z: 1 }, null, ROOM, CAM, 1.6, true)).toEqual({
+  test('whole café returns camera.target and the fitted camera.frame', () => {
+    // CAM.target = {4.668, 2.603}; fitFrame({11.81, 6.81}, 1.6): 1.734 > 1.6 → widen h = 11.81 / 1.6 = 7.38125
+    expect(cameraGoal({ x: 1, z: 1 }, ROOM, CAM, 1.6, true)).toEqual({
       target: { x: 4.668, z: 2.603 },
       frame: { w: 11.81, h: 7.38125 }
     });
   });
 
-  test('yaw 27° with offsets on both screen axes exercises projection', () => {
-    // Player at (6, 4), current at (4, 2)
-    // Offset = (2, 2) in world
-    // cos(27°) ≈ 0.89101, sin(27°) ≈ 0.45399
-    // right = (0.89101, -0.45399), forward = (-0.45399, -0.89101)
-    // offset_right = 2 * 0.89101 + 2 * (-0.45399) = 1.782 - 0.908 = 0.874
-    // offset_fwd = 2 * (-0.45399) + 2 * (-0.89101) = -0.908 - 1.782 = -2.690
-    // fitted frame at 16/9: {w: 9.432, h: 5.3118}
-    // dead zone half: {w: 2.358, h: 1.328}
-    // |0.874| < 2.358 → inside on right
-    // |−2.690| > 1.328 → outside on forward
-    // new_target = player + forward * half_dz_h (since offset_fwd < 0)
-    // new_target = (6, 4) + (-0.45399, -0.89101) * 1.328
-    // new_target = (6, 4) + (-0.603, -1.183) = (5.397, 2.817)
-    // Then clamp to room: target must keep view inside [0, 9] x [0, 7]
-    // half frame: {w: 4.716, h: 2.656}
-    // target.x in [4.716, 4.284]? No, 5.397 > 4.284, but room.max - half = 9 - 4.716 = 4.284
-    // Actually room width is 9, so max x = 4.5, so target clamped to 4.5? Let me recalculate.
-    // If target is 5.397, view spans [5.397 - 4.716, 5.397 + 4.716] = [0.681, 10.113]
-    // Right edge 10.113 > room.max.x 9, so clamp: target.x = 9 - 4.716 = 4.284
-    // If target.z is 2.817, view spans [2.817 - 2.656, 2.817 + 2.656] = [0.161, 5.473]
-    // Within [0, 7], so OK
-    // Expected with clamping: target at (5.397, 2.817) clamped to room [0, 9] x [0, 7]
-    // half frame = {w: 4.716, h: 2.656}
-    // x: 5.397 + 4.716 = 10.113 > 9, so clamp x to 9 - 4.716 = 4.284
-    // z: 2.817 + 2.656 = 5.473 < 7, OK; 2.817 - 2.656 = 0.161 > 0, OK
-    // After dead zone: newRight = 0.874, newFwd = -1.32795
-    // Reconstruct: right * 0.874 + forward * (-1.32795)
-    //   = (0.891, -0.454) * 0.874 + (-0.454, -0.891) * (-1.32795)
-    //   = (0.779, -0.397) + (0.603, 1.183) = (1.382, 0.786)
-    // target before clamp = (6, 4) - (1.382, 0.786) = (4.618, 3.214)
-    // With rotation-aware clamping, the rotated frame is too large to fit in room [0,9]×[0,7]
-    // Target is centered at room center: (4.5, 3.5)
-    const result = cameraGoal({ x: 6, z: 4 }, { x: 4, z: 2 }, ROOM, CAM, 16 / 9, false);
-    expect(result.target.x).toBe(4.5);
-    expect(result.target.z).toBe(3.5);
+  test('following tracks the player 1:1 inside the pan range, at the follow frame', () => {
+    // A player at the whole-view centre maps to the follow centre; the frame is the 78% follow frame.
+    const g = cameraGoal({ x: CAM.target.x, z: CAM.target.z }, ROOM, CAM, 16 / 9, false);
+    expect(g.target.x).toBeCloseTo(CAM.target.x, 6);
+    expect(g.target.z).toBeCloseTo(CAM.target.z, 6);
+    expect(g.frame).toEqual(fitFrame(CAM.follow.frame, 16 / 9));
+    // a small step along the screen's right axis moves the follow target the same amount (1:1 inside the range)
+    const step = cameraGoal({ x: CAM.target.x + 0.2 * right.x, z: CAM.target.z + 0.2 * right.z }, ROOM, CAM, 16 / 9, false);
+    expect(screen(step.target).u - screen(g.target).u).toBeCloseTo(0.2, 6);
   });
 
-  test('reviewer case: target (3, 2), halfFrame (3, 2) at yaw 27° keeps corners in room', () => {
-    // Reviewer's example from C1: with world-space clamping, corners extend outside
-    // Camera-space clamping must keep all rotated corners inside [0,9]×[0,7]
-
-    const smallCam: Camera = {
-      ...CAM,
-      follow: { frame: { w: 6, h: 4 }, deadZone: 0.5 }
-    };
-
-    const result = cameraGoal({ x: 3, z: 2 }, null, ROOM, smallCam, 1.5, false);
-
-    const { right, forward } = { right: { x: 0.891, z: -0.454 }, forward: { x: -0.454, z: -0.891 } };
-    const halfW = result.frame.w / 2;
-    const halfH = result.frame.h / 2;
-
-    const corners = [
-      { camX: halfW, camY: halfH },
-      { camX: -halfW, camY: halfH },
-      { camX: halfW, camY: -halfH },
-      { camX: -halfW, camY: -halfH }
-    ];
-
-    for (const c of corners) {
-      const worldX = result.target.x + c.camX * right.x + c.camY * forward.x;
-      const worldZ = result.target.z + c.camX * right.z + c.camY * forward.z;
-
-      expect(worldX).toBeGreaterThanOrEqual(ROOM.min.x);
-      expect(worldX).toBeLessThanOrEqual(ROOM.max.x);
-      expect(worldZ).toBeGreaterThanOrEqual(ROOM.min.z);
-      expect(worldZ).toBeLessThanOrEqual(ROOM.max.z);
-    }
+  test('following clamps the follow rect inside the whole view near an edge', () => {
+    // Player far past the +u / +v corner: the follow centre stops flush with the whole rect's edge on each axis.
+    const whole = fitFrame(CAM.frame, 16 / 9), fit = fitFrame(CAM.follow.frame, 16 / 9), c = screen(CAM.target);
+    const s = screen(cameraGoal({ x: 100, z: -100 }, ROOM, CAM, 16 / 9, false).target);
+    expect(s.u).toBeCloseTo(c.u + whole.w / 2 - fit.w / 2, 6);
+    expect(s.v).toBeCloseTo(c.v + whole.h / 2 - fit.h / 2, 6);
+    // and so the follow rect's screen corners stay inside the whole rect (never show past the café)
+    expect(s.u + fit.w / 2).toBeLessThanOrEqual(c.u + whole.w / 2 + 1e-6);
+    expect(s.v + fit.h / 2).toBeLessThanOrEqual(c.v + whole.h / 2 + 1e-6);
   });
 
-  test('player near min corner at yaw 27° keeps all rotated corners in room', () => {
-    const result = cameraGoal({ x: 1, z: 1 }, null, ROOM_LARGE, CAM, 16 / 9, false);
-
-    const { right, forward } = { right: { x: 0.891, z: -0.454 }, forward: { x: -0.454, z: -0.891 } };
-    const halfW = result.frame.w / 2;
-    const halfH = result.frame.h / 2;
-
-    const corners = [
-      { camX: halfW, camY: halfH },
-      { camX: -halfW, camY: halfH },
-      { camX: halfW, camY: -halfH },
-      { camX: -halfW, camY: -halfH }
-    ];
-
-    for (const c of corners) {
-      const worldX = result.target.x + c.camX * right.x + c.camY * forward.x;
-      const worldZ = result.target.z + c.camX * right.z + c.camY * forward.z;
-
-      expect(worldX).toBeGreaterThanOrEqual(ROOM_LARGE.min.x);
-      expect(worldX).toBeLessThanOrEqual(ROOM_LARGE.max.x);
-      expect(worldZ).toBeGreaterThanOrEqual(ROOM_LARGE.min.z);
-      expect(worldZ).toBeLessThanOrEqual(ROOM_LARGE.max.z);
-    }
-  });
-
-  test('player near max corner at yaw 27° keeps all rotated corners in room', () => {
-    const result = cameraGoal({ x: 8, z: 6 }, null, ROOM_LARGE, CAM, 16 / 9, false);
-
-    const { right, forward } = { right: { x: 0.891, z: -0.454 }, forward: { x: -0.454, z: -0.891 } };
-    const halfW = result.frame.w / 2;
-    const halfH = result.frame.h / 2;
-
-    const corners = [
-      { camX: halfW, camY: halfH },
-      { camX: -halfW, camY: halfH },
-      { camX: halfW, camY: -halfH },
-      { camX: -halfW, camY: -halfH }
-    ];
-
-    for (const c of corners) {
-      const worldX = result.target.x + c.camX * right.x + c.camY * forward.x;
-      const worldZ = result.target.z + c.camX * right.z + c.camY * forward.z;
-
-      expect(worldX).toBeGreaterThanOrEqual(ROOM_LARGE.min.x);
-      expect(worldX).toBeLessThanOrEqual(ROOM_LARGE.max.x);
-      expect(worldZ).toBeGreaterThanOrEqual(ROOM_LARGE.min.z);
-      expect(worldZ).toBeLessThanOrEqual(ROOM_LARGE.max.z);
-    }
+  test('an axis whose follow extent is not smaller than the whole extent is centred', () => {
+    // A follow frame equal to the whole frame can't pan: both axes stay at the whole-view centre for any player.
+    const stuck: Camera = { ...CAM, follow: { frame: { ...CAM.frame }, deadZone: 0.5 } };
+    const g = cameraGoal({ x: 100, z: -100 }, ROOM, stuck, 16 / 9, false);
+    expect(g.target.x).toBeCloseTo(CAM.target.x, 6);
+    expect(g.target.z).toBeCloseTo(CAM.target.z, 6);
   });
 });

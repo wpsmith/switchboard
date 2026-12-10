@@ -34,14 +34,23 @@ export function fitFrame(frame: { w: number; h: number }, aspect: number): { w: 
   return { w: frame.w, h: frame.h };
 }
 
+/**
+ * Where the camera looks and how much it shows (spec 5.15, DA2). Whole café returns the fixed `camera.frame`/`target`.
+ * Following centres on the player, clamped in the camera's SCREEN space (the floor projection of its right/up axes, via
+ * cameraAxes) so the follow rect slides inside the whole view's rect — per axis, independently. This is the design's
+ * `applyCamera` model (docs/designs/cafe/cafe-scene.js), and it supersedes T3.3's world-space corner clamp, whose
+ * feasible region went empty (and so pinned the camera to centre) whenever the rotated follow frame was larger than the
+ * room in any axis — which it always is in the small corner-café. `room` is kept for the signature/callers; the clamp
+ * bounds are the whole view's own rect, which by construction sits at the café bounds.
+ */
 export function cameraGoal(
   player: { x: number; z: number },
-  current: { x: number; z: number } | null,
   room: Room,
   cam: Camera,
   aspect: number,
   whole: boolean
 ): CameraGoal {
+  void room;
   if (whole) {
     return {
       target: { x: cam.target.x, z: cam.target.z },
@@ -49,82 +58,25 @@ export function cameraGoal(
     };
   }
 
-  const fitted = fitFrame(cam.follow.frame, aspect);
-  const deadZone = { w: fitted.w * cam.follow.deadZone, h: fitted.h * cam.follow.deadZone };
-  const halfDz = { w: deadZone.w / 2, h: deadZone.h / 2 };
-
   const { right, forward } = cameraAxes(cam.yaw);
+  // The camera's screen axes are orthonormal on the floor, so a floor point maps to screen (u, v) and back by dot/sum.
+  const screen = (p: { x: number; z: number }) => ({ u: p.x * right.x + p.z * right.z, v: p.x * forward.x + p.z * forward.z });
 
-  let target: { x: number; z: number };
+  const whv = fitFrame(cam.frame, aspect); // the whole view's extent (the clamp bounds, = the café bounds)
+  const fit = fitFrame(cam.follow.frame, aspect); // the follow view's extent (78% of the whole)
+  const centre = screen({ x: cam.target.x, z: cam.target.z });
+  const p = screen(player);
 
-  if (current === null) {
-    target = { x: player.x, z: player.z };
-  } else {
-    const offset = { x: player.x - current.x, z: player.z - current.z };
-    const offsetRight = offset.x * right.x + offset.z * right.z;
-    const offsetFwd = offset.x * forward.x + offset.z * forward.z;
+  // Slide the follow rect inside the whole rect on each axis; an axis the follow can't fit (>= whole) is centred.
+  const slide = (c: number, mid: number, whole: number, follow: number): number => {
+    const room = whole - follow; // the half-range the follow centre may travel from `mid`
+    return room <= 0 ? mid : Math.max(mid - room, Math.min(mid + room, c));
+  };
+  const cu = slide(p.u, centre.u, whv.w / 2, fit.w / 2);
+  const cv = slide(p.v, centre.v, whv.h / 2, fit.h / 2);
 
-    if (Math.abs(offsetRight) <= halfDz.w && Math.abs(offsetFwd) <= halfDz.h) {
-      target = { x: current.x, z: current.z };
-    } else {
-      let newRight = offsetRight;
-      let newFwd = offsetFwd;
-
-      if (Math.abs(offsetRight) > halfDz.w) {
-        newRight = offsetRight > 0 ? halfDz.w : -halfDz.w;
-      }
-      if (Math.abs(offsetFwd) > halfDz.h) {
-        newFwd = offsetFwd > 0 ? halfDz.h : -halfDz.h;
-      }
-
-      target = {
-        x: player.x - (right.x * newRight + forward.x * newFwd),
-        z: player.z - (right.z * newRight + forward.z * newFwd)
-      };
-    }
-  }
-
-  // Clamp target to keep all view frame corners inside room bounds
-  // The view frame is axis-aligned in camera space but rotated in world space
-  const halfFrame = { w: fitted.w / 2, h: fitted.h / 2 };
-
-  // For each of the four frame corners (in camera space), compute the constraint on target
-  // Corner at camera-space offset (signW * halfW, signH * halfH) becomes world offset:
-  //   (signW * halfW * right + signH * halfH * forward)
-  // So world corner = target + that offset
-  // Constraint: room.min <= target + offset <= room.max
-  // => room.min - offset <= target <= room.max - offset
-
-  const eps = 1e-4; // Epsilon for floating point tolerance
-  let minX = -Infinity, maxX = Infinity, minZ = -Infinity, maxZ = Infinity;
-
-  for (const signW of [-1, 1]) {
-    for (const signH of [-1, 1]) {
-      const offsetX = signW * halfFrame.w * right.x + signH * halfFrame.h * forward.x;
-      const offsetZ = signW * halfFrame.w * right.z + signH * halfFrame.h * forward.z;
-
-      // This corner must satisfy: room.min <= target + offset <= room.max
-      // Add epsilon to tighten bounds slightly to avoid floating point errors
-      minX = Math.max(minX, room.min.x - offsetX + eps);
-      maxX = Math.min(maxX, room.max.x - offsetX - eps);
-      minZ = Math.max(minZ, room.min.z - offsetZ + eps);
-      maxZ = Math.min(maxZ, room.max.z - offsetZ - eps);
-    }
-  }
-
-  // Clamp target to the feasible region
-  // If no feasible region exists (frame too big), center in the room
-  if (minX > maxX) {
-    target.x = (room.min.x + room.max.x) / 2;
-  } else {
-    target.x = Math.max(minX, Math.min(maxX, target.x));
-  }
-
-  if (minZ > maxZ) {
-    target.z = (room.min.z + room.max.z) / 2;
-  } else {
-    target.z = Math.max(minZ, Math.min(maxZ, target.z));
-  }
-
-  return { target, frame: fitted };
+  return {
+    target: { x: cu * right.x + cv * forward.x, z: cu * right.z + cv * forward.z },
+    frame: fit
+  };
 }

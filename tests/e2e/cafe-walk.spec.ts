@@ -83,26 +83,21 @@ test('choosing a quest walks to that agent and opens its dialogue; Bye walks bac
   await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', '5,13', { timeout: 15_000 }); // walked home
 });
 
-test('the player drives render frames while walking, the camera eases on the Whole toggle, then it settles and cafeFrames stops', async () => {
-  // DA2's follow camera is clamped to the café; in this small café the 78% frame (rotated) already spans the whole
-  // room, so walking keeps it put (see the lead note). What's testable and matters: the player is a motion source that
-  // runs frames and then lets the loop sleep (P1), and the Whole toggle really eases the camera.
+test('the camera: past the dead zone it follows the player, then settles and cafeFrames stops', async () => {
+  // Screen-space follow (cameraGoal rework): walking far enough east slides the follow view, so the target MOVES with
+  // the player (this failed on the old world-space clamp, which pinned the target to centre). Then the loop sleeps (P1).
   const w = await open();
   await w.locator('.cafe-map').focus();
-  const f0 = (await hook(w))!.frames;
-  await w.keyboard.down('ArrowUp'); // hold: the player walks and renders frames
-  await w.waitForTimeout(800);
-  await w.keyboard.up('ArrowUp');
-  await expect.poll(async () => (await hook(w))!.frames, { timeout: 10_000 }).toBeGreaterThan(f0);
-  await expect.poll(async () => (await hook(w))?.settled, { timeout: 10_000 }).toBe(true);
-  const f1 = (await hook(w))!.frames;
-  await w.waitForTimeout(700);
-  expect((await hook(w))!.frames).toBe(f1); // settled: the still scene renders nothing (P1)
-  // Whole café eases the camera to a different framing, then settles again
   const before = await view(w);
-  await w.locator('.cafe .cafe-whole').click();
-  await expect.poll(async () => { const v = await view(w); return Math.hypot(v.x - before.x, v.z - before.z); }, { timeout: 10_000 }).toBeGreaterThan(0.1);
+  await w.keyboard.down('ArrowRight'); // hold east: the player walks across the café
+  await w.waitForTimeout(2800);
+  await w.keyboard.up('ArrowRight');
   await expect.poll(async () => (await hook(w))?.settled, { timeout: 10_000 }).toBe(true);
+  const after = await view(w);
+  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeGreaterThan(0.5); // the follow camera moved with the player
+  const frames = (await hook(w))!.frames;
+  await w.waitForTimeout(700);
+  expect((await hook(w))!.frames).toBe(frames); // settled: no more frames (P1)
 });
 
 test('Whole café shows every character, and is still on after a relaunch', async () => {
@@ -135,15 +130,17 @@ test('the player ring follows the player', async () => {
   }
 });
 
-test('Tab to a character out of view keeps it reachable and runs the pan path', async () => {
-  // A5/A4: a character out of the follow view keeps its overlay button and the Tab order; focusing it runs the pan
-  // (player.focus → cameraGoal → setCamera). The clamped follow frame already spans this small café, so the pan is a
-  // no-op here (see the lead note), but the reachability guarantee is the testable contract.
+test('Tab to a character out of view pans to it (and it stays reachable)', async () => {
+  // A4/A5: a character out of the follow view keeps its overlay button and the Tab order; focusing it pans the camera
+  // toward it (player.focus → cameraGoal → setCamera). The player is at its seat in one corner; pdf-render is out on the
+  // street, far across the screen, so the follow slides toward it.
   const w = await open();
-  const far = ch(w, 'pdf-render'); // outside on the street, the farthest character from the player
+  const before = await view(w);
+  const far = ch(w, 'pdf-render'); // outside on the street, far from the player's seat
   await far.focus();
   await expect(far).toBeFocused(); // reachable by keyboard
-  await expect.poll(async () => (await hook(w))?.settled, { timeout: 10_000 }).toBe(true); // the pan path left the loop settled
+  await expect.poll(async () => { const v = await view(w); return Math.hypot(v.x - before.x, v.z - before.z); }, { timeout: 10_000 }).toBeGreaterThan(0.5);
+  await expect.poll(async () => (await hook(w))?.settled, { timeout: 10_000 }).toBe(true);
 });
 
 test('remembered: after walking, leaving and relaunching, the player is in the same cell', async () => {

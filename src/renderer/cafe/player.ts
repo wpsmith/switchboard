@@ -2,7 +2,8 @@
 // camera (cameraGoal), and remembers its place. It owns the ME rig's motion; cafe.ts hands it each snapshot's look only.
 // Every motion source sleeps when still (P1): held-key walking is a scene.onFrame stepper that returns false when idle,
 // a programmatic walk is an awaited chain of single-cell rig walks, and the camera eases through scene.setCamera.
-import { cameraGoal, type Room } from './camera';
+import { cameraGoal, fitFrame, type Room } from './camera';
+import { cameraAxes } from './keys';
 import { besideCell, findPath, nearestReachable } from './path';
 import { isFree, step as stepCell } from './nav';
 import type { Grid } from './nav';
@@ -77,9 +78,9 @@ export function createPlayer(o: {
   const atSeat = () => cell.x === seat.x && cell.z === seat.z;
   const place = (): Place => ({ cell: { x: cell.x, z: cell.z }, face, whole });
 
-  /** Eases (or jumps) the camera to show `at`; `centre` recentres exactly instead of a dead-zone follow. */
-  function aim(at: { x: number; z: number }, o: { centre?: boolean; animate?: boolean } = {}): void {
-    const goal = cameraGoal(at, o.centre ? null : scene.viewTarget(), ROOM, theme.camera, scene.viewAspect(), whole);
+  /** Eases (or jumps, with animate:false) the camera to follow `at` (clamped), or to the fixed whole view. */
+  function aim(at: { x: number; z: number }, o: { animate?: boolean } = {}): void {
+    const goal = cameraGoal(at, ROOM, theme.camera, scene.viewAspect(), whole);
     scene.setCamera(goal, { animate: o.animate ?? true, settle: whole ? 0.4 : 0.3 });
   }
 
@@ -178,7 +179,7 @@ export function createPlayer(o: {
   scene.setPlayer(world(cell));
   if (atSeat()) rig.pose('sit', seat.face, { animate: false, seat });
   else rig.pose('idle', face, { animate: false });
-  aim(world(cell), { centre: !whole, animate: false }); // jump to the entry view, so the scene settles at once (P1)
+  aim(world(cell), { animate: false }); // jump to the entry view, so the scene settles at once (P1)
 
   return {
     get cell() {
@@ -227,11 +228,18 @@ export function createPlayer(o: {
     },
     setWhole(on) {
       whole = on;
-      aim(world(cell), { centre: true });
+      aim(world(cell));
       o.save(place());
     },
     focus(c) {
-      aim(world(c));
+      // Only pan for a character OUT of the follow view (5.15); one already on screen (e.g. the line next to you) stays put.
+      if (whole) return;
+      const at = world(c), vt = scene.viewTarget(), fit = fitFrame(theme.camera.follow.frame, scene.viewAspect());
+      const { right, forward } = cameraAxes(theme.camera.yaw);
+      const du = (at.x - vt.x) * right.x + (at.z - vt.z) * right.z;
+      const dv = (at.x - vt.x) * forward.x + (at.z - vt.z) * forward.z;
+      if (Math.abs(du) <= fit.w / 2 && Math.abs(dv) <= fit.h / 2) return; // already in view
+      aim(at);
     },
     dispose() {
       offFrame();
