@@ -46,6 +46,8 @@ export interface Seat extends Cell {
   area: 'table' | 'couch' | 'counter';
   face: Dir;
   y: number;
+  /** Where the sitter sits, in world metres (like Placement.at): on the chair, which the 0.5 m cell's centre misses. */
+  at?: { x: number; z: number };
 }
 
 export interface Spots {

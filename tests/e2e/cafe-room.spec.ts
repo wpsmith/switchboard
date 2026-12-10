@@ -12,13 +12,15 @@ import { TEN } from './cafe-fixture';
 const MIN = 60_000;
 const NOTICE = "The café needs 3D graphics, which aren't available right now.";
 const SENTENCE = '3 waiting in line: ml-pipeline, question-bot, docs-91. 4 working, 2 relaxing, 1 outside. devbox is signed out.';
+/** The same with cafeArchivedShown 0: pdf-render is away, listed in the chip under Outside. */
+const SENTENCE_AWAY = '3 waiting in line: ml-pipeline, question-bot, docs-91. 4 working, 2 relaxing. devbox is signed out.';
 
 /**
  * Ten invented agents on This Mac and devbox (signed out): three in line (two blocked, then one that went ahead),
  * four working (eval-12 on devbox, so offline), two relaxing and pdf-render archived. homeFixture gives the rest.
  */
-function cafeFixture(): string {
-  const snap = JSON.parse(fs.readFileSync(homeFixture({ settings: { beta: { cafe: true } } }), 'utf8')) as Snapshot & { threads: object; feed: unknown[] };
+function cafeFixture(archivedShown = 5): string {
+  const snap = JSON.parse(fs.readFileSync(homeFixture({ settings: { beta: { cafe: true, cafeArchivedShown: archivedShown } } }), 'utf8')) as Snapshot & { threads: object; feed: unknown[] };
   const now = Date.now(), ago = (m: number) => now - m * MIN;
   const machines: Machine[] = [
     { id: 'local', label: 'This Mac', state: 'connected', since: ago(600), enabled: true },
@@ -51,18 +53,21 @@ function cafeFixture(): string {
 /** FakeCore on the café fixture; extraArgs are Chromium switches, such as turning the GPU off. */
 const launchCafe = (extraArgs: string[] = [], file = cafeFixture()): Promise<FakeApp> => launchFake(file, extraArgs);
 
+const rigs = (w: Page) => w.evaluate(() => (document.querySelector('.cafe canvas') as (HTMLCanvasElement & { cafeRigs?: number }) | null)?.cafeRigs ?? 0);
 const frames = (w: Page) => w.evaluate(() => (document.querySelector('.cafe canvas') as (HTMLCanvasElement & { cafeFrames?: number }) | null)?.cafeFrames ?? 0);
 
 let f: FakeApp;
 test.afterEach(async () => f?.close());
 
-test('the room renders once, then nothing', async () => {
+test('the room renders, its characters arrive, then nothing', async () => {
   f = await launchCafe();
   const w = f.window;
   await w.keyboard.press('Meta+4');
   await expect.poll(() => frames(w), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
-  expect(await frames(w)).toBe(1);
   await expect(w.locator('.cafe-notice')).toBeHidden();
+  await expect.poll(() => rigs(w), { timeout: 20_000 }).toBe(11); // ten agents and you, each a render as it's dressed (T2.7)
+  await w.waitForTimeout(500);
+  const settled = await frames(w);
   const info = await w.evaluate(() => {
     const c = document.querySelector('.cafe canvas') as HTMLCanvasElement & { cafeInfo: { calls: number; triangles: number }; cafeTimers: number };
     return { cafeInfo: c.cafeInfo, cafeTimers: c.cafeTimers };
@@ -71,7 +76,7 @@ test('the room renders once, then nothing', async () => {
   expect(info.cafeInfo.triangles).toBeGreaterThan(1000);
   expect(info.cafeTimers).toBe(0);
   await w.waitForTimeout(2000);
-  expect(await frames(w)).toBe(1);
+  expect(await frames(w)).toBe(settled);
 });
 
 test('the game root is aria-live off and the sentence is right', async () => {
@@ -92,23 +97,20 @@ test('the game root is aria-live off and the sentence is right', async () => {
   await expect(live).toHaveText('2 waiting in line: ml-pipeline, docs-91. 4 working, 3 relaxing, 1 outside. devbox is signed out.');
 });
 
-test('the chip lists every agent, and each opens its thread', async () => {
-  f = await launchCafe();
+test('the chip lists the agents not drawn, the away ones under Outside, and each opens its thread', async () => {
+  // T2.7 draws all ten here, so the chip has only pdf-render, away with cafeArchivedShown 0 (5.5)
+  f = await launchCafe([], cafeFixture(0));
   const w = f.window;
   await w.keyboard.press('Meta+4');
   const chip = w.locator('.cafe .cafe-more');
-  await expect(chip).toHaveText('+9 more inside');
+  await expect(chip).toHaveText('+0 more inside');
   await expect(chip).toHaveAttribute('aria-expanded', 'false');
   await chip.click();
   await expect(chip).toHaveAttribute('aria-expanded', 'true');
   const list = w.locator('.cafe .cafe-morelist');
   await expect(list).toBeVisible();
   const rows = list.locator('button[data-open]');
-  await expect(rows).toHaveText([
-    'ml-pipelineThis Macfirst in line, blocked on you', 'question-botThis Macsecond in line, blocked on you', 'docs-91This Macthird in line',
-    'api-7aThis Macworking', 'eval-12devboxworking, offline', 'ingest-4cThis Macworking', 'web-b8This Macworking',
-    'old-3dThis Macrelaxing', 'etl-nightlyThis Macrelaxing', 'pdf-renderThis Macoutside (archived)'
-  ]);
+  await expect(rows).toHaveText(['pdf-renderThis Macoutside (archived)']);
   await expect(list.locator('h3')).toHaveText('Outside');
   const names = await rows.locator('b').allTextContents();
   for (const name of names) {
@@ -123,20 +125,20 @@ test('the chip lists every agent, and each opens its thread', async () => {
 });
 
 test('with the GPU off, the notice shows and the chip still opens a thread', async () => {
-  f = await launchCafe(['--disable-gpu', '--disable-software-rasterizer']);
+  f = await launchCafe(['--disable-gpu', '--disable-software-rasterizer'], cafeFixture(0));
   const w = f.window;
   await w.keyboard.press('Meta+4');
   await expect(w.locator('.cafe-notice')).toHaveText(NOTICE);
   await expect(w.locator('.cafe-notice')).toBeVisible();
-  await expect(w.locator('.cafe-live')).toHaveText(SENTENCE);
+  await expect(w.locator('.cafe-live')).toHaveText(SENTENCE_AWAY);
   expect(await w.evaluate(() => (window as unknown as { cafeRenderers?: number }).cafeRenderers ?? 0)).toBe(0);
   await w.locator('.cafe .cafe-more').click();
-  await w.locator('.cafe .cafe-morelist button[data-open="docs-91"]').click();
-  await expect(w.locator('.main .head .name').first()).toHaveText('docs-91');
+  await w.locator('.cafe .cafe-morelist button[data-open="pdf-render"]').click();
+  await expect(w.locator('.main .head .name').first()).toHaveText('pdf-render');
 });
 
 test('leaving before it loads leaves nothing behind (Review Focus 1)', async () => {
-  f = await launchCafe();
+  f = await launchCafe([], cafeFixture(0));
   const w = f.window;
   const gone = async () => {
     await w.waitForTimeout(2000);
@@ -149,9 +151,9 @@ test('leaving before it loads leaves nothing behind (Review Focus 1)', async () 
     for (const key of ['4', '1']) document.dispatchEvent(new KeyboardEvent('keydown', { key, code: `Digit${key}`, metaKey: true, bubbles: true, cancelable: true }));
   });
   await gone();
-  // The chunk loaded and the room drawn once, then left while its models are still loading
+  // The chunk loaded and the room drawn, then left while its models (and characters) are still loading
   await w.keyboard.press('Meta+4');
-  await expect.poll(() => frames(w), { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => frames(w), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   await w.keyboard.press('Meta+1');
   await gone();
   const drawn = await w.evaluate(() => new Promise<number>((done) => {
@@ -169,10 +171,10 @@ test('leaving before it loads leaves nothing behind (Review Focus 1)', async () 
   await gone();
   // Opening an agent's thread from the Café leaves it too
   await w.keyboard.press('Meta+4');
-  await expect.poll(() => frames(w), { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => rigs(w), { timeout: 20_000 }).toBe(10); // nine agents (pdf-render is away) and you
   await w.locator('.cafe .cafe-more').click();
-  await w.locator('.cafe .cafe-morelist button[data-open="api-7a"]').click();
-  await expect(w.locator('.main .head .name').first()).toHaveText('api-7a');
+  await w.locator('.cafe .cafe-morelist button[data-open="pdf-render"]').click();
+  await expect(w.locator('.main .head .name').first()).toHaveText('pdf-render');
   await w.waitForTimeout(500);
   await expect(w.locator('canvas')).toHaveCount(0);
   expect(await w.evaluate(() => (window as unknown as { cafeRenderers?: number }).cafeRenderers ?? 0)).toBe(0);
@@ -182,7 +184,7 @@ test('Settings over the Café keeps it: the same canvas, no rebuild', async () =
   f = await launchCafe();
   const w = f.window;
   await w.keyboard.press('Meta+4');
-  await expect.poll(() => frames(w), { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => frames(w), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   await w.evaluate(() => ((document.querySelector('.cafe canvas') as HTMLCanvasElement & { mark?: number }).mark = 7));
   await w.locator('.bar .gear').click();
   await expect(w.getByRole('dialog', { name: 'Settings' })).toBeVisible();

@@ -46,6 +46,7 @@ test('M4: a Snapshot that changes the overlay keeps focus on the focused button'
     session: (id: string) => ({ id, name: id, status: 'busy', machine: { id: 'm1', label: 'This Mac' } } as Session),
     member: (id: string) => ({ id, name: 'Rosa', personality: 'test', voice: 'test', model: 'female-a', variant: {}, scale: 1 }),
     machineLabel: (s: Session) => s.machine?.label || '',
+    machine: (id: string) => id,
     kindWords: (a: Ask) => 'Question',
     moreInside: '+2 more inside',
     moreInLine: '+1 more in line',
@@ -145,6 +146,7 @@ test('clocks (Option B): tick() updates shown [data-since] text, only when diffe
     session: (id: string) => ({ id, name: id, status: 'busy', machine: { id: 'm1', label: 'This Mac' } } as Session),
     member: (id: string) => ({ id, name: 'Rosa', personality: 'test', voice: 'test', model: 'female-a', variant: {}, scale: 1 }),
     machineLabel: (s: Session) => s.machine?.label || '',
+    machine: (id: string) => id,
     kindWords: (a: Ask) => 'Question',
     moreInside: '+2 more inside',
     moreInLine: '+1 more in line',
@@ -243,6 +245,7 @@ test('Review Focus 3: names with markup, quotes, and special chars show as text,
       scale: 1,
     }),
     machineLabel: (s: Session) => s.machine?.label || '',
+    machine: (id: string) => id,
     kindWords: (a: Ask) => 'Question',
     moreInside: '+2 more inside',
     moreInLine: '+1 more in line',
@@ -275,5 +278,84 @@ test('Review Focus 3: names with markup, quotes, and special chars show as text,
   expect(innerHTML).not.toContain('<img src=x onerror'); // No actual script tag
   expect(innerHTML).toMatch(/&lt;img src=x onerror=alert\(1\)&gt;/); // Escaped version is OK
 
+  overlay.dispose();
+});
+
+// ---------- T2.7: the wired overlay's order, roving stops, notes and no-op updates ----------
+
+const chr = (id: string, state: CafeModel['characters'][number]['state'], extra: Partial<CafeModel['characters'][number]> = {}) =>
+  ({ id, state, cell: { x: 1, z: 1 }, face: 'north', anim: 'idle', more: 0, blocked: false, offline: false, thinking: false, ...extra }) as CafeModel['characters'][number];
+const modelOf = (characters: CafeModel['characters']): CafeModel =>
+  ({ characters, line: [], quests: [], moreInLine: 0, chip: { inside: [], away: [] }, notes: [], counts: { working: 0, resting: 0, outside: 0 }, seats: new Map() });
+const note = { id: 'k-devbox', kind: 'machine', machine: 'devbox', sessionId: null, blocked: true, since: 0, state: 'open' } as unknown as Ask;
+const infoOf = (notes: Ask[] = []): OverlayInfo => ({
+  session: (id) => ({ id, name: `${id}!`, machine: 'local' }) as Session,
+  member: (id) => ({ id, name: 'Rosa', personality: '', voice: '', model: 'female-a', variant: {}, scale: 1 }),
+  machineLabel: () => 'This Mac',
+  machine: (id) => (id === 'devbox' ? 'devbox' : '?'),
+  kindWords: () => 'Permission prompt',
+  moreInside: '', moreInLine: '', notes
+});
+const ids = () => [...document.querySelectorAll<HTMLElement>('.cafe-overlay > button')].map((b) => `${b.dataset.id}:${b.tabIndex}`);
+
+test('A2: buttons are in the groups’ Tab order, one stop each, whatever order they arrive in', () => {
+  const overlay = createOverlay(document.getElementById('scene')!, { onTalk: vi.fn(), onNote: vi.fn(), onOpen: vi.fn() });
+  overlay.update(modelOf([chr('w1', 'working'), chr('o1', 'outside')]), infoOf([note]));
+  overlay.update(modelOf([chr('w1', 'working'), chr('o1', 'outside'), chr('t1', 'atTable'), chr('q1', 'queued'), chr('q2', 'queued'), chr('r1', 'resting')]), infoOf([note]));
+  expect(ids()).toEqual(['q1:0', 'q2:-1', 't1:0', 'w1:0', 'r1:-1', 'o1:0', 'note-k-devbox:0']);
+  overlay.dispose();
+});
+
+test('A2: the arrow keys move the stop within a group and keep it there across updates', () => {
+  const overlay = createOverlay(document.getElementById('scene')!, { onTalk: vi.fn(), onNote: vi.fn(), onOpen: vi.fn() });
+  const m = modelOf([chr('q1', 'queued'), chr('q2', 'queued'), chr('q3', 'queued'), chr('w1', 'working')]);
+  overlay.update(m, infoOf());
+  const q = (id: string) => document.querySelector<HTMLButtonElement>(`[data-id="${id}"]`)!;
+  q('q1').focus();
+  q('q1').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  expect(document.activeElement).toBe(q('q2'));
+  q('q2').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  q('q3').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); // the end: it stays
+  expect(document.activeElement).toBe(q('q3'));
+  overlay.update(m, infoOf());
+  expect(ids()).toEqual(['q1:-1', 'q2:-1', 'q3:0', 'w1:0']);
+  overlay.dispose();
+});
+
+test('the note says the machine is signed out; tags name the agent by its session name, offline on the chip', () => {
+  const overlay = createOverlay(document.getElementById('scene')!, { onTalk: vi.fn(), onNote: vi.fn(), onOpen: vi.fn() });
+  overlay.update(modelOf([chr('w1', 'working', { offline: true })]), infoOf([note]));
+  const n = document.querySelector<HTMLButtonElement>('[data-id="note-k-devbox"]')!;
+  expect([n.textContent, n.getAttribute('aria-label')]).toEqual(['devbox is signed out', 'devbox is signed out']);
+  const b = document.querySelector<HTMLButtonElement>('[data-id="w1"]')!;
+  expect([b.querySelector('.an')!.textContent, b.querySelector('.mach')!.textContent, b.querySelector('.mk')!.textContent]).toEqual(['w1!', 'This Mac offline', 'offline']);
+  expect(b.getAttribute('aria-label')).toBe('w1!, working, offline, on This Mac. Rosa');
+  overlay.dispose();
+});
+
+test('DA3: an ask blocked 10 minutes or more is late; under 10 it is not', () => {
+  const overlay = createOverlay(document.getElementById('scene')!, { onTalk: vi.fn(), onNote: vi.fn(), onOpen: vi.fn() });
+  const ask = (min: number) => ({ id: `a${min}`, blocked: true, since: Date.now() - min * 60_000 }) as Ask;
+  overlay.update(modelOf([chr('q1', 'queued', { queueIndex: 0, ask: ask(10) }), chr('q2', 'queued', { queueIndex: 1, ask: ask(9) })]), infoOf());
+  expect([...document.querySelectorAll('.mk')].map((e) => e.className)).toEqual(['mk ask late', 'mk ask']);
+  overlay.dispose();
+});
+
+test('P5: the same model again, and the same places, write nothing', async () => {
+  const overlay = createOverlay(document.getElementById('scene')!, { onTalk: vi.fn(), onNote: vi.fn(), onOpen: vi.fn() });
+  const m = modelOf([chr('q1', 'queued', { queueIndex: 0, ask: { id: 'a', blocked: true, since: Date.now() } as Ask }), chr('w1', 'working')]);
+  overlay.update(m, infoOf([note]));
+  overlay.place('w1', { x: 10, y: 20, w: 30, h: 40 }, { x: 0, y: 0 });
+  const records: MutationRecord[] = [];
+  const mo = new MutationObserver((l) => records.push(...l));
+  mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  overlay.update(m, infoOf([note]));
+  overlay.place('w1', { x: 10, y: 20, w: 30, h: 40 }, { x: 0, y: 0 });
+  await Promise.resolve();
+  records.push(...mo.takeRecords());
+  expect(records.length).toBe(0);
+  overlay.place('w1', { x: 11, y: 20, w: 30, h: 40 }, { x: 0, y: 0 });
+  expect(mo.takeRecords().length).toBe(1); // the one transform
+  mo.disconnect();
   overlay.dispose();
 });

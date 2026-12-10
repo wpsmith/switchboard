@@ -87,9 +87,10 @@ const TABLES = [
 LAYOUT.seats = TABLES.flatMap((t, i) => {
   // F4: table-5 (right of table 3, index 5) moved to (17,9) to avoid table footprint
   const rightOffset = (i === 2) ? 0.93 : 0.43; // table 3: extra offset for right seat
+  // `chair`: where the sitter sits, on the chairCushion's centre (cafe-scene.js:45, t.x ∓ 0.47)
   return [
-    { x: t.x - 0.43, z: t.z, rot: 90, seat: 0.17 },
-    { x: t.x + rightOffset, z: t.z, rot: 270, seat: 0.17 }
+    { x: t.x - 0.43, z: t.z, rot: 90, seat: 0.17, chair: { x: t.x - 0.47, z: t.z } },
+    { x: t.x + rightOffset, z: t.z, rot: 270, seat: 0.17, chair: { x: t.x + 0.47, z: t.z } }
   ];
 });
 
@@ -240,6 +241,7 @@ for (let x = 20; x < 24; x++) {
 }
 
 // Build spots
+const r2 = (v) => Math.round(v * 100) / 100;
 // Adjust spots for adjacency (4.2 requirement) while staying within 2 of mockup (DA1)
 // Mockup: player (4,14), guest (6,14), queue[0] (6,12)
 // Adjusted: player (5,13), guest (6,13), queue[0] (5,12)
@@ -259,14 +261,17 @@ const spots = {
     outside: cellAt(LAYOUT.door.x + 1.7, LAYOUT.door.z - 1.65)
   },
   queue: queueSpots,
+  // Each seat's `at` is where its sitter sits, in world metres (ruling [T2.7]), so they sit ON the chair, not on the
+  // 0.5 m cell's centre: your table's chairs (cafe-scene.js:55, host.x - 0.04 and guest.x + 0.04), the couch's
+  // places (:35), the bar stools (:53, at the counter spots) and the tables' chairCushions (:45)
   myTable: {
-    player: { ...playerCell, id: 'player', area: 'table', face: 'east', y: 0.17 },
-    guest: { ...guestCell, id: 'guest', area: 'table', face: 'west', y: 0.17 }
+    player: { ...playerCell, id: 'player', area: 'table', face: 'east', y: 0.17, at: { x: r2(LAYOUT.myTable.host.x - 0.04), z: LAYOUT.myTable.z } },
+    guest: { ...guestCell, id: 'guest', area: 'table', face: 'west', y: 0.17, at: { x: r2(LAYOUT.myTable.guest.x + 0.04), z: LAYOUT.myTable.z } }
   },
   seats: [
-    ...LAYOUT.couch.map((s, i) => ({ ...cellAt(s.x, s.z), id: `couch-${i}`, area: 'couch', face: rotToDir(s.rot), y: s.seat })),
-    ...LAYOUT.counter.map((s, i) => ({ ...cellAt(s.x, s.z), id: `counter-${i}`, area: 'counter', face: rotToDir(s.rot), y: s.seat })),
-    ...LAYOUT.seats.map((s, i) => ({ ...cellAt(s.x, s.z), id: `table-${i}`, area: 'table', face: rotToDir(s.rot), y: s.seat }))
+    ...LAYOUT.couch.map((s, i) => ({ ...cellAt(s.x, s.z), id: `couch-${i}`, area: 'couch', face: rotToDir(s.rot), y: s.seat, at: { x: s.x, z: s.z } })),
+    ...LAYOUT.counter.map((s, i) => ({ ...cellAt(s.x, s.z), id: `counter-${i}`, area: 'counter', face: rotToDir(s.rot), y: s.seat, at: { x: s.x, z: s.z } })),
+    ...LAYOUT.seats.map((s, i) => ({ ...cellAt(s.x, s.z), id: `table-${i}`, area: 'table', face: rotToDir(s.rot), y: s.seat, at: { x: r2(s.chair.x), z: s.chair.z } }))
   ],
   // F5: Standing spots inside the room, row 5+ (not on street)
   standing: [
@@ -356,7 +361,9 @@ const swatches = {
     { name: 'auburn', hex: '#8C3B2E' },
     { name: 'silver', hex: '#C9C3BC' }
   ],
-  top: allClothes,
+  // The theme player's own top (C.host, characters.js:77), named so the form names it (ruling [T2.7]). "deep teal", as
+  // C already has a "teal" (#2F8A82), and two radios both named "Top: teal" couldn't be told apart
+  top: [...allClothes, { name: 'deep teal', hex: C.host }],
   bottom: allClothes,
   shoes: allClothes,
   sleeves: allClothes,

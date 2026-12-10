@@ -345,7 +345,7 @@ export function cafeModel(i: ModelInput): CafeModel {
       } else {
         continue; // shouldn't happen, but safety
       }
-      face = 'north';
+      face = 'south'; // looking in through the window, as the design's street spots do (cafe-scene.js:30)
       anim = 'idle';
     } else {
       // working or resting - I6: full dependencies implementation

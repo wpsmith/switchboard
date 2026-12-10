@@ -7,7 +7,7 @@ import {
 } from 'three';
 import { countRenderer, type AssetCache } from './assets';
 import { cellCentre } from './nav';
-import type { CafeTheme, Lighting, Nav, Placement, RigHost } from './theme';
+import type { CafeTheme, Lighting, Nav, Placement, Rig, RigHost } from './theme';
 
 export type CafeCanvas = HTMLCanvasElement & {
   cafeFrames: number;
@@ -15,9 +15,21 @@ export type CafeCanvas = HTMLCanvasElement & {
   cafeTimers: number;
   cafeMoves: { id: string; kind: string }[];
   cafeSounds: string[];
+  /** The rigs in the scene: the agents and you. */
+  cafeRigs: number;
 };
 
-export interface CafeScene { canvas: CafeCanvas; host: RigHost; wake(): void; resize(): void; dispose(): void }
+export interface CafeScene {
+  canvas: CafeCanvas;
+  host: RigHost;
+  /** Adds a character (a rig with an `object`, as threeRig's), replacing any under the same id, and renders. */
+  addRig(id: string, rig: Rig): void;
+  /** Destroys and removes a character, and renders. */
+  removeRig(id: string): void;
+  wake(): void;
+  resize(): void;
+  dispose(): void;
+}
 
 const D2R = Math.PI / 180;
 // The design's lamp falloff (cafe-scene.js:189): the theme gives each lamp's place, colour and intensity only.
@@ -31,8 +43,10 @@ const lightingFor = (l: Lighting, dark: boolean): Omit<Lighting, 'dark'> => (dar
  * Builds Corner Café's room into `canvas`, renders it once, and then renders only on wake() or a resize.
  * Throws when WebGL can't be had (the renderer throws, or the context is null), before anything is loaded.
  */
-export async function createScene(el: HTMLCanvasElement, theme: CafeTheme, cache: AssetCache, o: { dark: boolean }): Promise<CafeScene> {
-  const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0 }, cafeTimers: 0, cafeMoves: [], cafeSounds: [] }) as CafeCanvas;
+export async function createScene(
+  el: HTMLCanvasElement, theme: CafeTheme, cache: AssetCache, o: { dark: boolean; onFrame?(): void }
+): Promise<CafeScene> {
+  const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0 }, cafeTimers: 0, cafeMoves: [], cafeSounds: [], cafeRigs: 0 }) as CafeCanvas;
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   countRenderer(1);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -40,7 +54,8 @@ export async function createScene(el: HTMLCanvasElement, theme: CafeTheme, cache
   const scene = new Scene();
   scene.background = new Color(theme.scene.background[o.dark ? 'dark' : 'light']); // the stage gradient's middle (DA13)
   const own: { geometry: { dispose(): void }; material: Material }[] = [];
-  let raf = 0, ready = false, gone = false, size = '';
+  const rigs = new Map<string, Rig>();
+  let raf = 0, last = 0, ready = false, gone = false, size = '';
 
   // Lights (cafe-scene.js:185-198): the hemisphere, the sun from `dir`, and the lamps
   const L = lightingFor(theme.lighting, o.dark);
@@ -62,11 +77,22 @@ export async function createScene(el: HTMLCanvasElement, theme: CafeTheme, cache
   camera.position.copy(target).addScaledVector(new Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)), 30);
   camera.lookAt(target);
 
-  const frame = () => {
+  // One render per wake (5.12): only awake rigs are updated, and another frame is asked for only while one is
+  const frame = (t: number) => {
     raf = 0;
+    const dt = last ? Math.min((t - last) / 1000, 0.1) : 0;
+    let more = false;
+    for (const r of rigs.values()) {
+      if (!r.awake()) continue;
+      r.update(dt);
+      more ||= r.awake();
+    }
     renderer.render(scene, camera);
     canvas.cafeFrames++;
     canvas.cafeInfo = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures };
+    o.onFrame?.();
+    last = more ? t : 0;
+    if (more) wake();
   };
   const wake = () => {
     if (!raf && ready && !gone) raf = requestAnimationFrame(frame);
@@ -87,6 +113,8 @@ export async function createScene(el: HTMLCanvasElement, theme: CafeTheme, cache
     gone = true;
     cancelAnimationFrame(raf);
     ro.disconnect();
+    for (const r of rigs.values()) r.destroy();
+    rigs.clear();
     cache.dispose();
     for (const m of own) {
       m.geometry.dispose();
@@ -131,7 +159,24 @@ export async function createScene(el: HTMLCanvasElement, theme: CafeTheme, cache
     wake,
     reduced: () => matchMedia('(prefers-reduced-motion: reduce)').matches
   };
-  return { canvas, host, wake, resize, dispose };
+  const removeRig = (id: string) => {
+    const r = rigs.get(id);
+    if (!r) return;
+    rigs.delete(id);
+    r.destroy(); // takes its object out of the scene
+    canvas.cafeRigs = rigs.size;
+    wake();
+  };
+  const addRig = (id: string, rig: Rig) => {
+    if (gone) return rig.destroy();
+    removeRig(id);
+    rigs.set(id, rig);
+    const obj = (rig as Rig & { object?: Object3D }).object;
+    if (obj) scene.add(obj);
+    canvas.cafeRigs = rigs.size;
+    wake();
+  };
+  return { canvas, host, addRig, removeRig, wake, resize, dispose };
 }
 
 /**

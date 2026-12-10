@@ -5,8 +5,8 @@ import { join } from 'node:path';
 
 // Allow list per file: literals pinned by the design
 const ALLOW: Record<string, string[]> = {
-  'cafe.css': ['#F3E2CA', '#E9D2B4', '#DCC2A0', '#2A221E', '#0C0A09'], // stage gradient (light and dark)
-  'overlay.css': ['#1B1407'], // dark ask mark text (design-pinned)
+  'cafe.css': ['#F3E2CA', '#E9D2B4', '#DCC2A0', '#2A221E', '#0C0A09', '#F1ECE0'], // stage gradient (light and dark); the line sign's chalk (DA9)
+  'overlay.css': ['#1B1407', '#C9B48F', '#FFF8E4', '#2B211C', '#B4493F', '#FFF2CC'], // dark ask mark text; the machine note's paper, ink and pin (DA8)
 };
 
 function glob(pattern: string): string[] {

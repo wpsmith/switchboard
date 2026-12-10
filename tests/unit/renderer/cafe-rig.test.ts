@@ -125,6 +125,24 @@ describe('threeRig', () => {
     expect(laptopOf(r, b)).toBe(lap);
   });
 
+  test('a seat with `at` puts the sitter there, on the chair, not on its cell centre (ruling [T2.7])', () => {
+    const b = built(), r = threeRig(member, host(), b, CLIPS);
+    r.pose('sit', 'east', { animate: false, seat: { ...seat('east'), at: { x: 3.13, z: 4.6 } } });
+    expect(root(r).position.toArray()).toEqual([3.13, 0.17, 4.6]);
+    expect(r.cell).toEqual({ x: 7, z: 9 }); // the cell is still the seat's
+    r.pose('sit', 'east', { animate: false, seat: seat('east') }); // without `at`: the cell's centre
+    expect(root(r).position.toArray()).toEqual([3.5, 0.17, 4.5]);
+  });
+
+  test('every Corner Café seat has `at` on its chair: within a cell of its cell centre', () => {
+    const t = theme.spots, all = [t.myTable.player, t.myTable.guest, ...t.seats];
+    expect(all.filter((s) => !s.at).map((s) => s.id)).toEqual([]);
+    expect(t.myTable.player.at).toEqual({ x: 1.04, z: 5 }); // cafe-scene.js:55, host.x - 0.04
+    expect(t.myTable.guest.at).toEqual({ x: 2.26, z: 5 }); // guest.x + 0.04
+    expect(t.seats.find((s) => s.id === 'table-0')!.at).toEqual({ x: 2.83, z: 2.55 }); // the first chairCushion, 3.3 - 0.47 (:45)
+    expect(t.seats.find((s) => s.id === 'table-5')!.at).toEqual({ x: 7.47, z: 2.55 }); // its chair, not its moved cell (F4)
+  });
+
   test('standing up removes the laptop, so laptops are only at occupied work seats', () => {
     const b = built(), r = threeRig(member, host(), b, CLIPS);
     r.pose('work', 'east', { animate: false, seat: seat('east') });

@@ -1,5 +1,7 @@
 // The DOM overlay: buttons for each character, with marks, name tags and bubbles (spec 6.3 A1-A3).
-// Pure placement and DOM updates, no three.js.
+// Pure placement and DOM updates, no three.js. Every write is skipped when its value is already there, so an
+// unchanged model writes nothing (P5).
+import './overlay.css';
 import type { CafeModel } from './model';
 import type { Session, Ask } from '../../shared/types';
 import type { CastMember, Rig } from './theme';
@@ -9,6 +11,8 @@ export interface OverlayInfo {
   session(id: string): Session | undefined;
   member(id: string): CastMember;
   machineLabel(s: Session): string;
+  /** A machine's label by its id, for the noticeboard's notes. */
+  machine(id: string): string;
   kindWords(a: Ask): string;
   moreInside: string;
   moreInLine: string;
@@ -26,8 +30,19 @@ interface CharButton {
   el: HTMLButtonElement;
   id: string;
   group: string;
-  lastBox?: { w: number; h: number };
+  html: string;
+  at: string;
+  size: string;
 }
+
+/** A2: the Tab order of the groups, each one Tab stop. */
+const GROUPS = ['line', 'table', 'room', 'outside', 'noticeboard'];
+/** DA3: an ask blocked this long is late. */
+const LATE_MS = 10 * 60_000;
+
+const setAttr = (el: Element, name: string, value: string) => {
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+};
 
 export function createOverlay(
   el: HTMLElement,
@@ -38,130 +53,119 @@ export function createOverlay(
   el.appendChild(root);
 
   const buttons = new Map<string, CharButton>();
+  /** Each group's roving Tab stop (A2), by button id. */
+  const current = new Map<string, string>();
 
-  function groupFor(state: string, isNote = false): string {
-    if (isNote) return 'noticeboard';
+  function groupFor(state: string): string {
     if (state === 'queued') return 'line';
     if (state === 'atTable') return 'table';
     if (state === 'outside') return 'outside';
-    if (state === 'working' || state === 'resting') return 'room';
     return 'room';
   }
 
-  function update(m: CafeModel, info: OverlayInfo): void {
-    const seen = new Set<string>();
+  function button(id: string, cls: string, onClick: () => void): CharButton {
+    let btn = buttons.get(id);
+    if (!btn) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = cls;
+      b.dataset.id = id;
+      b.tabIndex = -1;
+      b.addEventListener('click', onClick);
+      root.appendChild(b);
+      btn = { el: b, id, group: '', html: '', at: '', size: '' };
+      buttons.set(id, btn);
+    }
+    return btn;
+  }
 
-    // Update or create buttons for each character
+  function update(m: CafeModel, info: OverlayInfo): void {
+    const seen = new Set<string>(), now = Date.now();
+
     for (const c of m.characters) {
       seen.add(c.id);
-      let btn = buttons.get(c.id);
+      const btn = button(c.id, 'ch', () => o.onTalk(c.id));
+      btn.group = groupFor(c.state);
+      setAttr(btn.el, 'data-state', c.state);
+      setAttr(btn.el, 'data-cell', `${c.cell.x},${c.cell.z}`);
 
-      if (!btn) {
-        const el = document.createElement('button');
-        el.className = 'ch';
-        el.dataset.id = c.id;
-        el.tabIndex = -1;
-        el.addEventListener('click', () => o.onTalk(c.id));
-        root.appendChild(el);
-        btn = { el, id: c.id, group: '' };
-        buttons.set(c.id, btn);
-      }
+      const session = info.session(c.id), member = info.member(c.id);
+      const name = session?.name ?? c.id, label = session ? info.machineLabel(session) : '';
+      const kind = c.ask ? info.kindWords(c.ask) : undefined;
+      setAttr(btn.el, 'aria-label', accessibleName(name, stateWords(c, kind), label, member.name));
 
-      // Update group
-      const group = groupFor(c.state);
-      btn.group = group;
-
-      // Update data attributes
-      btn.el.dataset.state = c.state;
-      btn.el.dataset.cell = `${c.cell.x},${c.cell.z}`;
-
-      // Get session and member info
-      const session = info.session(c.id);
-      const member = info.member(c.id);
-      const machineLabel = session ? info.machineLabel(session) : '';
-
-      // Build accessible name
-      const words = stateWords(c, c.ask ? info.kindWords(c.ask) : undefined);
-      const accName = accessibleName(c.id, words, machineLabel, member.name);
-      btn.el.setAttribute('aria-label', accName);
-
-      // Build mark and tag HTML (M4: update in place, preserving focus)
-      const mark = markHtml(c, c.ask ? info.kindWords(c.ask) : undefined);
-      const tagHtml = `
-        <div class="tag">
-          <span class="cn">${esc(member.name)}</span>
-          <b>${esc(c.id)}</b>
-          <span class="mach">${esc(machineLabel)}</span>
-        </div>
-      `.trim();
-
-      const newContent = `<div class="over">${mark}${tagHtml}</div>`;
-      if (btn.el.innerHTML !== newContent) {
-        btn.el.innerHTML = newContent;
-      }
+      // The mark, then the name tag: the character, the agent, the machine chip ("devbox offline" when it's off)
+      const late = !!c.ask?.blocked && now - c.ask.since >= LATE_MS;
+      const html = `<div class="over">${markHtml(c, kind, late)}<div class="tag"><span class="cn">${esc(member.name)}</span><span class="an">${esc(name)}</span><span class="mach">${esc(c.offline ? `${label} offline` : label)}</span></div></div>`;
+      if (btn.html !== html) btn.el.innerHTML = btn.html = html; // in place, so a focused button keeps focus (M4)
     }
 
-    // Add noticeboard buttons for machine notes
+    // The noticeboard's notes: "devbox is signed out" (5.2)
     for (const note of info.notes) {
-      const noteId = `note-${note.id}`;
-      seen.add(noteId);
-      let btn = buttons.get(noteId);
-
-      if (!btn) {
-        const el = document.createElement('button');
-        el.className = 'ch note';
-        el.dataset.id = noteId;
-        el.tabIndex = -1;
-        el.addEventListener('click', () => o.onNote(note.id));
-        root.appendChild(el);
-        btn = { el, id: noteId, group: 'noticeboard' };
-        buttons.set(noteId, btn);
-      }
-
+      const id = `note-${note.id}`;
+      seen.add(id);
+      const btn = button(id, 'ch note', () => o.onNote(note.id));
       btn.group = 'noticeboard';
-      btn.el.setAttribute('aria-label', info.kindWords(note));
+      const machine = info.machine(note.machine);
+      setAttr(btn.el, 'aria-label', `${machine} is signed out`);
+      const html = `<strong>${esc(machine)}</strong> is signed out`;
+      if (btn.html !== html) btn.el.innerHTML = btn.html = html;
     }
 
-    // Remove buttons for characters no longer present
     for (const [id, btn] of buttons) {
       if (!seen.has(id)) {
         btn.el.remove();
         buttons.delete(id);
       }
     }
-
-    // Update tabindex for groups
+    order();
     updateTabIndex();
   }
 
+  /** The DOM order is the Tab order: the groups in A2's order, each in the model's order. Moved only when it differs. */
+  function order(): void {
+    const want = [...buttons.values()].sort((a, b) => GROUPS.indexOf(a.group) - GROUPS.indexOf(b.group)).map((b) => b.el);
+    const have = [...root.children];
+    if (want.length === have.length && want.every((e, i) => have[i] === e)) return;
+    const focused = document.activeElement as HTMLElement | null;
+    root.append(...want);
+    if (focused && focused !== document.activeElement && focused.isConnected) focused.focus({ preventScroll: true });
+  }
+
+  function groupOf(group: string): CharButton[] {
+    return [...root.children].map((e) => buttons.get((e as HTMLElement).dataset.id!)!).filter((b) => b.group === group);
+  }
+
   function updateTabIndex(): void {
-    const groups = new Map<string, CharButton[]>();
-
-    for (const btn of buttons.values()) {
-      if (!groups.has(btn.group)) groups.set(btn.group, []);
-      groups.get(btn.group)!.push(btn);
-    }
-
-    // Set first in each group to tabindex 0, rest to -1
-    for (const [group, btns] of groups) {
-      btns.forEach((btn, i) => {
-        btn.el.tabIndex = i === 0 ? 0 : -1;
-      });
+    for (const group of GROUPS) {
+      const list = groupOf(group);
+      const stop = list.find((b) => b.id === current.get(group)) ?? list[0];
+      for (const b of list) if (b.el.tabIndex !== (b === stop ? 0 : -1)) b.el.tabIndex = b === stop ? 0 : -1;
     }
   }
 
-  function place(id: string, box: Rig['box'], head: Rig['head']): void {
+  // A2: the arrow keys move within a group, and the stop moves with them
+  root.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    const btn = step && buttons.get((e.target as HTMLElement).dataset?.id ?? '');
+    if (!step || !btn) return;
+    e.preventDefault();
+    const list = groupOf(btn.group), next = list[Math.max(0, Math.min(list.length - 1, list.indexOf(btn) + step))]!;
+    current.set(btn.group, next.id);
+    updateTabIndex();
+    next.el.focus();
+  });
+
+  function place(id: string, box: Rig['box'], _head: Rig['head']): void {
     const btn = buttons.get(id);
     if (!btn) return;
-
-    // Use transform for position (one transform, not 4 style writes)
-    btn.el.style.transform = `translate(${box.x}px, ${box.y}px)`;
-
-    // Set width/height only when changed
-    if (!btn.lastBox || btn.lastBox.w !== box.w || btn.lastBox.h !== box.h) {
+    // one transform, and the size only when it changed; nothing when neither did
+    const at = `translate(${box.x}px, ${box.y}px)`, size = `${box.w}x${box.h}`;
+    if (btn.at !== at) btn.el.style.transform = btn.at = at;
+    if (btn.group !== 'noticeboard' && btn.size !== size) { // a note sizes to its text
+      btn.size = size;
       btn.el.style.width = `${box.w}px`;
       btn.el.style.height = `${box.h}px`;
-      btn.lastBox = { w: box.w, h: box.h };
     }
   }
 

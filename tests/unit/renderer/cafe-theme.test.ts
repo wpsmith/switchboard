@@ -166,6 +166,13 @@ describe.each(THEMES.map(t => [t.manifest.id, t]))('%s', (themeId, t) => {
     }
   });
 
+  test('every colour of the theme player has a named swatch, the top as "deep teal", and no slot repeats a name (ruling [T2.7])', () => {
+    expect(t.cast.swatches.top!.filter((w) => w.hex === '#0E7C74')).toEqual([{ name: 'deep teal', hex: '#0E7C74' }]);
+    for (const [slot, list] of Object.entries(t.cast.swatches)) expect(new Set(list.map((w) => w.name)).size, slot).toBe(list.length);
+    const named = new Set(Object.values(t.cast.swatches).flat().map((w) => w.hex.toLowerCase()));
+    expect(Object.values(t.cast.player.variant.swaps ?? {}).filter((hex) => !named.has(hex.toLowerCase()))).toEqual([]);
+  });
+
   test('swaps name cells of the 16 × 4 palette, slots name real models, accessories exist', () => {
     // Check swaps
     for (const member of members) {

@@ -60,8 +60,9 @@ export function stateWords(c: Character, kindWords?: string): string {
     }
   }
 
-  // Kind words (lowercased)
-  if (kindWords) parts.push(kindWords.toLowerCase());
+  // Kind words (lowercased), unless they only say again what's there ("Blocked on you")
+  const kind = kindWords?.toLowerCase();
+  if (kind && !parts.includes(kind)) parts.push(kind);
 
   return parts.join(', ');
 }
@@ -107,8 +108,8 @@ function esc(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-/** Returns the mark HTML for DA3. */
-export function markHtml(c: Character, kindShort?: string): string {
+/** Returns the mark HTML for DA3. `late`: the ask has been blocked for 10 minutes or more. */
+export function markHtml(c: Character, kindShort?: string, late = false): string {
   const mark = markFor(c);
   if (!mark) return '';
 
@@ -116,7 +117,6 @@ export function markHtml(c: Character, kindShort?: string): string {
     // Ask mark: rank, bang, and kind
     const rank = (c.queueIndex ?? 0) + 1;
     const ahead = c.ask && !c.ask.blocked;
-    const late = c.ask && c.blocked; // blocked for 10+ min (T2.7 sets this properly)
     const classes = ['mk', 'ask', ahead ? 'ahead' : '', late ? 'late' : ''].filter(Boolean).join(' ');
     const bangHtml = '<span class="bang">!</span>';
     const kindHtml = kindShort ? esc(kindShort) : '';
@@ -132,11 +132,11 @@ export function markHtml(c: Character, kindShort?: string): string {
   }
 
   if (mark === 'thought') {
-    return '<div class="mk">💭</div>';
+    return '<div class="mk thought">💭</div>';
   }
 
   if (mark === 'link') {
-    return '<div class="mk">🔗</div>';
+    return '<div class="mk link">🔗</div>';
   }
 
   if (mark === 'away') {
@@ -144,7 +144,7 @@ export function markHtml(c: Character, kindShort?: string): string {
   }
 
   if (mark === 'offline') {
-    return '<div class="mk">offline</div>';
+    return '<div class="mk away">offline</div>'; // the design's (cafe-scene.js:560): 11 px, like away
   }
 
   if (mark === 'thanks') {

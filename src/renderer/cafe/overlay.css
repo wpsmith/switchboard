@@ -67,8 +67,9 @@
   opacity: 0.7;
 }
 
+/* the design's translucent grey chip (cafe-view.html:136): a tint of the tag's own text, so it reads in light and dark */
 .tag .mach {
-  background: var(--fill);
+  background: color-mix(in srgb, currentColor 25%, transparent);
   color: inherit;
   border-radius: 999px;
   padding: 0 7px;
@@ -201,4 +202,42 @@
   font-size: 11px;
   color: var(--ink-3);
   opacity: 0.8;
+}
+
+/* DA8: the noticeboard's note for a signed-out machine, a paper note pinned over the door (cafe-view.html:235-239).
+   Its colours are the design's literals (the ALLOW list); it's placed at its top centre, and sizes to its text. */
+.ch.note {
+  display: block;
+  max-width: 190px;
+  padding: 5px 9px 6px;
+  border: 1px solid #C9B48F;
+  border-radius: 3px;
+  background: #FFF8E4;
+  color: #2B211C;
+  font: 11.5px/1.3 var(--ui);
+  text-align: left;
+  box-shadow: 0 3px 8px var(--shadow);
+  translate: -50% -100%;
+  rotate: -2deg;
+}
+
+.ch.note::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background: #B4493F;
+  box-shadow: 0 1px 2px var(--shadow);
+}
+
+.ch.note strong {
+  font-size: 12px;
+}
+
+.ch.note:hover {
+  background: #FFF2CC;
 }

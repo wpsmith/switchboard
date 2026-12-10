@@ -156,6 +156,8 @@ describe('one state per session, first match wins (5.2)', () => {
     expect(stateOf(m1, 'b')).toBe('outside');
     expect(stateOf(m1, 'c')).toBe('away');
     expect(m1.chip.away.map(s => s.id)).toEqual(['c']);
+    // they stand on the outside cells, newest first, looking in through the window (south, towards the camera)
+    expect(m1.characters.map(c => [c.id, c.cell, c.face, c.anim])).toEqual([['a', { x: 0, z: 1 }, 'south', 'idle'], ['b', { x: 0, z: 2 }, 'south', 'idle']]);
 
     // archivedShown 0 → 3 away
     const m2 = run({ sessions, archivedShown: 0 });

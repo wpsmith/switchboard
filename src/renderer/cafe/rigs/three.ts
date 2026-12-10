@@ -99,7 +99,7 @@ export function threeRig(member: CastMember, host: RigHost, built: BuiltCharacte
     pose(anim, face, o) {
       if (o.seat) {
         cell = { x: o.seat.x, z: o.seat.z };
-        const w = host.world(cell);
+        const w = o.seat.at ?? host.world(cell); // on the chair itself, when the theme says where it is
         object.position.set(w.x, o.seat.y, w.z);
       } else object.position.y = 0;
       object.rotation.y = FACE[face] * D2R;
