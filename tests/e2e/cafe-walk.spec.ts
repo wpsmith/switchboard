@@ -200,6 +200,56 @@ test('the .near tag marks the character the player stands beside, and clears whe
   await expect(ch(w, 'ml-pipeline')).not.toHaveClass(/\bnear\b/);
 });
 
+test('a mapped key on the map calls preventDefault (no scroll, no double-activation); an unmapped key passes through', async () => {
+  const w = await open();
+  await w.locator('.cafe-map').focus();
+  const fire = (key: string, code: string) =>
+    w.evaluate(({ key, code }) => {
+      const map = document.querySelector('.cafe-map')!;
+      const e = new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true });
+      map.dispatchEvent(e);
+      map.dispatchEvent(new KeyboardEvent('keyup', { key, code, bubbles: true })); // release so the player doesn't walk on
+      return e.defaultPrevented;
+    }, { key, code });
+  expect(await fire('ArrowRight', 'ArrowRight')).toBe(true); // a mapped key acts and is consumed
+  expect(await fire('b', 'KeyB')).toBe(false); // an unmapped bare key is left for the window (⌘ bindings etc.)
+});
+
+test('the place is saved only when a walk ends, not once per step (§5.1)', async () => {
+  const w = await open();
+  await w.evaluate(() => {
+    const g = globalThis as unknown as { __saves: number };
+    g.__saves = 0;
+    const orig = localStorage.setItem.bind(localStorage);
+    localStorage.setItem = (k, v) => {
+      if (k === 'cafe.player.corner-cafe') g.__saves++;
+      return orig(k, v);
+    };
+  });
+  await w.locator('.cafe-map').focus();
+  await w.keyboard.down('ArrowRight'); // hold: walk several cells east
+  await w.waitForTimeout(1300);
+  await w.keyboard.up('ArrowRight');
+  await expect.poll(async () => (await hook(w))?.settled, { timeout: 10_000 }).toBe(true);
+  const saves = await w.evaluate(() => (globalThis as unknown as { __saves: number }).__saves);
+  await expect(w.locator('.cafe-map')).not.toHaveAttribute('data-player-cell', '5,13'); // it walked several cells
+  expect(saves).toBe(1); // one save at walk-end, not one per cell
+});
+
+test('with reduced motion a walk is a jump, not an animated walk (open({reduced}))', async () => {
+  const w = await open({ reduced: true });
+  // click-to-walk to a cell 8 east: a 2 m/s animated walk needs ~2 s, but a reduced jump resolves the path at once
+  const click = await w.evaluate(() => {
+    const s = (globalThis as unknown as { cafeScene: { host: { world(c: { x: number; z: number }): { x: number; z: number }; project(x: number, y: number, z: number): { x: number; y: number } }; floorCell(x: number, y: number): { x: number; z: number } | null } }).cafeScene;
+    const w3 = s.host.world({ x: 13, z: 13 }), p = s.host.project(w3.x, 0, w3.z), r = document.querySelector('.cafe-stage')!.getBoundingClientRect();
+    const at = { x: r.left + p.x, y: r.top + p.y };
+    return { at, cell: s.floorCell(at.x, at.y) };
+  });
+  expect(click.cell).toEqual({ x: 13, z: 13 });
+  await w.mouse.click(click.at.x, click.at.y);
+  await expect(w.locator('.cafe-map')).toHaveAttribute('data-player-cell', '13,13', { timeout: 600 }); // lands at once → a jump, not a 2 s walk
+});
+
 test('the moreInLine list (the line’s tail chip) opens a talk with each one', async () => {
   const extra = ['tmp-1a', 'tmp-2b', 'tmp-3c', 'tmp-4d', 'tmp-5e', 'tmp-6f', 'tmp-7g'];
   const file = cafeSnapshot();

@@ -66,7 +66,7 @@ export interface Camera {
   pitch: number;
   target: V3;
   frame: { w: number; h: number };
-  follow: { frame: { w: number; h: number }; deadZone: number };
+  follow: { frame: { w: number; h: number } };
 }
 
 export interface Light { color: string; intensity: number }

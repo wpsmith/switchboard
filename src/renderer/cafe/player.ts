@@ -2,7 +2,7 @@
 // camera (cameraGoal), and remembers its place. It owns the ME rig's motion; cafe.ts hands it each snapshot's look only.
 // Every motion source sleeps when still (P1): held-key walking is a scene.onFrame stepper that returns false when idle,
 // a programmatic walk is an awaited chain of single-cell rig walks, and the camera eases through scene.setCamera.
-import { cameraGoal, fitFrame, type Room } from './camera';
+import { cameraGoal, fitFrame } from './camera';
 import { cameraAxes } from './keys';
 import { besideCell, findPath, nearestReachable } from './path';
 import { isFree, step as stepCell } from './nav';
@@ -34,10 +34,6 @@ export interface Player {
   /** Remove the held-key stepper (when the ME rig is rebuilt for a new look, so the stale one doesn't linger). */
   dispose(): void;
 }
-
-/** The café's camera extent (ruling N1 / T3.3): the footprint, walls and the street strip (cafe-scene.js:26,:211),
- *  not the bare floor. ponytail: corner-café dims (w 9, d 6); read theme.room when themes carry their own. */
-const ROOM: Room = { min: { x: -0.15, z: -1.7 }, max: { x: 9.1, z: 6.15 } };
 
 /** The grid direction from `a` to `b` (the larger axis wins; ties prefer x). */
 function dirTo(a: Cell, b: Cell): Dir {
@@ -80,7 +76,7 @@ export function createPlayer(o: {
 
   /** Eases (or jumps, with animate:false) the camera to follow `at` (clamped), or to the fixed whole view. */
   function aim(at: { x: number; z: number }, o: { animate?: boolean } = {}): void {
-    const goal = cameraGoal(at, ROOM, theme.camera, scene.viewAspect(), whole);
+    const goal = cameraGoal(at, theme.camera, scene.viewAspect(), whole);
     scene.setCamera(goal, { animate: o.animate ?? true, settle: whole ? 0.4 : 0.3 });
   }
 

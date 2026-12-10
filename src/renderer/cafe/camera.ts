@@ -1,11 +1,6 @@
 import type { Camera } from './theme';
 import { cameraAxes } from './keys';
 
-export interface Room {
-  min: { x: number; z: number };
-  max: { x: number; z: number };
-}
-
 export interface CameraGoal {
   target: { x: number; z: number };
   frame: { w: number; h: number };
@@ -40,17 +35,16 @@ export function fitFrame(frame: { w: number; h: number }, aspect: number): { w: 
  * cameraAxes) so the follow rect slides inside the whole view's rect — per axis, independently. This is the design's
  * `applyCamera` model (docs/designs/cafe/cafe-scene.js), and it supersedes T3.3's world-space corner clamp, whose
  * feasible region went empty (and so pinned the camera to centre) whenever the rotated follow frame was larger than the
- * room in any axis — which it always is in the small corner-café. `room` is kept for the signature/callers; the clamp
- * bounds are the whole view's own rect, which by construction sits at the café bounds.
+ * room in any axis — which it always is in the small corner-café. The clamp bounds are the whole view's own rect, which
+ * by construction sits at the café bounds, so no separate room argument is needed. The follow is continuous (no dead
+ * zone): the player moves cell by cell, so there's no sub-cell jitter to damp.
  */
 export function cameraGoal(
   player: { x: number; z: number },
-  room: Room,
   cam: Camera,
   aspect: number,
   whole: boolean
 ): CameraGoal {
-  void room;
   if (whole) {
     return {
       target: { x: cam.target.x, z: cam.target.z },
