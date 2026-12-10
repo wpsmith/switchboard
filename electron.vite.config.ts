@@ -1,7 +1,9 @@
 import { defineConfig } from 'electron-vite';
 import { resolve } from 'path';
 import { renameSync, mkdirSync, rmSync } from 'fs';
+import { minify } from 'rolldown/utils';
 import type { Plugin } from 'vite';
+import type { Plugin as RollupPlugin } from 'rollup';
 
 // The hook script and the terminal command's CLI run with plain Node, outside the app: each moves from out/main/<dir> to out/<dir>.
 function moveNodeScripts(): Plugin {
@@ -13,6 +15,24 @@ function moveNodeScripts(): Plugin {
         renameSync(resolve(__dirname, 'out/main', dir, file), resolve(__dirname, 'out', dir, file));
         rmSync(resolve(__dirname, 'out/main', dir), { recursive: true, force: true });
       }
+    }
+  };
+}
+
+// Minify only the three.js chunk to stay under the 800 KB budget (M3), leaving the app's own code unminified.
+function minifyThreeChunk(): RollupPlugin {
+  return {
+    name: 'minify-three-chunk',
+    async renderChunk(code, chunk) {
+      if (chunk.name === 'three') {
+        const result = await minify(chunk.fileName, code, {
+          compress: true,
+          mangle: true,
+          codegen: { removeWhitespace: true, legalComments: 'eof' }
+        });
+        return { code: result.code, map: null };
+      }
+      return null;
     }
   };
 }
@@ -55,7 +75,8 @@ export default defineConfig({
         output: {
           manualChunks(id) {
             if (id.includes('/node_modules/three/')) return 'three';
-          }
+          },
+          plugins: [minifyThreeChunk()]
         }
       }
     }
