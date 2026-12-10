@@ -5,7 +5,7 @@ import {
   Box3, BoxGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   OrthographicCamera, PlaneGeometry, PointLight, Scene, Vector3, WebGLRenderer, type Material, type Object3D
 } from 'three';
-import type { AssetCache } from './assets';
+import { countRenderer, type AssetCache } from './assets';
 import { cellCentre } from './nav';
 import type { CafeTheme, Lighting, Nav, Placement, RigHost } from './theme';
 
@@ -23,9 +23,6 @@ const D2R = Math.PI / 180;
 // The design's lamp falloff (cafe-scene.js:189): the theme gives each lamp's place, colour and intensity only.
 const LAMP_DISTANCE = 4.2, LAMP_DECAY = 1.6;
 
-/** Renderers made and not yet disposed, for Review Focus 1's e2e check; a plain property, never the DOM. */
-let live = 0;
-const count = (d: number) => ((globalThis as { cafeRenderers?: number }).cafeRenderers = live += d);
 
 /** The light set, with `dark`'s overrides over it (DA13). */
 const lightingFor = (l: Lighting, dark: boolean): Omit<Lighting, 'dark'> => (dark ? { ...l, ...l.dark } : l);
@@ -37,7 +34,7 @@ const lightingFor = (l: Lighting, dark: boolean): Omit<Lighting, 'dark'> => (dar
 export async function createScene(el: HTMLCanvasElement, theme: CafeTheme, cache: AssetCache, o: { dark: boolean }): Promise<CafeScene> {
   const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0 }, cafeTimers: 0, cafeMoves: [], cafeSounds: [] }) as CafeCanvas;
   const renderer = new WebGLRenderer({ canvas, antialias: true });
-  count(1);
+  countRenderer(1);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   const stage = canvas.parentElement!;
   const scene = new Scene();
@@ -97,7 +94,7 @@ export async function createScene(el: HTMLCanvasElement, theme: CafeTheme, cache
     }
     renderer.dispose();
     renderer.forceContextLoss(); // the GPU context goes now, not at garbage collection (M2)
-    count(-1);
+    countRenderer(-1);
   };
 
   try {
