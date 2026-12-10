@@ -43,7 +43,7 @@ import { splitQuestion, type AskDetector, type DetectorEvent } from './asks/dete
 import { outcomeText } from '../shared/outcome';
 import { answerFromApp, closeFailures, closeOnToolResult, closeOnUserMessage, fromHistory, markHandled, reopen, STALE_MS } from './asks/lifecycle';
 import { isStatusRequest } from './asks/rules';
-import { nextItems, parseLine, type TranscriptEntry } from './transcript/parse';
+import { nextItems, parseLine, extractAgentName, type TranscriptEntry } from './transcript/parse';
 import { importAll } from './transcript/import';
 import { pruneRetention } from './store/retention';
 import { canType, classifyScreen, inputDraft, type ScreenState } from './send/screen';
@@ -1317,12 +1317,8 @@ export class Core {
       at += Buffer.byteLength(line, 'utf8') + 1;
       if (!entry) continue;
       if (entry.type === 'agent-name' && !this.agentNames.has(sessionId)) {
-        try {
-          const parsed = JSON.parse(line);
-          if (parsed.agentName) this.agentNames.set(sessionId, parsed.agentName);
-        } catch {
-          // Invalid JSON, skip
-        }
+        const name = extractAgentName(line);
+        if (name) this.agentNames.set(sessionId, name);
       }
       if (!entry.isSidechain) for (const t of entry.toolUses) if (t.name === 'AskUserQuestion') this.prompts.set(t.id, entry.uuid);
       if (entry.toolResultIds.length > 0) this.later(sessionId, () => this.onToolResults(sessionId, entry.toolResultIds));

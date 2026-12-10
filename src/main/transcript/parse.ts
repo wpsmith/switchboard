@@ -44,6 +44,16 @@ export function resultText(content: unknown): string {
   return content.map((b) => (b?.type === 'text' && typeof b.text === 'string' ? b.text : '')).join('\n');
 }
 
+/** Extracts agentName from an 'agent-name' transcript line. Returns null if parsing fails or agentName is missing. */
+export function extractAgentName(line: string): string | null {
+  try {
+    const parsed = JSON.parse(line);
+    return typeof parsed.agentName === 'string' && parsed.agentName ? parsed.agentName : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Claude Code's wrappers for command output, notifications and other sessions: never a message the user typed. */
 const NOT_TYPED = /^(?:<(?:bash-|local-command-|command-|task-notification|teammate-message)|\[Request interrupted|Another Claude session sent a message:)/;
 

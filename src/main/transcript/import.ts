@@ -6,7 +6,7 @@ import type { Repo } from '../store/repo';
 import type { AskDetector } from '../asks/detector';
 import { closeOnToolResult, closeOnUserMessage, fromHistory } from '../asks/lifecycle';
 import { firstEntrypoint } from '../sessions/registry';
-import { nextItems, parseLine, type TranscriptEntry } from './parse';
+import { nextItems, parseLine, extractAgentName, type TranscriptEntry } from './parse';
 import { joinSourceLine } from './images';
 
 const MACHINE = 'local';
@@ -77,7 +77,8 @@ async function importFile(file: string, repo: Repo, detector: AskDetector, now: 
     if (!entry) return;
     if (entry.type === 'custom-title') title = JSON.parse(line).customTitle ?? title;
     if (entry.type === 'agent-name') {
-      agentName = JSON.parse(line).agentName ?? agentName;
+      const name = extractAgentName(line);
+      if (name) agentName = name;
       if (agentName && agentNames && !agentNames.has(id)) agentNames.set(id, agentName);
     }
     cwd ||= entry.cwd;
