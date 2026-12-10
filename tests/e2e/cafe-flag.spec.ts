@@ -72,3 +72,24 @@ test('removing every agent while the Café shows paints No agents yet, and the C
   await expect(w.locator('.hnone')).toContainText('No agents yet');
   await expect(w.locator('.cafe-map')).toHaveCount(0);
 });
+
+test('flag off: ⌘4 does nothing, the palette has no Show The Café, and no Café file is ever requested', async () => {
+  f = await launchHome();
+  const urls: string[] = [];
+  f.window.on('request', (r) => urls.push(r.url()));
+  await f.window.keyboard.press('Meta+4');
+  await expect(f.window.locator('.hpane .hhead .name')).not.toHaveText('The Café');
+  await f.window.keyboard.press('Meta+Shift+P');
+  await f.window.keyboard.type('Café');
+  await expect(f.window.getByRole('option', { name: /Show The Café/ })).toHaveCount(0);
+  expect(urls.filter((u) => /\/(cafe|three|themes)-[^/]+\.js|\.glb$/.test(u))).toEqual([]);
+});
+
+test('switchboard --command view.cafe with the flag off does nothing', async () => {
+  f = await launchHome();
+  type Api = { executeCommand(id: string): Promise<{ ok: boolean }> };
+  await f.window.evaluate(() => (window as unknown as { inbox: Api }).inbox.executeCommand('view.cafe'));
+  await f.window.waitForTimeout(100);
+  await expect(f.window.locator('.hpane .hhead .name')).toHaveText('Overview');
+  await expect(f.window.locator('.cafe-map')).toHaveCount(0);
+});

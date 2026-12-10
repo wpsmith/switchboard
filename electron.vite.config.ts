@@ -51,6 +51,11 @@ export default defineConfig({
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
           panel: resolve(__dirname, 'src/renderer/panel.html')
+        },
+        output: {
+          manualChunks(id) {
+            if (id.includes('/node_modules/three/')) return 'three';
+          }
         }
       }
     }

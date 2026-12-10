@@ -115,7 +115,7 @@ function summarize(m) {
 // after int.
 export const ORDER = ['typecheck', 'build', 'unit', 'int', 'int-model', 'e2e', 'accept'];
 // Unit and integration files that read what `npm run build` makes, so selecting one adds the build.
-export const NEEDS_BUILD = ['tests/unit/build-monaco.test.ts', 'tests/unit/build-scan-worker.test.ts', 'tests/integration/cli.int.test.ts'];
+export const NEEDS_BUILD = ['tests/unit/build-monaco.test.ts', 'tests/unit/build-scan-worker.test.ts', 'tests/unit/build-cafe.test.ts', 'tests/integration/cli.int.test.ts'];
 const ordered = (list) => list.sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]));
 
 export function steps(p) {

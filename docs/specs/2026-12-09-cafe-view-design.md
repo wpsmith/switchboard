@@ -849,7 +849,7 @@ A voice mode adds input and output, not a new way to answer.
   - On becoming visible, every rig is placed at its target, with no catch-up, and one frame is rendered.
 - **Leaving the view** disposes everything: every rig, the asset cache's geometries, materials and textures, and `renderer.dispose()`. The canvas is removed. The next visit loads the assets again, from disk, which is fast (6.2).
 - **Context loss** (`webglcontextlost`): the scene stops, shows "The café is taking a break…" over the canvas, and rebuilds on `webglcontextrestored`. After 2 s without one, it shows the 4.4 notice. The overlay, the quest log and the dialogue keep working throughout.
-- **A test hook** that costs nothing per frame: the canvas element carries plain JS properties, `cafeFrames` (frames rendered) and `cafeInfo` (the last `renderer.info.render` calls and triangles), read with `page.evaluate`. They never write to the DOM.
+- **A test hook** that costs nothing per frame: the canvas element carries plain JS properties, `cafeFrames` (frames rendered) and `cafeInfo` (the last `renderer.info.render` calls and triangles), read with `page.evaluate`. They never write to the DOM. `window.cafeRenderers` counts live renderers made and not yet disposed.
 
 ### 5.13 Sounds
 
