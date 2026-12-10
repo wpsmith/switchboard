@@ -2,6 +2,33 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.109.0] - 2026-12-09
+
+### Added
+
+- **cafe:** Add the beta.cafe settings
+- **cafe:** Theme types, seeds, nav grid and BFS path-finder
+- **cafe:** Add view.cafe and cmd+4, when betaCafe
+- **cafe:** Corner Café theme: room, spots, camera, lighting, cast and credits
+- **cafe:** The hidden 4th view button, the cafe mode, and its lazy stub
+- **cafe:** Settings → Beta with The Café switch and its group
+- **cafe:** The lazy Café chunk renders Corner Café once, with the text equivalent and the agents chip
+
+### Fixed
+
+- **cafe:** Import Grid from nav.ts, not theme.ts
+- **cafe:** T1.4 review fixes F1-F13
+- **cafe:** Corner Café's walls and floor keep the kit's origin, the window spans tiles 1 to 3, the frame centres on target, and the back street and front lip are shapes
+- **cafe:** Add styles for Beta screen credits and group
+- **cafe:** Style Beta tag with proper class and tokens
+- **cafe:** Use pill.srch look for Beta tag and preserve srow hint spacing
+- **cafe:** Prevent Beta tag from stretching full width with justify-self
+- **cafe:** Keep the kit's window glass and add the design's tinted pane; leave the Café from paintSwitcher
+- **perf:** Correct memory units (KB→MB) and assert all required clips
+- **cafe:** Minify three.js chunk with rolldown to stay under 800 KB
+- **cafe:** Tag dark dead-space checks @p4 and validate PNG format
+- **cafe:** Type minify plugin with rolldown types
+
 ## [0.108.0] - 2026-12-09
 
 ### Added
