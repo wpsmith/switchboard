@@ -1,0 +1,17 @@
+/* The quest log (DA5; docs/designs/cafe-view.html .quests, :168-179): under the Quests pill, 300 px wide. Palette colours only. */
+.cafe-quests { position: absolute; z-index: 7; left: 12px; top: 42px; width: 300px; max-height: calc(100% - 64px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px -8px var(--shadow); padding: 8px 0 6px; color: var(--ink); font-size: 12.5px; }
+.cafe-quests .qhead { display: flex; gap: 6px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 2px 12px 6px; }
+.cafe-quests h3 { margin: 0; font-size: 12px; color: var(--ink-2); display: flex; gap: 6px; align-items: baseline; }
+.cafe-quests h3 span { font-weight: 500; color: var(--ink-3); }
+.cafe-quests .sortseg button { font-size: 11px; }
+.cafe-quests ol { list-style: none; margin: 0; padding: 0; }
+.cafe-quests li button { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 1px 8px; width: 100%; text-align: left; font: inherit; color: inherit; border: 0; border-top: 1px solid var(--line); background: none; padding: 7px 12px; cursor: pointer; }
+.cafe-quests li button:hover { background: var(--hover); }
+.cafe-quests .n { grid-row: span 2; width: 20px; height: 20px; border-radius: 50%; background: var(--wait-soft); color: var(--wait); display: grid; place-items: center; font-weight: 700; font-size: 11px; }
+.cafe-quests .ahead .n { background: transparent; border: 1.5px dashed var(--wait); }
+.cafe-quests .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cafe-quests .nm .cn { color: var(--ink-3); }
+.cafe-quests .t { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; }
+.cafe-quests .k { grid-column: 2 / span 2; color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cafe-quests .k svg { vertical-align: -2px; margin-right: 4px; }
+.cafe-quests .none { margin: 0; padding: 6px 12px 8px; color: var(--ink-3); }

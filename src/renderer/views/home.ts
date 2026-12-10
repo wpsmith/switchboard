@@ -16,27 +16,36 @@ const COMMAND_MODE: Record<string, Mode> = { 'view.home': 'home', 'view.overview
 const head = (mode: Mode): string => `<div class="head hhead"><span class="name">${NAME[mode]}</span></div>`;
 
 let painted = '';
-/**
- * Writes `html` into the pane unless it's what is already there (Review Focus 1). A rewrite keeps every
- * reply box's text, selection and focus, and the feed's scroll.
- */
+/** Writes `html` into the pane unless it's what is already there (Review Focus 1); paintInto does the writing. */
 export function paint(root: HTMLElement, html: string): void {
   if (html === painted && root.firstElementChild) return;
   painted = html;
-  const drafts = [...root.querySelectorAll<HTMLTextAreaElement>('textarea[data-for]')].map((t) => ({
+  drawn.delete(root); // paint's own string decides (R20: leaving the Café clears it)
+  paintInto(root, html);
+}
+
+const drawn = new WeakMap<HTMLElement, string>();
+/**
+ * Writes `html` into `el` unless it's what was last written there (each element keeps its own, R20). A rewrite keeps
+ * every reply box's text, selection and focus, and the feed's scroll. The Café's dialogue writes its card with it.
+ */
+export function paintInto(el: HTMLElement, html: string): void {
+  if (drawn.get(el) === html && el.firstElementChild) return;
+  drawn.set(el, html);
+  const drafts = [...el.querySelectorAll<HTMLTextAreaElement>('textarea[data-for]')].map((t) => ({
     id: t.dataset.for!, value: t.value, start: t.selectionStart, end: t.selectionEnd, focused: t === document.activeElement
   }));
-  const top = root.querySelector('.feed')?.scrollTop ?? 0;
-  redraw(root, html); // focus on a header button or a tile comes back on the redrawn one, found by its tooltip's id
+  const top = el.querySelector('.feed')?.scrollTop ?? 0;
+  redraw(el, html); // focus on a header button or a tile comes back on the redrawn one, found by its tooltip's id
   for (const d of drafts) {
-    const t = root.querySelector<HTMLTextAreaElement>(`textarea[data-for="${CSS.escape(d.id)}"]`);
+    const t = el.querySelector<HTMLTextAreaElement>(`textarea[data-for="${CSS.escape(d.id)}"]`);
     if (!t) continue;
     t.value = d.value;
     t.setSelectionRange(d.start, d.end);
     grow(t);
     if (d.focused) t.focus();
   }
-  const feed = root.querySelector('.feed');
+  const feed = el.querySelector('.feed');
   if (feed) feed.scrollTop = top;
 }
 
@@ -66,6 +75,7 @@ function renderCafe(root: HTMLElement): void {
   const token = ++cafeToken;
   wasCafe = true;
   paint(root, '<div class="hpane cafe"><p class="cafe-wait">Opening the café…</p></div>');
+  if (cafeModule) return cafeModule.mountCafe(root); // loaded: at once, so a card button's refresh() finds its redrawn box
   import('../cafe/cafe').then((m) => {
     if (token !== cafeToken) return; // different visit
     if (currentView()?.kind !== 'home' || home.mode !== 'cafe') return; // no longer showing

@@ -6,6 +6,7 @@ import type { CafeModel } from './model';
 import type { Session, Ask } from '../../shared/types';
 import type { CastMember, Rig } from './theme';
 import { markHtml, stateWords, accessibleName } from './words';
+import { sinceText } from './quest-rows';
 
 export interface OverlayInfo {
   session(id: string): Session | undefined;
@@ -14,6 +15,8 @@ export interface OverlayInfo {
   /** A machine's label by its id, for the noticeboard's notes. */
   machine(id: string): string;
   kindWords(a: Ask): string;
+  /** kindOf's icon for the kind bubble (trusted markup). */
+  kindIcon?(a: Ask): string;
   moreInside: string;
   moreInLine: string;
   notes: Ask[];
@@ -72,6 +75,9 @@ export function createOverlay(
       b.dataset.id = id;
       b.tabIndex = -1;
       b.addEventListener('click', onClick);
+      // the kind bubble (5.2) shows on hover and focus, its clock drawn fresh when it opens (R19)
+      for (const ev of ['mouseenter', 'focus']) b.addEventListener(ev, () => bubble(b, true));
+      for (const ev of ['mouseleave', 'blur']) b.addEventListener(ev, () => bubble(b, false));
       root.appendChild(b);
       btn = { el: b, id, group: '', html: '', at: '', size: '' };
       buttons.set(id, btn);
@@ -96,8 +102,13 @@ export function createOverlay(
 
       // The mark, then the name tag: the character, the agent, the machine chip ("devbox offline" when it's off)
       const late = !!c.ask?.blocked && now - c.ask.since >= LATE_MS;
-      const html = `<div class="over">${markHtml(c, kind, late)}<div class="tag"><span class="cn">${esc(member.name)}</span><span class="an">${esc(name)}</span><span class="mach">${esc(c.offline ? `${label} offline` : label)}</span></div></div>`;
-      if (btn.html !== html) btn.el.innerHTML = btn.html = html; // in place, so a focused button keeps focus (M4)
+      // the bubble's clock is empty here, so the HTML doesn't change with the time; bubble() fills it when it opens
+      const bub = c.ask && kind ? `<div class="bubble" hidden>${info.kindIcon?.(c.ask) ?? ''}${esc(kind)}${c.more ? ` +${c.more}` : ''} · <span data-since="${c.ask.since}"></span></div>` : '';
+      const html = `<div class="over">${bub}${markHtml(c, kind, late)}<div class="tag"><span class="cn">${esc(member.name)}</span><span class="an">${esc(name)}</span><span class="mach">${esc(c.offline ? `${label} offline` : label)}</span></div></div>`;
+      if (btn.html !== html) {
+        btn.el.innerHTML = btn.html = html; // in place, so a focused button keeps focus (M4)
+        if (btn.el.matches(':hover, :focus')) bubble(btn.el, true);
+      }
     }
 
     // The noticeboard's notes: "devbox is signed out" (5.2)
@@ -156,6 +167,15 @@ export function createOverlay(
     next.el.focus();
   });
 
+  /** Opens or closes a button's kind bubble; a closed one's clock isn't touched, and opening draws it fresh. */
+  function bubble(b: HTMLElement, on: boolean): void {
+    const el = b.querySelector<HTMLElement>(':scope > .over > .bubble');
+    if (!el) return;
+    if (!on && b.matches(':hover, :focus')) return; // still hovered or focused
+    if (on) for (const c of el.querySelectorAll<HTMLElement>('[data-since]')) c.textContent = sinceText(Number(c.dataset.since));
+    if (el.hidden === on) el.hidden = !on;
+  }
+
   function place(id: string, box: Rig['box'], _head: Rig['head']): void {
     const btn = buttons.get(id);
     if (!btn) return;
@@ -172,7 +192,6 @@ export function createOverlay(
   function tick(): void {
     // Update shown clocks (data-since elements): Option B, R19
     // Only rewrite text when it differs, hidden bubbles untouched
-    const now = Date.now();
 
     for (const btn of buttons.values()) {
       const clockEls = btn.el.querySelectorAll('[data-since]');
@@ -181,23 +200,13 @@ export function createOverlay(
         const bubble = el.closest('.bubble');
         if (bubble && (bubble as HTMLElement).hidden) continue;
 
-        const since = parseInt((el as HTMLElement).dataset.since || '0', 10);
-        const elapsed = Math.floor((now - since) / 1000);
-        const newText = formatTime(elapsed);
+        const newText = sinceText(parseInt((el as HTMLElement).dataset.since || '0', 10));
 
         if (el.textContent !== newText) {
           el.textContent = newText;
         }
       }
     }
-  }
-
-  function formatTime(seconds: number): string {
-    if (seconds < 60) return 'now';
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes}m`;
-    const hours = Math.floor(minutes / 60);
-    return `${hours}h`;
   }
 
   function dispose(): void {

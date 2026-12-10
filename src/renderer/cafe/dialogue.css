@@ -1,0 +1,56 @@
+/* The dialogue box (DA4; docs/designs/cafe-view.html .dlg, :190-223). The frame, its ink and the name plate are the
+   design's literals (the contrast test's ALLOW list); the card inside keeps the app's palette for its kind line and chips.
+   needCard is reskinned here: its .who row hides behind the name plate, the to-do icon goes, and .acts stacks as choices. */
+.cafe-dlg {
+  position: absolute; z-index: 8; left: 50%; bottom: 12px; transform: translateX(-50%);
+  width: min(760px, calc(100% - 24px)); max-height: calc(100% - 24px);
+  display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 4px 14px; padding: 12px 14px 12px 12px;
+  background: rgba(255,250,243,.97); color: #2B211C; border: 2px solid #2B211C; border-radius: 12px;
+  box-shadow: 0 4px 0 #2B211C, 0 18px 40px -12px var(--shadow);
+  font-size: 13px;
+}
+.cafe-dlg .por {
+  width: 104px; height: 104px; border-radius: 12px; overflow: hidden; border: 2px solid #2B211C;
+  background: linear-gradient(#F3E2CA, #E9D2B4); display: grid; place-items: center; font: 700 34px Georgia, serif; color: #6B4129;
+}
+.cafe-dlg .por canvas { width: 100%; height: 100%; display: block; }
+.cafe-dlg .main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+
+/* the name plate straddles the top border */
+.cafe-dlg .plate { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.cafe-dlg .plate h2 { margin: -26px 0 0; font-size: 13px; background: #0E7C74; color: #FFFFFF; border: 2px solid #2B211C; border-radius: 8px; padding: 1px 12px; }
+.cafe-dlg .plate .who { font-size: 12px; display: flex; gap: 6px; align-items: center; color: #6A5A50; }
+.cafe-dlg .plate .who b { color: #2B211C; }
+.cafe-dlg .voice { font-style: italic; font-size: 12.5px; color: #6A5A50; }
+
+/* the card, reskinned */
+.cafe-dlg .fc { border: 0; background: none; padding: 0; margin: 0; }
+.cafe-dlg .fc .who, .cafe-dlg .fc .tdbtn, .cafe-dlg .acts .sp { display: none; }
+.cafe-dlg .fc .kind { font-size: 11.5px; font-weight: 700; margin: 0 0 4px; }
+.cafe-dlg .fc .kind .why, .cafe-dlg .fc > .off { color: #6A5A50; }
+.cafe-dlg .fc .q, .cafe-dlg .fc .md, .cafe-dlg .say { font-size: 15px; line-height: 1.45; font-weight: 400; color: inherit; }
+.cafe-dlg .fc .md { max-height: 22vh; overflow: auto; } /* the message scrolls; the choices always show */
+.cafe-dlg .fc .ctx { color: inherit; }
+.cafe-dlg .hpane .long::after, .cafe-dlg .long::after { display: none; }
+
+/* the choices: the card's actions, stacked, numbered from data-n, then Bye */
+.cafe-dlg .acts { display: grid; gap: 3px; margin: 6px 0 0; }
+.cafe-dlg .acts button, .cafe-dlg .end .bye {
+  position: relative; width: 100%; text-align: left; font: inherit; font-size: 13.5px; color: inherit; background: none;
+  border: 1px solid transparent; border-radius: 8px; padding: 5px 10px 5px 26px; white-space: normal;
+}
+.cafe-dlg .acts button::before, .cafe-dlg .end .bye::before { content: attr(data-n) / ""; position: absolute; left: 8px; top: 6px; font-size: 11px; font-weight: 700; color: #6A5A50; }
+.cafe-dlg .acts button.pri { font-weight: 600; }
+.cafe-dlg .acts button:hover:not(:disabled), .cafe-dlg .acts button:focus-visible, .cafe-dlg .end .bye:hover, .cafe-dlg .end .bye:focus-visible { border-color: var(--teal); background: var(--teal-soft); }
+.cafe-dlg .acts button:focus-visible::before, .cafe-dlg .end .bye:focus-visible::before { content: "▸" / ""; color: var(--teal); font-size: 12px; top: 5px; }
+.cafe-dlg .acts button:disabled { opacity: .45; cursor: not-allowed; }
+.cafe-dlg .end .bye { color: #6A5A50; }
+.cafe-dlg .reply { margin-top: 6px; }
+
+@media (prefers-color-scheme: dark) {
+  .cafe-dlg { background: rgba(36,30,26,.97); color: #F1E6D6; border-color: #8A7A66; box-shadow: 0 4px 0 #8A7A66, 0 18px 40px -12px var(--shadow); }
+  .cafe-dlg .por { background: linear-gradient(#4A3B32, #2B211C); border-color: #8A7A66; color: #E9DCC8; }
+  .cafe-dlg .plate .who, .cafe-dlg .voice, .cafe-dlg .fc .kind .why, .cafe-dlg .fc > .off, .cafe-dlg .end .bye,
+  .cafe-dlg .acts button::before, .cafe-dlg .end .bye::before { color: #C9B8A4; }
+  .cafe-dlg .plate .who b { color: #F1E6D6; }
+}

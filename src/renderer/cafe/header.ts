@@ -18,8 +18,9 @@ export function createHeader(el: HTMLElement, o: { onQuests(): void; onWhole?(on
     return b;
   };
   let s: HeaderState = { open: -1, questsOpen: false };
-  const quests = pill('cafe-quests', 'Quests <b></b><kbd aria-hidden="true">Q</kbd>', () => o.onQuests());
+  const quests = pill('cafe-questbtn', 'Quests <b></b><kbd aria-hidden="true">Q</kbd>', () => o.onQuests());
   quests.setAttribute('aria-expanded', 'false');
+  quests.setAttribute('aria-controls', 'cafe-quests');
   const count = quests.querySelector('b')!;
   const whole = o.onWhole && pill('cafe-whole', 'Whole café', () => o.onWhole!(!s.whole));
   if (whole) whole.title = WHOLE_TITLE;

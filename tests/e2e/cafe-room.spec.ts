@@ -98,12 +98,12 @@ test('the game root is aria-live off and the sentence is right', async () => {
 });
 
 test('the chip lists the agents not drawn, the away ones under Outside, and each opens its thread', async () => {
-  // T2.7 draws all ten here, so the chip has only pdf-render, away with cafeArchivedShown 0 (5.5)
+  // T2.7 draws all ten here, so the chip has only pdf-render, away with cafeArchivedShown 0 (5.5): "1 outside" (T2.8's ruling)
   f = await launchCafe([], cafeFixture(0));
   const w = f.window;
   await w.keyboard.press('Meta+4');
   const chip = w.locator('.cafe .cafe-more');
-  await expect(chip).toHaveText('+0 more inside');
+  await expect(chip).toHaveText('1 outside');
   await expect(chip).toHaveAttribute('aria-expanded', 'false');
   await chip.click();
   await expect(chip).toHaveAttribute('aria-expanded', 'true');

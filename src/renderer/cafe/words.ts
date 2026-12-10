@@ -153,3 +153,11 @@ export function markHtml(c: Character, kindShort?: string, late = false): string
 
   return '';
 }
+
+/**
+ * The "+N more inside" chip's label (5.5, the T2.8 ruling): `moreInside` with n when some inside aren't drawn, "‹m› outside"
+ * for the away ones it lists, both joined by " · "; '' when it lists nobody.
+ */
+export function chipLabel(moreInside: string, inside: number, away: number): string {
+  return [inside ? moreInside.replace('{n}', String(inside)) : '', away ? `${away} outside` : ''].filter(Boolean).join(' · ');
+}

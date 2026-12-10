@@ -1,8 +1,11 @@
 // Phase 1: visual comparison against the approved designs (plan Task T1.10).
 // MOCK: FakeCore. The designs are served by a small static server on node:http.
 import { test, expect, type Page, type ElectronApplication } from '@playwright/test';
-import { launchFake, type FakeApp } from '../e2e/app';
+import { launchFake, openSettings, type FakeApp } from '../e2e/app';
 import { homeFixture } from '../e2e/home-fixture';
+import { cafeSnapshot } from '../e2e/cafe-fixture';
+import type { Session, Snapshot } from '../../src/shared/types';
+import type { CafeTheme } from '../../src/renderer/cafe/theme';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -102,9 +105,35 @@ function deadSpace(pngBuffer: Buffer, bg: [number, number, number], box: { x: nu
 interface State {
   id: string;
   phase: number;
+  /** The fixture to launch on: by default, homeFixture with the flag on. */
+  fixture?(): string;
   app(w: Page): Promise<void>;
   design(p: Page): Promise<void>;
+  /** The design page, when it isn't cafe-view.html. */
+  page?: string;
 }
+
+/** ⌘4, then the first frame and every character drawn: a rig for each overlay character, and you. */
+async function cafe(w: Page): Promise<void> {
+  await w.keyboard.press('Meta+4');
+  await w.locator('.cafe-map').waitFor({ state: 'visible', timeout: 15_000 });
+  await w.waitForFunction(() => {
+    const c = document.querySelector('.cafe canvas') as HTMLCanvasElement & { cafeFrames?: number; cafeRigs?: number };
+    const n = document.querySelectorAll('.cafe-overlay .ch[data-state]').length;
+    return (c?.cafeFrames ?? 0) >= 1 && n > 0 && c.cafeRigs === n + 1;
+  }, undefined, { timeout: 30_000 });
+  await w.waitForTimeout(500);
+}
+
+/** TEN plus twenty more working agents: more than the 25, so the chip counts the rest (as the mockup's Fill). */
+function thirty(): string {
+  const file = cafeSnapshot(), snap = JSON.parse(fs.readFileSync(file, 'utf8')) as Snapshot;
+  const base = snap.sessions.find((x) => x.id === 'api-7a')!;
+  for (let i = 0; i < 20; i++) snap.sessions.push({ ...base, id: `job-${i}`, name: `job-${i}`, pid: 54000 + i, lastActivity: base.lastActivity - i * 60_000 } as Session);
+  fs.writeFileSync(file, JSON.stringify(snap));
+  return file;
+}
+const THEME = JSON.parse(fs.readFileSync(path.join(REPO, 'src/renderer/cafe/themes/corner-cafe/theme.json'), 'utf8')) as CafeTheme;
 
 const STATES: State[] = [
   {
@@ -126,6 +155,95 @@ const STATES: State[] = [
       await p.locator('[data-tog="whole"]').click();
       await p.waitForTimeout(500);
     }
+  },
+  // Phase 2 (T2.8): the TEN fixture against the mockup's own agents, so who stands where differs by design
+  {
+    id: 'cafe-ten', phase: 2, fixture: () => cafeSnapshot(),
+    app: (w) => cafe(w),
+    async design(p) { await p.waitForTimeout(1500); }
+  },
+  {
+    id: 'dialogue', phase: 2, fixture: () => cafeSnapshot(),
+    async app(w) {
+      await cafe(w);
+      await w.locator('.cafe-map').focus();
+      await w.keyboard.press('Space'); // the first in line, seated
+      await w.locator('.cafe-dlg .por canvas').waitFor({ state: 'attached', timeout: 20_000 });
+      await w.waitForTimeout(300);
+    },
+    async design(p) {
+      await p.waitForTimeout(1500);
+      await p.locator('[data-do="ack"]').click();
+      await p.waitForTimeout(2500); // its text typed out
+    }
+  },
+  {
+    id: 'quests', phase: 2, fixture: () => cafeSnapshot(),
+    async app(w) {
+      await cafe(w);
+      await w.locator('.cafe-map').focus();
+      await w.keyboard.press('q');
+      await w.locator('aside.cafe-quests').waitFor();
+    },
+    async design(p) {
+      await p.waitForTimeout(1500);
+      await p.locator('#questbtn').click();
+    }
+  },
+  {
+    id: 'chip', phase: 2, fixture: thirty,
+    async app(w) {
+      await cafe(w); // as many as the spots hold; the rest are on the chip
+      await w.locator('.cafe .cafe-more').click();
+    },
+    async design(p) {
+      await p.waitForTimeout(1500);
+      await p.locator('[data-do="fill"]').click();
+      await p.waitForTimeout(4500); // 16 walk in, 220 ms apart
+      await p.locator('#more').click();
+    }
+  },
+  {
+    id: 'note', phase: 2, fixture: () => cafeSnapshot(), // devbox's machine ask pins the note
+    app: (w) => cafe(w),
+    async design(p) {
+      await p.waitForTimeout(1500);
+      await p.locator('[data-do="signout"]').click();
+      await p.waitForTimeout(800);
+    }
+  },
+  {
+    id: 'your-character', phase: 2, fixture: () => cafeSnapshot(), page: 'cafe-characters.html#pc-h',
+    async app(w) {
+      await openSettings(w, 'Beta');
+      await w.getByRole('region', { name: 'Your character' }).scrollIntoViewIfNeeded();
+      await w.waitForTimeout(1500); // the preview's first frames
+    },
+    async design(p) { await p.waitForTimeout(2500); }
+  },
+  {
+    id: 'cast', phase: 2, fixture: () => cafeSnapshot(), page: 'cafe-characters.html',
+    async app(w) {
+      await cafe(w);
+      // each regular's dialogue portrait, in the cast's order, laid out as cards over the scene
+      await w.evaluate(async (regulars) => {
+        const p = (globalThis as unknown as { cafePortraits: { of(m: object): Promise<HTMLCanvasElement> } }).cafePortraits;
+        const sheet = document.createElement('div');
+        sheet.style.cssText = 'position:fixed;inset:0;z-index:99;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:24px;background:var(--page);overflow:auto';
+        for (const r of regulars) {
+          const card = document.createElement('figure'), c = await p.of(r);
+          card.style.cssText = 'margin:0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--win);color:var(--ink);font:13px var(--ui)';
+          c.style.cssText = 'width:104px;height:104px;border:2px solid #2B211C;border-radius:12px;display:block';
+          const cap = document.createElement('figcaption');
+          cap.textContent = `${r.name}: ${r.role}`;
+          card.append(c, cap);
+          sheet.append(card);
+        }
+        document.body.append(sheet);
+      }, THEME.cast.regulars);
+      await w.waitForTimeout(300);
+    },
+    async design(p) { await p.waitForTimeout(3000); }
   }
 ];
 
@@ -191,7 +309,7 @@ for (const s of STATES) {
     for (const mode of ['light', 'dark'] as const) {
       test(`${s.id} ${w}x${h} ${mode}`, { tag: `@p${s.phase}` }, async ({ page }) => {
         // Launch app
-        f = await launchFake(homeFixture({ settings: { beta: { cafe: true } } }));
+        f = await launchFake(s.fixture ? s.fixture() : homeFixture({ settings: { beta: { cafe: true } } }));
         const appWindow = f.window;
         await resize(f.app, w, h);
         await appWindow.emulateMedia({ colorScheme: mode });
@@ -206,10 +324,14 @@ for (const s of STATES) {
 
         // Open design and drive to state
         const designPage = await page.context().newPage();
-        await designPage.goto(`http://localhost:${designPort}/cafe-view.html`);
+        await designPage.goto(`http://localhost:${designPort}/${s.page ?? 'cafe-view.html'}`);
         await designPage.setViewportSize({ width: w, height: h });
         if (mode === 'dark') {
-          await designPage.locator('[data-tog="dark"]').click();
+          // cafe-view.html's Dark toggle; cafe-characters.html follows the colour scheme
+          if (s.page) {
+            await designPage.emulateMedia({ colorScheme: 'dark' });
+            await designPage.reload();
+          } else await designPage.locator('[data-tog="dark"]').click();
         }
         await s.design(designPage);
 

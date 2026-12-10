@@ -1,6 +1,6 @@
 // The Café's text equivalent (spec 6.3 A6, plan Task T1.7). No Testcontainers: pure.
 import { expect, test } from 'vitest';
-import { cafeSentence, ordinalWord, stateWords, accessibleName, markFor, markHtml } from '../../../src/renderer/cafe/words';
+import { cafeSentence, chipLabel, ordinalWord, stateWords, accessibleName, markFor, markHtml } from '../../../src/renderer/cafe/words';
 
 test('the sentence names the line in order, then the non-zero counts, then signed-out machines', () => {
   expect(cafeSentence({ line: ['ml-pipeline', 'question-bot', 'docs-91'], working: 4, relaxing: 2, outside: 1, signedOut: ['devbox'] }))
@@ -76,4 +76,11 @@ test('markHtml escapes names in kind words', () => {
   const h = markHtml(chr({ state: 'queued', queueIndex: 0, ask: { blocked: true } }), '<script>alert(1)</script>');
   expect(h).not.toContain('<script>');
   expect(h).toContain('&lt;script&gt;');
+});
+
+test('the chip reads "+n more inside" only when n > 0, "m outside" for away ones alone, and both joined (T2.8 ruling)', () => {
+  expect(chipLabel('+{n} more inside', 6, 0)).toBe('+6 more inside');
+  expect(chipLabel('+{n} more inside', 0, 2)).toBe('2 outside');
+  expect(chipLabel('+{n} more inside', 3, 1)).toBe('+3 more inside · 1 outside');
+  expect(chipLabel('+{n} more inside', 0, 0)).toBe('');
 });

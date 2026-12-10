@@ -1,25 +1,30 @@
-// The Café's lazy chunk (spec 4.6, 5.1-5.6, 5.12, 6.3): mount and unmount, the room and its characters, the overlay,
-// the pills, the text equivalent and the chip. views/home.ts import()s this module; everything three.js touches is
-// behind it. Phase 2 has no motion: every character is placed where the model says (ruling 14).
+// The Café's lazy chunk (spec 4.6, 5.1-5.6, 5.10, 5.11, 5.12, 6.3): mount and unmount, the room and its characters, the
+// overlay, the pills, the text equivalent, the chips, the dialogue and the quest log. views/home.ts import()s this
+// module; everything three.js touches is behind it. Phase 2 has no motion: every character is placed where the model
+// says (ruling 14), and talking to anyone opens the dialogue where they are, the player staying at your table (A4).
 import './cafe.css';
-import type { Session, Snapshot } from '../../shared/types';
+import type { Ask, Session, Snapshot } from '../../shared/types';
 import { esc } from '../format';
-import { kindOf } from '../home/cards';
+import { kindOf, sortToggle } from '../home/cards';
+import { stripMarkdown } from '../markdown';
 import { home, homePrefs } from '../home/state';
 import { machineOf, navigate, online, snapshot } from '../router';
 import { pendingAsk } from '../views/status';
 import { clipsOf, createAssetCache, freeCharacter, swapKey, type AssetCache } from './assets';
 import { assignCast, castKey, placeKey, playerOf, readStored, restorePlace, type CastMap, type Place } from './cast';
+import { createDialogue, type Dialogue, type Talk } from './dialogue';
 import { createHeader, type Header } from './header';
 import { cafeModel, dependencies, type CafeModel } from './model';
 import { cellCentre, navGrid, type Grid } from './nav';
 import { createOverlay, type Overlay, type OverlayInfo } from './overlay';
 import { createPortraits, type Portraits } from './portrait';
+import type { QuestRow } from './quest-rows';
+import { createQuests, type Quests } from './quests';
 import { threeRig } from './rigs/three';
 import { createScene, type CafeScene } from './scene';
 import type { CafeTheme, CastMember, Cell, Dir, Rig, Seat } from './theme';
 import { themeFor } from './themes';
-import { cafeSentence } from './words';
+import { cafeSentence, chipLabel } from './words';
 
 const NO_WEBGL = "The café needs 3D graphics, which aren't available right now.";
 /** The player's key among the rigs: no session id is empty. */
@@ -40,19 +45,27 @@ interface Visit {
   live: HTMLElement;
   more: HTMLButtonElement;
   list: HTMLElement;
+  /** The line's tail chip, "+N more in line" (5.3), and its list. */
+  inline: HTMLButtonElement;
+  inlineList: HTMLElement;
   sign: HTMLElement;
   notice: HTMLElement;
   cache: AssetCache;
   portraits: Portraits;
   overlay: Overlay;
   header: Header;
+  quests: Quests;
+  dialogue: Dialogue;
   scene: CafeScene | null;
   listHtml: string;
+  inlineHtml: string;
   gone: boolean;
   // the per-visit state (spec 5.1)
   model: CafeModel | null;
   seated: string | null;
-  talkingTo: string | null;
+  /** Who the dialogue is with: a session (and the ask it opened on, null for none), or a machine ask. */
+  talk: { id: string; askId: string | null } | { note: string } | null;
+  members: Map<string, CastMember>;
   rigs: Map<string, Rig>;
   place: Place;
   slots: Map<string, Slot>;
@@ -104,20 +117,37 @@ function open(pane: HTMLElement): Visit {
     <div class="cafe-head"></div>
     <button type="button" class="cafe-more" aria-expanded="false" aria-controls="cafe-morelist" hidden></button>
     <div class="cafe-morelist" id="cafe-morelist" hidden></div>
+    <div class="cafe-tail" hidden><button type="button" class="cafe-inline" aria-expanded="false" aria-controls="cafe-inlinelist"></button><div class="cafe-inlinelist" id="cafe-inlinelist" hidden></div></div>
   </div>
   <p class="cafe-notice">Opening the café…</p>
 </div>
 <p class="cafe-live sr" aria-live="polite"></p>`;
   const $ = <T extends HTMLElement>(s: string) => pane.querySelector<T>(s)!;
   const cache = createAssetCache(theme), grid = navGrid(theme.nav, theme.scene.place);
-  // ponytail: Quests opens nothing until T2.8's quest log; the dialogue (onTalk, onNote) is T2.8's too
-  const header = createHeader($('.cafe-head'), { onQuests() {} });
-  const v: Visit = {
-    pane, theme, grid, map: $('.cafe-map'), live: $('.cafe-live'), more: $('.cafe-more'), list: $('.cafe-morelist'), sign: $('.cafe-sign'),
-    notice: $('.cafe-notice'), cache, portraits: createPortraits(theme, cache),
-    overlay: createOverlay($('.cafe-chars'), { onTalk() {}, onNote() {}, onOpen: (id) => navigate({ kind: 'session', id, tab: 'thread' }) }),
-    header, scene: null, listHtml: '', gone: false,
-    model: null, seated: null, talkingTo: null, rigs: new Map(), slots: new Map(),
+  const stage = $('.cafe-stage'), portraits = createPortraits(theme, cache);
+  const v: Visit = { // the handlers run later, so they can name the visit they're part of
+    pane, theme, grid, map: $('.cafe-map'), live: $('.cafe-live'), more: $<HTMLButtonElement>('.cafe-more'), list: $('.cafe-morelist'), sign: $('.cafe-sign'),
+    inline: $<HTMLButtonElement>('.cafe-inline'), inlineList: $('.cafe-inlinelist'),
+    notice: $('.cafe-notice'), cache, portraits,
+    overlay: createOverlay($('.cafe-chars'), {
+      onTalk: (id) => onCharacter(v, id),
+      onNote: (askId) => talkNote(v, askId),
+      onOpen: (id) => navigate({ kind: 'session', id, tab: 'thread' })
+    }),
+    header: createHeader($('.cafe-head'), { onQuests: () => showQuests(v, !v.quests.isOpen()) }),
+    quests: createQuests(stage, { onChoose: (askId) => chooseQuest(v, askId) }),
+    dialogue: createDialogue(stage, {
+      // no scene (no WebGL, or still loading): no portrait, and the box keeps the character's initial
+      portrait: (m) => (v.scene ? portraits.of(m) : Promise.reject(new Error('no 3D yet'))), bye: theme.copy.bye,
+      onClose: () => {
+        v.talk = null;
+        // focus comes back to the map from the box, or from nowhere (a rewrite took it); never from elsewhere
+        const ae = document.activeElement;
+        if (!ae || ae === document.body || stage.querySelector('.cafe-dlg')!.contains(ae)) v.map.focus({ preventScroll: true });
+      }
+    }),
+    scene: null, listHtml: '', inlineHtml: '', gone: false,
+    model: null, seated: null, talk: null, members: new Map(), rigs: new Map(), slots: new Map(),
     place: restorePlace(readStored(localStorage, placeKey(theme.manifest.id)), grid, theme.spots)
   };
   const g = globalThis as { cafeCache?: AssetCache; cafePortraits?: Portraits };
@@ -125,13 +155,31 @@ function open(pane: HTMLElement): Visit {
   g.cafePortraits = v.portraits;
   pane.addEventListener('click', (e) => {
     const t = e.target as Element;
-    if (t.closest('.cafe-more')) {
-      const show = v.list.hidden;
-      v.list.hidden = !show;
-      v.more.setAttribute('aria-expanded', String(show));
-    }
+    if (t.closest('.cafe-more')) toggle(v.more, v.list, !!v.list.hidden);
+    if (t.closest('.cafe-inline')) toggle(v.inline, v.inlineList, !!v.inlineList.hidden);
     const agent = t.closest<HTMLElement>('[data-open]');
     if (agent) navigate({ kind: 'session', id: agent.dataset.open!, tab: 'thread' });
+    const talker = t.closest<HTMLElement>('[data-talk]');
+    if (talker) {
+      toggle(v.inline, v.inlineList, false);
+      talkTo(v, talker.dataset.talk!);
+    }
+  });
+  // the map's keys (5.8, 5.10): Space or Enter calls the first in line, Q opens the quest log. ponytail: T3.8 replaces
+  // this listener with the walking one (ruling 18)
+  v.map.addEventListener('keydown', (e) => {
+    if (e.target !== v.map || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    if (e.key === ' ' || e.key === 'Enter') callFirst(v);
+    else if (e.key === 'q' || e.key === 'Q') showQuests(v, !v.quests.isOpen());
+    else return;
+    e.preventDefault();
+  });
+  // Escape in the quest log closes it, and focus goes back to the map
+  stage.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !(e.target as Element).closest('.cafe-quests')) return;
+    e.preventDefault();
+    showQuests(v, false);
+    v.map.focus({ preventScroll: true });
   });
   void start(v);
   return v;
@@ -175,6 +223,10 @@ function write(v: Visit, snap: Snapshot): void {
   const json = JSON.stringify(cast.stored);
   if (json !== raw) localStorage.setItem(key, json);
 
+  v.members = cast.members;
+  // The guest's ask closed, here or anywhere: the table is free, and nobody is seated until you call them (5.10)
+  if (v.seated && !isOpen(snap, v.seated)) v.seated = null;
+
   const model = (v.model = cafeModel({
     sessions, asks: snap.asks, sortOrder: homePrefs(snap.settings).sortOrder, archivedShown: snap.settings.beta?.cafeArchivedShown ?? 5,
     seated: v.seated, visit: home.visit, dependencies: dependencies(snap), prevSeats: v.model?.seats ?? new Map(),
@@ -198,12 +250,14 @@ function write(v: Visit, snap: Snapshot): void {
 
   // The overlay, the pills, the sign, the sentence and the chip
   const info: OverlayInfo = {
-    session: (id) => byId.get(id), member: (id) => cast.members.get(id)!, machineLabel: label, machine, kindWords: (a) => kindOf(a)[1],
+    session: (id) => byId.get(id), member: (id) => cast.members.get(id)!, machineLabel: label, machine, kindWords: (a) => kindOf(a)[1], kindIcon: (a) => kindOf(a)[0],
     moreInside: t.copy.moreInside, moreInLine: t.copy.moreInLine, notes: model.notes
   };
   v.overlay.update(model, info);
   v.overlay.tick();
-  v.header.update({ open: model.quests.length, questsOpen: false });
+  v.header.update({ open: model.quests.length, questsOpen: v.quests.isOpen() });
+  v.quests.update(questRows(v, model, byId, machine), sortToggle());
+  v.quests.tick();
   setText(v.sign.querySelector('.n')!, String(model.line.length));
   const sentence = cafeSentence({
     line: model.line.map((a) => byId.get(a.sessionId!)?.name ?? a.sessionId!), working: model.counts.working, relaxing: model.counts.resting,
@@ -211,7 +265,109 @@ function write(v: Visit, snap: Snapshot): void {
   });
   setText(v.live, sentence);
   chip(v, model, label);
+  tail(v, model, byId);
+  talking(v, snap, byId);
 }
+
+/** True while `askId` is open and not answered or handled in this visit (whose receipt shows in Home). */
+const isOpen = (snap: Snapshot, askId: string) => !home.visit.has(askId) && snap.asks.some((a) => a.id === askId && a.state === 'open');
+
+/** The quest log's rows (5.11): the model's quests, in the line's and Home's order. */
+function questRows(v: Visit, m: CafeModel, byId: Map<string, Session>, machine: (id: string) => string): QuestRow[] {
+  const drawn = new Set(m.characters.map((c) => c.id));
+  return m.quests.map((a) => {
+    const s = a.sessionId ? byId.get(a.sessionId) : undefined, [icon, words] = kindOf(a);
+    return {
+      askId: a.id, icon, words, agent: s?.name ?? machine(a.machine), character: s ? (v.members.get(s.id)?.name ?? '') : '',
+      firstLine: stripMarkdown(a.question).split('\n')[0]!.trim(), since: a.since, blocked: a.blocked, hasCharacter: !s || drawn.has(s.id)
+    };
+  });
+}
+
+/** Keeps the open dialogue in step with the Snapshot: it closes when its ask closes or its agent goes or ends (Review Focus 4). */
+function talking(v: Visit, snap: Snapshot, byId: Map<string, Session>): void {
+  const t = v.talk;
+  if (!t) return;
+  const talk = talkFor(v, snap, byId, t);
+  if (talk) v.dialogue.update(talk);
+  else v.dialogue.close('closed'); // no thank-you in phase 2 (thank is T3.7's); the player is already home
+}
+
+/** The dialogue's Talk for `t` now, or null when it's over. */
+function talkFor(v: Visit, snap: Snapshot, byId: Map<string, Session>, t: NonNullable<Visit['talk']>): Talk | null {
+  if ('note' in t) {
+    const ask = snap.asks.find((a) => a.id === t.note);
+    return ask && isOpen(snap, ask.id) ? { kind: 'note', ask } : null;
+  }
+  const session = byId.get(t.id), member = v.members.get(t.id);
+  if (!session || !member || session.trashedAt != null || session.status === 'ended') return null;
+  if (t.askId === null) return { kind: 'agent', session, member, ask: null };
+  const ask = snap.asks.find((a) => a.id === t.askId);
+  return ask && isOpen(snap, ask.id) ? { kind: 'agent', session, member, ask } : null;
+}
+
+/** Opens the dialogue with an agent, on `askId` or its first open ask (none: its status and thread). */
+function talkTo(v: Visit, id: string, askId?: string): void {
+  const snap = snapshot(), byId = new Map(snap.sessions.map((s) => [s.id, s]));
+  const first = v.model?.characters.find((c) => c.id === id)?.ask ?? v.model?.line.find((a) => a.sessionId === id);
+  const t = { id, askId: askId ?? first?.id ?? null }, talk = talkFor(v, snap, byId, t);
+  if (!talk) return;
+  v.talk = t;
+  v.dialogue.open(talk);
+}
+
+/** The noticeboard's note: its machine ask's dialogue (5.10). */
+function talkNote(v: Visit, askId: string): void {
+  const snap = snapshot(), t = { note: askId }, talk = talkFor(v, snap, new Map(), t);
+  if (!talk) return;
+  v.talk = t;
+  v.dialogue.open(talk);
+}
+
+/**
+ * Calls the first in line to your table (5.10): `seated` is its ask, so a guest already there goes back to its place in
+ * line, and the dialogue opens. With nobody in line, the guest's dialogue reopens.
+ */
+function callFirst(v: Visit): void {
+  const first = v.model?.line[0];
+  if (!first) {
+    const guest = v.model?.characters.find((c) => c.state === 'atTable');
+    if (guest) talkTo(v, guest.id, guest.ask?.id);
+    return;
+  }
+  v.seated = first.id;
+  write(v, snapshot());
+  talkTo(v, first.sessionId!, first.id);
+}
+
+/** A character's button (A4): the first in line is called to your table; anyone else is talked to where they are. */
+function onCharacter(v: Visit, id: string): void {
+  const c = v.model?.characters.find((x) => x.id === id);
+  if (c?.state === 'queued' && c.queueIndex === 0) return callFirst(v);
+  talkTo(v, id, c?.ask?.id);
+}
+
+/** Opens or closes the quest log, with every clock fresh; opening it puts focus on the first quest. */
+function showQuests(v: Visit, on: boolean): void {
+  v.quests.open(on);
+  v.header.update({ open: v.model?.quests.length ?? 0, questsOpen: on });
+  if (on) v.pane.querySelector<HTMLElement>('.cafe-quests [data-quest]')?.focus();
+}
+
+/** Choosing a quest (5.11) closes the log and opens its dialogue; an agent past the 25 has no character, so its thread. */
+function chooseQuest(v: Visit, askId: string): void {
+  showQuests(v, false);
+  const a: Ask | undefined = snapshot().asks.find((x) => x.id === askId);
+  if (!a) return;
+  if (!a.sessionId) return talkNote(v, askId);
+  if (!v.model?.characters.some((c) => c.id === a.sessionId)) return navigate({ kind: 'session', id: a.sessionId, tab: 'thread' });
+  talkTo(v, a.sessionId, askId);
+}
+
+const toggle = (b: HTMLElement, list: HTMLElement, show: boolean) => {
+  if (list.hidden === show) list.hidden = !show;
+  setAttr(b, 'aria-expanded', String(show));
+};
 
 /** Dresses new characters, re-poses moved ones and removes gone ones; the scene renders once for all of it. */
 function characters(v: Visit, want: Map<string, { member: CastMember; spot: Spot }>): void {
@@ -272,6 +428,13 @@ function placeAll(v: Visit): void {
   const f = host.project(sx, 0, sz), h = host.project(sx, 0.42, sz), k = (f.y - h.y) / 44;
   const at = `translate(${f.x - 17}px, ${f.y - 44}px) scale(${k.toFixed(3)})`;
   if (v.sign.style.transform !== at) v.sign.style.transform = at;
+  // the line's tail chip stands a cell past the last queue cell (5.3)
+  const tq = cellCentre(v.theme.nav, v.theme.spots.queue.at(-1)!), tp = host.project(tq.x, 0, tq.z - cell), tail = v.inline.parentElement!;
+  const ta = `translate(${Math.round(tp.x)}px, ${Math.round(tp.y)}px) translate(-50%, -50%)`;
+  if (tail.style.transform !== ta) {
+    tail.style.transform = ta;
+    tail.dataset.placed = '';
+  }
 }
 
 /** "+N more inside" (5.5): the agents not drawn, then the away ones under "Outside", not counted. */
@@ -280,9 +443,24 @@ function chip(v: Visit, m: CafeModel, label: (s: Session) => string): void {
   const item = (s: Session) =>
     `<li><button type="button" data-open="${esc(s.id)}"><b>${esc(s.name)}</b><span class="mlabel">${esc(label(s))}</span><span class="s">${esc(word(s))}</span></button></li>`;
   const { inside, away } = m.chip;
-  setText(v.more, v.theme.copy.moreInside.replace('{n}', String(inside.length)));
+  setText(v.more, chipLabel(v.theme.copy.moreInside, inside.length, away.length));
   const none = !inside.length && !away.length;
   if (v.more.hidden !== none) v.more.hidden = none;
   const html = `${inside.length ? `<ul>${inside.map(item).join('')}</ul>` : ''}${away.length ? `<h3>Outside</h3><ul>${away.map(item).join('')}</ul>` : ''}`;
   if (html !== v.listHtml) v.list.innerHTML = v.listHtml = html;
+}
+
+/** "+N more in line" (5.3): a chip at the line's tail, whose list starts a talk with each one past the line. */
+function tail(v: Visit, m: CafeModel, byId: Map<string, Session>): void {
+  const past = m.line.slice(v.theme.spots.queue.length);
+  setText(v.inline, v.theme.copy.moreInLine.replace('{n}', String(m.moreInLine)));
+  const wrap = v.inline.parentElement!;
+  if (wrap.hidden !== !past.length) wrap.hidden = !past.length;
+  if (!past.length) toggle(v.inline, v.inlineList, false);
+  const item = (a: Ask) => {
+    const s = byId.get(a.sessionId!), [, words] = kindOf(a);
+    return `<li><button type="button" data-talk="${esc(a.sessionId!)}"><b>${esc(s?.name ?? a.sessionId)}</b><span class="s">${esc(words)}</span></button></li>`;
+  };
+  const html = past.length ? `<ul>${past.map(item).join('')}</ul>` : '';
+  if (html !== v.inlineHtml) v.inlineList.innerHTML = v.inlineHtml = html;
 }

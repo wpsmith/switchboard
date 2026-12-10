@@ -127,7 +127,7 @@ test('7 archived: 5 stand outside; cafeArchivedShown 0 empties the street and th
   expect(['tmp-1a', 'tmp-2b', 'tmp-3c', 'tmp-4d', 'tmp-5e'].map((id) => at[id])).toEqual(['outside 4,1', 'outside 6,1', 'outside 7,1', 'outside 9,1', 'outside 10,2']);
   expect(at['pdf-render']).toBeUndefined();
   const chip = w.locator('.cafe .cafe-more');
-  await expect(chip).toHaveText('+0 more inside');
+  await expect(chip).toHaveText('2 outside');
   await chip.click();
   await expect(w.locator('.cafe-morelist h3')).toHaveText('Outside');
   await expect(w.locator('.cafe-morelist button[data-open] b')).toHaveText(['log-rotate', 'pdf-render']); // the oldest archived first
@@ -211,7 +211,7 @@ test('Tab order: the map, the line, the table, the room, outside and the noticeb
     }));
   }
   // ruling 17: the map through the noticeboard is 5 stops here (no one at the table), then Quests and the chip
-  expect(stops).toEqual(['ml-pipeline', 'web-b8', 'pdf-render', 'note-k-devbox', 'cafe-quests', 'cafe-more']);
+  expect(stops).toEqual(['ml-pipeline', 'web-b8', 'pdf-render', 'note-k-devbox', 'cafe-questbtn', 'cafe-more']);
   // the arrow keys move within a group (a roving tabindex)
   await w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]').focus();
   await w.keyboard.press('ArrowRight');
@@ -231,7 +231,7 @@ test('no WebGL: the overlay and the chip still work', async () => {
   const w = await open(fixture(), 0, ['--disable-gpu', '--disable-software-rasterizer']);
   await expect(w.locator('.cafe-notice')).toHaveText("The café needs 3D graphics, which aren't available right now.");
   await expect.poll(async () => (await chars(w)).length).toBe(10);
-  await expect(w.locator('.cafe .cafe-quests')).toHaveAttribute('aria-label', 'Quests (4)');
+  await expect(w.locator('.cafe .cafe-questbtn')).toHaveAttribute('aria-label', 'Quests (4)');
   await w.locator('.cafe .cafe-more').click();
   await w.locator('.cafe .cafe-morelist button[data-open="log-rotate"]').click();
   await expect(w.locator('.main .head .name').first()).toHaveText('log-rotate');
@@ -270,12 +270,12 @@ test('D1: the Quests pill is top-left and the chip top-right, each 12 px across 
   const w = await open(fixture(), 11);
   const r = await w.evaluate(() => {
     const stage = document.querySelector('.cafe-stage')!.getBoundingClientRect();
-    const q = document.querySelector('.cafe .cafe-quests')!.getBoundingClientRect(), m = document.querySelector('.cafe .cafe-more')!.getBoundingClientRect();
+    const q = document.querySelector('.cafe .cafe-questbtn')!.getBoundingClientRect(), m = document.querySelector('.cafe .cafe-more')!.getBoundingClientRect();
     return { q: [q.left - stage.left, q.top - stage.top], m: [stage.right - m.right, m.top - stage.top] };
   });
   expect(r).toEqual({ q: [12, 10], m: [12, 10] });
-  await expect(w.locator('.cafe .cafe-quests')).toHaveText('Quests 4Q');
-  await expect(w.locator('.cafe .cafe-quests')).toHaveAttribute('aria-expanded', 'false');
+  await expect(w.locator('.cafe .cafe-questbtn')).toHaveText('Quests 4Q');
+  await expect(w.locator('.cafe .cafe-questbtn')).toHaveAttribute('aria-expanded', 'false');
   // ruling 17: the mute pill's position is T4.2's; phase 2 draws no Sounds or Whole café button
   await expect(w.locator('.cafe .cafe-sounds, .cafe .cafe-whole')).toHaveCount(0);
 });

@@ -241,3 +241,20 @@
 .ch.note:hover {
   background: #FFF2CC;
 }
+
+/* The kind bubble (spec 5.2): the first ask's kind and its wait, on hover and focus; its clock is a shown clock (R19) */
+.ch .bubble {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  background: var(--win);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px var(--shadow-soft);
+}
+.ch .bubble [data-since] { color: var(--ink-3); font-weight: 500; }
