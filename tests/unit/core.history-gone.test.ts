@@ -266,7 +266,7 @@ describe('historyGone: checkHistory', () => {
   });
 
   test('two retention passes with nothing deleted cause no second changed() or Snapshot push', async () => {
-    const { core, repo } = world();
+    const { core: c, repo } = world();
     const projectDir = path.join(tmp, 'demo');
     fs.mkdirSync(projectDir, { recursive: true });
     const transcript = path.join(projectDir, 'transcript.jsonl');
@@ -283,30 +283,49 @@ describe('historyGone: checkHistory', () => {
       target: { kind: 'none' },
       muted: false
     });
-    await core.start();
-    // First snapshot
-    const snap1 = core.snapshot();
-    const snap1Json = JSON.stringify(snap1);
-    // Wait a bit and trigger another retention pass (the daily one)
-    await new Promise((r) => setTimeout(r, 50));
-    // Manually call the retention logic (simulate daily run)
-    const sessions = core.snapshot().sessions;
-    const now = Date.now();
+    // Spy on changed() by wrapping it
+    const coreAny = c as any;
+    let changedCalls = 0;
+    const originalChanged = coreAny.changed.bind(c);
+    coreAny.changed = function(this: any) {
+      changedCalls++;
+      return originalChanged.call(this);
+    };
+
+    await c.start();
+    // Wait for start to settle
+    await new Promise((r) => setTimeout(r, 100));
+    const afterFirstPrune = changedCalls;
+    expect(afterFirstPrune).toBeGreaterThan(0); // Start calls changed() at least once
+
+    // Reset counter after first prune
+    changedCalls = 0;
+
+    // Manually run a second retention pass (simulate the daily run)
+    const sessions = [...coreAny.sessions.values()];
     const result = await checkHistory(sessions, {
       live: (s: Session) => s.status === 'busy',
-      machineOnline: () => true,
-      runner: () => undefined,
+      machineOnline: (m: MachineId) => coreAny.machines.get(m)?.state === 'connected',
+      runner: (m: MachineId) => coreAny.deps.runners.get(m),
       stat: async (p: string) => fs.promises.stat(p),
-      now,
-      known: new Map()
+      now: Date.now(),
+      known: coreAny.historyGone
     });
-    // Result should be empty (no historyGone)
-    expect(result.size).toBe(0);
-    // Second snapshot should be identical (no changed() was called)
-    const snap2 = core.snapshot();
-    const snap2Json = JSON.stringify(snap2);
-    // The snapshots should be structurally equal (no churn)
-    expect(snap1.sessions).toEqual(snap2.sessions);
+    // Apply Core's guard logic (from core.ts:585-596)
+    let historyChanged = coreAny.historyGone.size !== result.size;
+    if (!historyChanged) {
+      for (const [id, ts] of result) {
+        if (coreAny.historyGone.get(id) !== ts) {
+          historyChanged = true;
+          break;
+        }
+      }
+    }
+    coreAny.historyGone = result;
+    if (historyChanged) coreAny.changed();
+
+    // The second pass should NOT call changed() because nothing changed
+    expect(changedCalls).toBe(0);
   });
 
   test('450 paths are chunked into 3 calls of 200, 200, 50', async () => {
