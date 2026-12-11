@@ -567,7 +567,8 @@ function near(v: Visit, cell: Cell, face: Dir): void {
 function setWhole(v: Visit, on: boolean): void {
   savePlace(v, { ...v.place, whole: on });
   v.player?.setWhole(on);
-  v.header.update({ open: v.model?.quests.length ?? 0, questsOpen: v.quests.isOpen(), whole: on });
+  const snap = snapshot();
+  v.header.update({ open: v.model?.quests.length ?? 0, questsOpen: v.quests.isOpen(), whole: on, sounds: snap.settings.beta?.cafeSounds ?? true });
 }
 
 /** The noticeboard's note: its machine ask's dialogue (5.10). */
@@ -604,7 +605,8 @@ function onCharacter(v: Visit, id: string): void {
 /** Opens or closes the quest log, with every clock fresh; opening it puts focus on the first quest. */
 function showQuests(v: Visit, on: boolean): void {
   v.quests.open(on);
-  v.header.update({ open: v.model?.quests.length ?? 0, questsOpen: on, whole: v.place.whole });
+  const snap = snapshot();
+  v.header.update({ open: v.model?.quests.length ?? 0, questsOpen: on, whole: v.place.whole, sounds: snap.settings.beta?.cafeSounds ?? true });
   if (on) v.pane.querySelector<HTMLElement>('.cafe-quests [data-quest]')?.focus();
 }
 
