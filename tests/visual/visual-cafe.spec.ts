@@ -140,7 +140,8 @@ const STATES: State[] = [
     id: 'room-whole',
     phase: 1,
     async app(w: Page) {
-      // Flag on, ⌘4 - renders in whole mode by default (toggle comes in phase 3)
+      // Flag on, ⌘4. Phase 3 (T3.8) made the follow frame the default, so click the Whole café pill
+      // to show the whole-café framing this scenario verifies (DA2 whole) — matching the design side below.
       await w.keyboard.press('Meta+4');
       await w.locator('.cafe-map').waitFor({ state: 'visible', timeout: 15_000 });
       // Wait for first frame to render
@@ -148,7 +149,9 @@ const STATES: State[] = [
         const canvas = document.querySelector('.cafe canvas') as HTMLCanvasElement & { cafeFrames?: number };
         return (canvas?.cafeFrames ?? 0) >= 1;
       }, { timeout: 15_000 });
-      await w.waitForTimeout(500); // Let scene settle
+      await w.locator('.cafe .cafe-whole').click();
+      await w.locator('.cafe .cafe-whole').waitFor({ state: 'visible' });
+      await w.waitForTimeout(600); // let the whole-café ease (0.4 s) settle
     },
     async design(p: Page) {
       // Whole café on
@@ -171,14 +174,14 @@ const STATES: State[] = [
     },
     async design(p: Page) {
       // the mockup opens in the follow framing (its Whole café toggle starts off), so take it as it is
-      await p.waitForTimeout(500);
+      await p.waitForTimeout(2500); // generous: the mockup's three.js scene can be slow to first paint under load
     }
   },
   // Phase 2 (T2.8): the TEN fixture against the mockup's own agents, so who stands where differs by design
   {
     id: 'cafe-ten', phase: 2, fixture: () => cafeSnapshot(),
     app: (w) => cafe(w),
-    async design(p) { await p.waitForTimeout(1500); }
+    async design(p) { await p.waitForTimeout(2500); } // generous: the mockup's scene can be slow to first paint under load
   },
   {
     id: 'dialogue', phase: 2, fixture: () => cafeSnapshot(),
