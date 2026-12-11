@@ -1,6 +1,7 @@
 // Domain types for Switchboard
 
 import type { StatusFacts } from './status';
+import type { PointsSummary } from './points';
 
 export type MachineId = string; // 'local' or an ssh Host alias
 export type MachineState = 'connected' | 'connecting' | 'signed-out' | 'unreachable';
@@ -386,6 +387,8 @@ export interface Snapshot {
   statusFacts: Record<string, StatusFacts>;
   /** The Setup screen (setup spec 2); absent until the first check finishes. */
   setup?: SetupState;
+  /** The Café's points (spec 5.16): today's tally, experience, level, the last 7 days, badges and per-session activity. Absent while `beta.cafePoints` is off. */
+  points?: PointsSummary;
 }
 
 /** A row of the Setup screen (setup spec 2). */

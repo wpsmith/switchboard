@@ -27,6 +27,7 @@ import type { SearchEvent, SearchFilters, SearchResults } from './search';
 import type { AskStatusResult } from './status';
 import type { SummaryResult } from './summary';
 import type { Mention } from './mentions';
+import type { BadgeId } from './points';
 
 export type ImageAction = 'copy' | 'save' | 'reveal';
 
@@ -73,6 +74,14 @@ export interface InboxApi {
   toggleTodo(itemId: string): Promise<void>;
   setTodoDone(itemId: string, done: boolean): Promise<void>;
   saveAnswer(askId: string): Promise<void>;
+  /**
+   * Records a regular's badge (spec 5.16): the window finds it from the cast map and asks main to store it, so it
+   * survives the session going. Main rejects an `id` that isn't a regular badge, or a `scope` not of the form
+   * `regular:<themeId>:<regularId>`. A no-op while `beta.cafePoints` is off.
+   */
+  recordBadge(id: BadgeId, scope: string): Promise<void>;
+  /** Reset progress (spec 3.2): empties the points tables (the tally, experience and badges). */
+  resetPoints(): Promise<void>;
   searchSaved(q: string): Promise<SavedAnswer[]>;
   setMuted(sessionId: string, muted: boolean): Promise<void>;
   /** Removes the agent from Switchboard (spec 6.11): a database flag only; its open asks close as handled. */
@@ -227,6 +236,8 @@ export const CHANNELS: { [K in keyof CoreApi]: K extends 'onSearchEvent' ? 'inbo
   toggleTodo: 'inbox:toggleTodo',
   setTodoDone: 'inbox:setTodoDone',
   saveAnswer: 'inbox:saveAnswer',
+  recordBadge: 'inbox:recordBadge',
+  resetPoints: 'inbox:resetPoints',
   searchSaved: 'inbox:searchSaved',
   setMuted: 'inbox:setMuted',
   trashSession: 'inbox:trashSession',

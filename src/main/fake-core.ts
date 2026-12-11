@@ -25,6 +25,7 @@ import { Summaries } from './summary';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, wokeUp, type AskStatusResult } from '../shared/status';
+import { BADGES, levelFor, levelStart, XP_PER_RESPONSE, type BadgeId, type PointsSummary } from '../shared/points';
 
 /** One machine's transcript lines in a fixture: what its grep stream prints, `delayMs` after it starts; then it exits `exit` (0) with `stderr`. */
 export interface TranscriptLines {
@@ -142,6 +143,9 @@ export class FakeCore {
   private keybindings: Keybinding[] = DEFAULT_KEYBINDINGS;
   /** settings.json as writeConfigFile last saved it; null once updateSettings changes a setting. */
   private settingsText: string | null = null;
+  /** A simple Café points tally (spec 5.16): real responses and regulars' badges, enough for the demo. */
+  private pointsResponses = 0;
+  private pointsBadges: { id: BadgeId; scope: string; earnedAt: number }[] = [];
 
   constructor(
     private snap: Snapshot,
@@ -282,6 +286,7 @@ export class FakeCore {
       markSeen: async (id, ts) => raiseSeen(id, ts),
       send: async (id, text, askId) => {
         if (sendResult.ok) close(askId, 'answered', echoed(id, text));
+        if (sendResult.ok && askId) this.bumpPoints(); // a reply to an ask counts (spec 5.16)
         // A held result with a resend id waits in Snapshot.resends, as Core keeps it; tests patch it on from there.
         if (!sendResult.ok && sendResult.resend) {
           const p: Resend = { id: sendResult.resend, sessionId: id, text, ...(askId && { askId }), tries: 0, of: this.snap.settings.send?.autoResend ?? 1, state: 'waiting', detail: sendResult.detail };
@@ -301,6 +306,7 @@ export class FakeCore {
       answerOption: async (askId, i) => {
         const a = this.snap.asks.find((x) => x.id === askId);
         if (sendResult.ok) close(askId, 'answered', a && echoed(a.sessionId, a.options[i] ?? ''));
+        if (sendResult.ok) this.bumpPoints(); // an option pressed counts (spec 5.16)
         return sendResult;
       },
       askStatus: async (id, opts = {}): Promise<AskStatusResult> => {
@@ -348,6 +354,17 @@ export class FakeCore {
         const sessionName = this.snap.sessions.find((x) => x.id === a.sessionId)?.name ?? a.machine;
         this.saved = [...this.saved.filter((x) => x.id !== askId), { id: askId, askId, question: a.question, answer: answer.text, sessionName, savedAt: now() }];
         this.emitter.emit('snapshot', this.snap);
+      },
+      recordBadge: async (id, scope) => {
+        if (BADGES[id]?.for !== 'regular') throw new Error(`Not a regular's badge: ${id}`);
+        if (!/^regular:[a-z0-9-]+:[a-z0-9-]+$/.test(scope)) throw new Error(`Bad scope: ${scope}`);
+        if (!this.pointsBadges.some((b) => b.id === id && b.scope === scope)) this.pointsBadges.push({ id, scope, earnedAt: now() });
+        this.pushPoints();
+      },
+      resetPoints: async () => {
+        this.pointsResponses = 0;
+        this.pointsBadges = [];
+        this.pushPoints();
       },
       setMuted: async (id, muted) => {
         const sessions = this.snap.sessions.map((s) => (s.id === id ? { ...s, muted } : s));
@@ -507,6 +524,31 @@ export class FakeCore {
     const was = new Map(this.snap.sessions.map((s) => [s.id, s]));
     const woke = (s: Session) => { const o = was.get(s.id); return o?.archivedAt != null && s.archivedAt != null && wokeUp(o, s) ? { ...s, archivedAt: null } : s; };
     this.snap = { ...this.snap, ...p, ...(p.sessions && { sessions: p.sessions.map(woke) }) };
+    this.emitter.emit('snapshot', this.snap);
+  }
+
+  /** Counts one real response and pushes the points (spec 5.16). */
+  private bumpPoints(): void {
+    if (!this.snap.settings.beta.cafePoints) return;
+    this.pointsResponses++;
+    this.pushPoints();
+  }
+
+  /** Rebuilds Snapshot.points from the tally and pushes it; off → nothing (spec 5.16). */
+  private pushPoints(): void {
+    const { points: _, ...rest } = this.snap;
+    if (this.snap.settings.beta.cafePoints) {
+      const xp = this.pointsResponses * XP_PER_RESPONSE, level = levelFor(xp);
+      const points: PointsSummary = {
+        today: { responses: this.pointsResponses, quick: 0 },
+        xp, level,
+        toNext: { have: xp - levelStart(level), need: levelStart(level + 1) - levelStart(level) },
+        last7: this.pointsResponses ? [{ day: 'today', responses: this.pointsResponses, quick: 0 }] : [],
+        badges: this.pointsBadges,
+        bySession: {}
+      };
+      this.snap = { ...rest, points };
+    } else this.snap = rest;
     this.emitter.emit('snapshot', this.snap);
   }
 

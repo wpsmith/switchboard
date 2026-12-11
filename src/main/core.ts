@@ -32,6 +32,8 @@ import { registerClaudeCommands } from './commands/claude';
 import { registerHomeCommands } from './commands/home';
 import { ensureInstalled, INSTALLED, ShellSlow, uninstall } from './cli/install';
 import { deepMerge, type Repo } from './store/repo';
+import { pointsStore, type PointsStore } from './store/points';
+import { BADGES, levelFor, levelStart, XP_PER_RESPONSE, yourBadgesDue, type BadgeId, type PointsSummary } from '../shared/points';
 import { ITEMS_MAX, Summaries, type SummaryDeps } from './summary';
 import type { SettingsStore } from './config/settings-store';
 import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from './config/keybindings';
@@ -211,6 +213,30 @@ const MACHINE_PROBLEM: Partial<Record<Machine['state'], (m: Machine) => string>>
 const SIGNED_OUT_ASK = 'AWS sign-in expired. Sign in so the app can read and reply to sessions there again.'; // prototype marker 3
 const SIGNIN_MS = 300_000; // the browser sign-in waits on the user
 const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answered with key presses
+const QUICK_MS = 60_000; // a response within this of the ask's `since` is "quick" (spec 5.16)
+const BADGE_SCOPE = /^regular:[a-z0-9-]+:[a-z0-9-]+$/; // a regular's badge scope (spec 5.16)
+const padDay = (n: number): string => String(n).padStart(2, '0');
+/** The local calendar day of `ms`, as 'YYYY-MM-DD' (spec 5.16's points_days key). */
+function localDay(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${padDay(d.getMonth() + 1)}-${padDay(d.getDate())}`;
+}
+/** Each local day that [since, until] touches, with the ms of the span that fell in it: so a wait is charged to the days it spanned (spec 5.16). */
+function daysSpanned(since: number, until: number): [string, number][] {
+  if (until <= since) return [];
+  const out: [string, number][] = [];
+  const d = new Date(since);
+  d.setHours(0, 0, 0, 0);
+  for (let start = d.getTime(); start < until; ) {
+    const n = new Date(start);
+    n.setDate(n.getDate() + 1); // local midnight of the next day (DST-safe)
+    n.setHours(0, 0, 0, 0);
+    const next = n.getTime();
+    out.push([localDay(start), Math.min(until, next) - Math.max(since, start)]);
+    start = next;
+  }
+  return out;
+}
 const held = (detail: string): SendResult => ({ ok: false, held: 'error', detail });
 /** A message typed from the app, matched to its transcript echo; `status`: Ask for status's prompt. */
 type Sent = { text: string; askId?: string; status?: boolean };
@@ -295,6 +321,10 @@ export class Core {
   private emitter = new EventEmitter();
   private viewing: string | null = null;
   private running = false;
+  /** The Café's points store (spec 5.16): daily tallies, session activity, badges. */
+  private readonly points: PointsStore;
+  /** The local day the open asks' waits were last charged for (the midnight pass runs once per day roll). */
+  private pointsDay = '';
   private dirty = false;
   private sent = ''; // the last Snapshot pushed, as JSON: an unchanged one isn't pushed again
   private importing: Snapshot['importing'];
@@ -352,6 +382,9 @@ export class Core {
     registerClaudeCommands(this.commands);
     this.loadKeys();
     const { repo } = deps;
+    // The Café's points (spec 5.16): counted at the one ask write path (R26), gated by the flag and whether Core is running.
+    this.points = pointsStore(repo.db);
+    repo.onAskWrite = (next, prev) => this.countAsk(next, prev);
     // In memory only (main spec, "Summarize"): to the model in force for ask detection, and nowhere else.
     const summaries = new Summaries({
       thread: (id) => ({ items: repo.thread(id, ITEMS_MAX), total: repo.messageCount(id) }),
@@ -459,6 +492,11 @@ export class Core {
         this.changed();
       },
       saveAnswer: (askId) => this.saveAnswer(askId),
+      recordBadge: async (id, scope) => this.recordBadge(id, scope),
+      resetPoints: async () => {
+        this.points.reset();
+        this.changed();
+      },
       searchSaved: async (q) => repo.searchSaved(q).sort((x, y) => y.savedAt - x.savedAt),
       launch: async (form) => {
         const r = await launcher.launch(form);
@@ -795,6 +833,7 @@ export class Core {
     const classifierModel = this.deps.classifier.model?.();
     const bedrockAuth = this.deps.classifier.auth?.();
     const auto = this.deps.settings.get().classifier.provider ? undefined : this.deps.classifierAuto?.();
+    const points = this.pointsSummary();
 
     return {
       ...(this.importing && { importing: this.importing }),
@@ -822,7 +861,8 @@ export class Core {
       ...(modelSetup && { modelSetup }),
       ...(setup && { setup }),
       ...this.deps.updates?.state(),
-      statusFacts: this.statusWatch.all()
+      statusFacts: this.statusWatch.all(),
+      ...(points && { points })
     };
   }
 
@@ -922,10 +962,19 @@ export class Core {
   // --- discovery ---
 
   /** Polls the machines that are always there; remote machines poll in their own loops (watch). */
+  /** Runs the midnight wait pass once each time the local day rolls over (spec 5.16). */
+  private rollPointsDay(): void {
+    const day = localDay(this.deps.now());
+    if (day === this.pointsDay) return;
+    this.pointsDay = day;
+    this.midnightPass(this.deps.now());
+  }
+
   private async tick(): Promise<void> {
     // A poll that throws is logged; it doesn't stop start() or the other machines (issue #1).
     await Promise.all([...this.registries.keys()].filter((m) => !this.monitor(m)).map((m) => this.pollMachine(m).catch(report)));
     if (this.running) this.remind();
+    if (this.running) this.rollPointsDay(); // the Café's midnight wait pass (spec 5.16), once per local day
     this.checkImported(); // the model may have become available since
     this.updateTeams(); // agent team parent-child links (spec 5.14), throttled and non-blocking
   }
@@ -1440,6 +1489,8 @@ export class Core {
     const old = this.turnEnd.get(sessionId);
     if (old) this.deps.repo.setMark(old, null);
     if (item) this.deps.repo.setMark(item.id, 'turn-end');
+    // A finished turn (spec 5.16): a turn-end newly established, not one being moved along within the same turn.
+    if (!old && item && this.settings().beta.cafePoints) this.points.turn(sessionId);
     this.turnEnd.set(sessionId, item?.id ?? null);
     this.changed();
   }
@@ -1747,7 +1798,7 @@ export class Core {
     }
     // A status request's reply is marked from its echo on (itemsFor), not from here: text already on its way isn't the reply.
     const receipt = receiptFor?.(r.receipt) ?? r.receipt;
-    this.receipt(s, receipt, askId);
+    this.receipt(s, receipt, askId, true, status);
     return { ...r, receipt };
   }
 
@@ -1880,14 +1931,85 @@ export class Core {
     return { ok: true, receipt };
   }
 
-  private receipt(s: Session, text: string, askId?: string, close = true): void {
+  /** `status`: this send was an Ask for status, which counts even with no ask (spec 5.16). */
+  private receipt(s: Session, text: string, askId?: string, close = true, status = false): void {
     const { repo, now } = this.deps;
     const item: ThreadItem = { id: `receipt-${randomUUID()}`, sessionId: s.id, kind: 'receipt', ts: now(), text, askId };
     repo.addItems([item]);
     const ask = askId ? repo.ask(askId) : null;
+    const wasOpen = ask?.state === 'open';
     // The echo, when it comes, takes over. A screen poll while the outcome was read may have guessed the terminal.
     if (close && (ask?.state === 'open' || ask?.state === 'answered-in-terminal')) repo.upsertAsk(answerFromApp(ask, item, now()));
+    // A real response (spec 5.16): this receipt closed an open ask, or an Ask for status went out. A second receipt,
+    // or a reply to an ask the terminal already answered, finds it not open and counts nothing (R24).
+    if (close && ((askId && wasOpen) || (!askId && status))) this.recordResponse(s.id, ask);
     this.changed();
+  }
+
+  /** Records one response for the Café's points (spec 5.16), with its day, session and whether it was quick. Off → nothing. */
+  private recordResponse(sessionId: string, ask: Ask | null): void {
+    if (!this.settings().beta.cafePoints) return;
+    const now = this.deps.now();
+    const quick = !!ask && now - ask.since < QUICK_MS;
+    this.points.response(localDay(now), sessionId, quick);
+    this.checkYourBadges(now);
+  }
+
+  /** Records any of your badges now due (spec 5.16): first-cup/century as responses come, streaks here and at midnight. */
+  private checkYourBadges(now: number): void {
+    const days = this.points.days();
+    const total = days.reduce((n, d) => n + d.responses, 0);
+    const have = new Set(this.points.badges().filter((b) => b.scope === 'you').map((b) => b.id));
+    for (const id of yourBadgesDue(days, total, have)) this.points.badge(id, 'you', now);
+  }
+
+  /** Counts the Café's `raised` and `longest_wait_ms` on an ask's transitions (spec 5.16, R26). Gated by the flag; off → nothing. */
+  private countAsk(next: Ask, prev: Ask | null): void {
+    if (!this.running || !this.settings().beta.cafePoints) return;
+    const now = this.deps.now();
+    if (!prev && next.state === 'open') this.points.raised(localDay(now)); // a new ask was raised
+    else if (prev?.state === 'open' && next.state !== 'open') // it closed: charge its wait to every day it spanned
+      for (const [day, ms] of daysSpanned(next.since, next.closedAt ?? now)) this.points.wait(day, ms);
+  }
+
+  /**
+   * The midnight pass (spec 5.16, Review Focus 5): charges each still-open ask's wait to every local day it has spanned,
+   * and rechecks your streak badges. Idempotent — `wait` keeps the longest, `badge` is earned once — so running it twice
+   * across one midnight leaves one badge row and the same per-day waits.
+   */
+  midnightPass(now = this.deps.now()): void {
+    if (!this.settings().beta.cafePoints) return;
+    for (const a of this.deps.repo.openAsks()) for (const [day, ms] of daysSpanned(a.since, now)) this.points.wait(day, ms);
+    this.checkYourBadges(now);
+    this.changed();
+  }
+
+  /** Records a regular's badge from the window (spec 5.16): rejects a non-regular id or a malformed scope; off → nothing. */
+  private recordBadge(id: BadgeId, scope: string): void {
+    if (BADGES[id]?.for !== 'regular') throw new Error(`Not a regular's badge: ${id}`);
+    if (!BADGE_SCOPE.test(scope)) throw new Error(`A regular's badge scope is regular:<theme>:<regular>, not ${scope}`);
+    if (!this.settings().beta.cafePoints) return;
+    this.points.badge(id, scope, this.deps.now());
+    this.changed();
+  }
+
+  /** The Snapshot's points (spec 5.16), built from the three tables; absent while the flag is off. */
+  private pointsSummary(): PointsSummary | undefined {
+    if (!this.settings().beta.cafePoints) return undefined;
+    const days = this.points.days();
+    const total = days.reduce((n, d) => n + d.responses, 0);
+    const xp = total * XP_PER_RESPONSE;
+    const level = levelFor(xp);
+    const t = days.find((d) => d.day === localDay(this.deps.now()));
+    return {
+      today: { responses: t?.responses ?? 0, quick: t?.quick ?? 0 },
+      xp,
+      level,
+      toNext: { have: xp - levelStart(level), need: levelStart(level + 1) - levelStart(level) },
+      last7: days.slice(-7).map((d) => ({ day: d.day, responses: d.responses, quick: d.quick })),
+      badges: this.points.badges(),
+      bySession: this.points.sessions()
+    };
   }
 
   // --- notifications ---

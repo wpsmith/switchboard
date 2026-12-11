@@ -91,6 +91,12 @@ export class Repo {
   /** The store's database, for the search index's own queries (search/messages.ts). */
   readonly db: DatabaseSync;
 
+  /**
+   * Set by Core to count the Café's points on an ask's transitions (spec 5.16, R26): the single write path for asks.
+   * Called after each write with the row as it was before (null for a new ask), so the caller sees open→closed and inserts.
+   */
+  onAskWrite?: (next: Ask, prev: Ask | null) => void;
+
   constructor(db: DatabaseSync) {
     this.db = db;
   }
@@ -364,6 +370,7 @@ export class Repo {
   }
 
   upsertAsk(a: Ask): void {
+    const prev = this.onAskWrite ? this.ask(a.id) : null; // read before the write: the caller needs the transition
     this.db
       .prepare(
         `INSERT INTO asks (id, session_id, machine, kind, item_id, question, context,
@@ -398,6 +405,7 @@ export class Repo {
         a.answerItemId,
         a.closedAt
       );
+    this.onAskWrite?.(a, prev);
   }
 
   /** Open asks in raise order: by since, then the order they were stored (ties are same-millisecond lines). */
