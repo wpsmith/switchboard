@@ -124,9 +124,10 @@ export function markHtml(c: Character, kindShort?: string, late = false, thanksT
     // Ask mark: rank (queued only), bang, and kind
     const rk = c.state === 'queued' && c.queueIndex !== undefined ? `<i class="rk">${c.queueIndex + 1}</i>` : '';
     const ahead = c.ask && !c.ask.blocked;
-    const classes = ['mk', 'ask', ahead ? 'ahead' : '', late ? 'late' : ''].filter(Boolean).join(' ');
+    const isLead = c.state === 'queued' && c.queueIndex === 0;
+    const classes = ['mk', 'ask', ahead ? 'ahead' : '', late ? 'late' : '', isLead ? 'lead' : ''].filter(Boolean).join(' ');
     const bangHtml = '<span class="bang">!</span>';
-    const kindHtml = kindShort ? esc(kindShort) : '';
+    const kindHtml = kindShort ? `<span class="w">${esc(kindShort)}</span>` : '';
     return `<div class="${classes}">${rk}${bangHtml}${kindHtml}</div>`;
   }
 

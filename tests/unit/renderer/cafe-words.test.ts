@@ -101,6 +101,30 @@ test('rank only for queued: atTable with ask has no rank, queued shows rank', ()
   expect(queuedHtml).toContain('<span class="bang">!</span>');
 });
 
+test('T4.9: queued ask mark wraps kind in .w span, adds lead class for first in line', () => {
+  const chr = (fields: any) => fields;
+  const ask = (fields: any) => ({ blocked: true, ...fields });
+
+  // Non-lead queued agent (queueIndex > 0): kind wrapped in .w, no lead class
+  const nonLeadHtml = markHtml(chr({ state: 'queued', queueIndex: 2, ask: ask({}) }), 'Question prompt');
+  expect(nonLeadHtml).toContain('<span class="w">Question prompt</span>');
+  expect(nonLeadHtml).toMatch(/class="mk ask(?!.*\blead\b)/); // has "mk ask" but NOT "lead"
+  expect(nonLeadHtml).toContain('<i class="rk">3</i>'); // rank still shows
+  expect(nonLeadHtml).toContain('<span class="bang">!</span>'); // bang still shows
+
+  // First in line (queueIndex === 0): kind wrapped in .w, HAS lead class
+  const leadHtml = markHtml(chr({ state: 'queued', queueIndex: 0, ask: ask({}) }), 'Review waiting for your notes');
+  expect(leadHtml).toContain('<span class="w">Review waiting for your notes</span>');
+  expect(leadHtml).toMatch(/class="[^"]*\blead\b/); // has "lead" class
+  expect(leadHtml).toContain('<i class="rk">1</i>'); // rank shows
+  expect(leadHtml).toContain('<span class="bang">!</span>'); // bang shows
+
+  // Guest at table (not queued): kind wrapped in .w, no lead class
+  const guestHtml = markHtml(chr({ state: 'atTable', queueIndex: undefined, ask: ask({}) }), 'Permission');
+  expect(guestHtml).toContain('<span class="w">Permission</span>');
+  expect(guestHtml).not.toMatch(/\blead\b/); // no lead class for atTable
+});
+
 test('the chip reads "+n more inside" only when n > 0, "m outside" for away ones alone, and both joined (T2.8 ruling)', () => {
   expect(chipLabel('+{n} more inside', 6, 0)).toBe('+6 more inside');
   expect(chipLabel('+{n} more inside', 0, 2)).toBe('2 outside');

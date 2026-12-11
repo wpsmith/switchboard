@@ -257,7 +257,7 @@ test('DA3 computed styles: a queued mark is 22 px high with an 11 px radius, and
     const m = getComputedStyle(mk), t = getComputedStyle(tag);
     return { cls: mk.className, h: m.height, r: m.borderRadius, tagSize: t.fontSize, tagBg: t.backgroundColor, tagInk: t.color, ink, win, anim: m.animationName };
   });
-  expect(s).toEqual({ cls: 'mk ask late', h: '22px', r: '11px', tagSize: '11px', tagBg: s.ink, tagInk: s.win, ink: s.ink, win: s.win, anim: 'none' });
+  expect(s).toEqual({ cls: 'mk ask late lead', h: '22px', r: '11px', tagSize: '11px', tagBg: s.ink, tagInk: s.win, ink: s.ink, win: s.win, anim: 'none' }); // T4.9: ml-pipeline is first (lead)
   expect(s.ink).not.toBe(s.win);
   // the class and text per state (DA3)
   const mark = (id: string) => w.locator(`.cafe-overlay .ch[data-id="${id}"] .mk`);
@@ -269,6 +269,49 @@ test('DA3 computed styles: a queued mark is 22 px high with an 11 px radius, and
   await expect(mark('pdf-render')).toHaveText('away');
   await expect(mark('web-b8')).toHaveText('offline');
   await expect(mark('api-7a')).toHaveClass('mk thought'); // Ask for status sent, no reply yet
+});
+
+test('T4.9: compact line - queued marks show rank+!, kind on hover/focus, full for lead, all in SR', async () => {
+  const w = await open(fixture(), 11);
+  const mark = (id: string) => w.locator(`.cafe-overlay .ch[data-id="${id}"] .mk`);
+  const kindSpan = (id: string) => w.locator(`.cafe-overlay .ch[data-id="${id}"] .mk .w`);
+  const button = (id: string) => w.locator(`.cafe-overlay .ch[data-id="${id}"]`);
+
+  // (a) Non-first marks don't visually show kind (sr-only: 1px clipped)
+  await expect(kindSpan('question-bot')).toHaveCount(1); // in DOM
+  const isSrOnly = async (id: string) => {
+    const style = await kindSpan(id).evaluate((el) => {
+      const s = window.getComputedStyle(el);
+      return { position: s.position, width: s.width, height: s.height };
+    });
+    return style.position === 'absolute' && style.width === '1px' && style.height === '1px';
+  };
+  expect(await isSrOnly('question-bot')).toBe(true);
+  expect(await isSrOnly('docs-91')).toBe(true);
+
+  // (b) First in line (ml-pipeline, queueIndex 0) DOES show kind (not sr-only)
+  expect(await isSrOnly('ml-pipeline')).toBe(false);
+  await expect(mark('ml-pipeline')).toHaveClass(/\blead\b/);
+
+  // (c) Hover/focus reveals kind for non-first (no longer sr-only)
+  await button('question-bot').hover();
+  expect(await isSrOnly('question-bot')).toBe(false); // revealed on hover
+
+  // Move away and check it hides again
+  await button('ml-pipeline').hover();
+  expect(await isSrOnly('question-bot')).toBe(true); // back to sr-only
+
+  // Focus reveals it
+  await button('docs-91').focus();
+  expect(await isSrOnly('docs-91')).toBe(false);
+
+  // (d) Screen-reader equivalent (aria-label) contains all kinds
+  const name1 = await button('ml-pipeline').getAttribute('aria-label');
+  expect(name1).toMatch(/permission prompt/i);
+  const name2 = await button('question-bot').getAttribute('aria-label');
+  expect(name2).toMatch(/question prompt/i);
+  const name3 = await button('docs-91').getAttribute('aria-label');
+  expect(name3).toMatch(/blocked on you/i);
 });
 
 test('D1: the Quests pill is top-left and the chip top-right, each 12 px across and 10 px down', async () => {

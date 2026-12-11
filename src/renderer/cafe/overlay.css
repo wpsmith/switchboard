@@ -165,6 +165,27 @@
   opacity: 0.85;
 }
 
+/* T4.9: compact line - kind is sr-only by default, visible for lead and on hover/focus */
+.mk.ask .w {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mk.ask.lead .w,
+.ch:hover .mk.ask .w,
+.ch:focus-visible .mk.ask .w {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+}
+
 .mk .rk {
   min-width: 15px;
   height: 15px;
