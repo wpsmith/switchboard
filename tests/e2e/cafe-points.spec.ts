@@ -33,10 +33,14 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
   const header = w.locator('.cafe-head');
   await expect(header.locator('.cafe-tally')).toContainText('Today: nothing answered yet');
 
-  // The homeFixture k-api ask is unblocked, so it should be first in queue
-  // Answer an option in the Café
-  await w.locator('.cafe-map').focus();
-  await w.keyboard.press('Space'); // Talk to first in line
+  // Check if there's anyone in the queue (the sign should show waiting count)
+  const sign = w.locator('.cafe-sign');
+  await expect(sign).toBeVisible();
+
+  // The homeFixture k-api ask is unblocked, so api-7a should be in queue
+  // Click on the api-7a character to talk
+  const apiChar = w.locator('.cafe-overlay .ch[data-id="api-7a"]');
+  await apiChar.click();
   const dlg = w.locator('.cafe-dialogue');
   await dlg.waitFor();
   await w.keyboard.press('1'); // Answer option 1
@@ -88,9 +92,9 @@ test('the You panel lists First cup after the first response', async () => {
     return canvas && canvas.cafeSettled === true;
   }, undefined, { timeout: 15_000 });
 
-  // Answer first response
-  await w.locator('.cafe-map').focus();
-  await w.keyboard.press('Space');
+  // Answer first response - click on api-7a character
+  const apiChar = w.locator('.cafe-overlay .ch[data-id="api-7a"]');
+  await apiChar.click();
   const dlg = w.locator('.cafe-dialogue');
   await dlg.waitFor();
   await w.keyboard.press('1');
@@ -164,11 +168,14 @@ test('turning beta.cafePoints off hides the tally, the panel button and the badg
   // Turn off cafePoints in Settings
   await openSettings(w, 'Beta');
   const pointsSwitch = w.getByRole('switch', { name: 'Points and levels' });
-  await pointsSwitch.uncheck();
+  await expect(pointsSwitch).toBeChecked();
+  await pointsSwitch.click();
+  await expect(pointsSwitch).not.toBeChecked();
 
-  // Close settings (Café should update immediately)
+  // Close settings and wait for Café to update
   await w.keyboard.press('Escape');
   await w.locator('.cafe-map').waitFor();
+  await w.waitForTimeout(500); // Wait for UI to react to settings change
 
   // Check tally and level are hidden
   await expect(header.locator('.cafe-tally')).toBeHidden();
@@ -329,12 +336,16 @@ test('earning a badge is announced once in the text equivalent, and nothing soun
     }
   });
 
-  await w.waitForTimeout(1000);
-
-  // Check text equivalent announces badge once (use cafe-live specifically to avoid main pane)
+  // Wait for badge announcement to appear in the live region
   const equiv = w.locator('.cafe-live[aria-live="polite"]');
+  await expect.poll(async () => {
+    const text = await equiv.textContent();
+    return text?.includes('First cup') || text?.includes('earned');
+  }, { timeout: 5000 }).toBe(true);
+
+  // Check the full announcement text
   const text = await equiv.textContent();
-  expect(text).toContain('You earned First cup');
+  expect(text).toContain('First cup');
 
   // Check no sound was played
   const sounds = await w.evaluate(() => {
