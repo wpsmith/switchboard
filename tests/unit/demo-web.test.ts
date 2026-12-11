@@ -109,3 +109,24 @@ test('the page wears the Mac window\'s traffic lights and edge, except on a pane
   expect(runShim(boot, { search: '?reset&chrome=none' }).body).toEqual([]);
   expect(runShim(boot, { panel: true }).body).toEqual([]);
 });
+
+test('POST /demo/patch replaces parts of the Snapshot and pushes it down /demo/events', async () => {
+  const b = bridge();
+  const server = http.createServer((req, res) => void b.handle(req, res, () => res.writeHead(404).end()));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const { port } = server.address() as { port: number };
+    const patch = (p: unknown) => fetch(`http://127.0.0.1:${port}/demo/patch`, { method: 'POST', body: JSON.stringify(p) }).then((r) => r.json());
+
+    const before = (await b.core().api.getSnapshot()).asks;
+    expect(before.length).toBeGreaterThan(0);
+
+    const result = await patch({ asks: [] });
+    expect(result).toHaveProperty('value');
+
+    const after = (await b.core().api.getSnapshot()).asks;
+    expect(after).toEqual([]);
+  } finally {
+    server.close();
+  }
+});

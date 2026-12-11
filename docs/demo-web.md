@@ -37,6 +37,7 @@ Every take should start the same:
 - `?fixture=site` switches fixtures (and starts over).
 - `/panel?reset&ask=<id>` starts over too, for a take that opens on a panel.
 - `curl -X POST localhost:4400/demo/reset` (optionally `?fixture=<name>`) starts over and reloads every open page.
+- `curl -H 'Content-Type: application/json' -X POST localhost:4400/demo/patch -d '{"asks":[]}'` patches the Snapshot mid-take (e.g., to raise or close asks). Takes a JSON `Partial<Snapshot>`. The updated Snapshot flows down `/demo/events`.
 
 ## Light and dark
 

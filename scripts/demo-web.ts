@@ -11,7 +11,7 @@ import { CHANNELS, CLAUDE_CHANNELS, REVIEW_CHANNELS, type CoreApi, type PanelAct
 import { FakeCore } from '../src/main/fake-core';
 import { registerBuiltins } from '../src/main/commands/builtins';
 import { appearanceOf, paletteCss, resolvePalette } from '../src/shared/appearance';
-import type { Settings } from '../src/shared/types';
+import type { Settings, Snapshot } from '../src/shared/types';
 import { siteData } from '../tests/site/fixture';
 import { demoData } from '../tests/site/demo-fixture';
 
@@ -216,6 +216,14 @@ export function bridge(fixture = 'demo') {
         if (a.kind === 'answer' && v.askId) return f.api.answerOption(v.askId, a.i);
         if (a.kind === 'send' && v.sessionId) return f.api.send(v.sessionId, a.text, v.askId ?? undefined);
       });
+    }
+    if (what === 'patch') {
+      try {
+        const p = (await body(req)) as Partial<Snapshot>;
+        return answer(res, () => (f.patch(p), true));
+      } catch (e) {
+        return json(res, { error: 'Invalid JSON' }, 400);
+      }
     }
     if (what === 'invoke') {
       const m = url.pathname.split('/')[3] as Method | '__calls';
