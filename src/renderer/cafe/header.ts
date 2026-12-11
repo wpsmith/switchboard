@@ -25,6 +25,7 @@ export function createHeader(el: HTMLElement, o: { onQuests(): void; onWhole?(on
   const whole = o.onWhole && pill('cafe-whole', 'Whole café', () => o.onWhole!(!s.whole));
   if (whole) whole.title = WHOLE_TITLE;
   const sounds = o.onSounds && pill('cafe-sounds', 'Sounds', () => o.onSounds!(!s.sounds));
+  let cachedSoundsOn: boolean | undefined;
 
   const set = (b: Element, name: string, v: string) => {
     if (b.getAttribute(name) !== v) b.setAttribute(name, v);
@@ -37,9 +38,10 @@ export function createHeader(el: HTMLElement, o: { onQuests(): void; onWhole?(on
       }
       set(quests, 'aria-expanded', String(next.questsOpen));
       if (whole) set(whole, 'aria-pressed', String(!!next.whole));
-      if (sounds) {
+      if (sounds && next.sounds !== cachedSoundsOn) {
         set(sounds, 'aria-pressed', String(!!next.sounds));
-        set(sounds, 'title', next.sounds ? 'Sounds on (click to mute)' : 'Sounds off');
+        sounds.title = next.sounds ? 'Sounds on (click to mute)' : 'Sounds off';
+        cachedSoundsOn = next.sounds;
       }
       s = next;
     }
