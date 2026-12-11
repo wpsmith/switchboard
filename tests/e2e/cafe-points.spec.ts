@@ -33,7 +33,9 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
   const header = w.locator('.cafe-head');
   await expect(header.locator('.cafe-tally')).toContainText('Today: nothing answered yet');
 
+  // The homeFixture k-api ask is unblocked, so it should be first in queue
   // Answer an option in the Café
+  await w.locator('.cafe-map').focus();
   await w.keyboard.press('Space'); // Talk to first in line
   const dlg = w.locator('.cafe-dialogue');
   await dlg.waitFor();
@@ -87,6 +89,7 @@ test('the You panel lists First cup after the first response', async () => {
   }, undefined, { timeout: 15_000 });
 
   // Answer first response
+  await w.locator('.cafe-map').focus();
   await w.keyboard.press('Space');
   const dlg = w.locator('.cafe-dialogue');
   await dlg.waitFor();
@@ -163,9 +166,9 @@ test('turning beta.cafePoints off hides the tally, the panel button and the badg
   const pointsSwitch = w.getByRole('switch', { name: 'Points and levels' });
   await pointsSwitch.uncheck();
 
-  // Close settings and go back to Café
+  // Close settings (Café should update immediately)
   await w.keyboard.press('Escape');
-  await w.keyboard.press('Meta+4');
+  await w.locator('.cafe-map').waitFor();
 
   // Check tally and level are hidden
   await expect(header.locator('.cafe-tally')).toBeHidden();
@@ -286,13 +289,34 @@ test('earning a badge is announced once in the text equivalent, and nothing soun
   await w.keyboard.press('Meta+4');
   await w.locator('.cafe-map').waitFor();
 
+  // Wait for characters to load
+  await w.waitForFunction(() => {
+    const canvas = document.querySelector('.cafe canvas') as any;
+    return canvas && canvas.cafeRigs > 0;
+  }, undefined, { timeout: 20_000 });
+
   // Clear any initial sounds
   await w.evaluate(() => {
     const canvas = document.querySelector('.cafe canvas') as any;
     if (canvas && canvas.cafeSounds) canvas.cafeSounds = [];
   });
 
-  // Patch snapshot with First cup badge newly earned
+  // Start with no badges
+  await patchSnapshot(f.app, {
+    points: {
+      today: { responses: 0, quick: 0 },
+      xp: 0,
+      level: 1,
+      toNext: { have: 0, need: 50 },
+      last7: [],
+      badges: [],
+      bySession: {}
+    }
+  });
+
+  await w.waitForTimeout(200);
+
+  // Now earn First cup badge (simulate earning it)
   await patchSnapshot(f.app, {
     points: {
       today: { responses: 1, quick: 1 },
@@ -305,7 +329,7 @@ test('earning a badge is announced once in the text equivalent, and nothing soun
     }
   });
 
-  await w.waitForTimeout(500);
+  await w.waitForTimeout(1000);
 
   // Check text equivalent announces badge once (use cafe-live specifically to avoid main pane)
   const equiv = w.locator('.cafe-live[aria-live="polite"]');
