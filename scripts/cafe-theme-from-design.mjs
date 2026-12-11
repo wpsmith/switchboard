@@ -329,7 +329,19 @@ const lighting = {
     { pos: { x: 7.6, y: 0.95, z: 1.2 }, color: '#ffb066', intensity: 0.25 },
     { pos: { x: 5.6, y: 1.3, z: -1.8 }, color: '#ffd28a', intensity: 0 }
   ],
-  glass: { color: '#bfe3f2', opacity: 0.18 }
+  glass: { color: '#bfe3f2', opacity: 0.18 },
+  dark: {
+    ambient: { color: '#8f8fb8', intensity: 0.55, ground: '#3a2a20' },
+    sun: { color: '#9fb0ff', intensity: 0.35 },
+    lamps: [
+      { pos: { x: 0.35, y: 0.95, z: 1.2 }, color: '#ffb066', intensity: 2.6 },
+      { pos: { x: LAYOUT.myTable.x, y: 0.95, z: LAYOUT.myTable.z }, color: '#ffb066', intensity: 2.6 },
+      { pos: { x: 5.2, y: 0.95, z: 2.6 }, color: '#ffb066', intensity: 2.6 },
+      { pos: { x: 7.6, y: 0.95, z: 1.2 }, color: '#ffb066', intensity: 2.6 },
+      { pos: { x: 5.6, y: 1.3, z: -1.8 }, color: '#ffd28a', intensity: 2.2 }
+    ],
+    glass: { color: '#22305a', opacity: 0.18 }
+  }
 };
 
 // Cast from CAFE_CAST - transform to spec format
@@ -560,6 +572,9 @@ const theme = {
     bell: 'sounds/bell.ogg',
     blip: 'sounds/blip.ogg',
     thanks: 'sounds/thanks.ogg'
+  },
+  reducedMotion: {
+    still: []
   }
 };
 

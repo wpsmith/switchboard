@@ -8,6 +8,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { countRenderer, type AssetCache } from './assets';
 import { fitFrame, playerRing, type CameraGoal } from './camera';
+import { lightingFor } from './lighting';
 import { cellAt, cellCentre } from './nav';
 import type { CafeTheme, Cell, Lighting, Nav, Placement, Rig, RigHost } from './theme';
 
@@ -66,10 +67,6 @@ const D2R = Math.PI / 180;
 // The design's lamp falloff (cafe-scene.js:189): the theme gives each lamp's place, colour and intensity only.
 const LAMP_DISTANCE = 4.2, LAMP_DECAY = 1.6;
 
-
-/** The light set, with `dark`'s overrides over it (DA13). */
-const lightingFor = (l: Lighting, dark: boolean): Omit<Lighting, 'dark'> => (dark ? { ...l, ...l.dark } : l);
-
 /**
  * One step of a critically damped ease of `s.x` towards `goal`, exact for any dt, so it never overshoots: within 1% of
  * the way after `settle` s. At the goal (1 mm, 1 cm/s) it snaps there and returns false, so the loop can sleep.
@@ -119,16 +116,20 @@ export async function createScene(
   // Lights (cafe-scene.js:185-198): the hemisphere, the sun from `dir`, and the lamps
   const L = lightingFor(theme.lighting, o.dark);
   const c = theme.camera, target = new Vector3(c.target.x, c.target.y, c.target.z);
-  scene.add(new HemisphereLight(L.ambient.color, L.ambient.ground ?? L.ambient.color, L.ambient.intensity));
+  const hemi = new HemisphereLight(L.ambient.color, L.ambient.ground ?? L.ambient.color, L.ambient.intensity);
+  scene.add(hemi);
   const sun = new DirectionalLight(L.sun.color, L.sun.intensity);
   sun.position.copy(target).addScaledVector(new Vector3(L.sun.dir.x, L.sun.dir.y, L.sun.dir.z), 12);
   sun.target.position.copy(target);
   scene.add(sun, sun.target);
+  const lamps: PointLight[] = [];
   for (const p of L.lamps ?? []) {
     const lamp = new PointLight(p.color, p.intensity, LAMP_DISTANCE, LAMP_DECAY);
     lamp.position.set(p.pos.x, p.pos.y, p.pos.z);
+    lamps.push(lamp);
     scene.add(lamp);
   }
+  let glass: Mesh<PlaneGeometry, MeshBasicMaterial> | null = null;
 
   // The camera (spec 4.2, cafe-scene.js:202-224): orthographic from yaw and pitch, the whole frame fitted to the pane
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
@@ -319,6 +320,7 @@ export async function createScene(
     window.removeEventListener('blur', onBlur);
     canvas.removeEventListener('webglcontextlost', onLost);
     canvas.removeEventListener('webglcontextrestored', onRestored);
+    colorSchemeQuery.removeEventListener('change', onColorSchemeChange);
     ro.disconnect();
     for (const r of rigs.values()) r.destroy();
     rigs.clear();
@@ -357,7 +359,7 @@ export async function createScene(
       m.geometry.dispose();
       (m.material as Material).dispose();
     }
-    const glass = L.glass && glassPlane(theme, L.glass);
+    glass = (L.glass && glassPlane(theme, L.glass)) || null;
     if (glass) {
       own.push(glass);
       scene.add(glass);
@@ -372,6 +374,37 @@ export async function createScene(
   window.addEventListener('blur', onBlur);
   canvas.addEventListener('webglcontextlost', onLost);
   canvas.addEventListener('webglcontextrestored', onRestored);
+
+  // Watch for prefers-color-scheme changes (T4.1): switch lights and background, then render one frame
+  const colorSchemeQuery = matchMedia('(prefers-color-scheme: dark)');
+  const onColorSchemeChange = () => {
+    const dark = colorSchemeQuery.matches;
+    const L = lightingFor(theme.lighting, dark);
+
+    // Update lights
+    hemi.color.set(L.ambient.color);
+    hemi.groundColor.set(L.ambient.ground ?? L.ambient.color);
+    hemi.intensity = L.ambient.intensity;
+    sun.color.set(L.sun.color);
+    sun.intensity = L.sun.intensity;
+    for (let i = 0; i < lamps.length; i++) {
+      if (L.lamps && L.lamps[i]) {
+        lamps[i].color.set(L.lamps[i].color);
+        lamps[i].intensity = L.lamps[i].intensity;
+      }
+    }
+    if (glass && L.glass) {
+      glass.material.color.set(L.glass.color);
+    }
+
+    // Update background
+    scene.background = new Color(theme.scene.background[dark ? 'dark' : 'light']);
+
+    // Render one frame
+    wake();
+  };
+  colorSchemeQuery.addEventListener('change', onColorSchemeChange);
+
   resize();
 
   const host: RigHost = {
