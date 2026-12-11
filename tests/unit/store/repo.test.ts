@@ -211,11 +211,12 @@ describe('Repo', () => {
       repo.upsertSession(s);
       // Back to the version 3 file an older build left behind.
       db.exec(`DROP TABLE items_vocab; DROP TABLE items_fts; DROP TRIGGER items_fts_ai; DROP TRIGGER items_fts_ad;
+               DROP TABLE points_days; DROP TABLE points_sessions; DROP TABLE badges;
                ALTER TABLE sessions DROP COLUMN trashed_at; ALTER TABLE sessions DROP COLUMN seen_at; ALTER TABLE sessions DROP COLUMN archived_at;
                ALTER TABLE items DROP COLUMN mark; ALTER TABLE items DROP COLUMN images; DROP INDEX items_ts; PRAGMA user_version = 3;`);
       db.close();
       const again = openDb(path);
-      expect((again.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(8);
+      expect((again.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(9);
       const r = new Repo(again);
       expect(r.listSessions()).toEqual([{ ...s, trashedAt: null, archivedAt: null, seenAt: 1_000 }]);
       r.upsertSession({ ...s, trashedAt: 5_000 });

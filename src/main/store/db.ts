@@ -187,4 +187,30 @@ function migrate(db: DatabaseSync) {
       PRAGMA user_version = 8;
     `);
   }
+
+  if (current < 9) {
+    // Points and levels: daily tallies, session activity, badges earned. Never pruned.
+    db.exec(`
+      CREATE TABLE points_days (
+        day TEXT PRIMARY KEY,
+        responses INTEGER NOT NULL,
+        quick INTEGER NOT NULL,
+        raised INTEGER NOT NULL,
+        longest_wait_ms INTEGER NOT NULL
+      );
+      CREATE TABLE points_sessions (
+        session_id TEXT PRIMARY KEY,
+        responses INTEGER NOT NULL,
+        quick INTEGER NOT NULL,
+        turns INTEGER NOT NULL
+      );
+      CREATE TABLE badges (
+        id TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        earned_at INTEGER NOT NULL,
+        PRIMARY KEY (id, scope)
+      );
+      PRAGMA user_version = 9;
+    `);
+  }
 }

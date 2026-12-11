@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { openDb } from '../../../src/main/store/db';
 
 /** The version a fresh or migrated database ends at. */
-const LATEST = 8;
+const LATEST = 9;
 
 const userVersion = (db: DatabaseSync) => (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version;
 
