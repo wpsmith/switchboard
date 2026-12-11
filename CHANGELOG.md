@@ -2,6 +2,43 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.111.0] - 2026-12-11
+
+### Added
+
+- **cafe:** Key mapping through the camera, and the clash check
+- **cafe:** Moves(): transitions, walk-in rules and the burst guard
+- **cafe:** CameraGoal with dead zone, clamping and Whole café
+- **cafe:** ThreeRig walks, thank-you beat and talking
+- **cafe:** Dialogue text types out, skippable, whole for screen readers
+- **core:** ParentId from Claude Code agent teams, read on mtime change
+- **cafe:** A parent waits behind its open child (agent teams)
+- **cafe:** On-demand render loop, pause when hidden, context loss
+- **cafe:** The director plays moves: walk-ins, thank-yous, the line reordering
+- **cafe:** The player walks by keys and clicks, talks by walking up, and the camera follows
+- **cafe:** Walking to the noticeboard opens the +N more inside list, and a pick starts a talk
+
+### Changed
+
+- **cafe:** Clamp the follow camera in screen space so it pans, not world space
+- **cafe:** Drop the dead follow deadZone and the voided room arg; cover preventDefault, save-on-walk-end, and reduced motion
+- **cafe:** Merge the static room geometry by material (P3), and re-rule M1's texture-count clause to a per-character ceiling
+
+### Fixed
+
+- **cafe:** Correct tie-break logic, add tie-break and note tests, clarify clash context
+- **cafe:** Moves() Critical and Important fixes
+- **cafe:** Camera-space clamping with corner bounds checking
+- **cafe:** C1-C4 and I1-I6 from T3.4 review round 1
+- **cafe:** Fix typing issues - prevent key activation, restore text on close, add caret/hint
+- **cafe:** Complete T3.5 fix round 1 - add skipTyping, fix tests, prevent text input swallow
+- **cafe:** T3.4 round 2 fixes - material needsUpdate, beat turn-then-wave, head pitch nod
+- **cafe:** T3.5 round 2 - I6 tests, R1-1 to R1-3
+- **cafe:** T3.5 round 2 - add Snapshot update test for M6
+- **cafe:** T3.4 round 3 - test gaps and awake condition
+- **teams:** Async I/O, 10s throttle, agentName from live sessions, cwd test
+- **teams:** Extract shared agentName parser, add C1 and I1 tests
+
 ## [0.110.0] - 2026-12-10
 
 ### Added
