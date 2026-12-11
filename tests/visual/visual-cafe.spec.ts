@@ -265,6 +265,77 @@ const STATES: State[] = [
       await w.waitForTimeout(300);
     },
     async design(p) { await p.waitForTimeout(3000); }
+  },
+  {
+    id: 'points-header', phase: 4,
+    fixture: () => {
+      const file = cafeSnapshot();
+      const snap = JSON.parse(fs.readFileSync(file, 'utf8')) as Snapshot;
+      // Add points data to show tally and level
+      (snap as any).points = {
+        today: { responses: 7, quick: 3 },
+        xp: 150,
+        level: 3,
+        toNext: { have: 50, need: 100 },
+        last7: [
+          { day: '2026-12-05', responses: 0, quick: 0 },
+          { day: '2026-12-06', responses: 2, quick: 1 },
+          { day: '2026-12-07', responses: 0, quick: 0 },
+          { day: '2026-12-08', responses: 5, quick: 2 },
+          { day: '2026-12-09', responses: 3, quick: 1 },
+          { day: '2026-12-10', responses: 0, quick: 0 },
+          { day: '2026-12-11', responses: 7, quick: 3 }
+        ],
+        badges: [{ id: 'first-cup', scope: 'you', earnedAt: Date.now() - 86400000 }],
+        bySession: {}
+      };
+      fs.writeFileSync(file, JSON.stringify(snap));
+      return file;
+    },
+    app: (w) => cafe(w),
+    async design(p) {
+      // No design for points - app only (A11: points are text)
+      await p.waitForTimeout(500);
+    }
+  },
+  {
+    id: 'you-panel', phase: 4,
+    fixture: () => {
+      const file = cafeSnapshot();
+      const snap = JSON.parse(fs.readFileSync(file, 'utf8')) as Snapshot;
+      (snap as any).points = {
+        today: { responses: 12, quick: 5 },
+        xp: 320,
+        level: 4,
+        toNext: { have: 70, need: 150 },
+        last7: [
+          { day: '2026-12-05', responses: 8, quick: 2 },
+          { day: '2026-12-06', responses: 10, quick: 4 },
+          { day: '2026-12-07', responses: 0, quick: 0 },
+          { day: '2026-12-08', responses: 15, quick: 7 },
+          { day: '2026-12-09', responses: 6, quick: 3 },
+          { day: '2026-12-10', responses: 9, quick: 4 },
+          { day: '2026-12-11', responses: 12, quick: 5 }
+        ],
+        badges: [
+          { id: 'first-cup', scope: 'you', earnedAt: Date.now() - 604800000 },
+          { id: 'steady-hands', scope: 'you', earnedAt: Date.now() - 86400000 }
+        ],
+        bySession: {}
+      };
+      fs.writeFileSync(file, JSON.stringify(snap));
+      return file;
+    },
+    async app(w) {
+      await cafe(w);
+      await w.locator('.cafe-map').focus();
+      await w.keyboard.press('y');
+      await w.locator('aside.cafe-you').waitFor();
+    },
+    async design(p) {
+      // No design for points - app only (A11: points are text)
+      await p.waitForTimeout(500);
+    }
   }
 ];
 

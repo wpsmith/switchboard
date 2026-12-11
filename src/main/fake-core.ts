@@ -508,6 +508,8 @@ export class FakeCore {
       };
     }
     this.api = recorded;
+    // Initialize points if cafePoints is enabled (T4.8)
+    this.pushPoints();
   }
 
   on(ev: 'notify', cb: (n: NotifyRequest) => void): void;

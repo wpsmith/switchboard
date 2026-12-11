@@ -2001,12 +2001,29 @@ export class Core {
     const xp = total * XP_PER_RESPONSE;
     const level = levelFor(xp);
     const t = days.find((d) => d.day === localDay(this.deps.now()));
+
+    // Build last 7 calendar days ending today, filling gaps with 0
+    const now = this.deps.now();
+    const last7: { day: string; responses: number; quick: number }[] = [];
+    const daysMap = new Map(days.map((d) => [d.day, { responses: d.responses, quick: d.quick }]));
+
+    for (let i = 6; i >= 0; i--) {
+      const ms = now - i * 86400000; // 86400000 ms = 1 day
+      const dayStr = localDay(ms);
+      const dayData = daysMap.get(dayStr);
+      last7.push({
+        day: dayStr,
+        responses: dayData?.responses ?? 0,
+        quick: dayData?.quick ?? 0
+      });
+    }
+
     return {
       today: { responses: t?.responses ?? 0, quick: t?.quick ?? 0 },
       xp,
       level,
       toNext: { have: xp - levelStart(level), need: levelStart(level + 1) - levelStart(level) },
-      last7: days.slice(-7).map((d) => ({ day: d.day, responses: d.responses, quick: d.quick })),
+      last7,
       badges: this.points.badges(),
       bySession: this.points.sessions()
     };

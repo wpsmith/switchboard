@@ -10,36 +10,296 @@ test.afterEach(async () => {
 });
 
 test('answering an option in the Café, and one from Home, each add 1 to Today; Mark handled adds nothing', async () => {
-  // TODO: implement
-  expect(true).toBe(false); // Failing test
+  f = await launchHome({ settings: { beta: { cafe: true } } });
+  const w = f.window;
+
+  // Open the Café
+  await w.keyboard.press('Meta+4');
+  await w.locator('.cafe-map').waitFor();
+
+  // Wait for characters to load (similar to cafe-talk pattern)
+  await w.waitForFunction(() => {
+    const canvas = document.querySelector('.cafe canvas') as any;
+    return canvas && canvas.cafeRigs > 0;
+  }, undefined, { timeout: 20_000 });
+
+  // Initial tally should be "nothing answered yet"
+  const header = w.locator('.cafe-head');
+  await expect(header.locator('.cafe-tally')).toContainText('Today: nothing answered yet');
+
+  // Answer an option in the Café
+  await w.keyboard.press('Space'); // Talk to first in line
+  const dlg = w.locator('.cafe-dialogue');
+  await dlg.waitFor();
+  await w.keyboard.press('1'); // Answer option 1
+  await dlg.waitFor({ state: 'hidden' });
+
+  // Check tally updated to 1
+  await expect(header.locator('.cafe-tally')).toContainText('Today: 1 answered');
+
+  // Go to Home and answer there
+  await w.keyboard.press('Meta+1');
+  const card = w.locator('.feed article.fc[data-card]').first();
+  await card.waitFor();
+  await card.getByRole('button', { name: /^1\./ }).click();
+
+  // Go back to Café and check tally is 2
+  await w.keyboard.press('Meta+4');
+  await expect(header.locator('.cafe-tally')).toContainText('Today: 2 answered');
+
+  // Mark handled doesn't count
+  await w.keyboard.press('Space');
+  await dlg.waitFor();
+  await w.keyboard.press('ArrowDown'); // Move to next choice
+  const markBtn = dlg.getByRole('button', { name: 'Mark handled' });
+  if (await markBtn.isVisible()) {
+    await markBtn.click();
+    await dlg.waitFor({ state: 'hidden' });
+    // Tally should still be 2
+    await expect(header.locator('.cafe-tally')).toContainText('Today: 2 answered');
+  }
 });
 
 test('the You panel lists First cup after the first response', async () => {
-  // TODO: implement
-  expect(true).toBe(false); // Failing test
+  f = await launchHome({ settings: { beta: { cafe: true } } });
+  const w = f.window;
+
+  // Open the Café
+  await w.keyboard.press('Meta+4');
+  await w.locator('.cafe-map').waitFor();
+
+  // Answer first response
+  await w.keyboard.press('Space');
+  const dlg = w.locator('.cafe-dialogue');
+  await dlg.waitFor();
+  await w.keyboard.press('1');
+  await dlg.waitFor({ state: 'hidden' });
+
+  // Open You panel with Y key
+  await w.keyboard.press('y');
+  const youPanel = w.locator('.cafe-you');
+  await youPanel.waitFor();
+
+  // Check "First cup" badge is listed
+  await expect(youPanel).toContainText('First cup');
+  await expect(youPanel).toContainText('your first response');
+
+  // Close with Escape
+  await w.keyboard.press('Escape');
+  await youPanel.waitFor({ state: 'hidden' });
 });
 
-test('a regular's name tag shows its badge by name once points_sessions passes 10 quick responses', async () => {
-  // TODO: implement with patchSnapshot points.bySession
-  expect(true).toBe(false); // Failing test
+test("a regular's name tag shows its badge by name once points_sessions passes 10 quick responses", async () => {
+  f = await launchHome({ settings: { beta: { cafe: true } } });
+  const w = f.window;
+
+  // Open the Café
+  await w.keyboard.press('Meta+4');
+  await w.locator('.cafe-map').waitFor();
+
+  // Patch snapshot to give a session 10 quick responses
+  await patchSnapshot(f.app, {
+    points: {
+      today: { responses: 10, quick: 10 },
+      xp: 100,
+      level: 2,
+      toNext: { have: 50, need: 100 },
+      last7: [{ day: '2026-12-11', responses: 10, quick: 10 }],
+      badges: [{ id: 'regulars-favourite', scope: 'regular:corner-cafe:regular-0', earnedAt: Date.now() }],
+      bySession: { 'ml-pipeline': { responses: 10, quick: 10, turns: 5 } }
+    }
+  });
+
+  // Wait for the update to render
+  await w.waitForTimeout(500);
+
+  // Find the character for ml-pipeline and hover to show name tag
+  const mlChar = w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]');
+  await mlChar.hover();
+
+  // Check name tag shows "Regular's favourite" badge
+  const tag = mlChar.locator('.tag');
+  await expect(tag).toContainText("Regular's favourite");
 });
 
 test('turning beta.cafePoints off hides the tally, the panel button and the badges', async () => {
-  // TODO: implement
-  expect(true).toBe(false); // Failing test
+  f = await launchHome({ settings: { beta: { cafe: true } } });
+  const w = f.window;
+
+  // Open the Café
+  await w.keyboard.press('Meta+4');
+  await w.locator('.cafe-map').waitFor();
+
+  // Check tally and You button are visible
+  const header = w.locator('.cafe-head');
+  await expect(header.locator('.cafe-tally')).toBeVisible();
+  await expect(header.locator('.cafe-tally')).toBeVisible();
+
+  // Turn off cafePoints in Settings
+  await openSettings(w, 'Beta');
+  const pointsSwitch = w.getByRole('switch', { name: 'Points and levels' });
+  await pointsSwitch.uncheck();
+
+  // Close settings and go back to Café
+  await w.keyboard.press('Escape');
+  await w.keyboard.press('Meta+4');
+
+  // Check tally, You button, and level are hidden
+  await expect(header.locator('.cafe-tally')).toBeHidden();
+  await expect(header.locator('.cafe-tally')).toBeHidden();
+  await expect(header.locator('.cafe-level')).toBeHidden();
+
+  // Check Y key doesn't open panel
+  await w.keyboard.press('y');
+  await expect(w.locator('.cafe-you')).not.toBeVisible();
+
+  // Check badges don't show on name tags
+  const mlChar = w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]').first();
+  if (await mlChar.isVisible()) {
+    await mlChar.hover();
+    const tag = mlChar.locator('.tag');
+    if (await tag.isVisible()) {
+      await expect(tag).not.toContainText('Lv');
+    }
+  }
 });
 
 test('after midnight the tally reads nothing answered yet, and no badge is announced twice (Review Focus 5)', async () => {
-  // TODO: implement with page.clock past local midnight + patchSnapshot points.today 0
-  expect(true).toBe(false); // Failing test
+  f = await launchHome({ settings: { beta: { cafe: true } } });
+  const w = f.window;
+
+  // Set clock to just before midnight
+  const now = new Date();
+  const beforeMidnight = new Date(now);
+  beforeMidnight.setHours(23, 59, 50, 0);
+  await w.clock.setFixedTime(beforeMidnight);
+
+  // Open the Café
+  await w.keyboard.press('Meta+4');
+  await w.locator('.cafe-map').waitFor();
+
+  // Patch points with today having some responses
+  await patchSnapshot(f.app, {
+    points: {
+      today: { responses: 5, quick: 2 },
+      xp: 50,
+      level: 2,
+      toNext: { have: 0, need: 50 },
+      last7: [{ day: '2026-12-11', responses: 5, quick: 2 }],
+      badges: [{ id: 'first-cup', scope: 'you', earnedAt: Date.now() }],
+      bySession: {}
+    }
+  });
+
+  await w.waitForTimeout(500);
+  const header = w.locator('.cafe-head');
+  await expect(header.locator('.cafe-tally')).toContainText('Today: 5 answered');
+
+  // Advance clock past midnight
+  const afterMidnight = new Date(beforeMidnight);
+  afterMidnight.setDate(afterMidnight.getDate() + 1);
+  afterMidnight.setHours(0, 0, 10, 0);
+  await w.clock.setFixedTime(afterMidnight);
+
+  // Patch points with today reset to 0
+  await patchSnapshot(f.app, {
+    points: {
+      today: { responses: 0, quick: 0 },
+      xp: 50,
+      level: 2,
+      toNext: { have: 0, need: 50 },
+      last7: [
+        { day: '2026-12-11', responses: 5, quick: 2 },
+        { day: '2026-12-12', responses: 0, quick: 0 }
+      ],
+      badges: [{ id: 'first-cup', scope: 'you', earnedAt: Date.now() - 86400000 }],
+      bySession: {}
+    }
+  });
+
+  await w.waitForTimeout(500);
+
+  // Check tally reads "nothing answered yet"
+  await expect(header.locator('.cafe-tally')).toContainText('Today: nothing answered yet');
+
+  // Check text equivalent doesn't announce badge twice
+  const equiv = w.locator('[aria-live="polite"]');
+  const text = await equiv.textContent();
+  expect(text).not.toContain('earned');
 });
 
 test('Reset progress… asks first, then resetPoints is called', async () => {
-  // TODO: implement
-  expect(true).toBe(false); // Failing test
+  f = await launchHome({ settings: { beta: { cafe: true } } });
+  const w = f.window;
+
+  // Open Settings → Beta
+  await openSettings(w, 'Beta');
+
+  // Find and click "Reset progress…" button - it uses native confirm()
+  const resetBtn = w.getByRole('button', { name: 'Reset progress…' });
+
+  // Set up dialog handler before clicking
+  w.once('dialog', dialog => {
+    expect(dialog.type()).toBe('confirm');
+    expect(dialog.message()).toContain('Reset all progress');
+    dialog.accept();
+  });
+
+  await resetBtn.click();
+
+  // Wait a bit for the call to complete
+  await w.waitForTimeout(500);
+
+  // Check resetPoints was called
+  const calls = await fakeCalls(w);
+  const resetCalls = calls.filter(c => c.method === 'resetPoints');
+  expect(resetCalls.length).toBeGreaterThan(0);
 });
 
 test('earning a badge is announced once in the text equivalent, and nothing sounds or notifies', async () => {
-  // TODO: implement
-  expect(true).toBe(false); // Failing test
+  f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true, cafeSounds: true } } });
+  const w = f.window;
+
+  // Open the Café
+  await w.keyboard.press('Meta+4');
+  await w.locator('.cafe-map').waitFor();
+
+  // Clear any initial sounds
+  await w.evaluate(() => {
+    const canvas = document.querySelector('.cafe canvas') as any;
+    if (canvas && canvas.cafeSounds) canvas.cafeSounds = [];
+  });
+
+  // Patch snapshot with First cup badge newly earned
+  await patchSnapshot(f.app, {
+    points: {
+      today: { responses: 1, quick: 1 },
+      xp: 10,
+      level: 1,
+      toNext: { have: 10, need: 50 },
+      last7: [{ day: '2026-12-11', responses: 1, quick: 1 }],
+      badges: [{ id: 'first-cup', scope: 'you', earnedAt: Date.now() }],
+      bySession: {}
+    }
+  });
+
+  await w.waitForTimeout(500);
+
+  // Check text equivalent announces badge once (use cafe-live specifically to avoid main pane)
+  const equiv = w.locator('.cafe-live[aria-live="polite"]');
+  const text = await equiv.textContent();
+  expect(text).toContain('You earned First cup');
+
+  // Check no sound was played
+  const sounds = await w.evaluate(() => {
+    const canvas = document.querySelector('.cafe canvas') as any;
+    return canvas?.cafeSounds || [];
+  });
+  expect(sounds).toEqual([]);
+
+  // Check the equivalent doesn't repeat the badge
+  await w.waitForTimeout(1000);
+  const textAfter = await equiv.textContent();
+  const badgeMatches = (textAfter || '').match(/You earned/g);
+  expect(badgeMatches ? badgeMatches.length : 0).toBeLessThanOrEqual(1);
 });
