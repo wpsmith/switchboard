@@ -13,9 +13,10 @@ test.afterEach(async () => {
 
 test('answering an option in the Café, and one from Home, each add 1 to Today; Mark handled adds nothing', async () => {
   const fixturePath = cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } });
-  // Unblock k-ml ask so we can talk to ml-pipeline
+  // Unblock k-ml ask so we can talk to ml-pipeline, and set closeOnAnswer
   const snap = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
   snap.asks = snap.asks.map((a: any) => a.id === 'k-ml' ? { ...a, blocked: false } : a);
+  snap.closeOnAnswer = true;
   fs.writeFileSync(fixturePath, JSON.stringify(snap));
 
   f = await launchFake(fixturePath);
@@ -80,6 +81,7 @@ test('the You panel lists First cup after the first response', async () => {
   const fixturePath = cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } });
   const snap = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
   snap.asks = snap.asks.map((a: any) => a.id === 'k-ml' ? { ...a, blocked: false } : a);
+  snap.closeOnAnswer = true;
   fs.writeFileSync(fixturePath, JSON.stringify(snap));
 
   f = await launchFake(fixturePath);
@@ -311,6 +313,7 @@ test('earning a badge is announced once in the text equivalent, and nothing soun
   const fixturePath = cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true, cafeSounds: true } } });
   const snap = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
   snap.asks = snap.asks.map((a: any) => a.id === 'k-ml' ? { ...a, blocked: false } : a);
+  snap.closeOnAnswer = true;
   fs.writeFileSync(fixturePath, JSON.stringify(snap));
 
   f = await launchFake(fixturePath);
