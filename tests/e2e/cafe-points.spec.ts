@@ -13,13 +13,13 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
   f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
   const w = f.window;
 
-  // The homeFixture has api-7a with an unblocked ask, but it's busy. Patch it to idle so we can talk to it.
-  await patchSnapshot(f.app, {
-    sessions: (await f.app.evaluate(async () => {
-      const snap = await (window as any).inbox.snapshot();
-      return snap.sessions.map((s: any) => s.id === 'api-7a' ? { ...s, status: 'idle', activity: undefined } : s);
-    }))
-  });
+  // The homeFixture has api-7a with an unblocked ask, but it's busy.
+  // We need to get current sessions and patch api-7a to idle
+  const sessions = await w.evaluate(() => (window as any).inbox.__snap.sessions);
+  const patchedSessions = sessions.map((s: any) =>
+    s.id === 'api-7a' ? { ...s, status: 'idle', activity: undefined } : s
+  );
+  await patchSnapshot(f.app, { sessions: patchedSessions });
 
   // Open the Café
   await w.keyboard.press('Meta+4');
@@ -81,12 +81,11 @@ test('the You panel lists First cup after the first response', async () => {
   const w = f.window;
 
   // Patch api-7a to idle so we can talk to it
-  await patchSnapshot(f.app, {
-    sessions: (await f.app.evaluate(async () => {
-      const snap = await (window as any).inbox.snapshot();
-      return snap.sessions.map((s: any) => s.id === 'api-7a' ? { ...s, status: 'idle', activity: undefined } : s);
-    }))
-  });
+  const sessions = await w.evaluate(() => (window as any).inbox.__snap.sessions);
+  const patchedSessions = sessions.map((s: any) =>
+    s.id === 'api-7a' ? { ...s, status: 'idle', activity: undefined } : s
+  );
+  await patchSnapshot(f.app, { sessions: patchedSessions });
 
   // Open the Café
   await w.keyboard.press('Meta+4');
