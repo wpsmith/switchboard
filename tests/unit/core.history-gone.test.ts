@@ -286,6 +286,9 @@ describe('historyGone: checkHistory', () => {
     expect(result).toBe(true);
   });
 
+  // 15s timeout: this case advances two simulated days of fake-timer polling with real async fs twice over,
+  // which is heavy wall-clock work and marginal against vitest's 5s default on a loaded machine. It asserts a
+  // logic property (the changed()-call difference is exactly 1), not timing, so the headroom doesn't weaken it.
   test('two retention passes: difference proves the guard works', async () => {
     const DAY_MS = 86_400_000;
 
@@ -365,7 +368,7 @@ describe('historyGone: checkHistory', () => {
 
     // With the guard: A has only other timers' calls, B has those plus one for historyGone change
     expect(nB - nA).toBe(1);
-  });
+  }, 15_000);
 
   test('450 paths are chunked into 3 calls of 200, 200, 50', async () => {
     const devboxRunner = fakeRunner('devbox');
