@@ -9,14 +9,15 @@ import type { Snapshot } from '../../src/shared/types';
 
 const REST_SEATS = ['3,7', '3,9', '3,10', '11,5', '12,5', '13,5', '15,5'];
 
-type Hooked = HTMLCanvasElement & { cafeFrames: number; cafeRigs: number; cafeSettled: boolean; cafeMoves: { id: string; kind: string }[] };
+type Hooked = HTMLCanvasElement & { cafeFrames: number; cafeRigs: number; cafeSettled: boolean; cafeMoves: { id: string; kind: string }[]; cafeJumps: number };
 const hook = (w: Page) => w.evaluate(() => {
   const c = document.querySelector('.cafe canvas') as Hooked | null;
-  return c ? { frames: c.cafeFrames, rigs: c.cafeRigs, settled: c.cafeSettled, moves: c.cafeMoves } : null;
+  return c ? { frames: c.cafeFrames, rigs: c.cafeRigs, settled: c.cafeSettled, moves: c.cafeMoves, jumps: c.cafeJumps } : null;
 });
 const frames = async (w: Page) => (await hook(w))?.frames ?? -1;
 const played = async (w: Page) => (await hook(w))?.moves ?? [];
 const settled = async (w: Page) => (await hook(w))?.settled ?? false;
+const jumps = async (w: Page) => (await hook(w))?.jumps ?? -1;
 const view = (w: Page) => w.evaluate(() => (globalThis as unknown as { cafeScene: { viewTarget(): { x: number; z: number } } }).cafeScene.viewTarget());
 const at = async (w: Page, id: string) => {
   const b = w.locator(`.cafe-overlay .ch[data-id="${id}"]`);
@@ -81,18 +82,22 @@ test('the line reordering after a sort flip fades', async () => {
   fs.writeFileSync(file, JSON.stringify(snap));
   const w = await open(file, 16); // 8 queued, 4 working, 2 resting, 1 outside, and you
   expect(await at(w, 'ml-pipeline')).toBe('queued 5,12'); // oldest is the head by default
-  const before = await frames(w);
+  const beforeFrames = await frames(w), beforeJumps = await jumps(w);
   await w.locator('.cafe-map').focus();
   await w.keyboard.press('q');
   await w.getByRole('complementary', { name: 'Quests' }).getByRole('button', { name: 'by Newest' }).click();
-  // the reorder is issued as walks (not places or fades), which reduced motion resolves at once as fades at the new cells
+  // the reorder is issued as walks (not places or fades)
   await expect.poll(async () => (await played(w)).filter((m) => m.kind === 'walk').map((m) => m.id).sort()).toContain('ml-pipeline');
   expect((await played(w)).every((m) => m.kind === 'walk')).toBe(true);
   await expect.poll(() => settled(w), { timeout: 2000 }).toBe(true);
-  // the line is now Newest-first: the newest extra took the head, the oldest (ml) faded all the way to the tail
+  // A7: reduced motion applied every one of those reorder walks AS A FADE (animate:false / jump), not an animated shuffle —
+  // cafeJumps counts animatable moves played at once, and climbs by one per reordered agent. (This is the reduced-specific
+  // bite: with motion on, each walk animates and cafeJumps does not move.)
+  expect(await jumps(w)).toBeGreaterThan(beforeJumps);
+  // and the reorder is correct: Newest-first now — the newest extra took the head, the oldest (ml) faded to the tail
   expect(await at(w, 'q-extra-4')).toBe('queued 5,12'); // newest (5 min) at the head
   expect(await at(w, 'ml-pipeline')).toBe('queued 5,5'); // oldest (45 min) at the tail
-  expect(await frames(w)).toBeGreaterThan(before); // the reorder drew
+  expect(await frames(w)).toBeGreaterThan(beforeFrames); // the reorder drew
 });
 
 test('the dialogue’s text shows whole', async () => {

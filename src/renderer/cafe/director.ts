@@ -70,14 +70,16 @@ export function createDirector(o: {
         const rig = rigs.get(m.id);
         if (!rig) continue; // still loading: its load places it
         if (m.closesTalk) o.onClosesTalk();
+        const moving = animate && m.kind !== 'place' && m.kind !== 'fade';
         if (shown) {
           const log = scene.canvas.cafeMoves;
           log.push({ id: m.id, kind: m.kind });
           if (log.length > LOG) log.splice(0, log.length - LOG);
+          // an animatable move played at once: reduced motion (A7) — `animate` is false here only because host.reduced()
+          if (!moving && m.kind !== 'place' && m.kind !== 'fade') scene.canvas.cafeJumps++;
         }
         const k = ++n;
         latest.set(m.id, k);
-        const moving = animate && m.kind !== 'place' && m.kind !== 'fade';
         o.thanks(m.id, moving && m.kind === 'thank');
         if (!moving) {
           // ponytail: a rig has no fade to nothing, so one leaving the 25 (or out of the door, hidden) goes at once

@@ -17,6 +17,8 @@ export type CafeCanvas = HTMLCanvasElement & {
   cafeInfo: { calls: number; triangles: number; textures: number; ring: { x: number; z: number } | null };
   cafeTimers: number;
   cafeMoves: { id: string; kind: string }[];
+  /** How many animatable moves (walk/enter/thank/exit) played at once rather than animating — i.e. reduced motion (A7) or a hidden window (5.12). A reorder's walks bump this under reduced motion. */
+  cafeJumps: number;
   cafeSounds: string[];
   /** The rigs in the scene: the agents and you. */
   cafeRigs: number;
@@ -96,7 +98,7 @@ export async function createScene(
     onContext?(state: 'lost' | 'restored' | 'gone'): void;
   }
 ): Promise<CafeScene> {
-  const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0, ring: null }, cafeTimers: 0, cafeMoves: [], cafeSounds: [], cafeRigs: 0, cafeBuilt: 0, cafeSettled: false, cafeFrameMs: [] }) as CafeCanvas;
+  const canvas = Object.assign(el, { cafeFrames: 0, cafeInfo: { calls: 0, triangles: 0, textures: 0, ring: null }, cafeTimers: 0, cafeMoves: [], cafeJumps: 0, cafeSounds: [], cafeRigs: 0, cafeBuilt: 0, cafeSettled: false, cafeFrameMs: [] }) as CafeCanvas;
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   countRenderer(1);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
