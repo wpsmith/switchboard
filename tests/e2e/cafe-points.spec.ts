@@ -1,7 +1,9 @@
 // Points and levels in the Café and Settings → Beta. MOCK: FakeCore. No Testcontainers: nothing external.
 import { test, expect, type Page } from '@playwright/test';
 import { launchFake, openSettings, fakeCalls, patchSnapshot, type FakeApp } from './app';
+import { launchHome } from './home-fixture';
 import { cafeSnapshot } from './cafe-fixture';
+import fs from 'node:fs';
 
 let f: FakeApp | undefined;
 test.afterEach(async () => {
@@ -10,7 +12,13 @@ test.afterEach(async () => {
 });
 
 test('answering an option in the Café, and one from Home, each add 1 to Today; Mark handled adds nothing', async () => {
-  f = await launchFake(cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } }));
+  const fixturePath = cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } });
+  // Unblock k-ml ask so we can talk to ml-pipeline
+  const snap = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
+  snap.asks = snap.asks.map((a: any) => a.id === 'k-ml' ? { ...a, blocked: false } : a);
+  fs.writeFileSync(fixturePath, JSON.stringify(snap));
+
+  f = await launchFake(fixturePath);
   const w = f.window;
 
   // Open the Café
@@ -69,7 +77,12 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
 });
 
 test('the You panel lists First cup after the first response', async () => {
-  f = await launchFake(cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } }));
+  const fixturePath = cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } });
+  const snap = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
+  snap.asks = snap.asks.map((a: any) => a.id === 'k-ml' ? { ...a, blocked: false } : a);
+  fs.writeFileSync(fixturePath, JSON.stringify(snap));
+
+  f = await launchFake(fixturePath);
   const w = f.window;
 
   // Open the Café
@@ -111,7 +124,12 @@ test('the You panel lists First cup after the first response', async () => {
 });
 
 test("a regular's name tag shows its badge by name once points_sessions passes 10 quick responses", async () => {
-  f = await launchFake(cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } }));
+  const fixturePath = cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } });
+  const snap = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
+  snap.asks = snap.asks.map((a: any) => a.id === 'k-ml' ? { ...a, blocked: false } : a);
+  fs.writeFileSync(fixturePath, JSON.stringify(snap));
+
+  f = await launchFake(fixturePath);
   const w = f.window;
 
   // Open the Café
@@ -150,7 +168,12 @@ test("a regular's name tag shows its badge by name once points_sessions passes 1
 });
 
 test('turning beta.cafePoints off hides the tally, the panel button and the badges', async () => {
-  f = await launchFake(cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } }));
+  const fixturePath = cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } });
+  const snap = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
+  snap.asks = snap.asks.map((a: any) => a.id === 'k-ml' ? { ...a, blocked: false } : a);
+  fs.writeFileSync(fixturePath, JSON.stringify(snap));
+
+  f = await launchFake(fixturePath);
   const w = f.window;
 
   // Open the Café
@@ -285,7 +308,12 @@ test('Reset progress… asks first, then resetPoints is called', async () => {
 });
 
 test('earning a badge is announced once in the text equivalent, and nothing sounds or notifies', async () => {
-  f = await launchFake(cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true, cafeSounds: true } } }));
+  const fixturePath = cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true, cafeSounds: true } } });
+  const snap = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
+  snap.asks = snap.asks.map((a: any) => a.id === 'k-ml' ? { ...a, blocked: false } : a);
+  fs.writeFileSync(fixturePath, JSON.stringify(snap));
+
+  f = await launchFake(fixturePath);
   const w = f.window;
 
   // Open the Café
