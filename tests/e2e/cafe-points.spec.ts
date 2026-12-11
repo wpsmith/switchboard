@@ -41,10 +41,10 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
   const header = w.locator('.cafe-head');
   await expect(header.locator('.cafe-tally')).toContainText('Today: nothing answered yet');
 
-  // ml-pipeline is idle with ask, should be in queue
-  // Click on ml-pipeline to talk
-  const mlChar = w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]');
-  await mlChar.click();
+  // ml-pipeline is idle with unblocked ask, should be first in queue
+  // Press Space on map to talk to first in line
+  await w.locator('.cafe-map').focus();
+  await w.keyboard.press('Space');
   const dlg = w.locator('.cafe-dialogue');
   await dlg.waitFor();
   await w.keyboard.press('1'); // Answer option 1
@@ -101,9 +101,9 @@ test('the You panel lists First cup after the first response', async () => {
     return canvas && canvas.cafeSettled === true;
   }, undefined, { timeout: 15_000 });
 
-  // Answer first response - click on ml-pipeline character
-  const mlChar = w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]');
-  await mlChar.click();
+  // Answer first response - Space on map talks to first in line (ml-pipeline)
+  await w.locator('.cafe-map').focus();
+  await w.keyboard.press('Space');
   const dlg = w.locator('.cafe-dialogue');
   await dlg.waitFor();
   await w.keyboard.press('1');
@@ -339,8 +339,8 @@ test('earning a badge is announced once in the text equivalent, and nothing soun
   });
 
   // Actually earn First cup badge by answering a question
-  const mlChar = w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]');
-  await mlChar.click();
+  await w.locator('.cafe-map').focus();
+  await w.keyboard.press('Space');
   const dlg = w.locator('.cafe-dialogue');
   await dlg.waitFor();
   await w.keyboard.press('1'); // Answer the question
