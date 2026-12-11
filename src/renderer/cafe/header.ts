@@ -35,13 +35,14 @@ export function createHeader(el: HTMLElement, o: { onQuests(): void; onWhole?(on
   };
   return {
     update(next) {
+      next = { ...s, ...next };
       if (next.open !== s.open) {
         count.textContent = String(next.open);
         quests.setAttribute('aria-label', `Quests (${next.open})`); // the copy; the pill shows the count as a badge
       }
       set(quests, 'aria-expanded', String(next.questsOpen));
       if (whole) set(whole, 'aria-pressed', String(!!next.whole));
-      if (sounds && next.sounds !== undefined) {
+      if (sounds) {
         set(sounds, 'aria-pressed', String(!!next.sounds));
         set(sounds, 'title', next.sounds ? 'Sounds on (click to mute)' : 'Sounds off');
       }
