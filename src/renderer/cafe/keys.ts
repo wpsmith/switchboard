@@ -1,7 +1,7 @@
 import type { Dir } from './theme';
 
 export type ScreenDir = 'up' | 'down' | 'left' | 'right';
-export type KeyAction = { walk: Dir } | { talk: true } | { quests: true } | null;
+export type KeyAction = { walk: Dir } | { talk: true } | { quests: true } | { you: true } | null;
 
 /** Returns the camera's screen axes on the floor at the given yaw (degrees): forward points away from camera, right points to the right. */
 export function cameraAxes(yaw: number): { forward: { x: number; z: number }; right: { x: number; z: number } } {
@@ -40,7 +40,7 @@ export function nearest(v: { x: number; z: number }): Dir {
 /** Maps a keyboard event to a game action. Returns null if the key is not mapped or should be ignored. */
 export function mapKey(
   e: { key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; isComposing: boolean; target: EventTarget | null },
-  ctx: { map: EventTarget; typing: boolean },
+  ctx: { map: EventTarget; typing: boolean; points?: boolean },
   dirs: Record<ScreenDir, Dir>
 ): KeyAction {
   if (e.metaKey || e.ctrlKey || e.altKey) return null;
@@ -66,6 +66,8 @@ export function mapKey(
       return { talk: true };
     case 'KeyQ':
       return { quests: true };
+    case 'KeyY':
+      return ctx.points ? { you: true } : null;
     default:
       return null;
   }

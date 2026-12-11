@@ -32,4 +32,14 @@ describe('cafe keys', () => {
     for (const key of ['up', 'down', 'left', 'right', 'w', 'a', 's', 'd', 'space', 'enter', 'q', '1', '2', '3', '4', '5', '6', '7', '8', '9'])
       expect(resolveKey([key], DEFAULT_KEYBINDINGS, ctx)).toBeNull();
   });
+
+  // T4.8: Y opens the You panel only while points are on
+  test('Y opens the You panel only while points are on', () => {
+    expect(mapKey(k('KeyY'), { ...ctx, points: true }, d45)).toEqual({ you: true });
+    expect(mapKey(k('KeyY'), ctx, d45)).toBeNull();
+  });
+
+  test('the clash check covers y', () => {
+    expect(resolveKey(['y'], DEFAULT_KEYBINDINGS, { betaCafe: true })).toBeNull();
+  });
 });

@@ -168,3 +168,14 @@ export function markHtml(c: Character, kindShort?: string, late = false, thanksT
 export function chipLabel(moreInside: string, inside: number, away: number): string {
   return [inside ? moreInside.replace('{n}', String(inside)) : '', away ? `${away} outside` : ''].filter(Boolean).join(' · ');
 }
+
+/** Today's tally text (spec 5.16). */
+export function tallyText(today: { responses: number; quick: number }): string {
+  if (today.responses === 0) return 'Today: nothing answered yet';
+  return `Today: ${today.responses} answered, ${today.quick} in under a minute`;
+}
+
+/** Level text with progress to next level (spec 5.16). */
+export function levelText(progress: { level: number; xp: number; toNext: { have: number; need: number } }): string {
+  return `Level ${progress.level} · ${progress.toNext.have} of ${progress.toNext.need} to level ${progress.level + 1}`;
+}

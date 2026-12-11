@@ -1,0 +1,93 @@
+/* The You panel (spec 5.16): follows pill/overlay style (D1, DA5) */
+
+.cafe-you {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1000;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 24px;
+  max-width: 500px;
+  max-height: 80vh;
+  overflow-y: auto;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+.cafe-you p {
+  margin: 0 0 8px;
+}
+
+.cafe-you strong {
+  font-weight: 600;
+}
+
+.cafe-you .dim {
+  opacity: 0.6;
+}
+
+.you-level {
+  margin-bottom: 24px;
+}
+
+.you-bar {
+  position: relative;
+  height: 24px;
+  background: var(--bg-tertiary);
+  border-radius: 12px;
+  margin-top: 8px;
+  overflow: hidden;
+}
+
+.you-bar-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+.you-bar-start,
+.you-bar-end {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 12px;
+  font-weight: 600;
+  z-index: 1;
+  color: var(--text);
+}
+
+.you-bar-start {
+  left: 8px;
+}
+
+.you-bar-end {
+  right: 8px;
+}
+
+.you-today,
+.you-last7,
+.you-badges-earned,
+.you-badges-not-earned {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.you-last7 ul,
+.you-badges-earned ul,
+.you-badges-not-earned ul {
+  margin: 8px 0 0;
+  padding-left: 24px;
+  list-style: disc;
+}
+
+.you-last7 li,
+.you-badges-earned li,
+.you-badges-not-earned li {
+  margin: 4px 0;
+}

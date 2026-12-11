@@ -2,7 +2,7 @@
 // (docs/designs/cafe-view.html:165-167, :240-241). Quests is top-left; Whole café and Sounds sit bottom-right.
 // Each button is drawn only when its handler is given: phase 2 passes onQuests, T3.8 onWhole, T4.2 onSounds.
 
-export interface HeaderState { open: number; questsOpen: boolean; whole?: boolean; sounds?: boolean }
+export interface HeaderState { open: number; questsOpen: boolean; whole?: boolean; sounds?: boolean; tally?: string; level?: string; onYou?: () => void }
 export interface Header { update(s: HeaderState): void }
 
 const WHOLE_TITLE = 'Off: the camera follows you. On: it shows the whole café.';
@@ -22,6 +22,8 @@ export function createHeader(el: HTMLElement, o: { onQuests(): void; onWhole?(on
   quests.setAttribute('aria-expanded', 'false');
   quests.setAttribute('aria-controls', 'cafe-quests');
   const count = quests.querySelector('b')!;
+  let tallyPill: HTMLButtonElement | null = null;
+  let levelPill: HTMLButtonElement | null = null;
   const whole = o.onWhole && pill('cafe-whole', 'Whole café', () => o.onWhole!(!s.whole));
   if (whole) whole.title = WHOLE_TITLE;
   const sounds = o.onSounds && pill('cafe-sounds', 'Sounds', () => o.onSounds!(!s.sounds));
@@ -45,6 +47,24 @@ export function createHeader(el: HTMLElement, o: { onQuests(): void; onWhole?(on
       if (sounds) {
         set(sounds, 'aria-pressed', String(!!next.sounds));
         set(sounds, 'title', next.sounds ? 'Sounds on (click to mute)' : 'Sounds off');
+      }
+      // Points: tally and level pills
+      if (next.tally && next.level && next.onYou) {
+        if (!tallyPill) {
+          tallyPill = pill('cafe-tally', next.tally, () => next.onYou!());
+        } else if (tallyPill.textContent !== next.tally) {
+          tallyPill.textContent = next.tally;
+        }
+        if (!levelPill) {
+          levelPill = pill('cafe-level', next.level, () => next.onYou!());
+        } else if (levelPill.textContent !== next.level) {
+          levelPill.textContent = next.level;
+        }
+      } else {
+        tallyPill?.remove();
+        tallyPill = null;
+        levelPill?.remove();
+        levelPill = null;
       }
       s = next;
     }

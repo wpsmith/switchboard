@@ -17,6 +17,7 @@ export interface Place {
 }
 
 export const castKey = (themeId: string): string => `cafe.cast.${themeId}`;
+export const heldKey = (themeId: string): string => `cafe.cast.${themeId}.held`;
 export const placeKey = (themeId: string): string => `cafe.player.${themeId}`;
 
 export function holdsRegular(s: Session): boolean {
@@ -36,11 +37,13 @@ export function readStored(store: Pick<Storage, 'getItem'>, key: string): unknow
 export function assignCast(
   sessions: Session[],
   cast: Cast,
-  stored: CastMap
-): { members: Map<string, CastMember>; stored: CastMap } {
+  stored: CastMap,
+  heldMap?: Map<string, string[]>
+): { members: Map<string, CastMember>; stored: CastMap; held: Map<string, string[]> } {
   const members = new Map<string, CastMember>();
   const newStored: CastMap = {};
   const held = new Set<string>(); // regular ids currently held
+  const newHeld = heldMap ? new Map(heldMap) : new Map<string, string[]>();
 
   // Build seed map
   const seedMap = new Map<string, number>();
@@ -58,6 +61,9 @@ export function assignCast(
       if (remembered && cast.regulars.some(r => r.id === remembered) && !held.has(remembered)) {
         held.add(remembered);
         newStored[s.id] = remembered;
+        // Track in held map
+        if (!newHeld.has(remembered)) newHeld.set(remembered, []);
+        if (!newHeld.get(remembered)!.includes(s.id)) newHeld.get(remembered)!.push(s.id);
       }
     }
   }
@@ -74,6 +80,9 @@ export function assignCast(
     if (regularId) {
       held.add(regularId);
       newStored[s.id] = regularId;
+      // Track in held map
+      if (!newHeld.has(regularId)) newHeld.set(regularId, []);
+      if (!newHeld.get(regularId)!.includes(s.id)) newHeld.get(regularId)!.push(s.id);
     }
   }
 
@@ -109,7 +118,7 @@ export function assignCast(
     members.set(s.id, member);
   }
 
-  return { members, stored: newStored };
+  return { members, stored: newStored, held: newHeld };
 }
 
 function tryClaimRegular(

@@ -12,7 +12,7 @@ import { home, homePrefs } from '../home/state';
 import { machineOf, navigate, online, snapshot } from '../router';
 import { pendingAsk } from '../views/status';
 import { clipsOf, createAssetCache, freeCharacter, swapKey, type AssetCache } from './assets';
-import { assignCast, castKey, placeKey, playerOf, readStored, restorePlace, type CastMap, type Place } from './cast';
+import { assignCast, castKey, heldKey, placeKey, playerOf, readStored, restorePlace, type CastMap, type Place } from './cast';
 import { createDialogue, type Dialogue, type Talk } from './dialogue';
 import { createDirector, type Director } from './director';
 import { createHeader, type Header } from './header';
@@ -32,7 +32,10 @@ import { createScene, type CafeScene } from './scene';
 import { createSounds, soundGate, type Sounds } from './sounds';
 import type { CafeTheme, CastMember, Cell, Dir, Rig, Seat } from './theme';
 import { themeFor } from './themes';
-import { cafeSentence, chipLabel, thanksLine } from './words';
+import { cafeSentence, chipLabel, thanksLine, tallyText, levelText } from './words';
+import { createYouPanel, type YouPanel } from './you';
+import { regularBadgesDue } from './points';
+import './you.css';
 
 const NO_WEBGL = "The café needs 3D graphics, which aren't available right now.";
 /** The player's key among the rigs: no session id is empty. */
@@ -66,6 +69,7 @@ interface Visit {
   header: Header;
   quests: Quests;
   dialogue: Dialogue;
+  you: YouPanel;
   scene: CafeScene | null;
   director: Director | null;
   sounds: Sounds | null;
@@ -199,6 +203,7 @@ function open(pane: HTMLElement): Visit {
       },
       onPick: (id) => pickMore(v, id) // the "+N more inside" list: start a talk with the chosen overflow agent
     }),
+    you: createYouPanel(stage, () => {}), // onClose callback added after v is defined
     scene: null, director: null, sounds: null, lastSound: 0, player: null, away: false, talkSeq: 0, listHtml: '', inlineHtml: '', gone: false,
     model: null, seated: null, talk: null, members: new Map(), rigs: new Map(), slots: new Map(), shown: false, connected: new Set(), open: new Map(),
     place: restorePlace(readStored(localStorage, placeKey(theme.manifest.id)), grid, theme.spots)
@@ -218,16 +223,22 @@ function open(pane: HTMLElement): Visit {
       talkTo(v, talker.dataset.talk!);
     }
   });
-  // The map's keys (5.8): WASD/arrows walk (held keeps walking, repeats ignored), Space/Enter talks, Q opens the quests.
+  // The map's keys (5.8): WASD/arrows walk (held keeps walking, repeats ignored), Space/Enter talks, Q opens the quests, Y opens You panel (while points on).
   // The listener is on the map only and preventDefault's when it acts, so every ⌘ binding passes through untouched.
   v.map.addEventListener('keydown', (e) => {
-    const act = mapKey(e, { map: v.map, typing: typing(document.activeElement) }, screenDirs(v.theme.camera.yaw));
+    const snap = snapshot();
+    const points = snap.settings.beta?.cafePoints && snap.points;
+    const act = mapKey(e, { map: v.map, typing: typing(document.activeElement), points: !!points }, screenDirs(v.theme.camera.yaw));
     if (!act) return;
     e.preventDefault();
     if ('walk' in act) {
       if (!e.repeat) v.player?.hold(act.walk); // held from keydown to keyup; OS auto-repeats are ignored
     } else if ('talk' in act) onTalkKey(v);
-    else showQuests(v, !v.quests.isOpen());
+    else if ('quests' in act) showQuests(v, !v.quests.isOpen());
+    else if ('you' in act && points) {
+      if (v.you.isOpen()) v.you.close();
+      else v.you.open(points);
+    }
   });
   v.map.addEventListener('keyup', (e) => {
     const act = mapKey(e, { map: v.map, typing: false }, screenDirs(v.theme.camera.yaw));
@@ -329,11 +340,28 @@ function write(v: Visit, snap: Snapshot): void {
 
   // Who is who (5.4): stored claims first, written back only when they changed
   const key = castKey(t.manifest.id), raw = localStorage.getItem(key), stored = readStored(localStorage, key);
-  const cast = assignCast(sessions, t.cast, stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as CastMap) : {});
+  const heldMapKey = heldKey(t.manifest.id);
+  const heldRaw = readStored(localStorage, heldMapKey);
+  const heldMap = heldRaw && typeof heldRaw === 'object' && !Array.isArray(heldRaw)
+    ? new Map(Object.entries(heldRaw as Record<string, string[]>))
+    : new Map<string, string[]>();
+  const cast = assignCast(sessions, t.cast, stored && typeof stored === 'object' && !Array.isArray(stored) ? (stored as CastMap) : {}, heldMap);
   const json = JSON.stringify(cast.stored);
   if (json !== raw) localStorage.setItem(key, json);
+  const heldJson = JSON.stringify(Object.fromEntries(cast.held));
+  const heldStoredRaw = localStorage.getItem(heldMapKey);
+  if (heldJson !== heldStoredRaw) localStorage.setItem(heldMapKey, heldJson);
 
   v.members = cast.members;
+
+  // Record badges for regulars (spec 5.16)
+  if (snap.settings.beta?.cafePoints && snap.points) {
+    const haveBadges = new Set(snap.points.badges.map(b => `${b.id}|${b.scope}`));
+    const due = regularBadgesDue(snap.points.bySession, cast.stored, cast.held, haveBadges, t.manifest.id);
+    for (const badge of due) {
+      void window.inbox.recordBadge(badge.id, badge.scope).catch(console.error);
+    }
+  }
   // The guest's ask closed, here or anywhere: the table is free, and nobody is seated until you call them (5.10)
   if (v.seated && !isOpen(snap, v.seated)) v.seated = null;
 
@@ -382,7 +410,7 @@ function write(v: Visit, snap: Snapshot): void {
   // The overlay, the pills, the sign, the sentence and the chip
   const info: OverlayInfo = {
     session: (id) => byId.get(id), member: (id) => cast.members.get(id)!, machineLabel: label, machine, kindWords: (a) => kindOf(a)[1], kindIcon: (a) => kindOf(a)[0],
-    moreInside: t.copy.moreInside, moreInLine: t.copy.moreInLine, notes: model.notes
+    moreInside: t.copy.moreInside, moreInLine: t.copy.moreInLine, notes: model.notes, snap, themeId: t.manifest.id
   };
   v.overlay.update(model, info);
   v.overlay.tick();
@@ -405,7 +433,18 @@ function write(v: Visit, snap: Snapshot): void {
       }
     }
   }
-  v.header.update({ open: model.quests.length, questsOpen: v.quests.isOpen(), whole: v.place.whole, sounds: snap.settings.beta?.cafeSounds ?? true });
+  // Update header with points if enabled
+  const points = snap.settings.beta?.cafePoints && snap.points;
+  const headerState: any = { open: model.quests.length, questsOpen: v.quests.isOpen(), whole: v.place.whole, sounds: snap.settings.beta?.cafeSounds ?? true };
+  if (points) {
+    headerState.tally = tallyText(points.today);
+    headerState.level = `Level ${points.level}`;
+    headerState.onYou = () => {
+      if (v.you.isOpen()) v.you.close();
+      else v.you.open(points);
+    };
+  }
+  v.header.update(headerState);
   v.quests.update(questRows(v, model, byId, machine), sortToggle());
   v.quests.tick();
   setText(v.sign.querySelector('.n')!, String(model.line.length));

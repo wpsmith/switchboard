@@ -1,6 +1,6 @@
 // The Café's text equivalent (spec 6.3 A6, plan Task T1.7). No Testcontainers: pure.
 import { expect, test } from 'vitest';
-import { cafeSentence, chipLabel, ordinalWord, stateWords, accessibleName, markFor, markHtml, thanksLine } from '../../../src/renderer/cafe/words';
+import { cafeSentence, chipLabel, ordinalWord, stateWords, accessibleName, markFor, markHtml, thanksLine, tallyText, levelText } from '../../../src/renderer/cafe/words';
 
 test('the sentence names the line in order, then the non-zero counts, then signed-out machines', () => {
   expect(cafeSentence({ line: ['ml-pipeline', 'question-bot', 'docs-91'], working: 4, relaxing: 2, outside: 1, signedOut: ['devbox'] }))
@@ -126,4 +126,14 @@ test('markHtml thanks uses thanksText parameter, escaped (C2)', () => {
   const h2 = markHtml(chr({ state: 'working', thanking: true }), undefined, false, '<script>alert(1)</script>');
   expect(h2).not.toContain('<script>');
   expect(h2).toContain('&lt;script&gt;');
+});
+
+// T4.8: Points and levels text
+test('the tally text', () => {
+  expect(tallyText({ responses: 14, quick: 3 })).toBe('Today: 14 answered, 3 in under a minute');
+  expect(tallyText({ responses: 0, quick: 0 })).toBe('Today: nothing answered yet');
+});
+
+test('the level text', () => {
+  expect(levelText({ level: 4, xp: 320, toNext: { have: 320, need: 500 } })).toBe('Level 4 · 320 of 500 to level 5');
 });

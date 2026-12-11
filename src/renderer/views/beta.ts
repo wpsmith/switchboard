@@ -31,6 +31,12 @@ export function renderBeta(root: HTMLElement, v: View & { kind: 'beta' }): void 
       <div><h4>Archived agents outside</h4>
         <p class="hint">The most recently archived stand outside the window. 0 hides them.</p>
         <input type="number" name="cafeArchivedShown" aria-label="Archived agents outside" min="0" max="10" value="${beta.cafeArchivedShown ?? 5}"></div>
+      <div class="srow"><div><h4>Points and levels</h4>
+          <p class="hint">Track your responses and earn badges.</p></div>
+        <span class="switch"><input type="checkbox" name="cafePoints" role="switch" aria-label="Points and levels" ${beta.cafePoints === true ? 'checked' : ''}></span></div>
+      <div>
+        <button type="button" class="btn-reset-points">Reset progress…</button>
+      </div>
       <div data-slot="character"></div>
       <details ${creditsOpen ? 'open' : ''}><summary role="button" aria-label="About the art">About the art</summary>
         <section aria-label="About the art" class="credits">${renderCredits()}</section></details>
@@ -66,6 +72,8 @@ function handleChange(e: Event): void {
     save({ beta: { cafe: t.checked } });
   } else if (t.name === 'cafeSounds') {
     save({ beta: { cafeSounds: t.checked } });
+  } else if (t.name === 'cafePoints') {
+    save({ beta: { cafePoints: t.checked } });
   }
 }
 
@@ -85,6 +93,11 @@ function handleClick(e: Event): void {
   const t = e.target;
   if (t instanceof HTMLElement && t.closest('details summary')) {
     creditsOpen = !creditsOpen;
+  }
+  if (t instanceof HTMLElement && t.closest('.btn-reset-points')) {
+    if (confirm('Reset all progress? This will clear your points, level, and badges.')) {
+      void window.inbox.resetPoints().catch(console.error);
+    }
   }
 }
 

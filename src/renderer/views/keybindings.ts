@@ -83,7 +83,8 @@ function paint(root: HTMLElement): void {
   const q = root.querySelector<HTMLInputElement>('#kbq')?.value.trim() ?? '';
   const html = shortcutRows((t) => fuzzyScore(q, t)) || '<div class="none empty">No commands match.</div>';
   const betaCafe = snapshot().settings.beta?.cafe === true;
-  const cafeNote = betaCafe ? '<p class="hint">The Café uses the arrow keys, WASD, Space, Enter, Q and 1-9 on its map.</p>' : '';
+  const cafePoints = snapshot().settings.beta?.cafePoints === true;
+  const cafeNote = betaCafe ? `<p class="hint">The Café uses the arrow keys, WASD, Space, Enter, Q${cafePoints ? ', Y' : ''} and 1-9 on its map.</p>` : '';
   const key = html + note + cafeNote;
   if (key === drawn) return;
   drawn = key;
