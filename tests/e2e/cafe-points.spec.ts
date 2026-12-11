@@ -17,11 +17,17 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
   await w.keyboard.press('Meta+4');
   await w.locator('.cafe-map').waitFor();
 
-  // Wait for characters to load (similar to cafe-talk pattern)
+  // Wait for characters to load
   await w.waitForFunction(() => {
     const canvas = document.querySelector('.cafe canvas') as any;
     return canvas && canvas.cafeRigs > 0;
   }, undefined, { timeout: 20_000 });
+
+  // Wait for scene to settle (no animations)
+  await w.waitForFunction(() => {
+    const canvas = document.querySelector('.cafe canvas') as any;
+    return canvas && canvas.cafeSettled === true;
+  }, undefined, { timeout: 15_000 });
 
   // Initial tally should be "nothing answered yet"
   const header = w.locator('.cafe-head');
@@ -68,6 +74,18 @@ test('the You panel lists First cup after the first response', async () => {
   await w.keyboard.press('Meta+4');
   await w.locator('.cafe-map').waitFor();
 
+  // Wait for characters to load
+  await w.waitForFunction(() => {
+    const canvas = document.querySelector('.cafe canvas') as any;
+    return canvas && canvas.cafeRigs > 0;
+  }, undefined, { timeout: 20_000 });
+
+  // Wait for scene to settle
+  await w.waitForFunction(() => {
+    const canvas = document.querySelector('.cafe canvas') as any;
+    return canvas && canvas.cafeSettled === true;
+  }, undefined, { timeout: 15_000 });
+
   // Answer first response
   await w.keyboard.press('Space');
   const dlg = w.locator('.cafe-dialogue');
@@ -97,7 +115,13 @@ test("a regular's name tag shows its badge by name once points_sessions passes 1
   await w.keyboard.press('Meta+4');
   await w.locator('.cafe-map').waitFor();
 
-  // Patch snapshot to give a session 10 quick responses
+  // Wait for characters to load
+  await w.waitForFunction(() => {
+    const canvas = document.querySelector('.cafe canvas') as any;
+    return canvas && canvas.cafeRigs > 0;
+  }, undefined, { timeout: 20_000 });
+
+  // Patch snapshot to give api-7a session 10 quick responses (a session that exists in homeFixture)
   await patchSnapshot(f.app, {
     points: {
       today: { responses: 10, quick: 10 },
@@ -106,19 +130,19 @@ test("a regular's name tag shows its badge by name once points_sessions passes 1
       toNext: { have: 50, need: 100 },
       last7: [{ day: '2026-12-11', responses: 10, quick: 10 }],
       badges: [{ id: 'regulars-favourite', scope: 'regular:corner-cafe:regular-0', earnedAt: Date.now() }],
-      bySession: { 'ml-pipeline': { responses: 10, quick: 10, turns: 5 } }
+      bySession: { 'api-7a': { responses: 10, quick: 10, turns: 5 } }
     }
   });
 
   // Wait for the update to render
   await w.waitForTimeout(500);
 
-  // Find the character for ml-pipeline and hover to show name tag
-  const mlChar = w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]');
-  await mlChar.hover();
+  // Find the character for api-7a and hover to show name tag
+  const apiChar = w.locator('.cafe-overlay .ch[data-id="api-7a"]');
+  await apiChar.hover();
 
   // Check name tag shows "Regular's favourite" badge
-  const tag = mlChar.locator('.tag');
+  const tag = apiChar.locator('.tag');
   await expect(tag).toContainText("Regular's favourite");
 });
 
@@ -143,8 +167,7 @@ test('turning beta.cafePoints off hides the tally, the panel button and the badg
   await w.keyboard.press('Escape');
   await w.keyboard.press('Meta+4');
 
-  // Check tally, You button, and level are hidden
-  await expect(header.locator('.cafe-tally')).toBeHidden();
+  // Check tally and level are hidden
   await expect(header.locator('.cafe-tally')).toBeHidden();
   await expect(header.locator('.cafe-level')).toBeHidden();
 
@@ -153,10 +176,10 @@ test('turning beta.cafePoints off hides the tally, the panel button and the badg
   await expect(w.locator('.cafe-you')).not.toBeVisible();
 
   // Check badges don't show on name tags
-  const mlChar = w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]').first();
-  if (await mlChar.isVisible()) {
-    await mlChar.hover();
-    const tag = mlChar.locator('.tag');
+  const apiChar = w.locator('.cafe-overlay .ch[data-id="api-7a"]').first();
+  if (await apiChar.isVisible()) {
+    await apiChar.hover();
+    const tag = apiChar.locator('.tag');
     if (await tag.isVisible()) {
       await expect(tag).not.toContainText('Lv');
     }
@@ -222,7 +245,7 @@ test('after midnight the tally reads nothing answered yet, and no badge is annou
   await expect(header.locator('.cafe-tally')).toContainText('Today: nothing answered yet');
 
   // Check text equivalent doesn't announce badge twice
-  const equiv = w.locator('[aria-live="polite"]');
+  const equiv = w.locator('.cafe-live[aria-live="polite"]');
   const text = await equiv.textContent();
   expect(text).not.toContain('earned');
 });
