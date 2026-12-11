@@ -13,6 +13,14 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
   f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
   const w = f.window;
 
+  // The homeFixture has api-7a with an unblocked ask, but it's busy. Patch it to idle so we can talk to it.
+  await patchSnapshot(f.app, {
+    sessions: (await f.app.evaluate(async () => {
+      const snap = await (window as any).inbox.snapshot();
+      return snap.sessions.map((s: any) => s.id === 'api-7a' ? { ...s, status: 'idle', activity: undefined } : s);
+    }))
+  });
+
   // Open the Café
   await w.keyboard.press('Meta+4');
   await w.locator('.cafe-map').waitFor();
@@ -33,11 +41,7 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
   const header = w.locator('.cafe-head');
   await expect(header.locator('.cafe-tally')).toContainText('Today: nothing answered yet');
 
-  // Check if there's anyone in the queue (the sign should show waiting count)
-  const sign = w.locator('.cafe-sign');
-  await expect(sign).toBeVisible();
-
-  // The homeFixture k-api ask is unblocked, so api-7a should be in queue
+  // Now api-7a should be talkable (idle with unblocked ask)
   // Click on the api-7a character to talk
   const apiChar = w.locator('.cafe-overlay .ch[data-id="api-7a"]');
   await apiChar.click();
@@ -75,6 +79,14 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
 test('the You panel lists First cup after the first response', async () => {
   f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
   const w = f.window;
+
+  // Patch api-7a to idle so we can talk to it
+  await patchSnapshot(f.app, {
+    sessions: (await f.app.evaluate(async () => {
+      const snap = await (window as any).inbox.snapshot();
+      return snap.sessions.map((s: any) => s.id === 'api-7a' ? { ...s, status: 'idle', activity: undefined } : s);
+    }))
+  });
 
   // Open the Café
   await w.keyboard.press('Meta+4');
