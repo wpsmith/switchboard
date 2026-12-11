@@ -29,6 +29,7 @@ import type { QuestRow } from './quest-rows';
 import { createQuests, type Quests } from './quests';
 import { threeRig } from './rigs/three';
 import { createScene, type CafeScene } from './scene';
+import { createSounds, soundGate, type Sounds } from './sounds';
 import type { CafeTheme, CastMember, Cell, Dir, Rig, Seat } from './theme';
 import { themeFor } from './themes';
 import { cafeSentence, chipLabel, thanksLine } from './words';
@@ -67,6 +68,9 @@ interface Visit {
   dialogue: Dialogue;
   scene: CafeScene | null;
   director: Director | null;
+  sounds: Sounds | null;
+  /** When the last sound played (ms since epoch), for soundGate's 2 s throttle. */
+  lastSound: number;
   /** The player (5.8-5.10, 5.15): created once the ME rig is built, re-made when its look changes. */
   player: Player | null;
   /** The current talk made the player walk away from the table, so closing it walks the player home (5.10). */
@@ -119,6 +123,7 @@ export function unmountCafe(): void {
   v.dialogue.close('closed'); // stop typing and close dialogue
   v.cache.dispose(); // a scene still loading resolves at once, and is disposed when it does
   v.scene?.dispose(); // and every rig with it
+  v.sounds?.dispose();
   v.rigs.clear();
   v.portraits.dispose();
   v.overlay.dispose();
@@ -160,11 +165,27 @@ function open(pane: HTMLElement): Visit {
       onNote: (askId) => talkNote(v, askId),
       onOpen: (id) => navigate({ kind: 'session', id, tab: 'thread' })
     }),
-    header: createHeader($('.cafe-head'), { onQuests: () => showQuests(v, !v.quests.isOpen()), onWhole: (on) => setWhole(v, on) }),
+    header: createHeader($('.cafe-head'), {
+      onQuests: () => showQuests(v, !v.quests.isOpen()),
+      onWhole: (on) => setWhole(v, on),
+      onSounds: (on) => { void window.inbox.updateSettings({ beta: { cafeSounds: on } }).catch(console.error); }
+    }),
     quests: createQuests(stage, { onChoose: (askId) => chooseQuest(v, askId) }),
     dialogue: createDialogue(stage, {
       // no scene (no WebGL, or still loading): no portrait, and the box keeps the character's initial
       portrait: (m) => (v.scene ? portraits.of(m) : Promise.reject(new Error('no 3D yet'))), bye: theme.copy.bye,
+      talking: (on) => {
+        if (on && v.sounds) {
+          const snap = snapshot();
+          const focused = document.hasFocus();
+          const visible = document.visibilityState === 'visible';
+          const soundsOn = snap.settings.beta?.cafeSounds ?? true;
+          if (soundGate({ on: soundsOn, shown: v.shown, focused, visible, now: Date.now(), last: v.lastSound })) {
+            v.sounds.play('blip');
+            v.lastSound = Date.now();
+          }
+        }
+      },
       onClose: () => {
         v.talk = null;
         v.talkSeq++; // a walk-up still in flight must not open a stale box
@@ -178,7 +199,7 @@ function open(pane: HTMLElement): Visit {
       },
       onPick: (id) => pickMore(v, id) // the "+N more inside" list: start a talk with the chosen overflow agent
     }),
-    scene: null, director: null, player: null, away: false, talkSeq: 0, listHtml: '', inlineHtml: '', gone: false,
+    scene: null, director: null, sounds: null, lastSound: 0, player: null, away: false, talkSeq: 0, listHtml: '', inlineHtml: '', gone: false,
     model: null, seated: null, talk: null, members: new Map(), rigs: new Map(), slots: new Map(), shown: false, connected: new Set(), open: new Map(),
     place: restorePlace(readStored(localStorage, placeKey(theme.manifest.id)), grid, theme.spots)
   };
@@ -244,6 +265,7 @@ async function start(v: Visit): Promise<void> {
     const scene = await createScene(canvas, v.theme, v.cache, { dark, onDrawn: (moved) => placeAll(v, moved), onContext: (s) => context(v, s) });
     if (v.gone) return scene.dispose();
     v.scene = scene;
+    v.sounds = createSounds(v.theme, scene.canvas);
     v.director = createDirector({
       scene, grid: v.grid, spots: v.theme.spots, rigs: v.rigs,
       onClosesTalk: () => v.dialogue.close('closed'),
@@ -366,7 +388,24 @@ function write(v: Visit, snap: Snapshot): void {
   v.overlay.tick();
   if (v.player) near(v, v.player.cell, v.player.face); // a character that moved may now be beside the player, or not
   v.director?.play(play); // after the overlay, so a thanks mark is drawn on its new button
-  v.header.update({ open: model.quests.length, questsOpen: v.quests.isOpen(), whole: v.place.whole });
+  // Play sounds for moves (spec §5.13)
+  if (v.sounds) {
+    const focused = document.hasFocus();
+    const visible = document.visibilityState === 'visible';
+    const on = snap.settings.beta?.cafeSounds ?? true;
+    const inQueue = (c: Cell) => v.theme.spots.queue.some(q => q.x === c.x && q.z === c.z);
+    for (const m of play) {
+      if (soundGate({ on, shown, focused, visible, now: Date.now(), last: v.lastSound, move: m.kind })) {
+        if (m.kind === 'enter' || m.kind === 'exit') v.sounds.play('door');
+        else if (m.kind === 'walk' && inQueue(m.to)) v.sounds.play('bell'); // into queued
+        else if (m.kind === 'thank') v.sounds.play('thanks');
+        // only record the first sound in a batch
+        v.lastSound = Date.now();
+        break;
+      }
+    }
+  }
+  v.header.update({ open: model.quests.length, questsOpen: v.quests.isOpen(), whole: v.place.whole, sounds: snap.settings.beta?.cafeSounds ?? true });
   v.quests.update(questRows(v, model, byId, machine), sortToggle());
   v.quests.tick();
   setText(v.sign.querySelector('.n')!, String(model.line.length));

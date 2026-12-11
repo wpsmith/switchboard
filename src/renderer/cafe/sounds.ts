@@ -1,0 +1,102 @@
+// Sounds for the Café (spec §5.13): door, bell, thanks and dialogue blip, with the soundGate.
+import type { CafeCanvas } from './scene';
+import type { CafeTheme } from './theme';
+
+export type SoundName = 'door' | 'bell' | 'thanks' | 'blip';
+
+export interface SoundGateInput {
+  on: boolean;
+  shown: boolean;
+  focused: boolean;
+  visible: boolean;
+  now: number;
+  last: number;
+  move?: string;
+}
+
+/**
+ * Pure: true only when on && shown && focused && visible, at most one every 2s, never for move 'place'.
+ */
+export function soundGate(o: SoundGateInput): boolean {
+  if (!o.on || !o.shown || !o.focused || !o.visible) return false;
+  if (o.move === 'place') return false;
+  if (o.now - o.last < 2000) return false;
+  return true;
+}
+
+export interface Sounds {
+  play(name: SoundName): void;
+  dispose(): void;
+}
+
+/**
+ * Creates the sound system: one AudioContext created on first play after a user gesture,
+ * each file decoded once per visit, every play pushed to canvas.cafeSounds.
+ */
+export function createSounds(theme: CafeTheme, canvas: CafeCanvas): Sounds {
+  let context: AudioContext | null = null;
+  const buffers = new Map<SoundName, AudioBuffer>();
+  const loading = new Map<SoundName, Promise<AudioBuffer>>();
+
+  async function getBuffer(name: SoundName): Promise<AudioBuffer | null> {
+    // Return cached buffer if we have it
+    if (buffers.has(name)) return buffers.get(name)!;
+
+    // Return in-flight promise if loading
+    if (loading.has(name)) return loading.get(name)!;
+
+    // Check if theme has this sound
+    const path = theme.sounds?.[name];
+    if (!path) return null;
+
+    // Start loading
+    const promise = (async () => {
+      const response = await fetch(path);
+      const arrayBuffer = await response.arrayBuffer();
+
+      // Create context if needed (first sound after user gesture)
+      if (!context) {
+        context = new AudioContext();
+      }
+
+      const audioBuffer = await context.decodeAudioData(arrayBuffer);
+      buffers.set(name, audioBuffer);
+      loading.delete(name);
+      return audioBuffer;
+    })();
+
+    loading.set(name, promise);
+    return promise;
+  }
+
+  return {
+    play(name: SoundName): void {
+      // Record to canvas for e2e testing
+      canvas.cafeSounds.push(name);
+
+      // Play the sound
+      void getBuffer(name).then(buffer => {
+        if (!buffer || !context) return;
+
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+
+        const gain = context.createGain();
+        gain.gain.value = 0.5;
+
+        source.connect(gain);
+        gain.connect(context.destination);
+        source.start(0);
+      });
+    },
+
+    dispose(): void {
+      if (context) {
+        void context.close();
+        context = null;
+      }
+      buffers.clear();
+      loading.clear();
+    }
+  };
+}
