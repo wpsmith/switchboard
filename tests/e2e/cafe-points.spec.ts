@@ -10,7 +10,7 @@ test.afterEach(async () => {
 });
 
 test('answering an option in the Café, and one from Home, each add 1 to Today; Mark handled adds nothing', async () => {
-  f = await launchHome({ settings: { beta: { cafe: true } } });
+  f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
   const w = f.window;
 
   // Open the Café
@@ -61,7 +61,7 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
 });
 
 test('the You panel lists First cup after the first response', async () => {
-  f = await launchHome({ settings: { beta: { cafe: true } } });
+  f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
   const w = f.window;
 
   // Open the Café
@@ -90,7 +90,7 @@ test('the You panel lists First cup after the first response', async () => {
 });
 
 test("a regular's name tag shows its badge by name once points_sessions passes 10 quick responses", async () => {
-  f = await launchHome({ settings: { beta: { cafe: true } } });
+  f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
   const w = f.window;
 
   // Open the Café
@@ -123,16 +123,15 @@ test("a regular's name tag shows its badge by name once points_sessions passes 1
 });
 
 test('turning beta.cafePoints off hides the tally, the panel button and the badges', async () => {
-  f = await launchHome({ settings: { beta: { cafe: true } } });
+  f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
   const w = f.window;
 
   // Open the Café
   await w.keyboard.press('Meta+4');
   await w.locator('.cafe-map').waitFor();
 
-  // Check tally and You button are visible
+  // Check tally is visible
   const header = w.locator('.cafe-head');
-  await expect(header.locator('.cafe-tally')).toBeVisible();
   await expect(header.locator('.cafe-tally')).toBeVisible();
 
   // Turn off cafePoints in Settings
@@ -165,7 +164,7 @@ test('turning beta.cafePoints off hides the tally, the panel button and the badg
 });
 
 test('after midnight the tally reads nothing answered yet, and no badge is announced twice (Review Focus 5)', async () => {
-  f = await launchHome({ settings: { beta: { cafe: true } } });
+  f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
   const w = f.window;
 
   // Set clock to just before midnight
@@ -229,7 +228,7 @@ test('after midnight the tally reads nothing answered yet, and no badge is annou
 });
 
 test('Reset progress… asks first, then resetPoints is called', async () => {
-  f = await launchHome({ settings: { beta: { cafe: true } } });
+  f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
   const w = f.window;
 
   // Open Settings → Beta
