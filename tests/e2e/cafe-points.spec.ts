@@ -11,6 +11,21 @@ test.afterEach(async () => {
   f = undefined;
 });
 
+// The dialogue box and the talk helpers, as cafe-talk.spec.ts drives them (the box is .cafe-dlg; any key skips the type-out
+// before a choice key counts). Reused so the points tests open and answer a dialogue the same proven way.
+const dlgOf = (w: Page) => w.locator('.cafe .cafe-dlg');
+async function skipTyping(w: Page): Promise<void> {
+  if (await w.locator('.cafe-dlg .caret').count()) await w.keyboard.press('Tab');
+  await expect(w.locator('.cafe-dlg .caret')).toHaveCount(0);
+}
+const settle = (w: Page) => expect.poll(() => w.evaluate(() => (document.querySelector('.cafe canvas') as { cafeSettled?: boolean } | null)?.cafeSettled ?? true), { timeout: 15_000 }).toBe(true);
+/** Talks to a specific agent by Enter on its overlay button (A4), so the test controls which ask it answers. */
+async function talkTo(w: Page, id: string): Promise<void> {
+  await w.locator(`.cafe-overlay .ch[data-id="${id}"]`).focus();
+  await w.keyboard.press('Enter');
+  await expect(dlgOf(w)).toBeVisible();
+}
+
 test('answering an option in the Café, and one from Home, each add 1 to Today; Mark handled adds nothing', async () => {
   const fixturePath = cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } });
   // Unblock k-ml ask so we can talk to ml-pipeline, and set closeOnAnswer
@@ -42,39 +57,33 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
   const header = w.locator('.cafe-head');
   await expect(header.locator('.cafe-tally')).toContainText('Today: nothing answered yet');
 
-  // ml-pipeline is idle with unblocked ask, should be first in queue
-  // Press Space on map to talk to first in line
-  await w.locator('.cafe-map').focus();
-  await w.keyboard.press('Space');
-  const dlg = w.locator('.cafe-dialogue');
-  await dlg.waitFor();
-  await w.keyboard.press('1'); // Answer option 1
-  await dlg.waitFor({ state: 'hidden' });
+  // Talk to ml-pipeline and answer Yes once typing is skipped (its own button, so the ask answered is deterministic).
+  const dlg = dlgOf(w);
+  await talkTo(w, 'ml-pipeline');
+  await skipTyping(w);
+  await w.keyboard.press('1'); // Yes (option 0)
+  await expect(dlg).toBeHidden();
 
   // Check tally updated to 1
   await expect(header.locator('.cafe-tally')).toContainText('Today: 1 answered');
 
-  // Go to Home and answer there
+  // Go to Home and answer question-bot's prompt there — it counts too
   await w.keyboard.press('Meta+1');
-  const card = w.locator('.feed article.fc[data-card]').first();
+  const card = w.locator('.feed [data-card="k-question"]');
   await card.waitFor();
-  await card.getByRole('button', { name: /^1\./ }).click();
+  await card.getByRole('button', { name: '1. Dataset A' }).click();
 
   // Go back to Café and check tally is 2
   await w.keyboard.press('Meta+4');
   await expect(header.locator('.cafe-tally')).toContainText('Today: 2 answered');
 
-  // Mark handled doesn't count
-  await w.keyboard.press('Space');
-  await dlg.waitFor();
-  await w.keyboard.press('ArrowDown'); // Move to next choice
-  const markBtn = dlg.getByRole('button', { name: 'Mark handled' });
-  if (await markBtn.isVisible()) {
-    await markBtn.click();
-    await dlg.waitFor({ state: 'hidden' });
-    // Tally should still be 2
-    await expect(header.locator('.cafe-tally')).toContainText('Today: 2 answered');
-  }
+  // Mark handled doesn't count: talk to docs-91 and mark it handled, which sends nothing
+  await settle(w);
+  await talkTo(w, 'docs-91');
+  await skipTyping(w);
+  await dlg.getByRole('button', { name: 'Mark handled' }).click();
+  await expect(dlg).toBeHidden();
+  await expect(header.locator('.cafe-tally')).toContainText('Today: 2 answered');
 });
 
 test('the You panel lists First cup after the first response', async () => {
@@ -104,21 +113,23 @@ test('the You panel lists First cup after the first response', async () => {
   }, undefined, { timeout: 15_000 });
 
   // Answer first response - Space on map talks to first in line (ml-pipeline)
+  const dlg = dlgOf(w);
   await w.locator('.cafe-map').focus();
   await w.keyboard.press('Space');
-  const dlg = w.locator('.cafe-dialogue');
-  await dlg.waitFor();
+  await expect(dlg).toBeVisible();
+  await skipTyping(w);
   await w.keyboard.press('1');
-  await dlg.waitFor({ state: 'hidden' });
+  await expect(dlg).toBeHidden();
 
   // Open You panel with Y key
   await w.keyboard.press('y');
   const youPanel = w.locator('.cafe-you');
   await youPanel.waitFor();
 
-  // Check "First cup" badge is listed
-  await expect(youPanel).toContainText('First cup');
-  await expect(youPanel).toContainText('your first response');
+  // First cup is now in the EARNED list (not just "how to earn"), with how it was earned
+  const earnedList = youPanel.locator('.you-badges-earned');
+  await expect(earnedList).toContainText('First cup');
+  await expect(earnedList).toContainText('your first response');
 
   // Close with Escape
   await w.keyboard.press('Escape');
@@ -342,12 +353,20 @@ test('earning a badge is announced once in the text equivalent, and nothing soun
   });
 
   // Actually earn First cup badge by answering a question
+  const dlg = dlgOf(w);
   await w.locator('.cafe-map').focus();
   await w.keyboard.press('Space');
-  const dlg = w.locator('.cafe-dialogue');
-  await dlg.waitFor();
+  await expect(dlg).toBeVisible();
+  await skipTyping(w);
   await w.keyboard.press('1'); // Answer the question
-  await dlg.waitFor({ state: 'hidden' });
+  await expect(dlg).toBeHidden();
+
+  // DEBUG
+  for (let i = 0; i < 6; i++) {
+    const t = await w.locator('.cafe-live[aria-live="polite"]').textContent();
+    console.log(`DEBUG live[${i}]:`, JSON.stringify(t));
+    await w.waitForTimeout(300);
+  }
 
   // Wait for badge announcement to appear in the live region
   const equiv = w.locator('.cafe-live[aria-live="polite"]');

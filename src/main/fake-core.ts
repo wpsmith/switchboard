@@ -25,7 +25,7 @@ import { Summaries } from './summary';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, wokeUp, type AskStatusResult } from '../shared/status';
-import { BADGES, levelFor, levelStart, XP_PER_RESPONSE, type BadgeId, type PointsSummary } from '../shared/points';
+import { BADGES, levelFor, levelStart, XP_PER_RESPONSE, yourBadgesDue, type BadgeId, type PointsSummary } from '../shared/points';
 
 /** One machine's transcript lines in a fixture: what its grep stream prints, `delayMs` after it starts; then it exits `exit` (0) with `stderr`. */
 export interface TranscriptLines {
@@ -529,10 +529,13 @@ export class FakeCore {
     this.emitter.emit('snapshot', this.snap);
   }
 
-  /** Counts one real response and pushes the points (spec 5.16). */
+  /** Counts one real response, earns any "you" badge it crosses, and pushes the points (spec 5.16). */
   private bumpPoints(): void {
     if (!this.snap.settings.beta.cafePoints) return;
     this.pointsResponses++;
+    const have = new Set(this.pointsBadges.filter((b) => BADGES[b.id].for === 'you').map((b) => b.id));
+    const days = this.pointsResponses ? [{ day: 'today', responses: this.pointsResponses, quick: 0, raised: 0, longestWaitMs: 0 }] : [];
+    for (const id of yourBadgesDue(days, this.pointsResponses, have)) this.pointsBadges.push({ id, scope: 'you', earnedAt: Date.now() });
     this.pushPoints();
   }
 

@@ -81,6 +81,8 @@ export function createYouPanel(root: HTMLElement, onClose: () => void): YouPanel
       aside.addEventListener('keydown', handleKey);
 
       root.append(aside);
+      aside.tabIndex = -1;
+      aside.focus(); // so Escape (its keydown handler) closes it when opened with Y from the map
     },
 
     close() {

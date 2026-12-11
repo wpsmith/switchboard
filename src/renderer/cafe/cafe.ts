@@ -15,7 +15,7 @@ import { clipsOf, createAssetCache, freeCharacter, swapKey, type AssetCache } fr
 import { assignCast, castKey, heldKey, placeKey, playerOf, readStored, restorePlace, type CastMap, type Place } from './cast';
 import { createDialogue, type Dialogue, type Talk } from './dialogue';
 import { createDirector, type Director } from './director';
-import { createHeader, type Header } from './header';
+import { createHeader, type Header, type HeaderState } from './header';
 import { BREAK } from './copy';
 import { cafeModel, dependencies, type CafeModel } from './model';
 import { moves, type Move } from './moves';
@@ -35,6 +35,7 @@ import { themeFor } from './themes';
 import { cafeSentence, chipLabel, thanksLine, tallyText, levelText } from './words';
 import { createYouPanel, type YouPanel } from './you';
 import { regularBadgesDue } from './points';
+import { BADGES, type BadgeId } from '../../shared/points';
 import './you.css';
 
 const NO_WEBGL = "The café needs 3D graphics, which aren't available right now.";
@@ -101,6 +102,8 @@ interface Visit {
   connected: Set<string>;
   /** The open asks: ask id to session id. */
   open: Map<string, string>;
+  /** Your badge ids from the last render (undefined before the first), so a newly-earned one is announced once (5.16). */
+  youBadges?: Set<BadgeId>;
 }
 let visit: Visit | null = null;
 
@@ -203,7 +206,7 @@ function open(pane: HTMLElement): Visit {
       },
       onPick: (id) => pickMore(v, id) // the "+N more inside" list: start a talk with the chosen overflow agent
     }),
-    you: createYouPanel(stage, () => {}), // onClose callback added after v is defined
+    you: createYouPanel(stage, () => v.map.focus({ preventScroll: true })), // on close, focus returns to the map (A4)
     scene: null, director: null, sounds: null, lastSound: 0, player: null, away: false, talkSeq: 0, listHtml: '', inlineHtml: '', gone: false,
     model: null, seated: null, talk: null, members: new Map(), rigs: new Map(), slots: new Map(), shown: false, connected: new Set(), open: new Map(),
     place: restorePlace(readStored(localStorage, placeKey(theme.manifest.id)), grid, theme.spots)
@@ -435,15 +438,14 @@ function write(v: Visit, snap: Snapshot): void {
   }
   // Update header with points if enabled
   const points = snap.settings.beta?.cafePoints && snap.points;
-  const headerState: any = { open: model.quests.length, questsOpen: v.quests.isOpen(), whole: v.place.whole, sounds: snap.settings.beta?.cafeSounds ?? true };
-  if (points) {
-    headerState.tally = tallyText(points.today);
-    headerState.level = `Level ${points.level}`;
-    headerState.onYou = () => {
-      if (v.you.isOpen()) v.you.close();
-      else v.you.open(points);
-    };
-  }
+  // Always set tally/level/onYou (undefined when off): header.update() merges into prior state, so omitting them would
+  // carry the old values forward and never remove the pills when points is toggled off.
+  const headerState: HeaderState = {
+    open: model.quests.length, questsOpen: v.quests.isOpen(), whole: v.place.whole, sounds: snap.settings.beta?.cafeSounds ?? true,
+    tally: points ? tallyText(points.today) : undefined,
+    level: points ? `Level ${points.level}` : undefined,
+    onYou: points ? () => { if (v.you.isOpen()) v.you.close(); else v.you.open(points); } : undefined
+  };
   v.header.update(headerState);
   v.quests.update(questRows(v, model, byId, machine), sortToggle());
   v.quests.tick();
@@ -452,7 +454,16 @@ function write(v: Visit, snap: Snapshot): void {
     line: model.line.map((a) => byId.get(a.sessionId!)?.name ?? a.sessionId!), working: model.counts.working, relaxing: model.counts.resting,
     outside: model.counts.outside, signedOut: [...new Set(model.notes.map((a) => machine(a.machine)))]
   });
-  setText(v.live, sentence);
+  // Announce a newly-earned "you" badge once in the text equivalent (5.16): only badges that appear since the last
+  // render (undefined before the first, so pre-existing badges aren't announced), and only on that render — the next
+  // render drops it, so crossing midnight or a reset never re-announces it.
+  let earned = '';
+  if (points) {
+    const now = new Set(points.badges.filter((b) => BADGES[b.id].for === 'you').map((b) => b.id));
+    if (v.youBadges) for (const id of now) if (!v.youBadges.has(id)) earned += ` You earned ${BADGES[id].name}.`;
+    v.youBadges = now;
+  } else v.youBadges = undefined;
+  setText(v.live, sentence + earned);
   chip(v, model, label);
   tail(v, model, byId);
   talking(v, snap, byId);
