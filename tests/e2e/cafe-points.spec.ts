@@ -1,7 +1,7 @@
 // Points and levels in the Café and Settings → Beta. MOCK: FakeCore. No Testcontainers: nothing external.
 import { test, expect, type Page } from '@playwright/test';
-import { launchHome, type FakeApp } from './home-fixture';
-import { openSettings, fakeCalls, patchSnapshot } from './app';
+import { launchFake, openSettings, fakeCalls, patchSnapshot, type FakeApp } from './app';
+import { cafeSnapshot } from './cafe-fixture';
 
 let f: FakeApp | undefined;
 test.afterEach(async () => {
@@ -10,16 +10,8 @@ test.afterEach(async () => {
 });
 
 test('answering an option in the Café, and one from Home, each add 1 to Today; Mark handled adds nothing', async () => {
-  f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
+  f = await launchFake(cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } }));
   const w = f.window;
-
-  // The homeFixture has api-7a with an unblocked ask, but it's busy.
-  // We need to get current sessions and patch api-7a to idle
-  const sessions = await w.evaluate(() => (window as any).inbox.__snap.sessions);
-  const patchedSessions = sessions.map((s: any) =>
-    s.id === 'api-7a' ? { ...s, status: 'idle', activity: undefined } : s
-  );
-  await patchSnapshot(f.app, { sessions: patchedSessions });
 
   // Open the Café
   await w.keyboard.press('Meta+4');
@@ -41,10 +33,10 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
   const header = w.locator('.cafe-head');
   await expect(header.locator('.cafe-tally')).toContainText('Today: nothing answered yet');
 
-  // Now api-7a should be talkable (idle with unblocked ask)
-  // Click on the api-7a character to talk
-  const apiChar = w.locator('.cafe-overlay .ch[data-id="api-7a"]');
-  await apiChar.click();
+  // ml-pipeline is idle with ask, should be in queue
+  // Click on ml-pipeline to talk
+  const mlChar = w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]');
+  await mlChar.click();
   const dlg = w.locator('.cafe-dialogue');
   await dlg.waitFor();
   await w.keyboard.press('1'); // Answer option 1
@@ -77,15 +69,8 @@ test('answering an option in the Café, and one from Home, each add 1 to Today; 
 });
 
 test('the You panel lists First cup after the first response', async () => {
-  f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
+  f = await launchFake(cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } }));
   const w = f.window;
-
-  // Patch api-7a to idle so we can talk to it
-  const sessions = await w.evaluate(() => (window as any).inbox.__snap.sessions);
-  const patchedSessions = sessions.map((s: any) =>
-    s.id === 'api-7a' ? { ...s, status: 'idle', activity: undefined } : s
-  );
-  await patchSnapshot(f.app, { sessions: patchedSessions });
 
   // Open the Café
   await w.keyboard.press('Meta+4');
@@ -103,9 +88,9 @@ test('the You panel lists First cup after the first response', async () => {
     return canvas && canvas.cafeSettled === true;
   }, undefined, { timeout: 15_000 });
 
-  // Answer first response - click on api-7a character
-  const apiChar = w.locator('.cafe-overlay .ch[data-id="api-7a"]');
-  await apiChar.click();
+  // Answer first response - click on ml-pipeline character
+  const mlChar = w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]');
+  await mlChar.click();
   const dlg = w.locator('.cafe-dialogue');
   await dlg.waitFor();
   await w.keyboard.press('1');
@@ -126,7 +111,7 @@ test('the You panel lists First cup after the first response', async () => {
 });
 
 test("a regular's name tag shows its badge by name once points_sessions passes 10 quick responses", async () => {
-  f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
+  f = await launchFake(cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } }));
   const w = f.window;
 
   // Open the Café
@@ -139,7 +124,7 @@ test("a regular's name tag shows its badge by name once points_sessions passes 1
     return canvas && canvas.cafeRigs > 0;
   }, undefined, { timeout: 20_000 });
 
-  // Patch snapshot to give api-7a session 10 quick responses (a session that exists in homeFixture)
+  // Patch snapshot to give ml-pipeline session 10 quick responses
   await patchSnapshot(f.app, {
     points: {
       today: { responses: 10, quick: 10 },
@@ -148,24 +133,24 @@ test("a regular's name tag shows its badge by name once points_sessions passes 1
       toNext: { have: 50, need: 100 },
       last7: [{ day: '2026-12-11', responses: 10, quick: 10 }],
       badges: [{ id: 'regulars-favourite', scope: 'regular:corner-cafe:regular-0', earnedAt: Date.now() }],
-      bySession: { 'api-7a': { responses: 10, quick: 10, turns: 5 } }
+      bySession: { 'ml-pipeline': { responses: 10, quick: 10, turns: 5 } }
     }
   });
 
   // Wait for the update to render
   await w.waitForTimeout(500);
 
-  // Find the character for api-7a and hover to show name tag
-  const apiChar = w.locator('.cafe-overlay .ch[data-id="api-7a"]');
-  await apiChar.hover();
+  // Find the character for ml-pipeline and hover to show name tag
+  const mlChar = w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]');
+  await mlChar.hover();
 
   // Check name tag shows "Regular's favourite" badge
-  const tag = apiChar.locator('.tag');
+  const tag = mlChar.locator('.tag');
   await expect(tag).toContainText("Regular's favourite");
 });
 
 test('turning beta.cafePoints off hides the tally, the panel button and the badges', async () => {
-  f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true } } });
+  f = await launchFake(cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true } } }));
   const w = f.window;
 
   // Open the Café
@@ -197,10 +182,10 @@ test('turning beta.cafePoints off hides the tally, the panel button and the badg
   await expect(w.locator('.cafe-you')).not.toBeVisible();
 
   // Check badges don't show on name tags
-  const apiChar = w.locator('.cafe-overlay .ch[data-id="api-7a"]').first();
-  if (await apiChar.isVisible()) {
-    await apiChar.hover();
-    const tag = apiChar.locator('.tag');
+  const mlChar = w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]').first();
+  if (await mlChar.isVisible()) {
+    await mlChar.hover();
+    const tag = mlChar.locator('.tag');
     if (await tag.isVisible()) {
       await expect(tag).not.toContainText('Lv');
     }
@@ -300,7 +285,7 @@ test('Reset progress… asks first, then resetPoints is called', async () => {
 });
 
 test('earning a badge is announced once in the text equivalent, and nothing sounds or notifies', async () => {
-  f = await launchHome({ settings: { beta: { cafe: true, cafePoints: true, cafeSounds: true } } });
+  f = await launchFake(cafeSnapshot({ settings: { beta: { cafe: true, cafePoints: true, cafeSounds: true } } }));
   const w = f.window;
 
   // Open the Café
@@ -313,39 +298,25 @@ test('earning a badge is announced once in the text equivalent, and nothing soun
     return canvas && canvas.cafeRigs > 0;
   }, undefined, { timeout: 20_000 });
 
+  // Wait for scene to settle
+  await w.waitForFunction(() => {
+    const canvas = document.querySelector('.cafe canvas') as any;
+    return canvas && canvas.cafeSettled === true;
+  }, undefined, { timeout: 15_000 });
+
   // Clear any initial sounds
   await w.evaluate(() => {
     const canvas = document.querySelector('.cafe canvas') as any;
     if (canvas && canvas.cafeSounds) canvas.cafeSounds = [];
   });
 
-  // Start with no badges
-  await patchSnapshot(f.app, {
-    points: {
-      today: { responses: 0, quick: 0 },
-      xp: 0,
-      level: 1,
-      toNext: { have: 0, need: 50 },
-      last7: [],
-      badges: [],
-      bySession: {}
-    }
-  });
-
-  await w.waitForTimeout(200);
-
-  // Now earn First cup badge (simulate earning it)
-  await patchSnapshot(f.app, {
-    points: {
-      today: { responses: 1, quick: 1 },
-      xp: 10,
-      level: 1,
-      toNext: { have: 10, need: 50 },
-      last7: [{ day: '2026-12-11', responses: 1, quick: 1 }],
-      badges: [{ id: 'first-cup', scope: 'you', earnedAt: Date.now() }],
-      bySession: {}
-    }
-  });
+  // Actually earn First cup badge by answering a question
+  const mlChar = w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]');
+  await mlChar.click();
+  const dlg = w.locator('.cafe-dialogue');
+  await dlg.waitFor();
+  await w.keyboard.press('1'); // Answer the question
+  await dlg.waitFor({ state: 'hidden' });
 
   // Wait for badge announcement to appear in the live region
   const equiv = w.locator('.cafe-live[aria-live="polite"]');
