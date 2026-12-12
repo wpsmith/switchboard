@@ -1,4 +1,13 @@
-import type { BadgeId, PointsSummary } from '../../shared/points';
+import { agentLevel, BADGES, type BadgeId, type PointsSummary } from '../../shared/points';
+import { esc } from '../format';
+
+/** An agent's "Lv N" and its regular's badges by name (5.16, A11): HTML for its name tag and name plate, and the same as
+ *  words for its accessible name. `regularId` is the cast member its session holds in `themeId`'s cast. */
+export function agentPoints(points: PointsSummary, sessionId: string, themeId: string, regularId: string): { html: string; words: string } {
+  const level = `Lv ${agentLevel(points.bySession[sessionId]?.turns ?? 0)}`;
+  const names = points.badges.filter((b) => b.scope === `regular:${themeId}:${regularId}`).map((b) => BADGES[b.id].name);
+  return { html: `<span class="lvl">${level}</span>${names.map((n) => `<span class="badge">${esc(n)}</span>`).join('')}`, words: [level, ...names].join(', ') };
+}
 
 export function regularBadgesDue(
   bySession: PointsSummary['bySession'],

@@ -95,7 +95,7 @@ function handleClick(e: Event): void {
     creditsOpen = !creditsOpen;
   }
   if (t instanceof HTMLElement && t.closest('.btn-reset-points')) {
-    if (confirm('Reset all progress? This will clear your points, level, and badges.')) {
+    if (confirm("Clear your tally, experience and badges? This can't be undone.")) {
       void window.inbox.resetPoints().catch(console.error);
     }
   }

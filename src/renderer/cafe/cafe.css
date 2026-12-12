@@ -27,6 +27,11 @@
 .cafe-questbtn:hover { border-color: var(--teal); }
 .cafe-questbtn b { background: var(--wait); color: var(--on-teal); border-radius: 999px; padding: 0 6px; margin-left: 2px; }
 .cafe-questbtn kbd { font: 600 10px var(--ui); border: 1px solid var(--chip-line); border-radius: 4px; padding: 0 4px; margin-left: 4px; color: var(--ink-3); }
+/* D1 (T4.8): the points pill sits next to Quests, anchored to it so it follows the count's width; DA5's pill style (5.16) */
+.cafe-questbtn { anchor-name: --cafe-quests; }
+.cafe-tally { position: absolute; z-index: 6; position-anchor: --cafe-quests; left: calc(anchor(right) + 8px); top: anchor(top); font: inherit; font-size: 12px; color: var(--ink-2); background: var(--panel); border: 1px solid var(--chip-line); border-radius: 999px; padding: 4px 11px; box-shadow: 0 2px 8px var(--shadow-soft); }
+.cafe-tally:hover { border-color: var(--teal); }
+.cafe-tally .cafe-level { font-weight: 600; color: var(--ink); }
 /* DA7: Sounds bottom right, Whole café beside it (T4.2 and T3.8 draw them; cafe-view.html:240) */
 .cafe-sounds, .cafe-whole { position: absolute; z-index: 6; bottom: 10px; right: 12px; font: inherit; font-size: 11.5px; color: var(--ink-2); background: var(--panel); border: 1px solid var(--chip-line); border-radius: 999px; padding: 3px 10px; box-shadow: 0 1px 4px var(--shadow-soft); }
 .cafe-whole { right: 100px; }

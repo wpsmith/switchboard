@@ -276,7 +276,7 @@ const STATES: State[] = [
         today: { responses: 7, quick: 3 },
         xp: 150,
         level: 3,
-        toNext: { have: 50, need: 100 },
+        toNext: { have: 150, need: 300 },
         last7: [
           { day: '2026-12-05', responses: 0, quick: 0 },
           { day: '2026-12-06', responses: 2, quick: 1 },
@@ -307,7 +307,7 @@ const STATES: State[] = [
         today: { responses: 12, quick: 5 },
         xp: 320,
         level: 4,
-        toNext: { have: 70, need: 150 },
+        toNext: { have: 320, need: 500 },
         last7: [
           { day: '2026-12-05', responses: 8, quick: 2 },
           { day: '2026-12-06', responses: 10, quick: 4 },

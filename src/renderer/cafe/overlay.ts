@@ -7,7 +7,7 @@ import type { Session, Ask, Snapshot } from '../../shared/types';
 import type { CastMember, Rig } from './theme';
 import { markHtml, stateWords, accessibleName } from './words';
 import { sinceText } from './quest-rows';
-import { agentLevel, BADGES } from '../../shared/points';
+import { agentPoints } from './points';
 
 export interface OverlayInfo {
   session(id: string): Session | undefined;
@@ -115,27 +115,18 @@ export function createOverlay(
       const name = session?.name ?? c.id, label = session ? info.machineLabel(session) : '';
       const kind = c.ask ? info.kindWords(c.ask) : undefined;
       setAttr(btn.el, 'aria-label', accessibleName(name, stateWords(c, kind), label, member.name));
+      // its level and its regular's badges while points are on (5.16): in the tag, and as its description, since the
+      // label hides the tag's text from a screen reader (A11); A3's name stays as it is
+      const pts = session && info.snap.settings.beta?.cafePoints && info.snap.points ? agentPoints(info.snap.points, session.id, info.themeId, member.id) : undefined;
+      if (pts) setAttr(btn.el, 'aria-description', pts.words);
+      else btn.el.removeAttribute('aria-description');
 
       // The mark, then the name tag: the character, the agent, the machine chip ("devbox offline" when it's off)
-      // Add level and badges if points are on (spec 5.16)
-      let levelBadges = '';
-      if (session && info.snap.settings.beta?.cafePoints && info.snap.points) {
-        const points = info.snap.points;
-        const turns = points.bySession[session.id]?.turns ?? 0;
-        const level = agentLevel(turns);
-        levelBadges = ` <span class="lvl">Lv ${level}</span>`;
-        // Show regular's badges
-        const regularBadges = points.badges.filter(b => b.scope.startsWith(`regular:${info.themeId}:`) && b.scope.endsWith(`:${member.id}`));
-        for (const badge of regularBadges) {
-          const badgeInfo = BADGES[badge.id];
-          levelBadges += ` <span class="badge" title="${esc(badgeInfo.name)}">${esc(badgeInfo.name)}</span>`;
-        }
-      }
       const late = !!c.ask?.blocked && now - c.ask.since >= LATE_MS;
       // the bubble's clock is empty here, so the HTML doesn't change with the time; bubble() fills it when it opens
       const bub = c.ask && kind ? `<div class="bubble" hidden>${info.kindIcon?.(c.ask) ?? ''}${esc(kind)}${c.more ? ` +${c.more}` : ''} · <span data-since="${c.ask.since}"></span></div>` : '';
       const line = thanking.get(c.id), mark = line ? markHtml({ ...c, thanking: true } as Character, kind, late, line) : markHtml(c, kind, late);
-      const html = `<div class="over">${bub}${mark}<div class="tag"><span class="cn">${esc(member.name)}</span>${levelBadges}<span class="an">${esc(name)}</span><span class="mach">${esc(c.offline ? `${label} offline` : label)}</span></div></div>`;
+      const html = `<div class="over">${bub}${mark}<div class="tag"><span class="cn">${esc(member.name)}</span>${pts?.html ?? ''}<span class="an">${esc(name)}</span><span class="mach">${esc(c.offline ? `${label} offline` : label)}</span></div></div>`;
       if (btn.html !== html) {
         btn.el.innerHTML = btn.html = html; // in place, so a focused button keeps focus (M4)
         if (btn.el.matches(':hover, :focus')) bubble(btn.el, true);

@@ -6,14 +6,15 @@
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 1000;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
+  background: var(--panel);
+  border: 1px solid var(--chip-line);
   border-radius: 8px;
   padding: 24px;
   max-width: 500px;
   max-height: 80vh;
   overflow-y: auto;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 4px 16px var(--shadow);
+  color: var(--ink);
 }
 
 .cafe-you p {
@@ -25,48 +26,36 @@
 }
 
 .cafe-you .dim {
-  opacity: 0.6;
+  color: var(--ink-3);
 }
 
 .you-level {
   margin-bottom: 24px;
 }
 
+.you-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
 .you-bar {
   position: relative;
-  height: 24px;
-  background: var(--bg-tertiary);
-  border-radius: 12px;
-  margin-top: 8px;
+  flex: 1;
+  height: 12px;
+  background: var(--teal-soft);
+  border: 1px solid var(--chip-line);
+  border-radius: 6px;
   overflow: hidden;
 }
 
 .you-bar-fill {
-  position: absolute;
-  top: 0;
-  left: 0;
   height: 100%;
-  background: var(--accent);
-  transition: width 0.3s ease;
-}
-
-.you-bar-start,
-.you-bar-end {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 12px;
-  font-weight: 600;
-  z-index: 1;
-  color: var(--text);
-}
-
-.you-bar-start {
-  left: 8px;
-}
-
-.you-bar-end {
-  right: 8px;
+  background: var(--teal);
 }
 
 .you-today,
@@ -75,7 +64,7 @@
 .you-badges-not-earned {
   margin-top: 24px;
   padding-top: 16px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--chip-line);
 }
 
 .you-last7 ul,

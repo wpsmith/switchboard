@@ -55,6 +55,8 @@ interface Visit {
   grid: Grid;
   map: HTMLElement;
   live: HTMLElement;
+  /** A one-shot polite region, separate from `live` so a newly-earned badge (5.16) isn't clobbered by the next census update. */
+  announce: HTMLElement;
   more: HTMLButtonElement;
   list: HTMLElement;
   /** The line's tail chip, "+N more in line" (5.3), and its list. */
@@ -104,6 +106,8 @@ interface Visit {
   open: Map<string, string>;
   /** Your badge ids from the last render (undefined before the first), so a newly-earned one is announced once (5.16). */
   youBadges?: Set<BadgeId>;
+  /** The regulars' badges this visit has asked main to record ('id|scope'), so each is asked for once (5.16). */
+  badgesAsked: Set<string>;
 }
 let visit: Visit | null = null;
 
@@ -159,12 +163,13 @@ function open(pane: HTMLElement): Visit {
   </div>
   <p class="cafe-notice">Opening the café…</p>
 </div>
-<p class="cafe-live sr" aria-live="polite"></p>`;
+<p class="cafe-live sr" aria-live="polite"></p>
+<p class="cafe-announce sr" aria-live="polite"></p>`;
   const $ = <T extends HTMLElement>(s: string) => pane.querySelector<T>(s)!;
   const cache = createAssetCache(theme), grid = navGrid(theme.nav, theme.scene.place);
   const stage = $('.cafe-stage'), portraits = createPortraits(theme, cache);
   const v: Visit = { // the handlers run later, so they can name the visit they're part of
-    pane, theme, grid, map: $('.cafe-map'), live: $('.cafe-live'), more: $<HTMLButtonElement>('.cafe-more'), list: $('.cafe-morelist'), sign: $('.cafe-sign'), signAt: '',
+    pane, theme, grid, map: $('.cafe-map'), live: $('.cafe-live'), announce: $('.cafe-announce'), more: $<HTMLButtonElement>('.cafe-more'), list: $('.cafe-morelist'), sign: $('.cafe-sign'), signAt: '', badgesAsked: new Set(),
     inline: $<HTMLButtonElement>('.cafe-inline'), inlineList: $('.cafe-inlinelist'),
     notice: $('.cafe-notice'), cache, portraits,
     overlay: createOverlay($('.cafe-chars'), {
@@ -180,7 +185,7 @@ function open(pane: HTMLElement): Visit {
     quests: createQuests(stage, { onChoose: (askId) => chooseQuest(v, askId) }),
     dialogue: createDialogue(stage, {
       // no scene (no WebGL, or still loading): no portrait, and the box keeps the character's initial
-      portrait: (m) => (v.scene ? portraits.of(m) : Promise.reject(new Error('no 3D yet'))), bye: theme.copy.bye,
+      portrait: (m) => (v.scene ? portraits.of(m) : Promise.reject(new Error('no 3D yet'))), bye: theme.copy.bye, themeId: theme.manifest.id,
       talking: (on) => {
         if (on && v.sounds) {
           const snap = snapshot();
@@ -362,6 +367,9 @@ function write(v: Visit, snap: Snapshot): void {
     const haveBadges = new Set(snap.points.badges.map(b => `${b.id}|${b.scope}`));
     const due = regularBadgesDue(snap.points.bySession, cast.stored, cast.held, haveBadges, t.manifest.id);
     for (const badge of due) {
+      const key = `${badge.id}|${badge.scope}`;
+      if (v.badgesAsked.has(key)) continue; // asked already; renders before main's push would ask again
+      v.badgesAsked.add(key);
       void window.inbox.recordBadge(badge.id, badge.scope).catch(console.error);
     }
   }
@@ -447,6 +455,8 @@ function write(v: Visit, snap: Snapshot): void {
     onYou: points ? () => { if (v.you.isOpen()) v.you.close(); else v.you.open(points); } : undefined
   };
   v.header.update(headerState);
+  if (points) v.you.update(points);
+  else v.you.close(false); // points went off: the panel goes with the pill (5.16)
   v.quests.update(questRows(v, model, byId, machine), sortToggle());
   v.quests.tick();
   setText(v.sign.querySelector('.n')!, String(model.line.length));
@@ -460,10 +470,13 @@ function write(v: Visit, snap: Snapshot): void {
   let earned = '';
   if (points) {
     const now = new Set(points.badges.filter((b) => BADGES[b.id].for === 'you').map((b) => b.id));
-    if (v.youBadges) for (const id of now) if (!v.youBadges.has(id)) earned += ` You earned ${BADGES[id].name}.`;
+    if (v.youBadges) for (const id of now) if (!v.youBadges.has(id)) earned += `You earned ${BADGES[id].name}. `;
     v.youBadges = now;
   } else v.youBadges = undefined;
-  setText(v.live, sentence + earned);
+  setText(v.live, sentence);
+  // The badge goes in its own polite region, set only on the render that earns it: it persists (announced once) instead
+  // of being wiped by the next census update to `live` (5.16).
+  if (earned) setText(v.announce, earned.trim());
   chip(v, model, label);
   tail(v, model, byId);
   talking(v, snap, byId);

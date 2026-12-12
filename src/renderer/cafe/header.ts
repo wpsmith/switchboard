@@ -22,8 +22,8 @@ export function createHeader(el: HTMLElement, o: { onQuests(): void; onWhole?(on
   quests.setAttribute('aria-expanded', 'false');
   quests.setAttribute('aria-controls', 'cafe-quests');
   const count = quests.querySelector('b')!;
-  let tallyPill: HTMLButtonElement | null = null;
-  let levelPill: HTMLButtonElement | null = null;
+  // Points (5.16, D1): one pill next to Quests, "Today: … · Level N", that opens the You panel. Drawn while points are on.
+  let tally: HTMLButtonElement | null = null;
   const whole = o.onWhole && pill('cafe-whole', 'Whole café', () => o.onWhole!(!s.whole));
   if (whole) whole.title = WHOLE_TITLE;
   const sounds = o.onSounds && pill('cafe-sounds', 'Sounds', () => o.onSounds!(!s.sounds));
@@ -32,6 +32,9 @@ export function createHeader(el: HTMLElement, o: { onQuests(): void; onWhole?(on
     sounds.setAttribute('title', 'Sounds on (click to mute)');
   }
 
+  const setText = (e: Element, v: string) => {
+    if (e.textContent !== v) e.textContent = v;
+  };
   const set = (b: Element, name: string, v: string) => {
     if (b.getAttribute(name) !== v) b.setAttribute(name, v);
   };
@@ -48,23 +51,16 @@ export function createHeader(el: HTMLElement, o: { onQuests(): void; onWhole?(on
         set(sounds, 'aria-pressed', String(!!next.sounds));
         set(sounds, 'title', next.sounds ? 'Sounds on (click to mute)' : 'Sounds off');
       }
-      // Points: tally and level pills
       if (next.tally && next.level && next.onYou) {
-        if (!tallyPill) {
-          tallyPill = pill('cafe-tally', next.tally, () => next.onYou!());
-        } else if (tallyPill.textContent !== next.tally) {
-          tallyPill.textContent = next.tally;
+        if (!tally) {
+          tally = pill('cafe-tally', '<span class="t"></span> · <span class="cafe-level"></span>', () => s.onYou?.());
+          quests.after(tally); // the Tab order follows: Quests, then the tally (ruling 17's pills)
         }
-        if (!levelPill) {
-          levelPill = pill('cafe-level', next.level, () => next.onYou!());
-        } else if (levelPill.textContent !== next.level) {
-          levelPill.textContent = next.level;
-        }
-      } else {
-        tallyPill?.remove();
-        tallyPill = null;
-        levelPill?.remove();
-        levelPill = null;
+        setText(tally.querySelector('.t')!, next.tally);
+        setText(tally.querySelector('.cafe-level')!, next.level);
+      } else if (tally) {
+        tally.remove();
+        tally = null;
       }
       s = next;
     }

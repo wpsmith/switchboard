@@ -204,19 +204,20 @@ test('changing beta.cafePlayer recolours the open Café’s player in place', as
   expect(await renderers(w)).toBe(1);
 });
 
-test('Tab order: the map, the line, the table, the room, outside and the noticeboard, then the pills; ten agents take at most 8 stops', async () => {
+test('Tab order: the map, the line, the table, the room, outside and the noticeboard, then the pills; ten agents take at most 9 stops', async () => {
   const w = await open(fixture(), 11);
   await w.locator('.cafe-map').focus();
   const stops: string[] = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 9; i++) {
     await w.keyboard.press('Tab');
     stops.push(await w.evaluate(() => {
       const e = document.activeElement as HTMLElement;
       return e.dataset.id ?? e.className;
     }));
   }
-  // ruling 17: the map through the noticeboard is 5 stops here (no one at the table), then Quests, Whole café (T3.8), Sounds (T4.2) and the chip
-  expect(stops).toEqual(['ml-pipeline', 'web-b8', 'pdf-render', 'note-k-devbox', 'cafe-questbtn', 'cafe-whole', 'cafe-sounds', 'cafe-more']);
+  // ruling 17: the map through the noticeboard is 5 stops here (no one at the table), then the pills: Quests and the
+  // points pill next to it (T4.8, D1; one stop, tally and level together), Whole café (T3.8), Sounds (T4.2) and the chip
+  expect(stops).toEqual(['ml-pipeline', 'web-b8', 'pdf-render', 'note-k-devbox', 'cafe-questbtn', 'cafe-tally', 'cafe-whole', 'cafe-sounds', 'cafe-more']);
   // the arrow keys move within a group (a roving tabindex)
   await w.locator('.cafe-overlay .ch[data-id="ml-pipeline"]').focus();
   await w.keyboard.press('ArrowRight');

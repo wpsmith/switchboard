@@ -81,6 +81,10 @@
   font-weight: 500;
 }
 
+/* points (5.16, A11): the agent's "Lv N" and its regular's badges, each by name */
+.tag .lvl { font-weight: 600; }
+.tag .badge { border: 1px solid color-mix(in srgb, currentColor 40%, transparent); border-radius: 999px; padding: 0 6px; }
+
 .ch:hover .tag,
 .ch:focus-visible .tag,
 .ch.sel .tag,

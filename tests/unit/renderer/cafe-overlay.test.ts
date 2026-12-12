@@ -5,11 +5,21 @@ import { expect, test, vi, beforeEach } from 'vitest';
 import { createOverlay } from '../../../src/renderer/cafe/overlay';
 import type { CafeModel } from '../../../src/renderer/cafe/model';
 import type { OverlayInfo } from '../../../src/renderer/cafe/overlay';
-import type { Session, Ask } from '../../../src/shared/types';
+import type { Session, Ask, Snapshot } from '../../../src/shared/types';
+import type { PointsSummary } from '../../../src/shared/points';
 
 beforeEach(() => {
   document.body.innerHTML = '<div id="scene"></div>';
 });
+
+// A minimal Snapshot for OverlayInfo: the overlay reads only snap.settings.beta.cafePoints and snap.points (5.16). Points
+// are off unless a test turns them on, so the other tests' names and tags are the pointless ones.
+const points: PointsSummary = {
+  today: { responses: 0, quick: 0 }, xp: 0, level: 1, toNext: { have: 0, need: 50 }, last7: [],
+  badges: [{ id: 'regulars-favourite', scope: 'regular:corner-cafe:rosa', earnedAt: 0 }, { id: 'old-friends', scope: 'regular:other-theme:rosa', earnedAt: 0 }],
+  bySession: { w1: { responses: 3, quick: 3, turns: 5 } }
+};
+const snap = (cafePoints = false): Snapshot => ({ settings: { beta: { cafePoints } }, points } as unknown as Snapshot);
 
 test('M4: a Snapshot that changes the overlay keeps focus on the focused button', () => {
   const el = document.getElementById('scene')!;
@@ -51,6 +61,8 @@ test('M4: a Snapshot that changes the overlay keeps focus on the focused button'
     moreInside: '+2 more inside',
     moreInLine: '+1 more in line',
     notes: [],
+    snap: snap(),
+    themeId: 'corner-cafe',
   };
 
   overlay.update(model, info);
@@ -151,6 +163,8 @@ test('clocks (Option B): tick() updates shown [data-since] text, only when diffe
     moreInside: '+2 more inside',
     moreInLine: '+1 more in line',
     notes: [],
+    snap: snap(),
+    themeId: 'corner-cafe',
   };
 
   overlay.update(model, info);
@@ -250,6 +264,8 @@ test('Review Focus 3: names with markup, quotes, and special chars show as text,
     moreInside: '+2 more inside',
     moreInLine: '+1 more in line',
     notes: [],
+    snap: snap(),
+    themeId: 'corner-cafe',
   };
 
   overlay.update(model, info);
@@ -290,11 +306,11 @@ const modelOf = (characters: CafeModel['characters']): CafeModel =>
 const note = { id: 'k-devbox', kind: 'machine', machine: 'devbox', sessionId: null, blocked: true, since: 0, state: 'open' } as unknown as Ask;
 const infoOf = (notes: Ask[] = []): OverlayInfo => ({
   session: (id) => ({ id, name: `${id}!`, machine: 'local' }) as Session,
-  member: (id) => ({ id, name: 'Rosa', personality: '', voice: '', model: 'female-a', variant: {}, scale: 1 }),
+  member: (id) => ({ id: 'rosa', name: 'Rosa', personality: '', voice: '', model: 'female-a', variant: {}, scale: 1 }),
   machineLabel: () => 'This Mac',
   machine: (id) => (id === 'devbox' ? 'devbox' : '?'),
   kindWords: () => 'Permission prompt',
-  moreInside: '', moreInLine: '', notes
+  moreInside: '', moreInLine: '', notes, snap: snap(), themeId: 'corner-cafe'
 });
 const ids = () => [...document.querySelectorAll<HTMLElement>('.cafe-overlay > button')].map((b) => `${b.dataset.id}:${b.tabIndex}`);
 
@@ -337,7 +353,7 @@ test('DA3: an ask blocked 10 minutes or more is late; under 10 it is not', () =>
   const overlay = createOverlay(document.getElementById('scene')!, { onTalk: vi.fn(), onNote: vi.fn(), onOpen: vi.fn() });
   const ask = (min: number) => ({ id: `a${min}`, blocked: true, since: Date.now() - min * 60_000 }) as Ask;
   overlay.update(modelOf([chr('q1', 'queued', { queueIndex: 0, ask: ask(10) }), chr('q2', 'queued', { queueIndex: 1, ask: ask(9) })]), infoOf());
-  expect([...document.querySelectorAll('.mk')].map((e) => e.className)).toEqual(['mk ask late', 'mk ask']);
+  expect([...document.querySelectorAll('.mk')].map((e) => e.className)).toEqual(['mk ask late lead', 'mk ask']); // q1 is queueIndex 0, so also the lead (T4.9)
   overlay.dispose();
 });
 
@@ -402,5 +418,19 @@ test('depth: a character lower on screen (nearer) stacks over a farther one; the
   overlay.place('q1', { x: 0, y: 200, w: 20, h: 40 }, { x: 0, y: 0 }); // q1 walks past it, towards the camera
   expect(z('q1')).toBeGreaterThan(z('w1'));
   expect(ids()).toEqual(['q1:0', 'w1:0']);
+  overlay.dispose();
+});
+
+test('5.16 (A11): with points on, the tag shows the agent’s "Lv N" and its regular’s badges by name, and as its description; off, neither', () => {
+  const overlay = createOverlay(document.getElementById('scene')!, { onTalk: vi.fn(), onNote: vi.fn(), onOpen: vi.fn() });
+  const btn = () => document.querySelector<HTMLButtonElement>('[data-id="w1"]')!;
+  overlay.update(modelOf([chr('w1', 'working')]), { ...infoOf(), snap: snap(true) });
+  // 5 turns is level 2; the other theme's badge for a same-named regular isn't this one's
+  expect([...btn().querySelectorAll('.tag .lvl, .tag .badge')].map((e) => e.textContent)).toEqual(['Lv 2', "Regular's favourite"]);
+  expect(btn().getAttribute('aria-description')).toBe("Lv 2, Regular's favourite"); // the label hides the tag's text
+  expect(btn().getAttribute('aria-label')).not.toContain('Lv'); // A3's name as it was
+  overlay.update(modelOf([chr('w1', 'working')]), infoOf());
+  expect(btn().querySelector('.tag .lvl, .tag .badge')).toBeNull();
+  expect(btn().hasAttribute('aria-description')).toBe(false);
   overlay.dispose();
 });

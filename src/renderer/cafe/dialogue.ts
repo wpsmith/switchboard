@@ -12,7 +12,7 @@ import { askStatus } from '../views/status';
 import { openerFor } from './cast';
 import type { CastMember } from './theme';
 import { revealText } from './typing';
-import { agentLevel, BADGES } from '../../shared/points';
+import { agentPoints } from './points';
 
 export type Talk =
   | { kind: 'agent'; session: Session; member: CastMember; ask: Ask | null }
@@ -34,7 +34,7 @@ const CHOICES = '.body .acts button:not(.tdbtn), .body .held button, button.bye'
 
 export function createDialogue(
   el: HTMLElement,
-  o: { portrait(m: CastMember): Promise<HTMLCanvasElement>; bye: string; onClose(why: Why): void; talking?: (on: boolean) => void; onPick?: (id: string) => void }
+  o: { portrait(m: CastMember): Promise<HTMLCanvasElement>; bye: string; themeId: string; onClose(why: Why): void; talking?: (on: boolean) => void; onPick?: (id: string) => void }
 ): Dialogue {
   const box = document.createElement('section');
   box.className = 'cafe-dlg';
@@ -77,25 +77,10 @@ export function createDialogue(
     if (t.kind === 'agent') {
       const s = t.session, m = t.member;
       title = s.name;
-      // Add level and badges if points are on (spec 5.16)
-      let levelBadges = '';
+      // the same level and badges as its name tag, while points are on (5.16)
       const snap = snapshot();
-      if (snap.settings.beta?.cafePoints && snap.points) {
-        const points = snap.points;
-        const turns = points.bySession[s.id]?.turns ?? 0;
-        const level = agentLevel(turns);
-        levelBadges = ` <span class="lvl">Lv ${level}</span>`;
-        // Show regular's badges (badges have scope like "regular:<themeId>:<regularId>")
-        const regularBadges = points.badges.filter(b => {
-          const parts = b.scope.split(':');
-          return parts.length === 3 && parts[0] === 'regular' && parts[2] === m.id;
-        });
-        for (const badge of regularBadges) {
-          const badgeInfo = BADGES[badge.id];
-          levelBadges += ` <span class="badge" title="${esc(badgeInfo.name)}">${esc(badgeInfo.name)}</span>`;
-        }
-      }
-      plate = `${nameBtn(s, t.ask ? { msg: t.ask.itemId, ask: t.ask.id } : {})}${levelBadges}<span class="mlabel">${esc(machineOf(s)?.label ?? s.machine)}</span>`;
+      const pts = snap.settings.beta?.cafePoints && snap.points ? agentPoints(snap.points, s.id, o.themeId, m.id).html : '';
+      plate = `${nameBtn(s, t.ask ? { msg: t.ask.itemId, ask: t.ask.id } : {})}${pts}<span class="mlabel">${esc(machineOf(s)?.label ?? s.machine)}</span>`;
       // the decorative line (R9, D12): the opener for the ask; with no ask, role · personality; titled with the voice
       line = t.ask ? (openerFor(m, t.ask) ?? '') : [m.role, m.personality].filter(Boolean).join(' · ');
       if (t.ask && line) line = `“${line}”`;
