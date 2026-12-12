@@ -169,8 +169,9 @@
   opacity: 0.85;
 }
 
-/* T4.9: compact line - kind is sr-only by default, visible for lead and on hover/focus */
-.mk.ask .w {
+/* T4.9: compact line - a queued mark (it has a rank) that isn't first in line keeps its kind sr-only until hovered or
+   focused; the first in line, and the guest at the table, show theirs */
+.mk.ask:has(.rk):not(.lead) .w {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -179,7 +180,6 @@
   white-space: nowrap;
 }
 
-.mk.ask.lead .w,
 .ch:hover .mk.ask .w,
 .ch:focus-visible .mk.ask .w {
   position: static;

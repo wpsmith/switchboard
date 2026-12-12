@@ -313,6 +313,19 @@ test('T4.9: compact line - queued marks show rank+!, kind on hover/focus, full f
   expect(name2).toMatch(/question prompt/i);
   const name3 = await button('docs-91').getAttribute('aria-label');
   expect(name3).toMatch(/blocked on you/i);
+
+  // (e) The guest at the table isn't in the line: its kind shows in full, unhovered (T4.9 compacts the line only)
+  await w.locator('.cafe-map').focus();
+  await w.keyboard.press('Space'); // seats ml-pipeline, the first in line
+  await expect(w.locator('.cafe .cafe-dlg')).toBeVisible();
+  await w.locator('.cafe .cafe-dlg button.bye').click(); // the guest stays seated
+  await expect.poll(async () => (await chars(w)).find((c) => c.id === 'ml-pipeline')?.state).toBe('atTable');
+  await w.mouse.move(0, 0);
+  await expect(mark('ml-pipeline')).not.toHaveClass(/\blead\b/);
+  expect(await isSrOnly('ml-pipeline')).toBe(false);
+  await expect(kindSpan('ml-pipeline')).toBeVisible();
+  expect(await isSrOnly('question-bot')).toBe(false); // now first in line
+  expect(await isSrOnly('docs-91')).toBe(true); // still behind it
 });
 
 test('D1: the Quests pill is top-left and the chip top-right, each 12 px across and 10 px down', async () => {
