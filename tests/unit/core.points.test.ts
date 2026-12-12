@@ -370,3 +370,16 @@ test('Snapshot.points is pushed only when the tables change', async () => {
     off();
   }
 });
+
+test('last7 is the 7 calendar days ending today, oldest first, a day with no row as 0 (not the last 7 rows)', async () => {
+  // Rows 3 and 10 days back; days 1, 2 and 4–6 have none. The 10-day-old row is outside the week.
+  for (const [back, n] of [[3, 4], [10, 9]] as const)
+    w.db.prepare('INSERT INTO points_days (day, responses, quick, raised, longest_wait_ms) VALUES (?, ?, 1, 0, 0)').run(dayStr(w.clock.t - back * DAY), n);
+  const a = await textAsk();
+  await w.core.api.send(SID, 'use 1025', a.id); // a real response, so the summary is rebuilt from the tables
+  await until(() => today().responses === 1);
+  expect(points()!.last7.map((d) => [d.day, d.responses])).toEqual(
+    [6, 5, 4, 3, 2, 1, 0].map((back) => [dayStr(w.clock.t - back * DAY), back === 3 ? 4 : back === 0 ? 1 : 0])
+  );
+  expect(points()!.toNext).toEqual({ have: 140, need: 150 }); // 14 responses in all: 140 of 150 to level 3 (5.16's "320 of 500 to level 5")
+});

@@ -33,7 +33,7 @@ import { registerHomeCommands } from './commands/home';
 import { ensureInstalled, INSTALLED, ShellSlow, uninstall } from './cli/install';
 import { deepMerge, type Repo } from './store/repo';
 import { pointsStore, type PointsStore } from './store/points';
-import { BADGES, levelFor, levelStart, XP_PER_RESPONSE, yourBadgesDue, type BadgeId, type PointsSummary } from '../shared/points';
+import { BADGES, last7Days, levelFor, levelStart, localDay, XP_PER_RESPONSE, yourBadgesDue, type BadgeId, type PointsSummary } from '../shared/points';
 import { ITEMS_MAX, Summaries, type SummaryDeps } from './summary';
 import type { SettingsStore } from './config/settings-store';
 import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from './config/keybindings';
@@ -215,12 +215,6 @@ const SIGNIN_MS = 300_000; // the browser sign-in waits on the user
 const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answered with key presses
 const QUICK_MS = 60_000; // a response within this of the ask's `since` is "quick" (spec 5.16)
 const BADGE_SCOPE = /^regular:[a-z0-9-]+:[a-z0-9-]+$/; // a regular's badge scope (spec 5.16)
-const padDay = (n: number): string => String(n).padStart(2, '0');
-/** The local calendar day of `ms`, as 'YYYY-MM-DD' (spec 5.16's points_days key). */
-function localDay(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${padDay(d.getMonth() + 1)}-${padDay(d.getDate())}`;
-}
 /** Each local day that [since, until] touches, with the ms of the span that fell in it: so a wait is charged to the days it spanned (spec 5.16). */
 function daysSpanned(since: number, until: number): [string, number][] {
   if (until <= since) return [];
@@ -2002,28 +1996,12 @@ export class Core {
     const level = levelFor(xp);
     const t = days.find((d) => d.day === localDay(this.deps.now()));
 
-    // Build last 7 calendar days ending today, filling gaps with 0
-    const now = this.deps.now();
-    const last7: { day: string; responses: number; quick: number }[] = [];
-    const daysMap = new Map(days.map((d) => [d.day, { responses: d.responses, quick: d.quick }]));
-
-    for (let i = 6; i >= 0; i--) {
-      const ms = now - i * 86400000; // 86400000 ms = 1 day
-      const dayStr = localDay(ms);
-      const dayData = daysMap.get(dayStr);
-      last7.push({
-        day: dayStr,
-        responses: dayData?.responses ?? 0,
-        quick: dayData?.quick ?? 0
-      });
-    }
-
     return {
       today: { responses: t?.responses ?? 0, quick: t?.quick ?? 0 },
       xp,
       level,
-      toNext: { have: xp - levelStart(level), need: levelStart(level + 1) - levelStart(level) },
-      last7,
+      toNext: { have: xp, need: levelStart(level + 1) }, // "320 of 500 to level 5" (5.16)
+      last7: last7Days(days, this.deps.now()),
       badges: this.points.badges(),
       bySession: this.points.sessions()
     };

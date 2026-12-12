@@ -22,6 +22,7 @@ export interface PointsSummary {
   today: { responses: number; quick: number };
   xp: number;
   level: number;
+  /** Your experience, and the experience the next level starts at: "320 of 500 to level 5" (5.16). */
   toNext: { have: number; need: number };
   last7: { day: string; responses: number; quick: number }[];
   badges: { id: BadgeId; scope: string; earnedAt: number }[];
@@ -32,6 +33,23 @@ export const XP_PER_RESPONSE = 10;
 
 export function levelFor(xp: number): number {
   return Math.floor((1 + Math.sqrt(1 + 0.16 * xp)) / 2);
+}
+
+/** The local calendar day of `ms`, as 'YYYY-MM-DD' (spec 5.16's points_days key). */
+export function localDay(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** The 7 local calendar days ending on `now`'s, oldest first, 0 where `rows` has none (5.16's "last 7 days"). By date, not
+ *  by 24 h steps, so a 23 h DST day isn't skipped; and by calendar, not the last 7 rows, so a day off shows as 0. */
+export function last7Days(rows: readonly { day: string; responses: number; quick: number }[], now: number): PointsSummary['last7'] {
+  const by = new Map(rows.map((r) => [r.day, r]));
+  const t = new Date(now);
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = localDay(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 6 + i).getTime());
+    return { day, responses: by.get(day)?.responses ?? 0, quick: by.get(day)?.quick ?? 0 };
+  });
 }
 
 export function levelStart(level: number): number {

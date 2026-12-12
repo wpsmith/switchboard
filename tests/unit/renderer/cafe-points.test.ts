@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest';
-import { levelFor, levelStart, agentLevel, yourBadgesDue, XP_PER_RESPONSE, type PointsDay, type BadgeId } from '../../../src/shared/points';
+import { levelFor, levelStart, agentLevel, last7Days, yourBadgesDue, XP_PER_RESPONSE, type PointsDay, type BadgeId } from '../../../src/shared/points';
 import { regularBadgesDue } from '../../../src/renderer/cafe/points';
 
 describe('level calculations', () => {
@@ -159,5 +159,24 @@ describe('regular badges', () => {
       'corner-cafe'
     );
     expect(due).toEqual([{ id: 'old-friends', scope: 'regular:corner-cafe:mark' }]);
+  });
+});
+
+describe('last7Days (5.16: the last 7 days)', () => {
+  test('is the 7 calendar days ending today, oldest first, 0 where there is no row, by date across a 23 h DST day', () => {
+    const tz = process.env.TZ;
+    process.env.TZ = 'America/New_York'; // 2027-03-14 is 23 h long there: stepping back 24 h from 00:30 on the 15th lands on the 13th
+    try {
+      const now = new Date(2027, 2, 15, 0, 30).getTime();
+      const rows = [{ day: '2027-03-14', responses: 2, quick: 1 }, { day: '2027-03-01', responses: 9, quick: 9 }];
+      expect(last7Days(rows, now)).toEqual([
+        { day: '2027-03-09', responses: 0, quick: 0 }, { day: '2027-03-10', responses: 0, quick: 0 }, { day: '2027-03-11', responses: 0, quick: 0 },
+        { day: '2027-03-12', responses: 0, quick: 0 }, { day: '2027-03-13', responses: 0, quick: 0 }, { day: '2027-03-14', responses: 2, quick: 1 },
+        { day: '2027-03-15', responses: 0, quick: 0 }
+      ]);
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
   });
 });

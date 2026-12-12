@@ -25,7 +25,7 @@ import { Summaries } from './summary';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, wokeUp, type AskStatusResult } from '../shared/status';
-import { BADGES, levelFor, levelStart, XP_PER_RESPONSE, yourBadgesDue, type BadgeId, type PointsSummary } from '../shared/points';
+import { BADGES, last7Days, levelFor, levelStart, localDay, XP_PER_RESPONSE, yourBadgesDue, type BadgeId, type PointsSummary } from '../shared/points';
 
 /** One machine's transcript lines in a fixture: what its grep stream prints, `delayMs` after it starts; then it exits `exit` (0) with `stderr`. */
 export interface TranscriptLines {
@@ -487,7 +487,8 @@ export class FakeCore {
         const n = patch.cli?.shortName, what = typeof n === 'string' ? cliConflicts[n] : undefined;
         const cli = patch.cli && 'shortName' in patch.cli ? { cliNote: what ? { text: `\`${n}\` is already ${what}`, undo: false } : undefined } : {};
         this.snap = { ...this.snap, settings, machines, ...cli, ...(patch.classifier?.provider && { classifierAuto: undefined }) }; // a choice, as Core: no longer automatic
-        this.emitter.emit('snapshot', this.snap);
+        if (patch.beta && 'cafePoints' in patch.beta) this.pushPoints(); // as Core: points leave the Snapshot while off (5.16)
+        else this.emitter.emit('snapshot', this.snap);
       },
       onSnapshot: (cb) => {
         this.emitter.on('snapshot', cb);
@@ -508,8 +509,8 @@ export class FakeCore {
       };
     }
     this.api = recorded;
-    // Initialize points if cafePoints is enabled (T4.8)
-    this.pushPoints();
+    // Core's points while beta.cafePoints is on (T4.8), unless the fixture brings its own
+    if (!this.snap.points) this.pushPoints();
   }
 
   on(ev: 'notify', cb: (n: NotifyRequest) => void): void;
@@ -531,10 +532,10 @@ export class FakeCore {
 
   /** Counts one real response, earns any "you" badge it crosses, and pushes the points (spec 5.16). */
   private bumpPoints(): void {
-    if (!this.snap.settings.beta.cafePoints) return;
+    if (!this.snap.settings.beta?.cafePoints) return;
     this.pointsResponses++;
     const have = new Set(this.pointsBadges.filter((b) => BADGES[b.id].for === 'you').map((b) => b.id));
-    const days = this.pointsResponses ? [{ day: 'today', responses: this.pointsResponses, quick: 0, raised: 0, longestWaitMs: 0 }] : [];
+    const days = this.pointsResponses ? [{ day: localDay(Date.now()), responses: this.pointsResponses, quick: 0, raised: 0, longestWaitMs: 0 }] : [];
     for (const id of yourBadgesDue(days, this.pointsResponses, have)) this.pointsBadges.push({ id, scope: 'you', earnedAt: Date.now() });
     this.pushPoints();
   }
@@ -542,13 +543,13 @@ export class FakeCore {
   /** Rebuilds Snapshot.points from the tally and pushes it; off → nothing (spec 5.16). */
   private pushPoints(): void {
     const { points: _, ...rest } = this.snap;
-    if (this.snap.settings.beta.cafePoints) {
+    if (this.snap.settings.beta?.cafePoints) {
       const xp = this.pointsResponses * XP_PER_RESPONSE, level = levelFor(xp);
       const points: PointsSummary = {
         today: { responses: this.pointsResponses, quick: 0 },
         xp, level,
-        toNext: { have: xp - levelStart(level), need: levelStart(level + 1) - levelStart(level) },
-        last7: this.pointsResponses ? [{ day: 'today', responses: this.pointsResponses, quick: 0 }] : [],
+        toNext: { have: xp, need: levelStart(level + 1) }, // "320 of 500 to level 5" (5.16)
+        last7: last7Days([{ day: localDay(Date.now()), responses: this.pointsResponses, quick: 0 }], Date.now()),
         badges: this.pointsBadges,
         bySession: {}
       };
