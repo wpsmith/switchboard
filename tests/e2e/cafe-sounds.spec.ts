@@ -82,3 +82,33 @@ test('sounds load and decode without page errors', async () => {
   const decodeErrors = pageErrors.filter(msg => msg.includes('Unable to decode audio data'));
   expect(decodeErrors).toHaveLength(0);
 });
+
+test('the speaker icon shows waves when sounds on, X when sounds off (DA7)', async () => {
+  f = await launchFake(cafeFixture());
+  const w = f.window;
+
+  // Open the Café
+  await w.keyboard.press('Meta+4');
+  await expect.poll(() => frames(w), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+
+  const soundsBtn = w.locator('button.cafe-sounds');
+  await expect(soundsBtn).toBeVisible();
+
+  // Sounds on: waves visible, X hidden
+  await expect(soundsBtn).toHaveAttribute('aria-pressed', 'true');
+  const wavesOnDisplay = await soundsBtn.locator('path.on').evaluate(el => getComputedStyle(el).display);
+  const xOnDisplay = await soundsBtn.locator('path.off').evaluate(el => getComputedStyle(el).display);
+  expect(wavesOnDisplay).not.toBe('none'); // waves should be visible
+  expect(xOnDisplay).toBe('none'); // X should be hidden
+
+  // Click to turn sounds off
+  await soundsBtn.click();
+  await w.waitForTimeout(100);
+  await expect(soundsBtn).toHaveAttribute('aria-pressed', 'false');
+
+  // Sounds off: X visible, waves hidden
+  const wavesOffDisplay = await soundsBtn.locator('path.on').evaluate(el => getComputedStyle(el).display);
+  const xOffDisplay = await soundsBtn.locator('path.off').evaluate(el => getComputedStyle(el).display);
+  expect(wavesOffDisplay).toBe('none'); // waves should be hidden
+  expect(xOffDisplay).not.toBe('none'); // X should be visible
+});

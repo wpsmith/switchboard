@@ -35,8 +35,10 @@
 /* DA7: Sounds bottom right, Whole café beside it (T4.2 and T3.8 draw them; cafe-view.html:240) */
 .cafe-sounds, .cafe-whole { position: absolute; z-index: 6; bottom: 10px; right: 12px; font: inherit; font-size: 11.5px; color: var(--ink-2); background: var(--panel); border: 1px solid var(--chip-line); border-radius: 999px; padding: 3px 10px; box-shadow: 0 1px 4px var(--shadow-soft); }
 .cafe-sounds svg { display: inline-block; vertical-align: middle; margin-right: 3px; }
-.cafe-sounds .off, .cafe-sounds[aria-pressed="true"] .on { display: none; }
-.cafe-sounds[aria-pressed="true"] .off { display: inline; }
+.cafe-sounds .off { display: inline; } /* X visible by default (sounds off) */
+.cafe-sounds .on { display: none; } /* waves hidden by default */
+.cafe-sounds[aria-pressed="true"] .off { display: none; } /* hide X when sounds on */
+.cafe-sounds[aria-pressed="true"] .on { display: inline; } /* show waves when sounds on */
 .cafe-whole { right: 100px; }
 .cafe-whole[aria-pressed="true"] { background: var(--teal-soft); color: var(--teal); }
 
