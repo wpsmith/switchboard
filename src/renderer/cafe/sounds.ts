@@ -1,6 +1,7 @@
 // Sounds for the Café (spec §5.13): door, bell, thanks and dialogue blip, with the soundGate.
 import type { CafeCanvas } from './scene';
 import type { CafeTheme } from './theme';
+import { assetUrl } from './themes';
 
 export type SoundName = 'door' | 'bell' | 'thanks' | 'blip';
 
@@ -36,7 +37,7 @@ export interface Sounds {
 export function createSounds(theme: CafeTheme, canvas: CafeCanvas): Sounds {
   let context: AudioContext | null = null;
   const buffers = new Map<SoundName, AudioBuffer>();
-  const loading = new Map<SoundName, Promise<AudioBuffer>>();
+  const loading = new Map<SoundName, Promise<AudioBuffer | null>>();
 
   async function getBuffer(name: SoundName): Promise<AudioBuffer | null> {
     // Return cached buffer if we have it
@@ -51,18 +52,27 @@ export function createSounds(theme: CafeTheme, canvas: CafeCanvas): Sounds {
 
     // Start loading
     const promise = (async () => {
-      const response = await fetch(path);
-      const arrayBuffer = await response.arrayBuffer();
+      try {
+        const url = assetUrl(theme, path);
+        const response = await fetch(url);
+        const arrayBuffer = await response.arrayBuffer();
 
-      // Create context if needed (first sound after user gesture)
-      if (!context) {
-        context = new AudioContext();
+        // Create context if needed (first sound after user gesture)
+        if (!context) {
+          context = new AudioContext();
+        }
+
+        const audioBuffer = await context.decodeAudioData(arrayBuffer);
+        buffers.set(name, audioBuffer);
+        canvas.cafeSoundsDecoded = (canvas.cafeSoundsDecoded || 0) + 1;
+        loading.delete(name);
+        return audioBuffer;
+      } catch (err) {
+        // Failed load: drop from in-flight and stay silent (sounds are optional)
+        loading.delete(name);
+        console.warn(`Failed to load sound ${name}:`, err);
+        return null;
       }
-
-      const audioBuffer = await context.decodeAudioData(arrayBuffer);
-      buffers.set(name, audioBuffer);
-      loading.delete(name);
-      return audioBuffer;
     })();
 
     loading.set(name, promise);

@@ -12,6 +12,7 @@ test.afterEach(async () => f?.close());
 
 const frames = (w: Page) => w.evaluate(() => (document.querySelector('.cafe canvas') as (HTMLCanvasElement & { cafeFrames?: number }) | null)?.cafeFrames ?? 0);
 const cafeSounds = (w: Page) => w.evaluate(() => (document.querySelector('.cafe canvas') as (HTMLCanvasElement & { cafeSounds?: string[] }) | null)?.cafeSounds ?? []);
+const cafeSoundsDecoded = (w: Page) => w.evaluate(() => (document.querySelector('.cafe canvas') as (HTMLCanvasElement & { cafeSoundsDecoded?: number }) | null)?.cafeSoundsDecoded ?? 0);
 
 test('the mute button flips beta.cafeSounds, and Settings Beta switch follows', async () => {
   f = await launchFake(cafeFixture());
@@ -53,4 +54,31 @@ test('with sounds on, an enter records door and a place records nothing', async 
   // Check that place moves recorded nothing (soundGate rejects 'place')
   const initialSounds = await cafeSounds(w);
   expect(initialSounds).toHaveLength(0);
+});
+
+test('sounds load and decode without page errors', async () => {
+  const pageErrors: string[] = [];
+  f = await launchFake(cafeFixture());
+  const w = f.window;
+
+  // Listen for page errors
+  w.on('pageerror', (err) => {
+    pageErrors.push(err.message);
+  });
+
+  // Open the Café
+  await w.keyboard.press('Meta+4');
+  await expect.poll(() => frames(w), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+
+  // Click a cell to trigger an enter sound (force click through overlays)
+  const canvas = w.locator('.cafe canvas');
+  await canvas.click({ position: { x: 300, y: 300 }, force: true });
+  await w.waitForTimeout(1000);
+
+  // Wait for at least one sound to decode
+  await expect.poll(() => cafeSoundsDecoded(w), { timeout: 5_000 }).toBeGreaterThan(0);
+
+  // Check no "Unable to decode audio data" errors
+  const decodeErrors = pageErrors.filter(msg => msg.includes('Unable to decode audio data'));
+  expect(decodeErrors).toHaveLength(0);
 });

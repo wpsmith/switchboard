@@ -21,6 +21,7 @@ export type CafeCanvas = HTMLCanvasElement & {
   /** How many animatable moves (walk/enter/thank/exit) played at once rather than animating — i.e. reduced motion (A7) or a hidden window (5.12). A reorder's walks bump this under reduced motion. */
   cafeJumps: number;
   cafeSounds: string[];
+  cafeSoundsDecoded?: number;
   /** The rigs in the scene: the agents and you. */
   cafeRigs: number;
   /** Rigs ever added this visit: a rebuilt character (a new look) adds one. */
