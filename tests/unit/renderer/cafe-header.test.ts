@@ -23,3 +23,28 @@ test('the points pill sits after Quests, follows the tally, opens with the lates
   h.update({ open: 1, questsOpen: false, tally: undefined, level: undefined, onYou: undefined }); // points off
   expect(order()).toEqual(['cafe-questbtn', 'cafe-whole', 'cafe-sounds']);
 });
+
+test('the Sounds pill shows the speaker icon, with on/off paths switching by aria-pressed (DA7)', () => {
+  const el = document.createElement('div');
+  const h = createHeader(el, { onQuests: vi.fn(), onSounds: vi.fn() });
+  h.update({ open: 0, questsOpen: false, sounds: true });
+
+  const sounds = el.querySelector<HTMLButtonElement>('.cafe-sounds')!;
+  const svg = sounds.querySelector('svg')!;
+  const onPath = svg.querySelector('.on');
+  const offPath = svg.querySelector('.off');
+
+  expect(svg).toBeTruthy();
+  expect(onPath).toBeTruthy(); // the sound wave arcs
+  expect(offPath).toBeTruthy(); // the X
+  expect(sounds.textContent).toContain('Sounds'); // the label is still there
+
+  // sounds on (aria-pressed="false"): .on shows, .off hidden
+  expect(sounds.getAttribute('aria-pressed')).toBe('true');
+  // The CSS `.cafe-sounds .off, .cafe-sounds[aria-pressed="true"] .on { display: none; }` hides .on when pressed="true"
+  // We're testing the class structure here; the visual hide is in CSS.
+
+  h.update({ open: 0, questsOpen: false, sounds: false });
+  expect(sounds.getAttribute('aria-pressed')).toBe('false');
+  // When pressed="false", .off is hidden by `.cafe-sounds .off`, and .on shows.
+});

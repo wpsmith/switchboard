@@ -26,7 +26,7 @@ export function createHeader(el: HTMLElement, o: { onQuests(): void; onWhole?(on
   let tally: HTMLButtonElement | null = null;
   const whole = o.onWhole && pill('cafe-whole', 'Whole café', () => o.onWhole!(!s.whole));
   if (whole) whole.title = WHOLE_TITLE;
-  const sounds = o.onSounds && pill('cafe-sounds', 'Sounds', () => o.onSounds!(!s.sounds));
+  const sounds = o.onSounds && pill('cafe-sounds', '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 6h2.5l3.5-3v10l-3.5-3H2.5z" fill="currentColor"/><path class="on" d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path class="off" d="M11 6l3.5 4M14.5 6L11 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>Sounds', () => o.onSounds!(!s.sounds));
   if (sounds) {
     sounds.setAttribute('aria-pressed', 'true');
     sounds.setAttribute('title', 'Sounds on (click to mute)');
