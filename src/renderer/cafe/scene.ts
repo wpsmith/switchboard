@@ -2,15 +2,16 @@
 // Ported from the approved design's buildSet, applyLights and fitCamera (docs/designs/cafe/cafe-scene.js:176-218,
 // :255-323), without its shadow map (D7) or free-running loop (D10).
 import {
-  Box3, BoxGeometry, BufferAttribute, Color, CylinderGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
-  OrthographicCamera, Plane, PlaneGeometry, PointLight, Raycaster, RingGeometry, Scene, Vector2, Vector3, WebGLRenderer, type BufferGeometry, type Material, type Matrix4, type Object3D
+  Box3, BoxGeometry, BufferAttribute, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, IcosahedronGeometry, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, OrthographicCamera, Plane, PlaneGeometry, PointLight, Raycaster, RingGeometry, Scene, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  type BufferGeometry, type Material, type Matrix4, type Object3D, type Texture
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { countRenderer, type AssetCache } from './assets';
 import { fitFrame, playerRing, type CameraGoal } from './camera';
 import { lightingFor } from './lighting';
 import { cellAt, cellCentre } from './nav';
-import type { CafeTheme, Cell, Lighting, Nav, Placement, Rig, RigHost } from './theme';
+import type { CafeTheme, Copy, Cell, Lighting, Nav, Placement, Rig, RigHost, Shape } from './theme';
 
 export type CafeCanvas = HTMLCanvasElement & {
   cafeFrames: number;
@@ -328,6 +329,7 @@ export async function createScene(
     cache.dispose();
     for (const m of own) {
       m.geometry.dispose();
+      (m.material as { map?: Texture | null }).map?.dispose(); // a sign's canvas texture is the scene's own
       m.material.dispose();
     }
     for (const g of roomGeoms) g.dispose(); // the merged static room (M2): the geometry is the scene's
@@ -342,11 +344,14 @@ export async function createScene(
     // merged by material into a handful of draws (P3) instead of ~234 individual meshes.
     const shapeMeshes: Mesh[] = [];
     for (const s of theme.scene.shapes ?? []) {
-      const geometry = s.kind === 'box' ? new BoxGeometry(s.size.w, s.size.h, s.size.d ?? s.size.w) : new CylinderGeometry(s.size.w / 2, s.size.w / 2, s.size.h, 12);
-      const m = new Mesh(geometry, new MeshStandardMaterial({ color: s.color, roughness: 0.95 }));
+      const m = shapeMesh(s, theme.copy);
       m.position.set(s.position.x, s.position.y, s.position.z);
       m.rotation.y = (s.rotation?.y ?? 0) * D2R;
-      shapeMeshes.push(m);
+      // a sign keeps its own canvas texture, so it's drawn on its own rather than merged
+      if (s.kind === 'sign') {
+        own.push(m as Mesh<BufferGeometry, Material>);
+        scene.add(m);
+      } else shapeMeshes.push(m);
     }
     const placed = await Promise.all(theme.scene.place.map((p) => cache.prop(p.model).then((obj) => put(p, obj, theme.nav), (e) => console.error(e))));
     const staticRoots = [...shapeMeshes, ...placed.filter((o): o is Object3D => !!o)];
@@ -472,6 +477,77 @@ export async function createScene(
   return { canvas, host, addRig, removeRig, wake, onFrame, setCamera, later, onHide, load, resize, dispose, setPlayer, floorCell, viewTarget: () => ({ x: cam.x.x, z: cam.z.x }), viewFrame: () => ({ w: cam.w.x, h: cam.h.x }), viewAspect: () => aspect };
 }
 
+/** One theme shape as a mesh at the origin (cafe-scene.js:276-318); the caller places it. */
+function shapeMesh(s: Shape, copy: Copy): Mesh {
+  if (s.kind === 'sign') {
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(s.size.w * 256);
+    cv.height = Math.round(s.size.h * 256);
+    drawSign(cv.getContext('2d')!, s, copy, cv.width, cv.height);
+    const map = new CanvasTexture(cv);
+    map.colorSpace = SRGBColorSpace;
+    map.anisotropy = 4;
+    return new Mesh(new PlaneGeometry(s.size.w, s.size.h), new MeshStandardMaterial({ map, roughness: 0.9 }));
+  }
+  const r = s.size.w / 2;
+  const geometry =
+    s.kind === 'box' ? new BoxGeometry(s.size.w, s.size.h, s.size.d ?? s.size.w)
+    : s.kind === 'cylinder' ? new CylinderGeometry(r, r, s.size.h, 12)
+    : s.kind === 'cone' ? new ConeGeometry(r, s.size.h, s.facets ? 6 : 12)
+    : s.facets ? new IcosahedronGeometry(r, 0) : new SphereGeometry(r, 12, 8);
+  const facets = 'facets' in s && !!s.facets;
+  const material = s.glow ? new MeshBasicMaterial({ color: s.color }) : new MeshStandardMaterial({ color: s.color, roughness: facets ? 0.9 : 0.95, flatShading: facets });
+  return new Mesh(geometry, material);
+}
+
+/** A sign's texts, in order: its copy entry (textFrom), then its lines. */
+export function signTexts(s: Extract<Shape, { kind: 'sign' }>, copy: Copy): string[] {
+  return [...(s.textFrom === 'copy.place' ? [copy.place] : []), ...(s.lines ?? [])];
+}
+
+type Ctx = Pick<CanvasRenderingContext2D, 'createLinearGradient' | 'fillRect' | 'fillText'> & { fillStyle: unknown; font: string; textAlign: CanvasTextAlign };
+
+/** Draws a sign onto a w × h px canvas, as the design's textPlane does (cafe-scene.js:306-318). */
+export function drawSign(x: Ctx, s: Extract<Shape, { kind: 'sign' }>, copy: Copy, w: number, h: number): void {
+  const [first, ...rest] = signTexts(s, copy);
+  x.textAlign = 'center';
+  if (s.style === 'sign') {
+    const g = x.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, s.color);
+    g.addColorStop(1, s.edge);
+    x.fillStyle = g;
+    x.fillRect(0, 0, w, h);
+    x.fillStyle = s.ink;
+    x.font = `italic ${h * 0.56}px Georgia, serif`;
+    x.fillText(first, w / 2, h * 0.62);
+    x.font = `600 ${h * 0.13}px Georgia, serif`;
+    if (rest[0]) x.fillText(rest[0], w / 2, h * 0.88);
+    return;
+  }
+  // the chalkboard: a heading, rows ("Item\tprice"), a footer
+  const f = '"Chalkboard SE","Marker Felt","Comic Sans MS",cursive', rows = rest.slice(0, -1), foot = rest.at(-1)!;
+  x.fillStyle = s.edge;
+  x.fillRect(0, 0, w, h);
+  x.fillStyle = s.color;
+  x.fillRect(w * 0.05, h * 0.05, w * 0.9, h * 0.9);
+  x.fillStyle = s.ink;
+  x.font = `${h * 0.11}px ${f}`;
+  x.fillText(first, w / 2, h * 0.2);
+  x.font = `${h * 0.062}px ${f}`;
+  rows.forEach((row, i) => {
+    const [item, price] = row.split('\t'), y = h * (0.36 + i * 0.13);
+    x.textAlign = 'left';
+    x.fillText(item, w * 0.1, y);
+    if (price) {
+      x.textAlign = 'right';
+      x.fillText(price, w * 0.9, y);
+    }
+  });
+  x.textAlign = 'center';
+  x.font = `italic ${h * 0.05}px ${f}`;
+  x.fillText(foot, w / 2, h * 0.88);
+}
+
 /**
  * Puts one placement in the world (cafe-scene.js:255-267). `at` (world metres) beats the cell's centre. By default
  * the model's footprint is centred there, standing on the floor, as the design's place() does; anchor 'origin' keeps
@@ -485,10 +561,12 @@ export async function createScene(
  */
 function matSig(m: Material): string {
   const s = m as MeshStandardMaterial;
+  const b = m as MeshBasicMaterial;
+  if (b.isMeshBasicMaterial && !b.map && !b.transparent) return `basic|${b.color.getHexString()}`; // a theme's glow shapes (the bulbs)
   if (!s.isMeshStandardMaterial) return m.uuid;
   const img = s.map ? ((s.map.source as { data?: { src?: string } } | undefined)?.data?.src ?? null) : 'none';
   if (img === null) return m.uuid; // a map whose image we can't identify: keep it on its own, never guess
-  return `std|${img}|${s.color.getHexString()}|${s.roughness}|${s.metalness}|${s.transparent}|${s.opacity}|${s.side}|${s.emissive.getHexString()}|${s.emissiveIntensity}`;
+  return `std|${img}|${s.color.getHexString()}|${s.roughness}|${s.metalness}|${s.transparent}|${s.opacity}|${s.side}|${s.emissive.getHexString()}|${s.emissiveIntensity}|${s.flatShading}`;
 }
 
 /** A copy of `src` baked into world space (`world`), reduced to a uniform layout — non-indexed, position/normal/uv only — so any set of them merges (P3). */

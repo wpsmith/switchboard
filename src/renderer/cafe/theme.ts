@@ -6,12 +6,61 @@ type V3 = { x: number; y: number; z: number };
 
 // ---------- The scene ----------
 
-export interface Shape {
-  kind: 'box' | 'cylinder';
-  size: { w: number; h: number; d?: number };
-  color: string;
-  position: V3;
-  rotation?: { y: number };
+/**
+ * A plain piece of the set the app builds itself (the street, the trees, the signs): sizes in metres, centred on
+ * `position`. A cylinder's, cone's or sphere's `w` is its diameter. Checked by shapeProblems.
+ */
+export type Shape = { position: V3; rotation?: { y: number } } & (
+  | { kind: 'box'; size: { w: number; h: number; d?: number }; color: string; glow?: boolean }
+  | { kind: 'cylinder'; size: { w: number; h: number }; color: string; glow?: boolean }
+  /** facets: low-poly, flat-shaded (a cone of 6 sides, a sphere of 20 faces: a tree's canopy). glow: unlit, so it reads as lit in dark too (a bulb, DA13). */
+  | { kind: 'cone'; size: { w: number; h: number }; color: string; facets?: boolean; glow?: boolean }
+  | { kind: 'sphere'; size: { w: number }; color: string; facets?: boolean; glow?: boolean }
+  /**
+   * A flat board whose text the app draws on a CanvasTexture (text is data): `textFrom` names a copy entry, which comes
+   * first, then `lines`. 'sign': a title and a subtitle on a `color`→`edge` gradient. 'chalkboard': a heading, rows
+   * ("Item\tprice" sets the price right) and a footer, on `color` framed in `edge`. Either way `ink` is the text.
+   */
+  | { kind: 'sign'; style: 'sign' | 'chalkboard'; size: { w: number; h: number }; color: string; edge: string; ink: string; textFrom?: 'copy.place'; lines?: string[] }
+);
+
+/** A sign's CanvasTexture is 256 px a metre, so 4 m keeps it within M1's 1024 px a side. */
+export const SIGN_MAX_M = 4;
+const SIGN_TEXTS = { sign: [1, 2], chalkboard: [3, 6] } as const;
+const SHAPE_KEYS: Record<string, string[]> = {
+  box: ['glow'], cylinder: ['glow'], cone: ['facets', 'glow'], sphere: ['facets', 'glow'],
+  sign: ['style', 'edge', 'ink', 'textFrom', 'lines']
+};
+
+/** What's wrong with one scene shape, as data from a theme: [] when it's fine. */
+export function shapeProblems(s: unknown): string[] {
+  const o = (s ?? {}) as Record<string, unknown>, p: string[] = [];
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+  const hex = (v: unknown) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+  const kind = String(o.kind);
+  if (!Object.hasOwn(SHAPE_KEYS, kind)) return [`unknown kind ${kind}`];
+  const extra = Object.keys(o).filter((k) => !['kind', 'size', 'color', 'position', 'rotation', ...SHAPE_KEYS[kind]].includes(k));
+  if (extra.length) p.push(`${kind} has no ${extra.join(', ')}`);
+  const pos = (o.position ?? {}) as Record<string, unknown>;
+  if (![pos.x, pos.y, pos.z].every(num)) p.push('position needs finite x, y and z');
+  if (o.rotation !== undefined && !num((o.rotation as Record<string, unknown>)?.y)) p.push('rotation.y must be a number');
+  const size = (o.size ?? {}) as Record<string, unknown>;
+  const dims = kind === 'sphere' ? ['w'] : kind === 'box' ? ['w', 'h', ...(size.d === undefined ? [] : ['d'])] : ['w', 'h'];
+  if (!dims.every((k) => num(size[k]) && (size[k] as number) > 0)) p.push(`size needs ${dims.join(', ')} above 0`);
+  const extraSize = Object.keys(size).filter((k) => !(kind === 'box' ? ['w', 'h', 'd'] : dims).includes(k));
+  if (extraSize.length) p.push(`a ${kind}'s size has no ${extraSize.join(', ')}`);
+  for (const k of ['color', ...(kind === 'sign' ? ['edge', 'ink'] : [])]) if (!hex(o[k])) p.push(`${k} must be #rrggbb`);
+  for (const k of ['facets', 'glow']) if (o[k] !== undefined && typeof o[k] !== 'boolean') p.push(`${k} must be true or false`);
+  if (kind !== 'sign') return p;
+  if (!(dims.every((k) => (size[k] as number) <= SIGN_MAX_M))) p.push(`a sign is at most ${SIGN_MAX_M} m a side (1024 px, M1)`);
+  if (o.textFrom !== undefined && o.textFrom !== 'copy.place') p.push('textFrom must be copy.place');
+  const lines = o.lines ?? [];
+  if (!Array.isArray(lines) || !lines.every((l) => typeof l === 'string' && l.trim() && l.length <= 60)) p.push('lines must be non-empty strings of at most 60 characters');
+  const style = o.style as keyof typeof SIGN_TEXTS;
+  if (!Object.hasOwn(SIGN_TEXTS, String(style))) return [...p, 'style must be sign or chalkboard'];
+  const n = (o.textFrom ? 1 : 0) + (Array.isArray(lines) ? lines.length : 0), [lo, hi] = SIGN_TEXTS[style];
+  if (n < lo || n > hi) p.push(`a ${style} draws ${lo} to ${hi} texts, not ${n}`);
+  return p;
 }
 
 export interface Placement {

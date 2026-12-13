@@ -3,7 +3,7 @@
 import { describe, test, expect } from 'vitest';
 import path from 'node:path';
 import fs from 'node:fs';
-import type { CafeTheme } from '../../../src/renderer/cafe/theme.ts';
+import { shapeProblems, type CafeTheme } from '../../../src/renderer/cafe/theme.ts';
 import { navGrid, isFree, cellAt, idx } from '../../../src/renderer/cafe/nav.ts';
 import { reachableFrom } from '../../../src/renderer/cafe/path.ts';
 import { readGlb } from '../../helpers/glb.ts';
@@ -389,6 +389,26 @@ describe.each(THEMES.map(t => [t.manifest.id, t]))('%s', (themeId, t) => {
     expect(t.camera.follow.frame.w / t.camera.frame.w).toBeCloseTo(0.78, 2);
   });
 
+  test('every scene shape passes shapeProblems', () => {
+    for (const s of t.scene.shapes ?? []) expect(shapeProblems(s), JSON.stringify(s)).toEqual([]);
+  });
+
+  test("T4.11: the design's sign, chalkboard, faceted canopies and lit round bulbs are in the set (B2-B5)", () => {
+    const shapes = t.scene.shapes ?? [];
+    const sign = shapes.find((s) => s.kind === 'sign' && s.style === 'sign');
+    expect(sign).toMatchObject({ textFrom: 'copy.place', size: { w: 2.3, h: 0.3 }, position: { x: 6.05, y: 0.62, z: 0.025 } });
+    const board = shapes.find((s) => s.kind === 'sign' && s.style === 'chalkboard');
+    expect(board).toMatchObject({ position: { x: 0.03, y: 0.75, z: 1.5 }, rotation: { y: 90 } });
+    expect(board!.kind === 'sign' && board!.lines).toEqual(['Today', 'Flat white lie\t3.50', 'Conflict muffin\t2.75', 'Rubber-duck latte\t4.25', 'Decaf (but why?)\t3.00', 'ask about our refactor scones']);
+    const canopies = shapes.filter((s) => s.kind === 'sphere' && s.color === '#6f9a55');
+    expect(canopies).toHaveLength(6);
+    expect(canopies.every((s) => s.kind === 'sphere' && s.facets)).toBe(true);
+    const bulbs = shapes.filter((s) => s.color === '#ffe9b8');
+    expect(bulbs).toHaveLength(4);
+    expect(bulbs.every((s) => s.kind === 'sphere' && s.glow && !s.facets)).toBe(true);
+    expect(shapes.some((s) => s.kind === 'box' && s.color === '#6f9a55')).toBe(false); // no cube trees left
+  });
+
   test('F6: camera frame is computed from fitCamera points (about 11.81 × 6.81)', () => {
     // Frame should be computed, not hard-coded as 12.3 × 8.5
     expect(t.camera.frame.w).toBeGreaterThan(11);
@@ -396,6 +416,45 @@ describe.each(THEMES.map(t => [t.manifest.id, t]))('%s', (themeId, t) => {
     expect(t.camera.frame.h).toBeGreaterThan(6);
     expect(t.camera.frame.h).toBeLessThan(8);
   });
+});
+
+describe('shapeProblems: one bad shape per rule', () => {
+  const box = { kind: 'box', size: { w: 1, h: 1 }, color: '#aabbcc', position: { x: 0, y: 0, z: 0 } };
+  const sphere = { kind: 'sphere', size: { w: 0.5 }, color: '#6f9a55', facets: true, position: { x: 0, y: 1, z: 0 } };
+  const cone = { kind: 'cone', size: { w: 0.5, h: 1 }, color: '#6f9a55', facets: true, position: { x: 0, y: 1, z: 0 } };
+  const sign = { kind: 'sign', style: 'sign', size: { w: 2.3, h: 0.3 }, color: '#7A4A2E', edge: '#5E3720', ink: '#F6E3BF', textFrom: 'copy.place', lines: ['sub'], position: { x: 6, y: 0.6, z: 0 } };
+  const board = { ...sign, style: 'chalkboard', textFrom: undefined, lines: ['Today', 'Tea\t1.00', 'footer'] };
+  const bad = (s: object, why: RegExp) => expect(shapeProblems(s).join('; ')).toMatch(why);
+
+  test('good shapes of every kind pass', () => {
+    for (const s of [box, { ...box, kind: 'cylinder' }, { ...box, size: { w: 1, h: 1, d: 2 }, glow: true }, sphere, { ...sphere, glow: true, facets: undefined }, cone, sign, board])
+      expect(shapeProblems(JSON.parse(JSON.stringify(s))), JSON.stringify(s)).toEqual([]);
+  });
+  test('an unknown kind', () => bad({ ...box, kind: 'torus' }, /unknown kind torus/));
+  test('an inherited key is not a kind', () => bad({ ...box, kind: 'toString' }, /unknown kind/));
+  test('a key the kind has no use for', () => bad({ ...box, facets: true }, /box has no facets/));
+  test('a sign field on a sphere', () => bad({ ...sphere, lines: ['x'] }, /sphere has no lines/));
+  test('a position missing a coordinate', () => bad({ ...box, position: { x: 0, y: 0 } }, /position/));
+  test('a rotation that is not a number', () => bad({ ...box, rotation: { y: '90' } }, /rotation/));
+  test('a zero size', () => bad({ ...cone, size: { w: 0, h: 1 } }, /size needs w, h/));
+  test('a sphere with no diameter', () => bad({ ...sphere, size: {} }, /size needs w/));
+  test('a sphere given a height', () => bad({ ...sphere, size: { w: 1, h: 1 } }, /sphere's size has no h/));
+  test('a box depth of 0', () => bad({ ...box, size: { w: 1, h: 1, d: 0 } }, /size needs w, h, d/));
+  test('a colour that is not #rrggbb', () => bad({ ...box, color: 'green' }, /color must be/));
+  test('a sign without ink', () => bad({ ...sign, ink: undefined }, /ink must be/));
+  test('a sign without its edge colour', () => bad({ ...sign, edge: '#abc' }, /edge must be/));
+  test('facets that is not a boolean', () => bad({ ...sphere, facets: 'yes' }, /facets must be/));
+  test('glow that is not a boolean', () => bad({ ...sphere, glow: 1 }, /glow must be/));
+  test('a sign over 4 m (its texture over 1024 px, M1)', () => bad({ ...sign, size: { w: 4.5, h: 0.3 } }, /at most 4 m/));
+  test('textFrom naming other copy', () => bad({ ...sign, textFrom: 'copy.bye' }, /textFrom must be copy.place/));
+  test('an empty line', () => bad({ ...board, lines: ['Today', ' ', 'foot'] }, /lines must be/));
+  test('a line over 60 characters', () => bad({ ...board, lines: ['Today', 'x'.repeat(61), 'foot'] }, /lines must be/));
+  test('lines that are not a list', () => bad({ ...sign, lines: 'sub' }, /lines must be/));
+  test('an unknown style', () => bad({ ...sign, style: 'neon' }, /style must be/));
+  test('a sign with no text', () => bad({ ...sign, textFrom: undefined, lines: [] }, /draws 1 to 2 texts, not 0/));
+  test('a sign with three texts', () => bad({ ...sign, lines: ['a', 'b'] }, /draws 1 to 2 texts, not 3/));
+  test('a chalkboard with no rows', () => bad({ ...board, lines: ['Today', 'foot'] }, /draws 3 to 6 texts, not 2/));
+  test('a chalkboard with too many rows', () => bad({ ...board, lines: ['h', 'a', 'b', 'c', 'd', 'e', 'f'] }, /draws 3 to 6 texts, not 7/));
 });
 
 describe('themeFor', () => {
