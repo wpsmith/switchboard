@@ -157,15 +157,25 @@ sceneModels.laptop = 'furniture/laptop.glb'; // for work prop
 
 // Build scene.shapes from cafe-scene.js :283-300 (pavement, kerbs, roads, ground, trees, lamps)
 const shapes = [
-  // The street behind: pavement, kerb, road, and its lamp post (cafe-scene.js:283-288; the bulb is a box)
+  // The street behind: pavement, kerb, road, and its lamp post (cafe-scene.js:276-282)
   { kind: 'box', size: { w: 11.5, h: 0.05, d: 2.0 }, color: '#cfc8ba', position: { x: 4.9, y: -0.025, z: -1.05 } },
   { kind: 'box', size: { w: 11.5, h: 0.07, d: 0.08 }, color: '#8e8c86', position: { x: 4.9, y: -0.015, z: -2.09 } },
   { kind: 'box', size: { w: 11.5, h: 0.04, d: 1.2 }, color: '#6d6b66', position: { x: 4.9, y: -0.07, z: -2.73 } },
   { kind: 'cylinder', size: { w: 0.06, h: 1.3 }, color: '#3b3f4a', position: { x: 5.6, y: 0.65, z: -1.95 } },
-  { kind: 'box', size: { w: 0.16, h: 0.16, d: 0.16 }, color: '#ffe9b8', position: { x: 5.6, y: 1.33, z: -1.95 } },
+  { kind: 'sphere', size: { w: 0.16 }, color: '#ffe9b8', glow: true, position: { x: 5.6, y: 1.33, z: -1.95 } },
   // The front lip, so the set reads as a set (cafe-scene.js:306-307)
   { kind: 'box', size: { w: LAYOUT.room.w + 0.1, h: 0.22, d: 0.12 }, color: '#5a3622', position: { x: LAYOUT.room.w / 2, y: -0.11, z: LAYOUT.room.d + 0.06 } },
   // The front road's centre line (cafe-scene.js:296)
+  // The café's sign over the counter and the chalkboard menu on the left wall, behind the couch lamp (cafe-scene.js:306-318)
+  {
+    kind: 'sign', style: 'sign', size: { w: 2.3, h: 0.3 }, color: '#7A4A2E', edge: '#5E3720', ink: '#F6E3BF', textFrom: 'copy.place',
+    lines: ['C O F F E E  ·  C A K E  ·  G O O D   C O M P A N Y'], position: { x: 6.05, y: 0.62, z: 0.025 }
+  },
+  {
+    kind: 'sign', style: 'chalkboard', size: { w: 0.62, h: 0.62 }, color: '#2D3532', edge: '#6B4129', ink: '#F1ECE0',
+    lines: ['Today', 'Flat white lie\t3.50', 'Conflict muffin\t2.75', 'Rubber-duck latte\t4.25', 'Decaf (but why?)\t3.00', 'ask about our refactor scones'],
+    position: { x: 0.03, y: 0.75, z: 1.5 }, rotation: { y: 90 }
+  },
   ...Array.from({ length: 20 }, (_, n) => ({ kind: 'box', size: { w: 0.5, h: 0.01, d: 0.06 }, color: '#e9e2d0', position: { x: Math.round((-6 + n * 1.1) * 10) / 10, y: -0.035, z: 9.0 } })),
   // Ground under everything
   { kind: 'box', size: { w: 40, h: 0.04, d: 40 }, color: '#c2b9a8', position: { x: 4.5, y: -0.08, z: 3 } },
@@ -175,26 +185,26 @@ const shapes = [
   // Kerbs
   { kind: 'box', size: { w: 0.08, h: 0.07, d: 40 }, color: '#8e8c86', position: { x: -1.98, y: -0.03, z: 3 } },
   { kind: 'box', size: { w: 40, h: 0.07, d: 0.08 }, color: '#8e8c86', position: { x: 4.5, y: -0.03, z: 7.88 } },
-  // Trees: trunks (cylinders) and canopies (icosahedrons as boxes for simplicity)
+  // Trees: trunks (cylinders) and faceted canopies, the design's 20-face icosahedrons (cafe-scene.js:289-294)
   { kind: 'cylinder', size: { w: 0.1, h: 0.7 }, color: '#6b4a33', position: { x: -1.1, y: 0.35, z: 1.2 } },
-  { kind: 'box', size: { w: 0.84, h: 0.84, d: 0.84 }, color: '#6f9a55', position: { x: -1.1, y: 0.95, z: 1.2 } },
+  { kind: 'sphere', size: { w: 0.84 }, color: '#6f9a55', facets: true, position: { x: -1.1, y: 0.95, z: 1.2 } },
   { kind: 'cylinder', size: { w: 0.11, h: 0.77 }, color: '#6b4a33', position: { x: -1.15, y: 0.385, z: 4.4 } },
-  { kind: 'box', size: { w: 0.924, h: 0.924, d: 0.924 }, color: '#6f9a55', position: { x: -1.15, y: 1.045, z: 4.4 } },
+  { kind: 'sphere', size: { w: 0.924 }, color: '#6f9a55', facets: true, position: { x: -1.15, y: 1.045, z: 4.4 } },
   { kind: 'cylinder', size: { w: 0.095, h: 0.665 }, color: '#6b4a33', position: { x: 1.4, y: 0.3325, z: 7.25 } },
-  { kind: 'box', size: { w: 0.798, h: 0.798, d: 0.798 }, color: '#6f9a55', position: { x: 1.4, y: 0.9025, z: 7.25 } },
+  { kind: 'sphere', size: { w: 0.798 }, color: '#6f9a55', facets: true, position: { x: 1.4, y: 0.9025, z: 7.25 } },
   { kind: 'cylinder', size: { w: 0.1, h: 0.7 }, color: '#6b4a33', position: { x: 6.6, y: 0.35, z: 7.3 } },
-  { kind: 'box', size: { w: 0.84, h: 0.84, d: 0.84 }, color: '#6f9a55', position: { x: 6.6, y: 0.95, z: 7.3 } },
+  { kind: 'sphere', size: { w: 0.84 }, color: '#6f9a55', facets: true, position: { x: 6.6, y: 0.95, z: 7.3 } },
   { kind: 'cylinder', size: { w: 0.105, h: 0.735 }, color: '#6b4a33', position: { x: 10.3, y: 0.3675, z: 5.6 } },
-  { kind: 'box', size: { w: 0.882, h: 0.882, d: 0.882 }, color: '#6f9a55', position: { x: 10.3, y: 0.9975, z: 5.6 } },
+  { kind: 'sphere', size: { w: 0.882 }, color: '#6f9a55', facets: true, position: { x: 10.3, y: 0.9975, z: 5.6 } },
   { kind: 'cylinder', size: { w: 0.09, h: 0.63 }, color: '#6b4a33', position: { x: 10.4, y: 0.315, z: 1.9 } },
-  { kind: 'box', size: { w: 0.756, h: 0.756, d: 0.756 }, color: '#6f9a55', position: { x: 10.4, y: 0.855, z: 1.9 } },
-  // Lamp posts and bulbs
+  { kind: 'sphere', size: { w: 0.756 }, color: '#6f9a55', facets: true, position: { x: 10.4, y: 0.855, z: 1.9 } },
+  // Lamp posts and their round bulbs, unlit so they read as lit globes in dark (cafe-scene.js:296-300, DA13)
   { kind: 'cylinder', size: { w: 0.06, h: 1.3 }, color: '#3b3f4a', position: { x: -1.25, y: 0.65, z: 2.8 } },
-  { kind: 'box', size: { w: 0.16, h: 0.16, d: 0.16 }, color: '#ffe9b8', position: { x: -1.25, y: 1.33, z: 2.8 } },
+  { kind: 'sphere', size: { w: 0.16 }, color: '#ffe9b8', glow: true, position: { x: -1.25, y: 1.33, z: 2.8 } },
   { kind: 'cylinder', size: { w: 0.06, h: 1.3 }, color: '#3b3f4a', position: { x: 4.0, y: 0.65, z: 7.35 } },
-  { kind: 'box', size: { w: 0.16, h: 0.16, d: 0.16 }, color: '#ffe9b8', position: { x: 4.0, y: 1.33, z: 7.35 } },
+  { kind: 'sphere', size: { w: 0.16 }, color: '#ffe9b8', glow: true, position: { x: 4.0, y: 1.33, z: 7.35 } },
   { kind: 'cylinder', size: { w: 0.06, h: 1.3 }, color: '#3b3f4a', position: { x: 10.1, y: 0.65, z: 3.7 } },
-  { kind: 'box', size: { w: 0.16, h: 0.16, d: 0.16 }, color: '#ffe9b8', position: { x: 10.1, y: 1.33, z: 3.7 } }
+  { kind: 'sphere', size: { w: 0.16 }, color: '#ffe9b8', glow: true, position: { x: 10.1, y: 1.33, z: 3.7 } }
 ];
 
 // Build placements with `at` for exact world positions

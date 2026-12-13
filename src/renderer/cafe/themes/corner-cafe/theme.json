@@ -1799,13 +1799,12 @@
         }
       },
       {
-        "kind": "box",
+        "kind": "sphere",
         "size": {
-          "w": 0.16,
-          "h": 0.16,
-          "d": 0.16
+          "w": 0.16
         },
         "color": "#ffe9b8",
+        "glow": true,
         "position": {
           "x": 5.6,
           "y": 1.33,
@@ -1824,6 +1823,53 @@
           "x": 4.5,
           "y": -0.11,
           "z": 6.06
+        }
+      },
+      {
+        "kind": "sign",
+        "style": "sign",
+        "size": {
+          "w": 2.3,
+          "h": 0.3
+        },
+        "color": "#7A4A2E",
+        "edge": "#5E3720",
+        "ink": "#F6E3BF",
+        "textFrom": "copy.place",
+        "lines": [
+          "C O F F E E  ·  C A K E  ·  G O O D   C O M P A N Y"
+        ],
+        "position": {
+          "x": 6.05,
+          "y": 0.62,
+          "z": 0.025
+        }
+      },
+      {
+        "kind": "sign",
+        "style": "chalkboard",
+        "size": {
+          "w": 0.62,
+          "h": 0.62
+        },
+        "color": "#2D3532",
+        "edge": "#6B4129",
+        "ink": "#F1ECE0",
+        "lines": [
+          "Today",
+          "Flat white lie\t3.50",
+          "Conflict muffin\t2.75",
+          "Rubber-duck latte\t4.25",
+          "Decaf (but why?)\t3.00",
+          "ask about our refactor scones"
+        ],
+        "position": {
+          "x": 0.03,
+          "y": 0.75,
+          "z": 1.5
+        },
+        "rotation": {
+          "y": 90
         }
       },
       {
@@ -2190,13 +2236,12 @@
         }
       },
       {
-        "kind": "box",
+        "kind": "sphere",
         "size": {
-          "w": 0.84,
-          "h": 0.84,
-          "d": 0.84
+          "w": 0.84
         },
         "color": "#6f9a55",
+        "facets": true,
         "position": {
           "x": -1.1,
           "y": 0.95,
@@ -2217,13 +2262,12 @@
         }
       },
       {
-        "kind": "box",
+        "kind": "sphere",
         "size": {
-          "w": 0.924,
-          "h": 0.924,
-          "d": 0.924
+          "w": 0.924
         },
         "color": "#6f9a55",
+        "facets": true,
         "position": {
           "x": -1.15,
           "y": 1.045,
@@ -2244,13 +2288,12 @@
         }
       },
       {
-        "kind": "box",
+        "kind": "sphere",
         "size": {
-          "w": 0.798,
-          "h": 0.798,
-          "d": 0.798
+          "w": 0.798
         },
         "color": "#6f9a55",
+        "facets": true,
         "position": {
           "x": 1.4,
           "y": 0.9025,
@@ -2271,13 +2314,12 @@
         }
       },
       {
-        "kind": "box",
+        "kind": "sphere",
         "size": {
-          "w": 0.84,
-          "h": 0.84,
-          "d": 0.84
+          "w": 0.84
         },
         "color": "#6f9a55",
+        "facets": true,
         "position": {
           "x": 6.6,
           "y": 0.95,
@@ -2298,13 +2340,12 @@
         }
       },
       {
-        "kind": "box",
+        "kind": "sphere",
         "size": {
-          "w": 0.882,
-          "h": 0.882,
-          "d": 0.882
+          "w": 0.882
         },
         "color": "#6f9a55",
+        "facets": true,
         "position": {
           "x": 10.3,
           "y": 0.9975,
@@ -2325,13 +2366,12 @@
         }
       },
       {
-        "kind": "box",
+        "kind": "sphere",
         "size": {
-          "w": 0.756,
-          "h": 0.756,
-          "d": 0.756
+          "w": 0.756
         },
         "color": "#6f9a55",
+        "facets": true,
         "position": {
           "x": 10.4,
           "y": 0.855,
@@ -2352,13 +2392,12 @@
         }
       },
       {
-        "kind": "box",
+        "kind": "sphere",
         "size": {
-          "w": 0.16,
-          "h": 0.16,
-          "d": 0.16
+          "w": 0.16
         },
         "color": "#ffe9b8",
+        "glow": true,
         "position": {
           "x": -1.25,
           "y": 1.33,
@@ -2379,13 +2418,12 @@
         }
       },
       {
-        "kind": "box",
+        "kind": "sphere",
         "size": {
-          "w": 0.16,
-          "h": 0.16,
-          "d": 0.16
+          "w": 0.16
         },
         "color": "#ffe9b8",
+        "glow": true,
         "position": {
           "x": 4,
           "y": 1.33,
@@ -2406,13 +2444,12 @@
         }
       },
       {
-        "kind": "box",
+        "kind": "sphere",
         "size": {
-          "w": 0.16,
-          "h": 0.16,
-          "d": 0.16
+          "w": 0.16
         },
         "color": "#ffe9b8",
+        "glow": true,
         "position": {
           "x": 10.1,
           "y": 1.33,

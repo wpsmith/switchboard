@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Box3, type Mesh, type MeshStandardMaterial } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { ease, glassPlane, put } from '../../../src/renderer/cafe/scene';
-import type { CafeTheme } from '../../../src/renderer/cafe/theme';
+import { drawSign, ease, glassPlane, put } from '../../../src/renderer/cafe/scene';
+import type { CafeTheme, Shape } from '../../../src/renderer/cafe/theme';
 
 const DIR = path.join(import.meta.dirname, '../../../src/renderer/cafe/themes/corner-cafe');
 const theme = JSON.parse(fs.readFileSync(path.join(DIR, 'theme.json'), 'utf8')) as CafeTheme;
@@ -64,4 +64,46 @@ test('the camera ease (5.15) is critically damped: no overshoot, within 1% at `s
   ease(s, 1, 0.3, 0.1);
   expect(s.x).toBeGreaterThan(0);
   expect(s.x).toBeLessThan(1);
+});
+
+/** A 2D context that records what's drawn: each fillText as [text, x, y, font, align, fill]. */
+function recorder() {
+  const texts: [string, number, number, string, string, unknown][] = [], rects: unknown[] = [];
+  const x = {
+    fillStyle: '' as unknown, font: '', textAlign: 'start' as CanvasTextAlign,
+    createLinearGradient: () => ({ stops: [] as [number, string][], addColorStop(o: number, c: string) { this.stops.push([o, c]); } }),
+    fillRect: () => void rects.push(x.fillStyle),
+    fillText: (t: string, px: number, py: number) => void texts.push([t, px, py, x.font, x.textAlign, x.fillStyle])
+  };
+  return { x: x as unknown as Parameters<typeof drawSign>[0], texts, rects };
+}
+type Sign = Extract<Shape, { kind: 'sign' }>;
+const signs = (theme.scene.shapes ?? []).filter((s): s is Sign => s.kind === 'sign');
+
+test("the sign draws copy.place as its title, in the design's italic Georgia, with its subtitle under it (B2)", () => {
+  const sign = signs.find((s) => s.style === 'sign')!, w = Math.round(sign.size.w * 256), h = Math.round(sign.size.h * 256);
+  const r = recorder();
+  drawSign(r.x, sign, theme.copy, w, h);
+  expect(r.texts.map((t) => t[0])).toEqual(['Corner Café', 'C O F F E E  ·  C A K E  ·  G O O D   C O M P A N Y']);
+  expect(r.texts[0].slice(1)).toEqual([w / 2, h * 0.62, `italic ${h * 0.56}px Georgia, serif`, 'center', '#F6E3BF']);
+  expect((r.rects[0] as { stops: unknown }).stops).toEqual([[0, '#7A4A2E'], [1, '#5E3720']]);
+  // the text is the theme's copy, not baked in: another place name is drawn instead
+  const other = recorder();
+  drawSign(other.x, sign, { ...theme.copy, place: 'The Night Owl' }, w, h);
+  expect(other.texts[0][0]).toBe('The Night Owl');
+});
+
+test('the chalkboard draws its heading, each row with its price set right, and its footer (B3)', () => {
+  const board = signs.find((s) => s.style === 'chalkboard')!, w = 159, h = 159;
+  const r = recorder();
+  drawSign(r.x, board, theme.copy, w, h);
+  expect(r.texts.map((t) => [t[0], t[4]])).toEqual([
+    ['Today', 'center'],
+    ['Flat white lie', 'left'], ['3.50', 'right'], ['Conflict muffin', 'left'], ['2.75', 'right'],
+    ['Rubber-duck latte', 'left'], ['4.25', 'right'], ['Decaf (but why?)', 'left'], ['3.00', 'right'],
+    ['ask about our refactor scones', 'center']
+  ]);
+  expect(r.rects).toEqual(['#6B4129', '#2D3532']); // the frame, then the board inside it
+  expect(r.texts[3][2]).toBeCloseTo(h * 0.49, 6); // the second row, 0.13 h under the first
+  expect(r.texts.at(-1)![3]).toMatch(/^italic /);
 });
