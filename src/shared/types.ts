@@ -304,7 +304,7 @@ export interface Settings {
     cafeTheme: string;
     /** How many archived agents stand outside the window, the most recently archived first; 0 hides them (Q7). */
     cafeArchivedShown: number;
-    /** The Café's sounds; the mute button in the Café's own controls flips it (Q6). */
+    /** The Café's sounds; off by default, the Sounds pill in the Café's own controls flips it (Q6, answered 2026-12-14). */
     cafeSounds: boolean;
     /**
      * Your character (3.4): a cast model id; colour per slot ('skin', 'hair', 'top', …) → '#rrggbb'; accessories

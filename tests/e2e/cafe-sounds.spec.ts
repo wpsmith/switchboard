@@ -46,6 +46,35 @@ test('the mute button flips beta.cafeSounds, and Settings Beta switch follows', 
   await expect(betaSoundsSwitch).not.toBeChecked();
 });
 
+test('with no beta.cafeSounds set, the Café opens muted (pill aria-pressed="false", no sound on walk-in), and Settings shows the switch off', async () => {
+  const file = homeFixture({ settings: { beta: { cafe: true } } }); // no cafeSounds key
+  f = await launchFake(file);
+  const w = f.window;
+  await w.keyboard.press('Meta+4');
+  await expect.poll(() => frames(w), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+
+  // The Sounds pill is off
+  const soundsBtn = w.locator('button.cafe-sounds');
+  await expect(soundsBtn).toBeVisible();
+  await expect(soundsBtn).toHaveAttribute('aria-pressed', 'false');
+
+  // No sounds recorded on the initial draw
+  expect(await cafeSounds(w)).toEqual([]);
+
+  // A walk-in records no sound
+  const snap = JSON.parse(fs.readFileSync(file, 'utf8')) as Snapshot;
+  const fresh: Session = { ...snap.sessions.find((s) => s.id === 'eval-12')!, id: 'new-muted', name: 'new-muted', cwd: '/tmp/new-muted' };
+  await patchSnapshot(f.app, { sessions: [...snap.sessions, fresh] });
+  await w.waitForTimeout(500);
+  expect(await cafeSounds(w)).toEqual([]); // still no sounds
+
+  // Settings shows the switch off
+  await w.keyboard.press('Meta+Comma');
+  await w.getByRole('button', { name: 'Beta' }).click();
+  const betaSoundsSwitch = w.getByRole('switch', { name: 'Sounds' });
+  await expect(betaSoundsSwitch).not.toBeChecked();
+});
+
 test('with sounds on, the first draw (places) records nothing, a walk-in records door, and joining the line records bell', async () => {
   const file = cafeSnapshot({ settings: { beta: { cafeSounds: true } } });
   const snap = JSON.parse(fs.readFileSync(file, 'utf8')) as Snapshot;

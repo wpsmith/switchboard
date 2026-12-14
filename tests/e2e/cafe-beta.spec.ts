@@ -38,11 +38,11 @@ test('Settings → Beta: The Café switch writes beta.cafe, and the group shows 
   const lastUpdate = calls.filter((c) => c.method === 'updateSettings').at(-1)!.args[0] as { beta?: { cafeArchivedShown?: number } };
   expect(lastUpdate.beta?.cafeArchivedShown).toBe(0);
 
-  // Sounds switch writes { beta: { cafeSounds: false } }
+  // Sounds switch writes { beta: { cafeSounds: true } } (sounds off by default, clicking turns them on)
   await w.getByRole('switch', { name: 'Sounds' }).click();
   const soundCalls = await fakeCalls(w);
   const soundUpdate = soundCalls.filter((c) => c.method === 'updateSettings').at(-1)!.args[0] as { beta?: { cafeSounds?: boolean } };
-  expect(soundUpdate.beta?.cafeSounds).toBe(false);
+  expect(soundUpdate.beta?.cafeSounds).toBe(true);
 
   await w.getByRole('button', { name: 'About the art' }).click();
   await expect(w.getByRole('region', { name: 'About the art' }).getByRole('link', { name: /Furniture Kit/ })).toBeVisible();

@@ -128,7 +128,7 @@ describe('settings schema', () => {
     expect(by('beta.cafe')).toMatchObject({ type: 'boolean', default: false });
     expect(by('beta.cafeTheme')).toMatchObject({ type: 'string', default: 'corner-cafe' });
     expect(by('beta.cafeArchivedShown')).toMatchObject({ type: 'number', default: 5, min: 0, max: 10 });
-    expect(by('beta.cafeSounds')).toMatchObject({ type: 'boolean', default: true });
+    expect(by('beta.cafeSounds')).toMatchObject({ type: 'boolean', default: false });
     expect(by('beta.cafePlayer.model')).toMatchObject({ type: 'string', default: '' });
     expect(by('beta.cafePlayer.colours')).toMatchObject({ type: 'map', default: {}, json: { additionalProperties: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } } });
   });

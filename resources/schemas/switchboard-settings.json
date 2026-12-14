@@ -702,8 +702,8 @@
     },
     "beta.cafeSounds": {
       "type": "boolean",
-      "description": "The Café's sounds: the door, the line, thank-yous and dialogue. The mute button in the Café turns them off and on.",
-      "default": true
+      "description": "The Café's sounds: the door, the line, thank-yous and dialogue. Off by default; the Sounds pill turns them on and off.",
+      "default": false
     },
     "beta.cafePlayer.model": {
       "type": "string",

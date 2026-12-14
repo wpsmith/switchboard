@@ -120,7 +120,7 @@ The mockup (`docs/designs/cafe-view.html`), the characters (`docs/designs/cafe/c
     cafePoints: boolean;
   };
   ```
-- **`src/shared/defaults.ts`:** `beta: { cafe: false, cafeTheme: 'corner-cafe', cafeArchivedShown: 5, cafeSounds: true, cafePlayer: { model: '', colours: {}, accessories: [], wheelchair: false }, cafePoints: true }`.
+- **`src/shared/defaults.ts`:** `beta: { cafe: false, cafeTheme: 'corner-cafe', cafeArchivedShown: 5, cafeSounds: false, cafePlayer: { model: '', colours: {}, accessories: [], wheelchair: false }, cafePoints: true }` (sounds off by default: user's later choice, 2026-12-14).
 - **`src/main/config/schema.ts`**, nine lines in a new `'Beta'` category:
   ```ts
   spec('beta.cafe', 'boolean', 'Beta', 'Show The Café: a fourth view (⌘4), a little 3D game where agents are characters in a coffeehouse. Beta: it may change or go away.'),
@@ -853,7 +853,7 @@ A voice mode adds input and output, not a new way to answer.
 
 ### 5.13 Sounds
 
-Sounds are on (Q6, answered), with a mute button in the Café's own controls.
+Sounds are off by default (Q6, answered 2026-12-14: user's later choice), with a Sounds pill in the Café's own controls to turn them on and off.
 
 - **Which sounds,** from the theme's `sounds`, all short CC0 clips (4.7):
   - `door`: someone comes in or goes out;

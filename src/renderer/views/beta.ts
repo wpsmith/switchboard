@@ -27,7 +27,7 @@ export function renderBeta(root: HTMLElement, v: View & { kind: 'beta' }): void 
       <p><b>Scene:</b> Corner Café</p>
       <div class="srow"><div><h4>Sounds</h4>
           <p class="hint">The door, the line, thank-yous and dialogue.</p></div>
-        <span class="switch"><input type="checkbox" name="cafeSounds" role="switch" aria-label="Sounds" ${beta.cafeSounds !== false ? 'checked' : ''}></span></div>
+        <span class="switch"><input type="checkbox" name="cafeSounds" role="switch" aria-label="Sounds" ${beta.cafeSounds === true ? 'checked' : ''}></span></div>
       <div><h4>Archived agents outside</h4>
         <p class="hint">The most recently archived stand outside the window. 0 hides them.</p>
         <input type="number" name="cafeArchivedShown" aria-label="Archived agents outside" min="0" max="10" value="${beta.cafeArchivedShown ?? 5}"></div>

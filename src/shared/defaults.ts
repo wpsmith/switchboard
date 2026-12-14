@@ -44,7 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   status: { prompt: DEFAULT_STATUS_PROMPT, reuseWithinMin: 5 },
   appearance: { palette: 'switchboard', mode: 'system', markFollowsAccent: true, customPalettes: [] },
   setup: { checkUpdates: true, autoUpdateClaude: true },
-  beta: { cafe: false, cafeTheme: 'corner-cafe', cafeArchivedShown: 5, cafeSounds: true, cafePlayer: { model: '', colours: {}, accessories: [], wheelchair: false }, cafePoints: true }
+  beta: { cafe: false, cafeTheme: 'corner-cafe', cafeArchivedShown: 5, cafeSounds: false, cafePlayer: { model: '', colours: {}, accessories: [], wheelchair: false }, cafePoints: true }
 };
 
 /** Agent messages shorter than this aren't sent to the model (spec 6.4.1: the builder's cut-off). */

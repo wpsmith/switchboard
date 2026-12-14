@@ -147,7 +147,7 @@ export const BUILTIN_SETTINGS: SettingSpec[] = [
   spec('beta.cafe', 'boolean', 'Beta', 'Show The Café: a fourth view (⌘4), a little 3D game where agents are characters in a coffeehouse. Beta: it may change or go away.'),
   spec('beta.cafeTheme', 'string', 'Beta', "The Café's scene: corner-cafe. An unknown id uses corner-cafe."),
   { ...spec('beta.cafeArchivedShown', 'number', 'Beta', 'How many archived agents stand outside the Café window, the most recently archived first. 0 hides them.'), min: 0, max: 10 },
-  spec('beta.cafeSounds', 'boolean', 'Beta', "The Café's sounds: the door, the line, thank-yous and dialogue. The mute button in the Café turns them off and on."),
+  spec('beta.cafeSounds', 'boolean', 'Beta', "The Café's sounds: the door, the line, thank-yous and dialogue. Off by default; the Sounds pill turns them on and off."),
   spec('beta.cafePlayer.model', 'string', 'Beta', "Your character in the Café: a model from the scene's cast. Empty uses the scene's own."),
   spec('beta.cafePlayer.colours', 'map', 'Beta', "Your character's colours, by part (skin, hair, top, …), as #rrggbb.", undefined,
     { additionalProperties: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' } }),

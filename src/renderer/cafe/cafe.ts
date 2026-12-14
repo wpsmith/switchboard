@@ -191,7 +191,7 @@ function open(pane: HTMLElement): Visit {
           const snap = snapshot();
           const focused = document.hasFocus();
           const visible = document.visibilityState === 'visible';
-          const soundsOn = snap.settings.beta?.cafeSounds ?? true;
+          const soundsOn = snap.settings.beta?.cafeSounds === true;
           if (soundGate({ on: soundsOn, shown: v.shown, focused, visible, now: Date.now(), last: v.lastSound })) {
             v.sounds.play('blip');
             v.lastSound = Date.now();
@@ -436,7 +436,7 @@ function write(v: Visit, snap: Snapshot): void {
     const was = new Map(prev?.characters.map((c) => [c.id, c.state]));
     const queued = new Set(model.characters.filter((c) => c.state === 'queued').map((c) => c.id));
     const hit = ms.map((m) => soundOf(m, queued.has(m.id) && was.get(m.id) !== 'queued')).find((n) => n);
-    const on = snap.settings.beta?.cafeSounds ?? true;
+    const on = snap.settings.beta?.cafeSounds === true;
     if (hit && soundGate({ on, shown, focused: document.hasFocus(), visible: shown, now: Date.now(), last: v.lastSound })) {
       v.sounds.play(hit);
       v.lastSound = Date.now();
@@ -447,7 +447,7 @@ function write(v: Visit, snap: Snapshot): void {
   // Always set tally/level/onYou (undefined when off): header.update() merges into prior state, so omitting them would
   // carry the old values forward and never remove the pills when points is toggled off.
   const headerState: HeaderState = {
-    open: model.quests.length, questsOpen: v.quests.isOpen(), whole: v.place.whole, sounds: snap.settings.beta?.cafeSounds ?? true,
+    open: model.quests.length, questsOpen: v.quests.isOpen(), whole: v.place.whole, sounds: snap.settings.beta?.cafeSounds === true,
     tally: points ? tallyText(points.today) : undefined,
     level: points ? `Level ${points.level}` : undefined,
     onYou: points ? () => { if (v.you.isOpen()) v.you.close(); else v.you.open(points); } : undefined
@@ -629,7 +629,7 @@ function setWhole(v: Visit, on: boolean): void {
   savePlace(v, { ...v.place, whole: on });
   v.player?.setWhole(on);
   const snap = snapshot();
-  v.header.update({ open: v.model?.quests.length ?? 0, questsOpen: v.quests.isOpen(), whole: on, sounds: snap.settings.beta?.cafeSounds ?? true });
+  v.header.update({ open: v.model?.quests.length ?? 0, questsOpen: v.quests.isOpen(), whole: on, sounds: snap.settings.beta?.cafeSounds === true });
 }
 
 /** The noticeboard's note: its machine ask's dialogue (5.10). */
@@ -667,7 +667,7 @@ function onCharacter(v: Visit, id: string): void {
 function showQuests(v: Visit, on: boolean): void {
   v.quests.open(on);
   const snap = snapshot();
-  v.header.update({ open: v.model?.quests.length ?? 0, questsOpen: on, whole: v.place.whole, sounds: snap.settings.beta?.cafeSounds ?? true });
+  v.header.update({ open: v.model?.quests.length ?? 0, questsOpen: on, whole: v.place.whole, sounds: snap.settings.beta?.cafeSounds === true });
   if (on) v.pane.querySelector<HTMLElement>('.cafe-quests [data-quest]')?.focus();
 }
 
