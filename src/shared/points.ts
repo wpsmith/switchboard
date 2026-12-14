@@ -60,7 +60,10 @@ export function agentLevel(turns: number): number {
   return Math.min(9, 1 + Math.floor(Math.log2(1 + turns / 5)));
 }
 
-export function yourBadgesDue(days: PointsDay[], totalResponses: number, have: ReadonlySet<BadgeId>): BadgeId[] {
+/** Your badges now due (spec 5.16). Streaks go by calendar date, as last7Days does: a day with no row breaks one. They end
+ *  today if today already qualifies, else yesterday, so today's still-empty row (the midnight pass charges open asks'
+ *  waits into it before anyone answers) doesn't zero the streak at the midnight recheck. */
+export function yourBadgesDue(days: PointsDay[], totalResponses: number, have: ReadonlySet<BadgeId>, now: number): BadgeId[] {
   const due: BadgeId[] = [];
 
   // First cup: first response
@@ -75,16 +78,14 @@ export function yourBadgesDue(days: PointsDay[], totalResponses: number, have: R
 
   // Check for streaks: steady-hands (5 days) and open-all-week (7 days)
   if (!have.has('steady-hands') || !have.has('open-all-week')) {
+    const by = new Map(days.map((d) => [d.day, d]));
+    const t = new Date(now);
+    const good = (i: number) => {
+      const d = by.get(localDay(new Date(t.getFullYear(), t.getMonth(), t.getDate() - i).getTime()));
+      return !!d && d.responses > 0 && d.longestWaitMs < 3_600_000;
+    };
     let streak = 0;
-    // Scan from most recent backwards
-    for (let i = days.length - 1; i >= 0; i--) {
-      const day = days[i];
-      if (day.responses > 0 && day.longestWaitMs < 3_600_000) {
-        streak++;
-      } else {
-        break;
-      }
-    }
+    for (let i = good(0) ? 0 : 1; good(i); i++) streak++;
 
     if (streak >= 5 && !have.has('steady-hands')) {
       due.push('steady-hands');

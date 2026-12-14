@@ -536,7 +536,7 @@ export class FakeCore {
     this.pointsResponses++;
     const have = new Set(this.pointsBadges.filter((b) => BADGES[b.id].for === 'you').map((b) => b.id));
     const days = this.pointsResponses ? [{ day: localDay(Date.now()), responses: this.pointsResponses, quick: 0, raised: 0, longestWaitMs: 0 }] : [];
-    for (const id of yourBadgesDue(days, this.pointsResponses, have)) this.pointsBadges.push({ id, scope: 'you', earnedAt: Date.now() });
+    for (const id of yourBadgesDue(days, this.pointsResponses, have, Date.now())) this.pointsBadges.push({ id, scope: 'you', earnedAt: Date.now() });
     this.pushPoints();
   }
 

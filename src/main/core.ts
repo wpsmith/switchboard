@@ -1957,7 +1957,7 @@ export class Core {
     const days = this.points.days();
     const total = days.reduce((n, d) => n + d.responses, 0);
     const have = new Set(this.points.badges().filter((b) => b.scope === 'you').map((b) => b.id));
-    for (const id of yourBadgesDue(days, total, have)) this.points.badge(id, 'you', now);
+    for (const id of yourBadgesDue(days, total, have, now)) this.points.badge(id, 'you', now);
   }
 
   /** Counts the Café's `raised` and `longest_wait_ms` on an ask's transitions (spec 5.16, R26). Gated by the flag; off → nothing. */
