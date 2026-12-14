@@ -33,7 +33,7 @@ import { registerHomeCommands } from './commands/home';
 import { ensureInstalled, INSTALLED, ShellSlow, uninstall } from './cli/install';
 import { deepMerge, type Repo } from './store/repo';
 import { pointsStore, type PointsStore } from './store/points';
-import { BADGES, last7Days, levelFor, levelStart, localDay, XP_PER_RESPONSE, yourBadgesDue, type BadgeId, type PointsSummary } from '../shared/points';
+import { checkRegularBadge, last7Days, levelFor, levelStart, localDay, XP_PER_RESPONSE, yourBadgesDue, type BadgeId, type PointsSummary } from '../shared/points';
 import { ITEMS_MAX, Summaries, type SummaryDeps } from './summary';
 import type { SettingsStore } from './config/settings-store';
 import { addBinding, DEFAULT_KEYBINDINGS, loadKeybindings } from './config/keybindings';
@@ -214,7 +214,6 @@ const SIGNED_OUT_ASK = 'AWS sign-in expired. Sign in so the app can read and rep
 const SIGNIN_MS = 300_000; // the browser sign-in waits on the user
 const KEY_KINDS: AskKind[] = ['question-prompt', 'permission', 'trust']; // answered with key presses
 const QUICK_MS = 60_000; // a response within this of the ask's `since` is "quick" (spec 5.16)
-const BADGE_SCOPE = /^regular:[a-z0-9-]+:[a-z0-9-]+$/; // a regular's badge scope (spec 5.16)
 /** Each local day that [since, until] touches, with the ms of the span that fell in it: so a wait is charged to the days it spanned (spec 5.16). */
 function daysSpanned(since: number, until: number): [string, number][] {
   if (until <= since) return [];
@@ -378,7 +377,9 @@ export class Core {
     const { repo } = deps;
     // The Café's points (spec 5.16): counted at the one ask write path (R26), gated by the flag and whether Core is running.
     this.points = pointsStore(repo.db);
-    repo.onAskWrite = (next, prev) => this.countAsk(next, prev);
+    repo.onAskWrite = (next, prev) => {
+      try { this.countAsk(next, prev); } catch (e) { report(e); } // a points error mustn't fail the ask write it rides on
+    };
     // In memory only (main spec, "Summarize"): to the model in force for ask detection, and nowhere else.
     const summaries = new Summaries({
       thread: (id) => ({ items: repo.thread(id, ITEMS_MAX), total: repo.messageCount(id) }),
@@ -1948,8 +1949,12 @@ export class Core {
     if (!this.settings().beta.cafePoints) return;
     const now = this.deps.now();
     const quick = !!ask && now - ask.since < QUICK_MS;
-    this.points.response(localDay(now), sessionId, quick);
-    this.checkYourBadges(now);
+    try {
+      this.points.response(localDay(now), sessionId, quick);
+      this.checkYourBadges(now);
+    } catch (e) {
+      report(e); // a points error mustn't fail the response it counts
+    }
   }
 
   /** Records any of your badges now due (spec 5.16): first-cup/century as responses come, streaks here and at midnight. */
@@ -1983,8 +1988,7 @@ export class Core {
 
   /** Records a regular's badge from the window (spec 5.16): rejects a non-regular id or a malformed scope; off → nothing. */
   private recordBadge(id: BadgeId, scope: string): void {
-    if (BADGES[id]?.for !== 'regular') throw new Error(`Not a regular's badge: ${id}`);
-    if (!BADGE_SCOPE.test(scope)) throw new Error(`A regular's badge scope is regular:<theme>:<regular>, not ${scope}`);
+    checkRegularBadge(id, scope);
     if (!this.settings().beta.cafePoints) return;
     this.points.badge(id, scope, this.deps.now());
     this.changed();

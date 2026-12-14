@@ -70,13 +70,8 @@ export function pointsStore(db: DatabaseSync): PointsStore {
     },
 
     badge(id: BadgeId, scope: string, at: number): boolean {
-      try {
-        db.prepare('INSERT INTO badges (id, scope, earned_at) VALUES (?, ?, ?)').run(id, scope, at);
-        return true;
-      } catch (e) {
-        // PRIMARY KEY constraint: already earned
-        return false;
-      }
+      // Already earned ((id, scope) is the primary key) is ignored and returns false; any other failure throws.
+      return Number(db.prepare('INSERT OR IGNORE INTO badges (id, scope, earned_at) VALUES (?, ?, ?)').run(id, scope, at).changes) > 0;
     },
 
     days(): PointsDay[] {

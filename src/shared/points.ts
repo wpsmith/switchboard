@@ -10,6 +10,13 @@ export const BADGES: Record<BadgeId, { name: string; for: 'you' | 'regular'; how
   'old-friends': { name: 'Old friends', for: 'regular', how: "50 responses to that regular's agents" }
 };
 
+/** Checks a regular's badge from the window at the IPC boundary (spec 5.16): a string id naming a regular's badge, and a
+ *  string scope `regular:<theme>:<regular>`. Throws otherwise; main can't check the threshold, only the form. */
+export function checkRegularBadge(id: unknown, scope: unknown): void {
+  if (typeof id !== 'string' || !Object.hasOwn(BADGES, id) || BADGES[id as BadgeId].for !== 'regular') throw new Error(`Not a regular's badge: ${String(id)}`);
+  if (typeof scope !== 'string' || !/^regular:[a-z0-9-]+:[a-z0-9-]+$/.test(scope)) throw new Error(`A regular's badge scope is regular:<theme>:<regular>, not ${String(scope)}`);
+}
+
 export interface PointsDay {
   day: string;
   responses: number;

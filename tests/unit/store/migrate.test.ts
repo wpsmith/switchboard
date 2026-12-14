@@ -187,3 +187,26 @@ describe('migration 8', () => {
     }
   });
 });
+
+describe('migration 9', () => {
+  test('a step that fails rolls migration 9 back, and the next start runs it', () => {
+    const { path, cleanup } = oldDb(5);
+    try {
+      // A table already named badges makes the step's third CREATE fail, after points_days and points_sessions.
+      let db = new DatabaseSync(path);
+      db.exec('CREATE TABLE badges (x)');
+      db.close();
+      expect(() => openDb(path)).toThrow(/badges/);
+      db = new DatabaseSync(path);
+      expect(userVersion(db)).toBe(8);
+      expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'points_days'").get()).toBeUndefined();
+      db.exec('DROP TABLE badges');
+      db.close();
+      db = openDb(path);
+      expect(userVersion(db)).toBe(LATEST);
+      db.close();
+    } finally {
+      cleanup();
+    }
+  });
+});

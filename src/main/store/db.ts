@@ -189,28 +189,36 @@ function migrate(db: DatabaseSync) {
   }
 
   if (current < 9) {
-    // Points and levels: daily tallies, session activity, badges earned. Never pruned.
-    db.exec(`
-      CREATE TABLE points_days (
-        day TEXT PRIMARY KEY,
-        responses INTEGER NOT NULL,
-        quick INTEGER NOT NULL,
-        raised INTEGER NOT NULL,
-        longest_wait_ms INTEGER NOT NULL
-      );
-      CREATE TABLE points_sessions (
-        session_id TEXT PRIMARY KEY,
-        responses INTEGER NOT NULL,
-        quick INTEGER NOT NULL,
-        turns INTEGER NOT NULL
-      );
-      CREATE TABLE badges (
-        id TEXT NOT NULL,
-        scope TEXT NOT NULL,
-        earned_at INTEGER NOT NULL,
-        PRIMARY KEY (id, scope)
-      );
-      PRAGMA user_version = 9;
-    `);
+    // Points and levels: daily tallies, session activity, badges earned. Never pruned. One transaction, like step 5:
+    // a crash between the CREATEs would leave points_days at version 8, and every later start would fail on it.
+    db.exec('BEGIN');
+    try {
+      db.exec(`
+        CREATE TABLE points_days (
+          day TEXT PRIMARY KEY,
+          responses INTEGER NOT NULL,
+          quick INTEGER NOT NULL,
+          raised INTEGER NOT NULL,
+          longest_wait_ms INTEGER NOT NULL
+        );
+        CREATE TABLE points_sessions (
+          session_id TEXT PRIMARY KEY,
+          responses INTEGER NOT NULL,
+          quick INTEGER NOT NULL,
+          turns INTEGER NOT NULL
+        );
+        CREATE TABLE badges (
+          id TEXT NOT NULL,
+          scope TEXT NOT NULL,
+          earned_at INTEGER NOT NULL,
+          PRIMARY KEY (id, scope)
+        );
+        PRAGMA user_version = 9;
+      `);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
   }
 }

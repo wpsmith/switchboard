@@ -79,8 +79,8 @@ describe('pointsStore', () => {
     store.raised('2026-12-11');
     store.raised('2026-12-11');
     store.wait('2026-12-11', 5000);
-    store.wait('2026-12-11', 3000); // shorter, shouldn't update
     store.wait('2026-12-11', 8000); // longer, should update
+    store.wait('2026-12-11', 3000); // shorter, last: it mustn't replace the longest (MAX, not last)
 
     // Session activity
     store.turn('sess-1');
@@ -126,6 +126,13 @@ describe('pointsStore', () => {
       { id: 'first-cup', scope: 'regular:theme-1:reg-1' },
       { id: 'first-cup', scope: 'you' }
     ]);
+  });
+
+  test('badge reports only "already earned" as false; any other failure throws', () => {
+    const db = openDb(':memory:');
+    const store = pointsStore(db);
+    db.exec('DROP TABLE badges'); // a broken database, not a duplicate
+    expect(() => store.badge('first-cup', 'you', Date.now())).toThrow();
   });
 
   test('reset empties all three tables', () => {

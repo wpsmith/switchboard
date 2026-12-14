@@ -166,6 +166,17 @@ afterEach(async () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+test('a points error while counting is logged, and the ask write and the reply still go through', async () => {
+  const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const pts = (w.core as unknown as { points: Record<string, () => void> }).points;
+  pts.raised = pts.response = () => { throw new Error('disk I/O error'); };
+  const a = await textAsk(); // raised: countAsk throws inside upsertAsk, and the ask still reaches the Snapshot
+  await w.core.api.send(SID, 'use 1025', a.id);
+  await until(() => w.core.snapshot().asks.find((x) => x.id === a.id)?.state === 'answered');
+  expect(err.mock.calls.some((c) => String(c[1]).includes('disk I/O error'))).toBe(true);
+  err.mockRestore();
+});
+
 // --- The crux: each "counts" row records exactly one, each "doesn't count" row records none (spec 5.16, R24). ---
 
 test.each([
@@ -335,6 +346,10 @@ test('recordBadge refuses a bad id or scope; resetPoints empties the tables', as
   await expect(w.core.api.recordBadge('first-cup', 'regular:corner-cafe:rosa')).rejects.toThrow(); // not a regular badge
   await expect(w.core.api.recordBadge('regulars-favourite', 'you')).rejects.toThrow(); // scope not regular:…:…
   await expect(w.core.api.recordBadge('regulars-favourite', 'regular:Corner Cafe:rosa')).rejects.toThrow(); // bad characters
+  // Not strings: an array coerces to a known id and a well-formed scope, so only a typeof check stops it (IPC boundary)
+  await expect(w.core.api.recordBadge(['regulars-favourite'] as unknown as 'regulars-favourite', 'regular:corner-cafe:ann')).rejects.toThrow(/regular's badge/);
+  await expect(w.core.api.recordBadge('regulars-favourite', ['regular:corner-cafe:ann'] as unknown as string)).rejects.toThrow(/scope/);
+  await expect(w.core.api.recordBadge('toString' as 'regulars-favourite', 'regular:corner-cafe:ann')).rejects.toThrow(/regular's badge/);
 
   const a = await textAsk();
   await w.core.api.send(SID, 'use 1025', a.id);

@@ -25,7 +25,7 @@ import { Summaries } from './summary';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, wokeUp, type AskStatusResult } from '../shared/status';
-import { BADGES, last7Days, levelFor, levelStart, localDay, XP_PER_RESPONSE, yourBadgesDue, type BadgeId, type PointsSummary } from '../shared/points';
+import { BADGES, checkRegularBadge, last7Days, levelFor, levelStart, localDay, XP_PER_RESPONSE, yourBadgesDue, type BadgeId, type PointsSummary } from '../shared/points';
 
 /** One machine's transcript lines in a fixture: what its grep stream prints, `delayMs` after it starts; then it exits `exit` (0) with `stderr`. */
 export interface TranscriptLines {
@@ -356,8 +356,7 @@ export class FakeCore {
         this.emitter.emit('snapshot', this.snap);
       },
       recordBadge: async (id, scope) => {
-        if (BADGES[id]?.for !== 'regular') throw new Error(`Not a regular's badge: ${id}`);
-        if (!/^regular:[a-z0-9-]+:[a-z0-9-]+$/.test(scope)) throw new Error(`Bad scope: ${scope}`);
+        checkRegularBadge(id, scope);
         if (!this.pointsBadges.some((b) => b.id === id && b.scope === scope)) this.pointsBadges.push({ id, scope, earnedAt: now() });
         this.pushPoints();
       },
