@@ -77,7 +77,7 @@ import { TranscriptSearch } from './search/transcripts';
 import { EXT, ImageStore, joinSourceLine, READ_MAX, type ImageMime, type ImageSource } from './transcript/images';
 import { StatusWatch } from './status/facts';
 import { blockedWhy, freshNoteFor, paneName, promptToSend, queuedAsk, shownResult, statusChoice, statusReceipt, wokeUp, type AskStatusResult, type StatusFacts, type StatusUpdateRef } from '../shared/status';
-import { readTeams, parentIds, type Team } from './teams';
+import { readTeams, parentIds, agentNameIn, type Team } from './teams';
 
 export interface NotifyRequest {
   event: NotifyEvent;
@@ -341,6 +341,8 @@ export class Core {
   private teamsCache = new Map<string, { mtimeMs: number; team: Team | null }>();
   /** First agent name seen per session (spec 5.14), for matching team members. */
   private agentNames = new Map<string, string>();
+  /** Sessions whose transcript head learnAgentNames has read this run. */
+  private namesTried = new Set<string>();
   /** Child session id -> parent session id from teams (spec 5.14). */
   private parentIdsMap = new Map<string, string>();
   /** Last time teams were scanned (spec 5.14): throttled to at most every 10s. */
@@ -988,7 +990,8 @@ export class Core {
     const teamsDir = join(this.deps.claudeDir, 'teams');
 
     this.teamsScan = readTeams(teamsDir, this.teamsCache)
-      .then((teams) => {
+      .then(async (teams) => {
+        if (teams.length) await this.learnAgentNames();
         this.parentIdsMap = parentIds(teams, [...this.sessions.values()], this.agentNames);
         this.changed();
       })
@@ -1352,6 +1355,16 @@ export class Core {
   // --- transcripts ---
 
   /** Runs synchronously for each batch of complete lines, so items are stored before any detector call. */
+  /** Agent names this run hasn't read (5.14): each local session's, from its transcript head, tried once per run. */
+  private async learnAgentNames(): Promise<void> {
+    for (const s of this.sessions.values()) {
+      if (s.machine !== 'local' || !s.transcriptPath || this.agentNames.has(s.id) || this.namesTried.has(s.id)) continue;
+      this.namesTried.add(s.id);
+      const name = await agentNameIn(s.transcriptPath).catch(() => null); // gone or unreadable: no name, as before
+      if (name && !this.agentNames.has(s.id)) this.agentNames.set(s.id, name);
+    }
+  }
+
   private ingest(sessionId: string, lines: string[], newOffset: number, catchUp: CatchUp | null): void {
     const s = this.sessions.get(sessionId);
     if (!s || !this.running) return;
