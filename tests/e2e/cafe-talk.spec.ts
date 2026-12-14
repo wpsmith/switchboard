@@ -567,7 +567,9 @@ test('DA5 computed styles: the quest panel is 300 px wide at 42 px from the top,
 });
 
 test('dialogue text types out, any key skips, then Enter picks the choice (T3.5)', async () => {
-  const w = await open(fixture());
+  const w = await open(fixture(), { clock: true });
+  // Pause the clock so load can't affect typing timing
+  await w.clock.pauseAt((await w.evaluate(() => Date.now())) + 100);
   await spaceOnMap(w);
   await expect(dlg(w)).toBeVisible();
 
@@ -580,8 +582,8 @@ test('dialogue text types out, any key skips, then Enter picks the choice (T3.5)
   const typingSpans = dlg(w).locator('.body .q span[aria-hidden="true"]:not(.sr)');
   await expect(typingSpans.first()).toBeAttached();
 
-  // Brief wait to ensure typing is in progress
-  await w.waitForTimeout(50);
+  // Run for 100ms to ensure typing is mid-progress (40 char/s = 4 chars)
+  await w.clock.runFor(100);
 
   // C1: Press Tab to skip typing (Tab doesn't activate a choice like Space/Enter would)
   await w.keyboard.press('Tab');
@@ -601,10 +603,12 @@ test('dialogue text types out, any key skips, then Enter picks the choice (T3.5)
 });
 
 test('Enter mid-typing skips without picking the choice (C1, I6)', async () => {
-  const w = await open(fixture());
+  const w = await open(fixture(), { clock: true });
+  // Pause the clock so load can't affect typing timing
+  await w.clock.pauseAt((await w.evaluate(() => Date.now())) + 100);
   await spaceOnMap(w);
   await expect(dlg(w)).toBeVisible();
-  await w.waitForTimeout(50);
+  await w.clock.runFor(100); // 40 char/s = 4 chars, mid-typing
   await w.keyboard.press('Enter');
   expect((await fakeCalls(w)).filter((c) => c.method === 'answerOption')).toEqual([]);
   await expect(dlg(w)).toBeVisible();
@@ -613,10 +617,12 @@ test('Enter mid-typing skips without picking the choice (C1, I6)', async () => {
 });
 
 test('click on portrait mid-typing skips (I3, I6)', async () => {
-  const w = await open(fixture());
+  const w = await open(fixture(), { clock: true });
+  // Pause the clock so load can't affect typing timing
+  await w.clock.pauseAt((await w.evaluate(() => Date.now())) + 100);
   await spaceOnMap(w);
   await expect(dlg(w)).toBeVisible();
-  await w.waitForTimeout(50);
+  await w.clock.runFor(100); // 40 char/s = 4 chars, mid-typing
   await dlg(w).locator('.por').click();
   await expect(dlg(w).locator('.caret')).toHaveCount(0, { timeout: 200 });
   await expect(dlg(w).locator('.body .q')).toContainText('Run npm install');
@@ -624,41 +630,46 @@ test('click on portrait mid-typing skips (I3, I6)', async () => {
 
 test("typing doesn't restart on tick with unchanged dialogue content (I6)", async () => {
   const MIN = 60_000;
-  const ahead = async (w: Page, ms: number) => w.clock.setSystemTime((await w.evaluate(() => Date.now())) + ms);
   const file = fixture();
   const w = await open(file, { clock: true });
-  await ahead(w, 2 * MIN - 1000); // position clock so tick is due in 1s
+  // Position clock so tick is due in 1s, then pause it before opening the dialog
+  await w.clock.pauseAt((await w.evaluate(() => Date.now())) + 2 * MIN - 1000);
   await spaceOnMap(w);
   await expect(dlg(w)).toBeVisible();
-  await w.clock.runFor(500);
+  await w.clock.runFor(500); // typing runs at 40 char/s, 500ms = 20 chars (minus startup frames)
   const qText = dlg(w).locator('.body .q');
   const partialText = (await qText.textContent())!.replace(/any key to skip$/, '').trim();
-  expect(partialText.length).toBeGreaterThan(0);
-  expect(partialText.length).toBeLessThan(50);
-  await w.clock.runFor(500); // tick fires here
+  expect(partialText.length).toBeGreaterThanOrEqual(18);
+  expect(partialText.length).toBeLessThanOrEqual(22);
+  await w.clock.runFor(500); // tick fires here, another 500ms = 20 more chars
   const afterTick = (await qText.textContent())!.replace(/any key to skip$/, '').trim();
-  expect(afterTick.length).toBeGreaterThan(partialText.length);
+  expect(afterTick.length).toBeGreaterThanOrEqual(38);
+  expect(afterTick.length).toBeLessThanOrEqual(42);
 });
 
 test("typing doesn't restart on Snapshot update mid-typing (I6, M6)", async () => {
   const file = fixture();
-  const w = await open(file);
+  const w = await open(file, { clock: true });
+  // Pause the clock before opening the dialog so load can't add characters during the test
+  await w.clock.pauseAt((await w.evaluate(() => Date.now())) + 100);
   await spaceOnMap(w);
   await expect(dlg(w)).toBeVisible();
-  await w.waitForTimeout(500);
+  await w.clock.runFor(500); // typing runs at 40 char/s, 500ms = 20 chars (minus startup frames)
   const qText = dlg(w).locator('.body .q');
   const before = (await qText.textContent())!.replace(/any key to skip$/, '').trim();
-  expect(before.length).toBeGreaterThan(0);
-  expect(before.length).toBeLessThan(50);
+  expect(before.length).toBeGreaterThanOrEqual(18);
+  expect(before.length).toBeLessThanOrEqual(22);
   // Push a Snapshot update (unrelated session's lastActivity)
   const snap = read(file);
   await patchSnapshot(f!.app, {
     sessions: snap.sessions.map((s) => (s.id === 'build-01' ? { ...s, lastActivity: Date.now() + 10000 } : s))
   });
-  await w.waitForTimeout(10);
+  await w.clock.runFor(10);
   const after = (await qText.textContent())!.replace(/any key to skip$/, '').trim();
-  expect(after.length).toBeGreaterThanOrEqual(before.length);
-  await w.waitForTimeout(500);
+  expect(after.length).toBeGreaterThanOrEqual(before.length); // typing continued (didn't restart)
+  expect(after.length).toBeLessThanOrEqual(before.length + 2);
+  await w.clock.runFor(500);
   const later = (await qText.textContent())!.replace(/any key to skip$/, '').trim();
-  expect(later.length).toBeGreaterThan(before.length);
+  expect(later.length).toBeGreaterThanOrEqual(38);
+  expect(later.length).toBeLessThanOrEqual(42); // typing didn't restart after Snapshot update
 });
