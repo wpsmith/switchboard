@@ -119,7 +119,7 @@ function parseTeamConfig(text: string): Team | null {
 
 /**
  * Maps child session id → parent session id from team configs.
- * A member matches by pane first, otherwise by agentName + cwd.
+ * A member matches a local session by pane first, otherwise by agentName + cwd.
  * A member matching nothing, or more than one session, gets no link.
  * The lead never gets a parent from its own team.
  */
@@ -140,6 +140,7 @@ export function parentIds(
       if (member.tmuxPaneId) {
         const matches = sessions.filter(
           (s) =>
+            s.machine === 'local' && // teams are read from the local ~/.claude, and pane ids are per tmux server (5.14)
             s.target?.kind === 'tmux' &&
             s.target.pane === member.tmuxPaneId &&
             s.id !== team.leadSessionId // Lead never gets parent from own team
@@ -153,6 +154,7 @@ export function parentIds(
       // Otherwise match by agentName + cwd
       const matches = sessions.filter(
         (s) =>
+          s.machine === 'local' &&
           agentNames.get(s.id) === member.name &&
           s.cwd === member.cwd &&
           s.id !== team.leadSessionId // Lead never gets parent from own team

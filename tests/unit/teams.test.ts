@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, unlinkSync, statSync, rmSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Session } from '../../src/shared/types';
-import { readTeams, parentIds } from '../../src/main/teams';
+import { readTeams, parentIds, type Team } from '../../src/main/teams';
 import { extractAgentName } from '../../src/main/transcript/parse';
 
 describe('readTeams', () => {
@@ -260,6 +260,17 @@ describe('readTeams', () => {
     expect(teams).toHaveLength(0);
 
     rmSync(dir, { recursive: true });
+  });
+
+  test('only a local session matches: a remote session in the same pane, or with the same name and cwd, gets no link', () => {
+    const teams: Team[] = [{ leadSessionId: 'lead', members: [{ agentId: 'a1', name: 'worker', tmuxPaneId: '%7', cwd: '/p' }] }];
+    const at = (id: string, machine: string, pane: string): Session => ({
+      id, name: id, cwd: '/p', status: 'busy', machine, since: 0, lastActivity: 0, target: { kind: 'tmux', pane }
+    } as Session);
+    const names = new Map([['devbox-1', 'worker']]);
+    expect(parentIds(teams, [at('lead', 'local', '%0'), at('devbox-1', 'devbox', '%7')], names).size).toBe(0);
+    // The same session on this Mac links, so the guard is the machine and nothing else
+    expect(parentIds(teams, [at('lead', 'local', '%0'), at('devbox-1', 'local', '%7')], names).get('devbox-1')).toBe('lead');
   });
 
   test('the lead never gets a parent from its own team', async () => {
