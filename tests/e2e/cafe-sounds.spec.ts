@@ -2,7 +2,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { homeFixture } from './home-fixture';
 import fs from 'node:fs';
-import { launchFake, fakeCalls, patchSnapshot, type FakeApp } from './app';
+import { launchFake, fakeCalls, openAgent, patchSnapshot, type FakeApp } from './app';
 import { cafeSnapshot } from './cafe-fixture';
 import type { Session, Snapshot } from '../../src/shared/types';
 
@@ -153,4 +153,114 @@ test('the speaker icon shows waves when sounds on, X when sounds off (DA7)', asy
   const xOffDisplay = await soundsBtn.locator('path.off').evaluate(el => getComputedStyle(el).display);
   expect(wavesOffDisplay).toBe('none'); // waves should be hidden
   expect(xOffDisplay).not.toBe('none'); // X should be visible
+});
+
+// Café sounds only while the Café is the view on screen with nothing over it. `started` counts clips that really start
+// (AudioBufferSourceNode.start); with `hold`, a sound file's fetch waits for release(), so its load resolves later.
+type Spy = { started: number; hold: boolean; held: number; release(): void };
+const spy = (w: Page) => w.evaluate(() => {
+  const g = window as unknown as Spy;
+  Object.assign(g, { started: 0, hold: false, held: 0 });
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (this: AudioBufferSourceNode, ...a: Parameters<typeof start>) {
+    g.started++;
+    return start.apply(this, a);
+  };
+  const fetch0 = window.fetch.bind(window);
+  let waiting: (() => void)[] = [];
+  g.release = () => { for (const r of waiting.splice(0)) r(); };
+  window.fetch = async (input, init) => {
+    if (g.hold && /\.(ogg|mp3|wav)\b/.test(String(input))) {
+      g.held++;
+      await new Promise<void>((r) => waiting.push(r));
+    }
+    return fetch0(input, init);
+  };
+});
+const started = (w: Page) => w.evaluate(() => (window as unknown as Spy).started);
+const held = (w: Page) => w.evaluate(() => (window as unknown as Spy).held);
+const hold = (w: Page) => w.evaluate(() => void ((window as unknown as Spy).hold = true));
+const release = (w: Page) => w.evaluate(() => (window as unknown as Spy).release());
+
+async function openSounding(): Promise<{ w: Page; snap: Snapshot }> {
+  const file = cafeSnapshot({ settings: { beta: { cafeSounds: true } } });
+  const snap = JSON.parse(fs.readFileSync(file, 'utf8')) as Snapshot;
+  f = await launchFake(file);
+  const w = f.window;
+  await spy(w);
+  await w.keyboard.press('Meta+4');
+  const rigs = () => w.evaluate(() => (document.querySelector('.cafe canvas') as (HTMLCanvasElement & { cafeRigs?: number }) | null)?.cafeRigs ?? 0);
+  await expect.poll(rigs, { timeout: 20_000 }).toBe(11);
+  return { w, snap };
+}
+const walkIn = (snap: Snapshot, ...ids: string[]): Session[] => [
+  ...snap.sessions,
+  ...ids.map((id) => ({ ...snap.sessions.find((s) => s.id === 'eval-12')!, id, name: id, cwd: `/Users/me/Projects/demo/${id}` }))
+];
+const askFrom = (snap: Snapshot, sessionId: string) => [...snap.asks, { ...snap.asks.find((a) => a.id === 'k-ml')!, id: `k-${sessionId}`, sessionId, since: Date.now() }];
+
+test('no Café sound while Settings or the palette is over it, nor from a load that resolves under Settings; it still plays on screen', async () => {
+  const { w, snap } = await openSounding();
+  // A walk-in sounds the door, its file still loading
+  await hold(w);
+  await patchSnapshot(f.app, { sessions: walkIn(snap, 'new-1') });
+  await expect.poll(() => cafeSounds(w), { timeout: 10_000 }).toEqual(['door']);
+  await expect.poll(() => held(w)).toBe(1);
+  // Settings opens over the Café (which stays mounted): the load resolving now plays nothing
+  await w.keyboard.press('Meta+Comma');
+  await expect(w.getByRole('dialog', { name: 'Settings' })).toBeVisible();
+  await release(w);
+  await w.waitForTimeout(1500);
+  expect(await started(w)).toBe(0);
+  // Past the 2 s throttle, under Settings: a walk-in and an ask (the bell) make no sound
+  await w.waitForTimeout(600);
+  await patchSnapshot(f.app, { sessions: walkIn(snap, 'new-1', 'new-2'), asks: askFrom(snap, 'eval-12') });
+  await w.waitForTimeout(1500);
+  expect(await cafeSounds(w)).toEqual(['door']);
+  // Settings closed, the command palette over the Café: still nothing
+  await w.keyboard.press('Escape');
+  await expect(w.getByRole('dialog', { name: 'Settings' })).toBeHidden();
+  await w.keyboard.press('Meta+P');
+  await expect(w.locator('.pal-wrap')).toBeVisible();
+  await patchSnapshot(f.app, { sessions: walkIn(snap, 'new-1', 'new-2', 'new-3'), asks: askFrom(snap, 'eval-12') });
+  await w.waitForTimeout(1500);
+  expect(await cafeSounds(w)).toEqual(['door']);
+  // Nothing over it: the Café sounds again, and the clip really starts
+  await w.keyboard.press('Escape');
+  await expect(w.locator('.pal-wrap')).toHaveCount(0);
+  await patchSnapshot(f.app, { sessions: walkIn(snap, 'new-1', 'new-2', 'new-3', 'new-4'), asks: askFrom(snap, 'eval-12') });
+  await expect.poll(() => cafeSounds(w), { timeout: 10_000 }).toEqual(['door', 'door']);
+  await expect.poll(() => started(w), { timeout: 10_000 }).toBe(1);
+});
+
+test('no Café sound after leaving it for another Home mode or a thread: not from a load resolving later, nor from an enter or ask', async () => {
+  const { w, snap } = await openSounding();
+  const gone = () => expect(w.locator('.cafe canvas')).toHaveCount(0);
+  // A walk-in sounds the door while its file loads; the user switches to Home, then the load resolves
+  await hold(w);
+  await patchSnapshot(f.app, { sessions: walkIn(snap, 'new-1') });
+  await expect.poll(() => cafeSounds(w), { timeout: 10_000 }).toEqual(['door']);
+  await expect.poll(() => held(w)).toBe(1);
+  await w.keyboard.press('Meta+1');
+  await gone();
+  await release(w);
+  await w.waitForTimeout(1500);
+  expect(await started(w)).toBe(0);
+  // In Home, an enter and an ask
+  await patchSnapshot(f.app, { sessions: walkIn(snap, 'new-1', 'new-2'), asks: askFrom(snap, 'eval-12') });
+  await w.waitForTimeout(1500);
+  expect(await started(w)).toBe(0);
+  // Back to the Café, a door while loading, then a thread opens from the sidebar; then an enter and an ask
+  await w.keyboard.press('Meta+4');
+  await expect.poll(() => frames(w), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  expect(await cafeSounds(w)).toEqual([]);
+  await patchSnapshot(f.app, { sessions: walkIn(snap, 'new-1', 'new-2', 'new-3'), asks: askFrom(snap, 'eval-12') });
+  await expect.poll(() => cafeSounds(w), { timeout: 10_000 }).toEqual(['door']);
+  await expect.poll(() => held(w)).toBeGreaterThanOrEqual(2);
+  await openAgent(w, 'api-7a');
+  await gone();
+  await release(w);
+  await patchSnapshot(f.app, { sessions: walkIn(snap, 'new-1', 'new-2', 'new-3', 'new-4'), asks: askFrom(snap, 'api-7a') });
+  await w.waitForTimeout(1500);
+  expect(await started(w)).toBe(0);
 });

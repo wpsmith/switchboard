@@ -9,7 +9,7 @@ import { esc } from '../format';
 import { kindOf, sortToggle } from '../home/cards';
 import { stripMarkdown } from '../markdown';
 import { home, homePrefs } from '../home/state';
-import { machineOf, navigate, online, snapshot } from '../router';
+import { currentView, machineOf, navigate, online, snapshot } from '../router';
 import { pendingAsk } from '../views/status';
 import { clipsOf, createAssetCache, freeCharacter, swapKey, type AssetCache } from './assets';
 import { assignCast, castKey, heldKey, placeKey, playerOf, readStored, restorePlace, type CastMap, type Place } from './cast';
@@ -29,7 +29,7 @@ import type { QuestRow } from './quest-rows';
 import { createQuests, type Quests } from './quests';
 import { threeRig } from './rigs/three';
 import { createScene, type CafeScene } from './scene';
-import { createSounds, soundGate, soundOf, type Sounds } from './sounds';
+import { createSounds, soundGate, soundOf, type SoundName, type Sounds } from './sounds';
 import type { CafeTheme, CastMember, Cell, Dir, Rig, Seat } from './theme';
 import { themeFor } from './themes';
 import { cafeSentence, chipLabel, thanksLine, tallyText, levelText } from './words';
@@ -187,16 +187,7 @@ function open(pane: HTMLElement): Visit {
       // no scene (no WebGL, or still loading): no portrait, and the box keeps the character's initial
       portrait: (m) => (v.scene ? portraits.of(m) : Promise.reject(new Error('no 3D yet'))), bye: theme.copy.bye, themeId: theme.manifest.id,
       talking: (on) => {
-        if (on && v.sounds) {
-          const snap = snapshot();
-          const focused = document.hasFocus();
-          const visible = document.visibilityState === 'visible';
-          const soundsOn = snap.settings.beta?.cafeSounds === true;
-          if (soundGate({ on: soundsOn, shown: v.shown, focused, visible, now: Date.now(), last: v.lastSound })) {
-            v.sounds.play('blip');
-            v.lastSound = Date.now();
-          }
-        }
+        if (on) sound(v, 'blip');
       },
       onClose: () => {
         v.talk = null;
@@ -280,6 +271,23 @@ function open(pane: HTMLElement): Visit {
   return v;
 }
 
+/**
+ * A Café sound may play now (5.13): sounds on, the Café the view on screen with nothing over it (no Settings modal,
+ * dialog or palette), in a visible, focused window; and none within 2 s of `last`. Asked as a sound starts, and again
+ * as its file's load resolves (createSounds).
+ */
+function audible(v: Visit, last = -Infinity): boolean {
+  const shown = !v.gone && v.pane.isConnected && home.mode === 'cafe' && currentView()?.kind === 'home' && !document.querySelector('dialog[open], .pal-wrap');
+  const on = snapshot().settings.beta?.cafeSounds === true; // muted unless turned on
+  return soundGate({ on, shown, focused: document.hasFocus(), visible: document.visibilityState === 'visible', now: Date.now(), last });
+}
+
+function sound(v: Visit, name: SoundName): void {
+  if (!v.sounds || !audible(v, v.lastSound)) return;
+  v.sounds.play(name);
+  v.lastSound = Date.now();
+}
+
 async function start(v: Visit): Promise<void> {
   const canvas = v.pane.querySelector('canvas')!;
   try {
@@ -287,7 +295,7 @@ async function start(v: Visit): Promise<void> {
     const scene = await createScene(canvas, v.theme, v.cache, { dark, onDrawn: (moved) => placeAll(v, moved), onContext: (s) => context(v, s) });
     if (v.gone) return scene.dispose();
     v.scene = scene;
-    v.sounds = createSounds(v.theme, scene.canvas);
+    v.sounds = createSounds(v.theme, scene.canvas, () => audible(v));
     v.director = createDirector({
       scene, grid: v.grid, spots: v.theme.spots, rigs: v.rigs,
       onClosesTalk: () => v.dialogue.close('closed'),
@@ -436,11 +444,7 @@ function write(v: Visit, snap: Snapshot): void {
     const was = new Map(prev?.characters.map((c) => [c.id, c.state]));
     const queued = new Set(model.characters.filter((c) => c.state === 'queued').map((c) => c.id));
     const hit = ms.map((m) => soundOf(m, queued.has(m.id) && was.get(m.id) !== 'queued')).find((n) => n);
-    const on = snap.settings.beta?.cafeSounds === true;
-    if (hit && soundGate({ on, shown, focused: document.hasFocus(), visible: shown, now: Date.now(), last: v.lastSound })) {
-      v.sounds.play(hit);
-      v.lastSound = Date.now();
-    }
+    if (hit) sound(v, hit);
   }
   // Update header with points if enabled
   const points = snap.settings.beta?.cafePoints && snap.points;

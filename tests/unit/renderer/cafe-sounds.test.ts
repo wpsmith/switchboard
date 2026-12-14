@@ -46,6 +46,8 @@ describe('createSounds', () => {
   let mockCanvas: CafeCanvas;
   let mockTheme: CafeTheme;
   let mockAudioContext: { decodeAudioData: ReturnType<typeof vi.fn> };
+  let started: ReturnType<typeof vi.fn>;
+  let contexts: number;
 
   beforeEach(() => {
     mockFetch = vi.fn();
@@ -60,12 +62,16 @@ describe('createSounds', () => {
     } as CafeTheme;
 
     mockAudioContext = { decodeAudioData: vi.fn() };
+    started = vi.fn();
+    contexts = 0;
     global.AudioContext = class {
+      constructor() { contexts++; }
+      close = vi.fn(async () => {});
       decodeAudioData = mockAudioContext.decodeAudioData;
       createBufferSource = () => ({
         buffer: null,
         connect: vi.fn(),
-        start: vi.fn()
+        start: started
       });
       createGain = () => ({
         gain: { value: 0 },
@@ -89,7 +95,7 @@ describe('createSounds', () => {
     });
     mockAudioContext.decodeAudioData.mockResolvedValue({} as AudioBuffer);
 
-    const sounds = createSounds(mockTheme, mockCanvas);
+    const sounds = createSounds(mockTheme, mockCanvas, () => true);
     sounds.play('bell');
 
     await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledWith(hashedUrl));
@@ -101,7 +107,7 @@ describe('createSounds', () => {
     mockAssetUrl.mockReturnValue('/assets/bell-abc123.ogg');
     mockFetch.mockRejectedValueOnce(new Error('Network error'));
 
-    const sounds = createSounds(mockTheme, mockCanvas);
+    const sounds = createSounds(mockTheme, mockCanvas, () => true);
 
     // First play fails silently
     sounds.play('bell');
@@ -127,7 +133,7 @@ describe('createSounds', () => {
     });
     mockAudioContext.decodeAudioData.mockRejectedValueOnce(new Error('Unable to decode audio data'));
 
-    const sounds = createSounds(mockTheme, mockCanvas);
+    const sounds = createSounds(mockTheme, mockCanvas, () => true);
 
     // First play fails silently
     sounds.play('bell');
@@ -141,5 +147,40 @@ describe('createSounds', () => {
     sounds.play('bell');
     await vi.waitFor(() => expect(mockAudioContext.decodeAudioData).toHaveBeenCalled());
     expect(mockAudioContext.decodeAudioData).toHaveBeenCalledTimes(1);
+  });
+  // A file whose load resolves after the Café is left, or with something over it, plays nothing (the café-sounds-scope fix)
+  function heldFetch(): () => void {
+    let release!: () => void;
+    mockAssetUrl.mockReturnValue('/assets/door-abc.ogg');
+    mockFetch.mockReturnValue(new Promise((r) => (release = () => r({ arrayBuffer: async () => new ArrayBuffer(100) }))));
+    mockAudioContext.decodeAudioData.mockResolvedValue({} as AudioBuffer);
+    return () => release();
+  }
+
+  test('a load that resolves once audible() is false starts nothing; while audible, it starts', async () => {
+    let on = true;
+    const sounds = createSounds(mockTheme, mockCanvas, () => on);
+    const release = heldFetch();
+    sounds.play('door');
+    on = false; // Settings opened over the Café, the window blurred, or the Café left
+    release();
+    await vi.waitFor(() => expect(mockCanvas.cafeSoundsDecoded).toBe(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(started).not.toHaveBeenCalled();
+    on = true;
+    sounds.play('door'); // the cached buffer, on screen again
+    await vi.waitFor(() => expect(started).toHaveBeenCalledTimes(1));
+  });
+
+  test('after dispose, a load resolving starts nothing and makes no AudioContext', async () => {
+    const sounds = createSounds(mockTheme, mockCanvas, () => true);
+    const release = heldFetch();
+    sounds.play('door');
+    await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled());
+    sounds.dispose();
+    release();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(contexts).toBe(0);
+    expect(started).not.toHaveBeenCalled();
   });
 });

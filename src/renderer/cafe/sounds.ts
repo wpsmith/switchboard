@@ -8,6 +8,7 @@ export type SoundName = 'door' | 'bell' | 'thanks' | 'blip';
 
 export interface SoundGateInput {
   on: boolean;
+  /** The Café is the view on screen with nothing over it: no Settings modal, dialog or palette. */
   shown: boolean;
   focused: boolean;
   visible: boolean;
@@ -41,10 +42,11 @@ export interface Sounds {
 
 /**
  * Creates the sound system: one AudioContext created on first play after a user gesture,
- * each file decoded once per visit, every play pushed to canvas.cafeSounds.
+ * each file decoded once per visit, every play pushed to canvas.cafeSounds. `audible` is asked again as a file's load
+ * resolves: one that resolves after leaving the Café, or with something over it, plays nothing.
  */
-export function createSounds(theme: CafeTheme, canvas: CafeCanvas): Sounds {
-  let context: AudioContext | null = null;
+export function createSounds(theme: CafeTheme, canvas: CafeCanvas, audible: () => boolean): Sounds {
+  let context: AudioContext | null = null, gone = false;
   const buffers = new Map<SoundName, AudioBuffer>();
   const loading = new Map<SoundName, Promise<AudioBuffer | null>>();
 
@@ -65,6 +67,7 @@ export function createSounds(theme: CafeTheme, canvas: CafeCanvas): Sounds {
         const url = assetUrl(theme, path);
         const response = await fetch(url);
         const arrayBuffer = await response.arrayBuffer();
+        if (gone) return null; // disposed meanwhile: no new AudioContext
 
         // Create context if needed (first sound after user gesture)
         if (!context) {
@@ -95,7 +98,7 @@ export function createSounds(theme: CafeTheme, canvas: CafeCanvas): Sounds {
 
       // Play the sound
       void getBuffer(name).then(buffer => {
-        if (!buffer || !context) return;
+        if (!buffer || !context || gone || !audible()) return;
 
         const source = context.createBufferSource();
         source.buffer = buffer;
@@ -110,6 +113,7 @@ export function createSounds(theme: CafeTheme, canvas: CafeCanvas): Sounds {
     },
 
     dispose(): void {
+      gone = true;
       if (context) {
         void context.close();
         context = null;
