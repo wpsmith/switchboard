@@ -136,6 +136,24 @@ describe('historyGone: checkHistory', () => {
     expect(result.get('sess-1')).toBe(now);
   });
 
+  test('launch: an ended session whose transcript is already gone carries historyGone after start, with no timer', async () => {
+    const { core, repo } = world();
+    repo.upsertSession({
+      id: 'gone-1',
+      machine: 'local',
+      status: 'idle',
+      name: 'old-session',
+      transcriptPath: path.join(tmp, 'nowhere', 'transcript.jsonl'),
+      cwd: tmp,
+      lastActivity: Date.now() - 10_000,
+      pid: null,
+      target: { kind: 'none' },
+      muted: false
+    });
+    await core.start();
+    await until(() => core.snapshot().sessions.find((s) => s.id === 'gone-1')?.historyGone);
+  });
+
   test('EACCES leaves it unset, and so does an empty transcriptPath', async () => {
     const sessions: Session[] = [
       {
@@ -301,8 +319,8 @@ describe('historyGone: checkHistory', () => {
         const count = statCalls.get(p) || 0;
         statCalls.set(p, count + 1);
 
-        // After first check, return ENOENT for transcript if deleteAfterFirstCheck
-        if (deleteAfterFirstCheck && p.includes('transcript.jsonl') && count > 0) {
+        // After the launch check and the first daily pass, return ENOENT for transcript if deleteAfterFirstCheck
+        if (deleteAfterFirstCheck && p.includes('transcript.jsonl') && count > 1) {
           const err = new Error('ENOENT') as NodeJS.ErrnoException;
           err.code = 'ENOENT';
           throw err;

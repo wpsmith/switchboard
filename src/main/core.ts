@@ -613,10 +613,12 @@ export class Core {
       this.importing = undefined;
       this.changed();
     }
-    const prune = async (): Promise<void> => {
+    const pruneStore = (): void => {
       pruneRetention(repo, this.settings().retentionDays, now());
       this.images.prune(repo.imageShas()); // cached images go with the last item referring to them
-      // Check for deleted transcripts (5.4)
+    };
+    // Check for deleted transcripts (5.4). Needs this.sessions loaded and the machines added, so the launch pass runs after both.
+    const checkGone = async (): Promise<void> => {
       const result = await checkHistory([...this.sessions.values()], {
         live: (s) => s.status === 'busy',
         machineOnline: (m) => this.machines.get(m)?.state === 'connected',
@@ -638,7 +640,7 @@ export class Core {
       this.historyGone = result;
       if (changed) this.changed();
     };
-    await prune();
+    pruneStore();
     this.running = true;
     if (firstLaunch && this.deps.detector.modelMinChars !== null)
       this.imported = repo.unaskedAgentItems(now() - STALE_MS, this.deps.detector.modelMinChars, RECHECK_MAX);
@@ -659,12 +661,13 @@ export class Core {
     this.rereadTextAsks();
     this.addMachines(this.deps.runners);
     for (const { host } of this.deps.hosts ?? []) if (!this.deps.runners.has(host)) this.hostOff(host);
+    void checkGone().catch(report); // not awaited: a slow remote's test -e mustn't hold up the first poll
     await this.tick();
     this.every('poll', this.deps.pollMs, () => this.tick());
     for (const m of this.monitors) this.watch(m); // not awaited: a slow machine doesn't hold up the rest
     this.every('reviews', this.deps.pollMs, () => (this.reviewPoll = this.pollReviews()));
     this.every('screens', this.deps.screenMs ?? SCREEN_MS, () => this.checkScreens());
-    this.every('retention', DAY_MS, prune); // spec 6.6
+    this.every('retention', DAY_MS, async () => { pruneStore(); await checkGone(); }); // spec 6.6
     if (models) this.every('models', MODELS_MS, () => models.check());
     void this.checkScreens();
   }
