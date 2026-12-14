@@ -111,7 +111,7 @@ test('picks write nothing until Save; Save writes one full patch', async () => {
 
   await g.getByRole('combobox', { name: 'Model' }).selectOption({ label: 'Lena: top bun, tee and skirt' });
   await g.getByRole('radio', { name: 'Hair: auburn' }).check();
-  await g.getByRole('radio', { name: 'Glasses', exact: true }).check();
+  await g.getByRole('checkbox', { name: 'Glasses', exact: true }).check();
   await g.getByRole('checkbox', { name: /Wheelchair/ }).check();
   await expect(status).toHaveText('Unsaved changes');
   expect(await playerWrites(w)).toEqual([]);
@@ -179,13 +179,13 @@ test('Reset returns the form to the theme’s player, unsaved; Save then writes 
   const g = await character(w);
   const status = g.getByRole('status');
   await expect(g.getByRole('combobox', { name: 'Model' })).toHaveValue('female-c');
-  await expect(g.getByRole('radio', { name: 'Glasses', exact: true })).toBeChecked();
+  await expect(g.getByRole('checkbox', { name: 'Glasses', exact: true })).toBeChecked();
 
   await g.getByRole('button', { name: 'Reset' }).click();
   // the theme's player: male-d, dark brown hair, no accessory, walking
   await expect(g.getByRole('combobox', { name: 'Model' })).toHaveValue('male-d');
   await expect(g.getByRole('radio', { name: 'Hair: dark brown' })).toBeChecked();
-  await expect(g.getByRole('radio', { name: 'None' })).toBeChecked();
+  await expect(g.getByRole('checkbox', { name: 'None' })).toBeChecked();
   await expect(g.getByRole('checkbox', { name: /Wheelchair/ })).not.toBeChecked();
   await expect(status).toHaveText('Unsaved changes');
   expect(await playerWrites(w)).toEqual([]);
@@ -225,17 +225,13 @@ test('DA12: a Model select, a fieldset per part with "as the model comes" first,
 
   await expect(g.getByRole('checkbox', { name: /Wheelchair/ })).toBeVisible();
   await expect(g.getByText('You roll instead of walking, and sit in your chair.')).toBeVisible();
-  const acc = g.getByRole('group', { name: 'Accessory' });
-  expect(await acc.getByRole('radio').evaluateAll((rs) => rs.map((r) => r.parentElement!.textContent!.trim()))).toEqual(['None', 'Glasses', 'Sunglasses', 'Hearing aid']);
-  await expect(acc).toContainText('One at a time.');
-  await acc.getByRole('radio', { name: 'Hearing aid' }).check();
-  await acc.getByRole('radio', { name: 'Sunglasses' }).check();
-  await expect(acc.getByRole('radio', { name: 'Hearing aid' })).not.toBeChecked(); // one at a time
+  const acc = g.getByRole('group', { name: 'Accessories' });
+  expect(await acc.getByRole('checkbox').evaluateAll((rs) => rs.map((r) => r.parentElement!.textContent!.trim()))).toEqual(['None', 'Glasses', 'Sunglasses', 'Hearing aid']);
+  await expect(acc).toContainText('Glasses or sunglasses, and a hearing aid with either.');
   await expect(g.getByRole('button', { name: 'Reset' })).toBeVisible();
   await expect(g.getByRole('button', { name: 'Save' })).toBeVisible();
   await expect(g.getByRole('status')).toHaveText('Unsaved changes');
   await expect(g.getByRole('img', { name: 'Preview of your character' })).toBeVisible();
-  await expect(g.locator('.pc-prev .cap')).toHaveText('Hazel: bun, purple top · Sunglasses');
 });
 
 test('the preview renders only while Settings is open and visible', async () => {
@@ -291,4 +287,65 @@ test('the preview renders only while Settings is open and visible', async () => 
   await w.getByRole('switch', { name: 'The Café' }).uncheck();
   await expect.poll(renderers).toBe(0);
   await expect(w.getByRole('region', { name: 'Your character' })).toHaveCount(0);
+});
+
+test('multiple accessories: glasses and hearing aid can be worn together', async () => {
+  f = await launchHome(withPlayer());
+  const w = f.window;
+  await openSettings(w, 'Beta');
+  const g = await character(w);
+  const save = g.getByRole('button', { name: 'Save' });
+
+  await g.getByRole('checkbox', { name: 'Glasses', exact: true }).check();
+  await g.getByRole('checkbox', { name: 'Hearing aid' }).check();
+  await expect(g.getByRole('checkbox', { name: 'Glasses', exact: true })).toBeChecked();
+  await expect(g.getByRole('checkbox', { name: 'Hearing aid' })).toBeChecked();
+  await expect(g.locator('.pc-prev .cap')).toContainText('Glasses');
+  await expect(g.locator('.pc-prev .cap')).toContainText('Hearing aid');
+
+  await save.click();
+  const writes = await playerWrites(w);
+  expect(writes[0].beta.cafePlayer.accessories).toEqual(['glasses', 'hearing']);
+});
+
+test('multiple accessories: glasses and sunglasses are mutually exclusive', async () => {
+  f = await launchHome(withPlayer());
+  const w = f.window;
+  await openSettings(w, 'Beta');
+  const g = await character(w);
+
+  await g.getByRole('checkbox', { name: 'Glasses', exact: true }).check();
+  await expect(g.getByRole('checkbox', { name: 'Glasses', exact: true })).toBeChecked();
+
+  await g.getByRole('checkbox', { name: 'Sunglasses' }).check();
+  await expect(g.getByRole('checkbox', { name: 'Sunglasses' })).toBeChecked();
+  await expect(g.getByRole('checkbox', { name: 'Glasses', exact: true })).not.toBeChecked();
+});
+
+test('multiple accessories: None clears all other accessories', async () => {
+  f = await launchHome(withPlayer({ model: 'male-d', colours: {}, accessories: ['glasses', 'hearing'], wheelchair: false }));
+  const w = f.window;
+  await openSettings(w, 'Beta');
+  const g = await character(w);
+
+  await expect(g.getByRole('checkbox', { name: 'Glasses', exact: true })).toBeChecked();
+  await expect(g.getByRole('checkbox', { name: 'Hearing aid' })).toBeChecked();
+
+  await g.getByRole('checkbox', { name: 'None' }).check();
+  await expect(g.getByRole('checkbox', { name: 'None' })).toBeChecked();
+  await expect(g.getByRole('checkbox', { name: 'Glasses', exact: true })).not.toBeChecked();
+  await expect(g.getByRole('checkbox', { name: 'Hearing aid' })).not.toBeChecked();
+});
+
+test('multiple accessories: selecting any accessory clears None', async () => {
+  f = await launchHome(withPlayer());
+  const w = f.window;
+  await openSettings(w, 'Beta');
+  const g = await character(w);
+
+  await expect(g.getByRole('checkbox', { name: 'None' })).toBeChecked();
+
+  await g.getByRole('checkbox', { name: 'Glasses', exact: true }).check();
+  await expect(g.getByRole('checkbox', { name: 'None' })).not.toBeChecked();
+  await expect(g.getByRole('checkbox', { name: 'Glasses', exact: true })).toBeChecked();
 });

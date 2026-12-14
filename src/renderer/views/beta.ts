@@ -162,7 +162,7 @@ function formOf(cast: Cast, p: CastMember): Form {
     const hex = cells[0] && p.variant.swaps?.[cells[0]];
     if (hex) colours[part] = hex.toUpperCase();
   }
-  return { model: p.model, colours, accessories: (p.variant.accessories ?? []).slice(0, 1), wheelchair: p.variant.wheelchair === true };
+  return { model: p.model, colours, accessories: p.variant.accessories ?? [], wheelchair: p.variant.wheelchair === true };
 }
 const saved = (m: Mods): Form => formOf(m.theme.cast, m.playerOf(m.theme.cast, snapshot().settings.beta?.cafePlayer));
 const theirs = (m: Mods): Form => formOf(m.theme.cast, m.playerOf(m.theme.cast, null)); // the theme's own player
@@ -187,8 +187,8 @@ function drawCharacter(m: Mods, f: Form): void {
         <div class="arow"><label for="pc-wheel"><span class="lbl">Wheelchair</span><span class="hint">You roll instead of walking, and sit in your chair.</span></label>
           <div class="aed"><input type="checkbox" id="pc-wheel" name="pc-wheel"></div></div>
         <div class="pc-parts"></div>
-        <fieldset class="arow"><legend class="sr">Accessory</legend><span><span class="lbl" aria-hidden="true">Accessory</span><span class="hint">One at a time.</span></span>
-          <div class="aed">${ACCESSORIES.map(([v, l]) => `<label class="pill"><input type="radio" name="pc-acc" value="${v}">${l}</label>`).join('')}</div></fieldset>
+        <fieldset class="arow"><legend class="sr">Accessories</legend><span><span class="lbl" aria-hidden="true">Accessories</span><span class="hint">Glasses or sunglasses, and a hearing aid with either.</span></span>
+          <div class="aed">${ACCESSORIES.map(([v, l]) => `<label class="pill"><input type="checkbox" name="pc-acc" value="${v}">${l}</label>`).join('')}</div></fieldset>
       </form>
       <div class="pc-prev"><canvas width="560" height="640" role="img" aria-label="Preview of your character"></canvas><div class="cap"></div></div>
     </div></section>`;
@@ -205,7 +205,10 @@ function fill(m: Mods, f: Form): void {
   sec.querySelector<HTMLSelectElement>('#pc-model')!.value = f.model;
   sec.querySelector<HTMLInputElement>('#pc-wheel')!.checked = f.wheelchair;
   drawParts(m, f);
-  sec.querySelector<HTMLInputElement>(`input[name="pc-acc"][value="${CSS.escape(f.accessories[0] ?? '')}"]`)!.checked = true;
+  const accSet = new Set(f.accessories);
+  for (const inp of sec.querySelectorAll<HTMLInputElement>('input[name="pc-acc"]')) {
+    inp.checked = accSet.has(inp.value) || (inp.value === '' && accSet.size === 0);
+  }
   sync();
 }
 
@@ -229,8 +232,9 @@ function drawParts(m: Mods, f: Form): void {
 function formValue(): Form {
   const sec = pc!.slot, model = sec.querySelector<HTMLSelectElement>('#pc-model')!.value, colours: Record<string, string> = {};
   for (const r of sec.querySelectorAll<HTMLInputElement>('.pc-parts input:checked:not(:disabled)')) if (r.value) colours[r.name.slice(3)] = r.value;
-  const acc = sec.querySelector<HTMLInputElement>('input[name="pc-acc"]:checked')?.value;
-  return { model, colours, accessories: acc ? [acc] : [], wheelchair: sec.querySelector<HTMLInputElement>('#pc-wheel')!.checked };
+  const checked = [...sec.querySelectorAll<HTMLInputElement>('input[name="pc-acc"]:checked')].map((i) => i.value).filter(Boolean);
+  const accessories = ACCESSORIES.map(([v]) => v).filter((v) => v && checked.includes(v));
+  return { model, colours, accessories, wheelchair: sec.querySelector<HTMLInputElement>('#pc-wheel')!.checked };
 }
 
 /** Save, the status line and the preview, from the form against what's saved. */
@@ -242,8 +246,8 @@ function sync(): void {
   const sec = pc!.slot;
   sec.querySelector<HTMLButtonElement>('[data-pc="save"]')!.disabled = !dirty || !!clash;
   sec.querySelector('[role="status"]')!.textContent = clash ? `That's ${clash}'s look; change a colour` : dirty ? 'Unsaved changes' : pc!.said ? 'Saved' : '';
-  const acc = ACCESSORIES.find(([v]) => v === f.accessories[0])?.[1];
-  sec.querySelector('.pc-prev .cap')!.textContent = [cast.models[f.model]?.label, f.wheelchair && 'wheelchair', acc].filter(Boolean).join(' · ');
+  const accLabels = f.accessories.map((v) => ACCESSORIES.find(([av]) => av === v)?.[1]).filter(Boolean);
+  sec.querySelector('.pc-prev .cap')!.textContent = [cast.models[f.model]?.label, f.wheelchair && 'wheelchair', ...accLabels].filter(Boolean).join(' · ');
   const key = JSON.stringify(look); // a Snapshot redraw doesn't restart the preview's cycle
   if (pc!.preview && key !== pc!.shown) {
     pc!.shown = key;
@@ -254,6 +258,15 @@ function sync(): void {
 function onPick(e: Event): void {
   const m = pc?.m;
   if (!m) return;
+  const inp = e.target as HTMLInputElement;
+  if (inp.name === 'pc-acc' && e.type === 'change') {
+    const sec = pc!.slot, all = [...sec.querySelectorAll<HTMLInputElement>('input[name="pc-acc"]')];
+    const none = all.find((i) => i.value === ''), glasses = all.find((i) => i.value === 'glasses'), sunglasses = all.find((i) => i.value === 'sunglasses');
+    if (inp === none && none.checked) all.forEach((i) => { if (i !== none) i.checked = false; });
+    else if (none) none.checked = false;
+    if (inp === glasses && glasses?.checked && sunglasses) sunglasses.checked = false;
+    if (inp === sunglasses && sunglasses?.checked && glasses) glasses.checked = false;
+  }
   if ((e.target as Element).id === 'pc-model' && e.type === 'change') drawParts(m, { ...formValue(), colours: {} }); // a new model comes as it is
   pc!.said = false;
   sync();
