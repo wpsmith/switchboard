@@ -2,6 +2,19 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.113.0] - 2026-12-13
+
+### Fixed
+
+- **cafe:** Run the launch historyGone check after the sessions are loaded (final review C-I1)
+- **cafe:** Count streak badges by calendar day, not by points_days row (final review C-I2)
+- **cafe:** Match team members only to local sessions (final review C-I3)
+- **cafe:** Walk-ins play the door, joining the line rings the bell (final review R-I1)
+- **sidebar:** Scope the composer typeahead's row rules to its listbox (final review R-I2)
+- **cafe:** Points durability and the badge IPC boundary (final review C-M1, M2, M3, M6, M13)
+- **cafe:** Learn teammates' agent names from the transcript head after a restart (final review C-M7)
+- **cafe:** The points pill is the You panel's disclosure, and the panel has a Close button (final review T4.8 Minors 1, 5)
+
 ## [0.112.0] - 2026-12-13
 
 ### Added
