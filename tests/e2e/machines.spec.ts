@@ -77,6 +77,10 @@ test('a signed-out machine waits on you with Sign in to AWS, and a remote ask ca
   await expect(machineAsk()).toContainText('AWS sign-in expired. Sign in so the app can read and reply to sessions there again.');
   await expect(machineAsk().getByRole('button', { name: 'Sign in to AWS' })).toBeVisible();
   await expect(machineAsk().getByRole('button', { name: "I've signed in" })).toBeVisible();
+  // It keeps the sidebar item's grid, so its clock sits on the top line, above the text, not over it
+  expect(await machineAsk().evaluate((e) => getComputedStyle(e).display)).toBe('grid');
+  const end = (await machineAsk().locator('.end').boundingBox())!, snip = (await machineAsk().locator('.snip').first().boundingBox())!;
+  expect(end.y + end.height).toBeLessThanOrEqual(snip.y);
   const remote = f.window.locator('.side .item', { hasText: 'cutlass-api', has: f.window.locator('.snip') });
   await expect(remote.locator('.mlabel')).toHaveText('cutlass');
 });
