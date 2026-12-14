@@ -426,14 +426,16 @@ test('the clock tick (R19, Option B): with a bubble and the quest log open, 30 s
 });
 
 test('opening the quest log, or a bubble, after ten minutes shows the current waits, not stale ones', async () => {
-  const w = await open(fixture(), { clock: true });
+  const file = fixture(), mlSince = read(file).asks.find((a) => a.id === 'k-ml')!.since;
+  const w = await open(file, { clock: true });
   // both opened and closed once, so they were drawn with the old waits
   await w.locator('.cafe-map').focus();
   await w.keyboard.press('q');
   await w.keyboard.press('Escape');
   await ch(w, 'ml-pipeline').focus();
   await w.locator('.cafe-map').focus();
-  await w.clock.fastForward('10:00');
+  // Ten minutes on, then frozen: the draw and the `now` read below see one instant, so a minute can't tick between them
+  await w.clock.pauseAt((await w.evaluate(() => Date.now())) + 10 * MIN);
   await w.keyboard.press('q');
   await ch(w, 'ml-pipeline').focus();
   const shown = await w.evaluate(() => ({
@@ -442,8 +444,10 @@ test('opening the quest log, or a bubble, after ten minutes shows the current wa
   }));
   expect(shown.clocks.length).toBe(5);
   for (const [since, text] of shown.clocks) expect(text).toBe(ago((shown.now - (since as number)) / MIN));
-  // ml-pipeline's ask is 45 minutes old in the fixture: it reads 55m now
-  expect(shown.clocks.filter(([, t]) => t === '55m').length).toBe(2);
+  // ml-pipeline's ask was 45 minutes old when the fixture was built, plus the launch, plus ten: the log and its bubble
+  const ml = ago((shown.now - mlSince) / MIN);
+  expect(ml).toMatch(/^5\dm$/);
+  expect(shown.clocks.filter(([since]) => since === mlSince).map(([, t]) => t)).toEqual([ml, ml]);
 });
 
 test('no WebGL: the quest log still answers an ask', async () => {
