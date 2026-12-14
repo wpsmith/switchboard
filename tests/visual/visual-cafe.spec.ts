@@ -401,7 +401,10 @@ for (const s of STATES) {
     for (const mode of ['light', 'dark'] as const) {
       test(`${s.id} ${w}x${h} ${mode}`, { tag: `@p${s.phase}` }, async ({ page }) => {
         // Launch app
-        f = await launchFake(s.fixture ? s.fixture() : homeFixture({ settings: { beta: { cafe: true } } }));
+        // Captured in sRGB, as Playwright's Chromium captures the design. Without the flag Electron's capture is in the
+        // display's profile and every colour shifts (#6B4129 read 101,67,45, the bulbs' #ffe9b8 251,234,190), which is
+        // what made the walls look cooler and greyer than the design's (G4 B6), with no material at fault.
+        f = await launchFake(s.fixture ? s.fixture() : homeFixture({ settings: { beta: { cafe: true } } }), ['--force-color-profile=srgb']);
         const appWindow = f.window;
         await resize(f.app, w, h);
         await appWindow.emulateMedia({ colorScheme: mode });
