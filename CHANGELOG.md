@@ -2,6 +2,34 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.112.0] - 2026-12-13
+
+### Added
+
+- **cafe:** Evening lighting in dark mode, and the theme's sounds
+- **demo-web:** POST /demo/patch for raising and closing asks mid-take
+- **cafe:** Points rules: level curves and badge checks
+- **store:** Migration 9: points_days, points_sessions and badges
+- **cafe:** Sounds for the door, the line, thanks and dialogue, with a mute button
+- **core:** Count real responses for The Café's points, in main
+- **cafe:** Points and levels UI — tally/level pills, You panel, badges on tags, beta switch (tests pending)
+- **cafe:** Compact line marks — rank+! by default, kind on hover/focus, full for the next in line
+- **cafe:** Theme Shape kinds sphere, cone and sign, checked by shapeProblems; the app draws a sign's text on a CanvasTexture
+- **cafe:** Corner Café gets the design's sign, chalkboard menu, faceted tree canopies and round lit bulbs (G4 B2-B5)
+
+### Fixed
+
+- **cafe:** Guard Sounds pill against mutations on tick
+- **cafe:** Sounds pill churn - add sounds to all update calls, init attrs, guard undefined
+- **cafe:** Header.update carries omitted fields forward and inits the Sounds pill attrs, so partial updates don't churn it (P5)
+- **cafe:** Hide points pills when cafePoints is off (explicit undefined через the header merge); T4.8d wip
+- **points:** Last7 is 7 calendar days by date (DST-safe, gaps as 0), toNext reads "320 of 500" as the spec says
+- **cafe:** T4.8 points cleanup — one points pill next to Quests, a styled You panel, badges read out, tests that bite
+- **cafe:** T4.9 compacts the line only — the guest at the table shows its kind in full
+- **cafe:** Sounds load through the theme's asset URLs, and a failed load stays silent
+- **cafe:** The Sounds pill shows the speaker icon, and bell/blip are the mockup's join chime and typing tick
+- **cafe:** Correct speaker icon visibility - waves when sounds on, X when off
+
 ## [0.111.0] - 2026-12-11
 
 ### Added
