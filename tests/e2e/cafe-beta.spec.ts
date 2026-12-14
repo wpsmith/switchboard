@@ -109,7 +109,7 @@ test('picks write nothing until Save; Save writes one full patch', async () => {
   await expect(save).toBeDisabled();
   await expect(status).toHaveText('');
 
-  await g.getByRole('combobox', { name: 'Model' }).selectOption({ label: 'Model 3: top bun, tee and skirt' });
+  await g.getByRole('combobox', { name: 'Model' }).selectOption({ label: 'Lena: top bun, tee and skirt' });
   await g.getByRole('radio', { name: 'Hair: auburn' }).check();
   await g.getByRole('radio', { name: 'Glasses', exact: true }).check();
   await g.getByRole('checkbox', { name: /Wheelchair/ }).check();
@@ -204,8 +204,8 @@ test('DA12: a Model select, a fieldset per part with "as the model comes" first,
   const model = g.getByRole('combobox', { name: 'Model' });
   const labels = await model.locator('option').allTextContents();
   expect(labels).toHaveLength(13);
-  expect(labels[0]).toBe('Model 1: bun, purple top');
-  expect(labels[12]).toBe('Model 13: hard hat, overalls');
+  expect(labels[0]).toBe('Hazel: bun, purple top');
+  expect(labels[12]).toBe('Jo: hard hat, overalls');
   await expect(model).toHaveValue('male-d'); // nothing saved: the theme's own player
 
   for (const part of ['Hair', 'Skin', 'Top', 'Bottom', 'Shoes']) {
@@ -216,7 +216,7 @@ test('DA12: a Model select, a fieldset per part with "as the model comes" first,
   await expect(g.getByRole('group', { name: 'Bottom', exact: true })).toContainText('Fixed on this model.');
   await expect(g.getByRole('radio', { name: 'Bottom: as the model comes' })).toBeDisabled();
   await expect(g.getByRole('radio', { name: 'Hair: auburn' })).toBeEnabled();
-  // Model 1 has no hair to colour, and a bottom
+  // Hazel has no hair to colour, and a bottom
   await model.selectOption('female-a');
   await expect(g.getByRole('group', { name: 'Hair', exact: true })).toContainText('Fixed on this model.');
   await expect(g.getByRole('radio', { name: 'Hair: auburn' })).toBeDisabled();
@@ -235,7 +235,7 @@ test('DA12: a Model select, a fieldset per part with "as the model comes" first,
   await expect(g.getByRole('button', { name: 'Save' })).toBeVisible();
   await expect(g.getByRole('status')).toHaveText('Unsaved changes');
   await expect(g.getByRole('img', { name: 'Preview of your character' })).toBeVisible();
-  await expect(g.locator('.pc-prev .cap')).toHaveText('Model 1: bun, purple top · Sunglasses');
+  await expect(g.locator('.pc-prev .cap')).toHaveText('Hazel: bun, purple top · Sunglasses');
 });
 
 test('the preview renders only while Settings is open and visible', async () => {

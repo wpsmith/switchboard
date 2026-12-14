@@ -356,11 +356,12 @@ const lighting = {
 
 // Cast from CAFE_CAST - transform to spec format
 const basesList = CAFE_CAST.playerOptions.bases; // [['female-a', 'Bun, purple top'], ...]
+const names = ['Hazel', 'Mei', 'Lena', 'Ines', 'Clara', 'Ruby', 'Felix', 'Bruno', 'Sal', 'Kenji', 'Otis', 'Milo', 'Jo'];
 const models = {};
 basesList.forEach(([base, label], i) => {
   models[base] = {
     file: `characters/character-${base}.glb`,
-    label: `Model ${i + 1}: ${label.toLowerCase()}`
+    label: `${names[i]}: ${label.toLowerCase()}`
   };
 });
 

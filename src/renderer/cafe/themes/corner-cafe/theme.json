@@ -3306,55 +3306,55 @@
     "models": {
       "female-a": {
         "file": "characters/character-female-a.glb",
-        "label": "Model 1: bun, purple top"
+        "label": "Hazel: bun, purple top"
       },
       "female-b": {
         "file": "characters/character-female-b.glb",
-        "label": "Model 2: space buns, yellow top"
+        "label": "Mei: space buns, yellow top"
       },
       "female-c": {
         "file": "characters/character-female-c.glb",
-        "label": "Model 3: top bun, tee and skirt"
+        "label": "Lena: top bun, tee and skirt"
       },
       "female-d": {
         "file": "characters/character-female-d.glb",
-        "label": "Model 4: top knot, suit"
+        "label": "Ines: top knot, suit"
       },
       "female-e": {
         "file": "characters/character-female-e.glb",
-        "label": "Model 5: side part, white jacket"
+        "label": "Clara: side part, white jacket"
       },
       "female-f": {
         "file": "characters/character-female-f.glb",
-        "label": "Model 6: long wavy hair, vest"
+        "label": "Ruby: long wavy hair, vest"
       },
       "male-a": {
         "file": "characters/character-male-a.glb",
-        "label": "Model 7: round glasses, green tee"
+        "label": "Felix: round glasses, green tee"
       },
       "male-b": {
         "file": "characters/character-male-b.glb",
-        "label": "Model 8: bald, big beard"
+        "label": "Bruno: bald, big beard"
       },
       "male-c": {
         "file": "characters/character-male-c.glb",
-        "label": "Model 9: peaked cap, moustache"
+        "label": "Sal: peaked cap, moustache"
       },
       "male-d": {
         "file": "characters/character-male-d.glb",
-        "label": "Model 10: spiky hair, suit and tie"
+        "label": "Kenji: spiky hair, suit and tie"
       },
       "male-e": {
         "file": "characters/character-male-e.glb",
-        "label": "Model 11: glasses, braces"
+        "label": "Otis: glasses, braces"
       },
       "male-f": {
         "file": "characters/character-male-f.glb",
-        "label": "Model 12: messy hair, green tee"
+        "label": "Milo: messy hair, green tee"
       },
       "worker": {
         "file": "characters/character-worker.glb",
-        "label": "Model 13: hard hat, overalls"
+        "label": "Jo: hard hat, overalls"
       }
     },
     "slots": {

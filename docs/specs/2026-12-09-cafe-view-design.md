@@ -162,7 +162,7 @@ The mockup (`docs/designs/cafe-view.html`), the characters (`docs/designs/cafe/c
 
 The first user picks their own character from the cast pack.
 
-- **The model.** A row of buttons, one per model in `cast.models`, each showing that model's portrait (5.10) and named by the model's label, such as "Model 3: short hair, round face".
+- **The model.** A row of buttons, one per model in `cast.models`, each showing that model's portrait (5.10) and named by the model's label, such as "Lena: top bun, tee and skirt".
   - The regulars' models are offered too.
   - Model and colours identical to a regular's are refused with "That's Mo's look; change a colour", so you never look like an agent.
 - **The colours.** For each slot the chosen model has (`cast.slots[model]`: skin, hair, top, bottom, shoes, and so on), a row of named swatches from `cast.swatches[slot]`. Each swatch is a radio button named by its colour word ("Hair: auburn"), not only shown by its colour.
