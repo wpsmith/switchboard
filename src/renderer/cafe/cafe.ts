@@ -29,7 +29,7 @@ import type { QuestRow } from './quest-rows';
 import { createQuests, type Quests } from './quests';
 import { threeRig } from './rigs/three';
 import { createScene, type CafeScene } from './scene';
-import { createSounds, soundGate, type Sounds } from './sounds';
+import { createSounds, soundGate, soundOf, type Sounds } from './sounds';
 import type { CafeTheme, CastMember, Cell, Dir, Rig, Seat } from './theme';
 import { themeFor } from './themes';
 import { cafeSentence, chipLabel, thanksLine, tallyText, levelText } from './words';
@@ -427,21 +427,16 @@ function write(v: Visit, snap: Snapshot): void {
   v.overlay.tick();
   if (v.player) near(v, v.player.cell, v.player.face); // a character that moved may now be beside the player, or not
   v.director?.play(play); // after the overlay, so a thanks mark is drawn on its new button
-  // Play sounds for moves (spec §5.13)
-  if (v.sounds) {
-    const focused = document.hasFocus();
-    const visible = document.visibilityState === 'visible';
+  // Play sounds for moves (spec §5.13). From every move, not only `play`: a walk-in is a fresh character the director
+  // plays once its rig loads, so characters() leaves it out of `play`. Only a move with a sound takes the throttle.
+  if (v.sounds && v.scene) {
+    const was = new Map(prev?.characters.map((c) => [c.id, c.state]));
+    const queued = new Set(model.characters.filter((c) => c.state === 'queued').map((c) => c.id));
+    const hit = ms.map((m) => soundOf(m, queued.has(m.id) && was.get(m.id) !== 'queued')).find((n) => n);
     const on = snap.settings.beta?.cafeSounds ?? true;
-    const inQueue = (c: Cell) => v.theme.spots.queue.some(q => q.x === c.x && q.z === c.z);
-    for (const m of play) {
-      if (soundGate({ on, shown, focused, visible, now: Date.now(), last: v.lastSound, move: m.kind })) {
-        if (m.kind === 'enter' || m.kind === 'exit') v.sounds.play('door');
-        else if (m.kind === 'walk' && inQueue(m.to)) v.sounds.play('bell'); // into queued
-        else if (m.kind === 'thank') v.sounds.play('thanks');
-        // only record the first sound in a batch
-        v.lastSound = Date.now();
-        break;
-      }
+    if (hit && soundGate({ on, shown, focused: document.hasFocus(), visible: shown, now: Date.now(), last: v.lastSound })) {
+      v.sounds.play(hit);
+      v.lastSound = Date.now();
     }
   }
   // Update header with points if enabled

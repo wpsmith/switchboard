@@ -2,6 +2,7 @@
 import type { CafeCanvas } from './scene';
 import type { CafeTheme } from './theme';
 import { assetUrl } from './themes';
+import type { Move } from './moves';
 
 export type SoundName = 'door' | 'bell' | 'thanks' | 'blip';
 
@@ -23,6 +24,14 @@ export function soundGate(o: SoundGateInput): boolean {
   if (o.move === 'place') return false;
   if (o.now - o.last < 2000) return false;
   return true;
+}
+
+/** The sound a move makes (5.13): door as someone comes in or goes out, thanks on a thank, bell as someone joins the line
+ *  (not as the line moves up). Null for the rest (place, fade, a walk inside), which mustn't use up the 2 s throttle. */
+export function soundOf(m: Move, joinsLine: boolean): SoundName | null {
+  if (m.kind === 'thank') return 'thanks';
+  if (m.kind === 'enter' || m.kind === 'exit' || (m.kind === 'walk' && m.via.length)) return 'door';
+  return m.kind === 'walk' && joinsLine ? 'bell' : null;
 }
 
 export interface Sounds {

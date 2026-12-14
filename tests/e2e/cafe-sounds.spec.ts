@@ -1,7 +1,10 @@
 // E2E: sounds with the mute button (spec §5.13). MOCK: FakeCore. No Testcontainers.
 import { test, expect, type Page } from '@playwright/test';
 import { homeFixture } from './home-fixture';
-import { launchFake, fakeCalls, type FakeApp } from './app';
+import fs from 'node:fs';
+import { launchFake, fakeCalls, patchSnapshot, type FakeApp } from './app';
+import { cafeSnapshot } from './cafe-fixture';
+import type { Session, Snapshot } from '../../src/shared/types';
 
 function cafeFixture(): string {
   return homeFixture({ settings: { beta: { cafe: true, cafeSounds: true } } });
@@ -43,17 +46,27 @@ test('the mute button flips beta.cafeSounds, and Settings Beta switch follows', 
   await expect(betaSoundsSwitch).not.toBeChecked();
 });
 
-test('with sounds on, an enter records door and a place records nothing', async () => {
-  f = await launchFake(cafeFixture());
+test('with sounds on, the first draw (places) records nothing, a walk-in records door, and joining the line records bell', async () => {
+  const file = cafeSnapshot({ settings: { beta: { cafeSounds: true } } });
+  const snap = JSON.parse(fs.readFileSync(file, 'utf8')) as Snapshot;
+  f = await launchFake(file);
   const w = f.window;
-
-  // Open the Café
   await w.keyboard.press('Meta+4');
-  await expect.poll(() => frames(w), { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  const rigs = () => w.evaluate(() => (document.querySelector('.cafe canvas') as (HTMLCanvasElement & { cafeRigs?: number }) | null)?.cafeRigs ?? 0);
+  await expect.poll(rigs, { timeout: 20_000 }).toBe(11);
+  expect(await cafeSounds(w)).toEqual([]); // the visit's first draw places everyone, silently
 
-  // Check that place moves recorded nothing (soundGate rejects 'place')
-  const initialSounds = await cafeSounds(w);
-  expect(initialSounds).toHaveLength(0);
+  // A new session walks in through the door
+  const fresh: Session = { ...snap.sessions.find((s) => s.id === 'eval-12')!, id: 'new-1', name: 'new-1', cwd: '/Users/me/Projects/demo/new-1' };
+  const sessions = [...snap.sessions, fresh];
+  await patchSnapshot(f.app, { sessions });
+  await expect.poll(() => cafeSounds(w), { timeout: 10_000 }).toEqual(['door']);
+
+  // Past the 2 s throttle, a working agent raises an ask and walks into the line
+  await w.waitForTimeout(2100);
+  const ml = snap.asks.find((a) => a.id === 'k-ml')!;
+  await patchSnapshot(f.app, { sessions, asks: [...snap.asks, { ...ml, id: 'k-eval', sessionId: 'eval-12', since: Date.now() }] });
+  await expect.poll(() => cafeSounds(w), { timeout: 10_000 }).toEqual(['door', 'bell']);
 });
 
 test('sounds load and decode without page errors', async () => {

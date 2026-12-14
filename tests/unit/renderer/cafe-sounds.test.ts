@@ -1,6 +1,7 @@
 // Pure soundGate logic (spec §5.13): sounds only while on, shown, focused and visible; at most one every 2 s; never for 'place'.
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
-import { soundGate, createSounds } from '../../../src/renderer/cafe/sounds';
+import { soundGate, soundOf, createSounds } from '../../../src/renderer/cafe/sounds';
+import type { Move } from '../../../src/renderer/cafe/moves';
 import type { CafeTheme } from '../../../src/renderer/cafe/theme';
 import type { CafeCanvas } from '../../../src/renderer/cafe/scene';
 import * as themes from '../../../src/renderer/cafe/themes';
@@ -19,6 +20,23 @@ describe('soundGate', () => {
     expect(soundGate({ ...OK, now: 1999, last: 0 })).toBe(false);
     expect(soundGate({ ...OK, now: 2000, last: 0 })).toBe(true);
     expect(soundGate({ ...OK, move: 'place' })).toBe(false);
+  });
+});
+
+describe('soundOf', () => {
+  const door = [{ x: 1, z: 1 }, { x: 1, z: 0 }];
+  const mv = (kind: Move['kind'], via = door): Move => ({ id: 'a', kind, via, to: { x: 5, z: 5 } });
+  test('door as someone comes in or goes out, thanks on a thank, bell only on joining the line', () => {
+    expect(soundOf(mv('enter'), true)).toBe('door'); // a new agent arriving with an ask: the door
+    expect(soundOf(mv('exit'), false)).toBe('door');
+    expect(soundOf(mv('walk'), false)).toBe('door'); // out through the door, or back in
+    expect(soundOf(mv('thank'), false)).toBe('thanks');
+    expect(soundOf(mv('walk', []), true)).toBe('bell');
+    expect(soundOf(mv('walk', []), false)).toBeNull(); // the line moving up, or a walk inside
+  });
+  test('place and fade make no sound, so they never take the 2 s throttle', () => {
+    expect(soundOf(mv('place', []), true)).toBeNull();
+    expect(soundOf(mv('fade', []), true)).toBeNull();
   });
 });
 
