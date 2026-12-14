@@ -2,7 +2,7 @@
 // (docs/designs/cafe-view.html:165-167, :240-241). Quests is top-left; Whole café and Sounds sit bottom-right.
 // Each button is drawn only when its handler is given: phase 2 passes onQuests, T3.8 onWhole, T4.2 onSounds.
 
-export interface HeaderState { open: number; questsOpen: boolean; whole?: boolean; sounds?: boolean; tally?: string; level?: string; onYou?: () => void }
+export interface HeaderState { open: number; questsOpen: boolean; whole?: boolean; sounds?: boolean; tally?: string; level?: string; onYou?: () => void; youOpen?: boolean }
 export interface Header { update(s: HeaderState): void }
 
 const WHOLE_TITLE = 'Off: the camera follows you. On: it shows the whole café.';
@@ -54,10 +54,13 @@ export function createHeader(el: HTMLElement, o: { onQuests(): void; onWhole?(on
       if (next.tally && next.level && next.onYou) {
         if (!tally) {
           tally = pill('cafe-tally', '<span class="t"></span> · <span class="cafe-level"></span>', () => s.onYou?.());
+          tally.setAttribute('aria-controls', 'cafe-you');
           quests.after(tally); // the Tab order follows: Quests, then the tally (ruling 17's pills)
         }
         setText(tally.querySelector('.t')!, next.tally);
         setText(tally.querySelector('.cafe-level')!, next.level);
+        set(tally, 'aria-label', `You: ${next.tally} · ${next.level}`); // a disclosure for the You panel (WCAG 4.1.2)
+        set(tally, 'aria-expanded', String(!!next.youOpen));
       } else if (tally) {
         tally.remove();
         tally = null;

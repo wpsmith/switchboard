@@ -47,32 +47,43 @@ function render(points: PointsSummary): string {
     </div>`;
 }
 
-export function createYouPanel(root: HTMLElement, onClose: () => void): YouPanel {
-  let aside: HTMLElement | null = null;
+/** `onClose` puts focus back when what opened the panel is gone (the map, A4); `onToggle` tells the pill (aria-expanded). */
+export function createYouPanel(root: HTMLElement, o: { onClose(): void; onToggle(open: boolean): void }): YouPanel {
+  let aside: HTMLElement | null = null, body: HTMLElement | null = null, back: Element | null = null;
   let html = '';
   const panel: YouPanel = {
     open(points) {
       if (aside) return;
+      back = document.activeElement; // the pill, or the map for Y: where focus goes back on close (WCAG 2.4.3)
       aside = document.createElement('aside');
       aside.className = 'cafe-you';
+      aside.id = 'cafe-you'; // the pill's aria-controls
       aside.setAttribute('aria-label', 'You');
-      aside.innerHTML = html = render(points);
+      aside.innerHTML = '<button type="button" class="you-close">Close</button><div class="you-body"></div>';
+      body = aside.querySelector('.you-body')!;
+      body.innerHTML = html = render(points);
+      aside.querySelector('.you-close')!.addEventListener('click', () => panel.close());
       aside.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && !e.metaKey && !e.ctrlKey && !e.altKey) panel.close();
       });
       root.append(aside);
       aside.tabIndex = -1;
       aside.focus(); // so Escape (its keydown handler) closes it when opened with Y from the map
+      o.onToggle(true);
     },
     update(points) {
-      const next = aside && render(points);
-      if (aside && next !== html) aside.innerHTML = html = next!; // only on a change (P5)
+      const next = body && render(points);
+      if (body && next !== html) body.innerHTML = html = next!; // only on a change (P5); the Close button stays
     },
     close(refocus = true) {
       if (!aside) return;
+      const focusWasIn = aside.contains(document.activeElement);
       aside.remove();
-      aside = null;
-      if (refocus) onClose();
+      aside = body = null;
+      o.onToggle(false);
+      if (!refocus || (!focusWasIn && document.activeElement !== document.body)) return; // focus moved on: leave it
+      if (back instanceof HTMLElement && back.isConnected && back !== document.body) back.focus({ preventScroll: true });
+      else o.onClose();
     },
     isOpen: () => aside !== null
   };

@@ -16,6 +16,12 @@ test('the points pill sits after Quests, follows the tally, opens with the lates
   h.update({ open: 1, questsOpen: false, tally: 'Today: 1 answered', level: 'Level 2', onYou: latest });
   expect(el.querySelector('.cafe-tally')).toBe(pill); // the same button, updated in place
   expect(pill.textContent).toBe('Today: 1 answered · Level 2');
+  // A disclosure for the You panel (WCAG 4.1.2): named You, controls the panel, its state follows youOpen
+  expect(pill.getAttribute('aria-label')).toBe('You: Today: 1 answered · Level 2');
+  expect(pill.getAttribute('aria-controls')).toBe('cafe-you');
+  expect(pill.getAttribute('aria-expanded')).toBe('false');
+  h.update({ youOpen: true } as never);
+  expect(pill.getAttribute('aria-expanded')).toBe('true');
   pill.click();
   expect(latest).toHaveBeenCalledTimes(1); // not the first render's handler, holding the first render's points
   expect(first).not.toHaveBeenCalled();

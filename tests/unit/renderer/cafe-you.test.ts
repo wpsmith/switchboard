@@ -11,7 +11,7 @@ const points = (over: Partial<PointsSummary> = {}): PointsSummary => ({
 });
 
 test('it shows the level, the bar with its numbers, today, the 7 days by local weekday (gaps as 0) and the badges', () => {
-  const p = createYouPanel(document.body, vi.fn());
+  const p = createYouPanel(document.body, { onClose: vi.fn(), onToggle: vi.fn() });
   p.open(points());
   const aside = document.querySelector('aside.cafe-you[aria-label="You"]')!;
   expect(aside.querySelector('.you-level p')!.textContent).toBe('Level 4 · 320 of 500 to level 5');
@@ -31,7 +31,7 @@ test('it shows the level, the bar with its numbers, today, the 7 days by local w
 
 test('an open panel follows new points; Escape closes it and gives focus back; close(false) does not', () => {
   const onClose = vi.fn();
-  const p = createYouPanel(document.body, onClose);
+  const p = createYouPanel(document.body, { onClose, onToggle: vi.fn() });
   p.update(points()); // closed: nothing drawn
   expect(document.querySelector('.cafe-you')).toBeNull();
   p.open(points());
@@ -44,4 +44,24 @@ test('an open panel follows new points; Escape closes it and gives focus back; c
   p.close(false);
   expect(document.querySelector('.cafe-you')).toBeNull();
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test('its Close button closes it and focus goes back to what opened it; each open and close is told to the pill', () => {
+  const pill = document.createElement('button');
+  document.body.append(pill);
+  pill.focus();
+  const onClose = vi.fn(), onToggle = vi.fn();
+  const p = createYouPanel(document.body, { onClose, onToggle });
+  p.open(points());
+  expect(document.querySelector('aside.cafe-you')!.id).toBe('cafe-you'); // the pill's aria-controls
+  p.update(points({ today: { responses: 9, quick: 1 } }));
+  const close = document.querySelector<HTMLButtonElement>('.cafe-you button.you-close')!; // kept by update
+  expect(close.textContent).toBe('Close');
+  close.focus();
+  close.click();
+  expect(p.isOpen()).toBe(false);
+  expect(document.activeElement).toBe(pill); // back to the opener, not the map
+  expect(onClose).not.toHaveBeenCalled();
+  expect(onToggle.mock.calls).toEqual([[true], [false]]);
+  pill.remove();
 });

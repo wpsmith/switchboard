@@ -17,6 +17,22 @@
   color: var(--ink);
 }
 
+.cafe-you .you-close {
+  float: right;
+  margin: -8px -8px 8px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-2);
+  background: var(--panel);
+  border: 1px solid var(--chip-line);
+  border-radius: 999px;
+  padding: 4px 11px;
+}
+
+.cafe-you .you-close:hover {
+  border-color: var(--teal);
+}
+
 .cafe-you p {
   margin: 0 0 8px;
 }

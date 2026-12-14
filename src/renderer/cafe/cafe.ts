@@ -211,7 +211,10 @@ function open(pane: HTMLElement): Visit {
       },
       onPick: (id) => pickMore(v, id) // the "+N more inside" list: start a talk with the chosen overflow agent
     }),
-    you: createYouPanel(stage, () => v.map.focus({ preventScroll: true })), // on close, focus returns to the map (A4)
+    you: createYouPanel(stage, {
+      onClose: () => v.map.focus({ preventScroll: true }), // what opened it is gone: focus returns to the map (A4)
+      onToggle: (open) => v.header.update({ youOpen: open } as HeaderState) // merged into the header's state
+    }),
     scene: null, director: null, sounds: null, lastSound: 0, player: null, away: false, talkSeq: 0, listHtml: '', inlineHtml: '', gone: false,
     model: null, seated: null, talk: null, members: new Map(), rigs: new Map(), slots: new Map(), shown: false, connected: new Set(), open: new Map(),
     place: restorePlace(readStored(localStorage, placeKey(theme.manifest.id)), grid, theme.spots)

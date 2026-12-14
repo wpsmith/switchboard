@@ -119,6 +119,26 @@ test('the You panel lists First cup after the first response', async () => {
   await expect(panel.locator('.you-last7 li').last()).toContainText(': 1 answered');
 });
 
+test('the points pill is the You panel’s disclosure: named You, expanded while open; Close and Escape give focus back to it', async () => {
+  const w = await open();
+  const pill = w.getByRole('button', { name: /^You: Today: nothing answered yet · Level 1$/ });
+  await expect(pill).toHaveAttribute('aria-controls', 'cafe-you');
+  await expect(pill).toHaveAttribute('aria-expanded', 'false');
+  await pill.click();
+  const panel = w.locator('aside#cafe-you');
+  await expect(panel).toBeVisible();
+  await expect(pill).toHaveAttribute('aria-expanded', 'true');
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(pill).toHaveAttribute('aria-expanded', 'false');
+  await expect(pill).toBeFocused();
+  await pill.press('Enter');
+  await expect(panel).toBeVisible();
+  await w.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(pill).toBeFocused();
+});
+
 test('a regular’s name tag shows its badge by name once points_sessions passes 10 quick responses', async () => {
   const w = await open();
   // ml-pipeline (Priya's) passes 10 quick responses: the window sees it's due and records it (5.16), and the tag shows it
