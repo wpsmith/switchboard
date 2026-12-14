@@ -2,6 +2,18 @@
 
 All notable changes to Switchboard. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.114.0] - 2026-12-14
+
+### Added
+
+- **cafe:** The Café is muted by default; the Sounds pill turns it on
+- **cafe:** Your character's models have names, not numbers
+- **cafe:** Your character can wear a hearing aid with glasses or sunglasses
+
+### Fixed
+
+- **cafe:** Café sounds play only while the café is on screen and nothing covers it
+
 ## [0.113.0] - 2026-12-13
 
 ### Fixed
